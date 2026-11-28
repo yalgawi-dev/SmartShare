@@ -128,6 +128,8 @@ export interface CustomCalendarCategory {
 
 export interface CalendarEventItem {
   id: string;
+  /** Origin layer/space ID (e.g. 'layer:<standaloneLayerId>' or spaceId) */
+  spaceId?: string;
   title: string;
   date: string;       // YYYY-MM-DD
   time?: string;      // HH:mm

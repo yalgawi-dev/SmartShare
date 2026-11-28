@@ -36,6 +36,18 @@ import {
   toggleCalendarEventCompleted,
   updateCalendarEvent,
 } from '@/services/calendarService';
+import {
+  createLayerCalendarEvent,
+  createStandaloneCalendarLayer,
+  deleteLayerCalendarEvent,
+  deleteStandaloneCalendarLayer,
+  joinCalendarLayerByInviteCode,
+  removePartnerFromCalendarLayer,
+  StandaloneCalendarLayer,
+  subscribeLayerCalendarEvents,
+  subscribeUserCalendarLayers,
+  updateLayerCalendarEvent,
+} from '@/services/calendarLayerService';
 import { CalendarMonthGrid } from './CalendarMonthGrid';
 import { CalendarWeekView } from './CalendarWeekView';
 import { CalendarDayDrawer } from './CalendarDayDrawer';
@@ -142,9 +154,62 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     setTimeout(() => setToastMsg((cur) => (cur === msg ? null : cur)), 3200);
   };
 
+  // Standalone Independent Calendar Layers (First-class entities independent of Spaces — ADR-017!)
+  const [standaloneLayers, setStandaloneLayers] = useState<StandaloneCalendarLayer[]>([]);
+  const [eventsByStandaloneLayerId, setEventsByStandaloneLayerId] = useState<Record<string, CalendarEventItem[]>>({});
+
+  // Subscribe to all standalone Calendar Layers where user is owner or partner
+  useEffect(() => {
+    if (!user?.id) {
+      setStandaloneLayers([]);
+      return;
+    }
+    return subscribeUserCalendarLayers(user.id, (list) => {
+      setStandaloneLayers(list);
+      // Automatically include newly discovered/joined standalone layers in master /calendar view
+      if (!space?.id && list.length > 0) {
+        setSelectedLayerIds((prev) => {
+          const next = new Set(prev);
+          list.forEach((l) => next.add(`layer:${l.id}`));
+          return Array.from(next);
+        });
+      }
+    });
+  }, [user?.id, space?.id]);
+
+  // Handle direct layer invite link (`/calendar?joinLayer=<inviteCode>`)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user?.id) return;
+    const params = new URLSearchParams(window.location.search);
+    const joinCode = params.get('joinLayer');
+    if (!joinCode) return;
+    joinCalendarLayerByInviteCode(joinCode, {
+      id: user.id,
+      name: user.realName || user.email || 'שותף',
+      phone: user.phone,
+    }).then((res) => {
+      if (res.joined && res.layerId) {
+        setSelectedLayerIds((prev) => (prev.includes(`layer:${res.layerId}`) ? prev : [...prev, `layer:${res.layerId}`]));
+        showToast(`✅ הצטרפת לשכבת היומן "${res.layerTitle || 'חדשה'}"!`);
+      }
+      // Clean URL query param after joining
+      const url = new URL(window.location.href);
+      url.searchParams.delete('joinLayer');
+      window.history.replaceState({}, '', url.toString());
+    });
+  }, [user?.id]);
+
   // Active space layer driving custody coloring / swaps / settings (works identically from `/calendar` AND `/space/[id]`!)
   const activeSpaceLayerIds = useMemo(
-    () => selectedLayerIds.filter((id) => id !== 'personal'),
+    () => selectedLayerIds.filter((id) => id !== 'personal' && !id.startsWith('layer:')),
+    [selectedLayerIds]
+  );
+
+  const activeStandaloneLayerIds = useMemo(
+    () =>
+      selectedLayerIds
+        .filter((id) => id.startsWith('layer:'))
+        .map((id) => id.replace(/^layer:/, '')),
     [selectedLayerIds]
   );
 
@@ -228,6 +293,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     };
   }, [activeSpaceLayerIds.join(','), slidingDateRange.startDate, slidingDateRange.endDate]);
 
+  // Subscribe to events for EVERY checked standalone Calendar Layer (3-month sliding window!)
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    activeStandaloneLayerIds.forEach((layId) => {
+      const unsub = subscribeLayerCalendarEvents(
+        layId,
+        (evList) => {
+          setEventsByStandaloneLayerId((prev) => ({ ...prev, [layId]: evList }));
+        },
+        slidingDateRange
+      );
+      unsubs.push(unsub);
+    });
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [activeStandaloneLayerIds.join(','), slidingDateRange.startDate, slidingDateRange.endDate]);
+
   // Subscribe to Private Personal Calendar Layer (`users/{uid}/personalCalendarEvents`, 3-month sliding window!)
   useEffect(() => {
     if (!user?.id) {
@@ -290,6 +373,23 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         eventCount: personalEvents.length,
       },
     ];
+    standaloneLayers.forEach((lay) => {
+      const pNames = (lay.members || []).map((m) => m.name).filter(Boolean);
+      list.push({
+        id: `layer:${lay.id}`,
+        title: lay.title,
+        color: lay.color || '#4f46e5',
+        icon: lay.icon || '📅',
+        isStandalone: true,
+        standaloneLayerId: lay.id,
+        mode: lay.mode,
+        isOwner: lay.ownerId === user?.id,
+        inviteCode: lay.inviteCode,
+        members: lay.members || [],
+        partnerNames: pNames,
+        eventCount: (eventsByStandaloneLayerId[lay.id] || []).length,
+      });
+    });
     calendarSpaces.forEach((sp, idx) => {
       const partners = (sp.members || [])
         .filter((m: any) => m && m.isActive !== false && m.status !== 'removed')
@@ -306,20 +406,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       });
     });
     return list;
-  }, [calendarSpaces, eventsBySpaceId, personalEvents.length, space?.id]);
+  }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, eventsBySpaceId, personalEvents.length, space?.id, user?.id]);
 
-  // Merged visible events across ALL selected layers!
+  // Merged visible events across ALL selected layers (Personal + Standalone Layers + Space Layers!)
   const events = useMemo(() => {
     const merged: CalendarEventItem[] = [];
     if (selectedLayerIds.includes('personal')) {
       merged.push(...personalEvents);
     }
+    activeStandaloneLayerIds.forEach((layId) => {
+      const layEvents = eventsByStandaloneLayerId[layId] || [];
+      merged.push(...layEvents);
+    });
     activeSpaceLayerIds.forEach((spId) => {
       const spEvents = eventsBySpaceId[spId] || [];
       merged.push(...spEvents);
     });
     return merged.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-  }, [selectedLayerIds, personalEvents, activeSpaceLayerIds, eventsBySpaceId]);
+  }, [selectedLayerIds, personalEvents, activeStandaloneLayerIds, eventsByStandaloneLayerId, activeSpaceLayerIds, eventsBySpaceId]);
 
   const pendingSwapsCount = swaps.filter((s) => s.status === 'pending').length;
 
@@ -478,25 +582,33 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
-  const sharedSpaceOptions = useMemo(
-    () =>
-      calendarSpaces
-        .filter((sp) => activeSpaceLayerIds.includes(sp.id))
-        .map((sp) => ({ id: sp.id, title: sp.title || 'מרחב', icon: sp.icon })),
-    [calendarSpaces, activeSpaceLayerIds]
-  );
+  const sharedSpaceOptions = useMemo(() => {
+    const opts: Array<{ id: string; title: string; icon?: string }> = [];
+    standaloneLayers
+      .filter((l) => activeStandaloneLayerIds.includes(l.id))
+      .forEach((l) => opts.push({ id: `layer:${l.id}`, title: l.title, icon: l.icon }));
+    calendarSpaces
+      .filter((sp) => activeSpaceLayerIds.includes(sp.id))
+      .forEach((sp) => opts.push({ id: sp.id, title: sp.title || 'מרחב', icon: sp.icon }));
+    return opts;
+  }, [standaloneLayers, activeStandaloneLayerIds, calendarSpaces, activeSpaceLayerIds]);
 
   const handleAddCalendarEvent = async (
     ev: Omit<CalendarEventItem, 'id' | 'createdAt'>,
-    targetSpaceId?: string
+    targetLayerId?: string
   ) => {
-    const destSpaceId = targetSpaceId || activeHostSpaceId;
-    if ((ev.visibility === 'private' || !destSpaceId) && user?.id) {
+    const destId = targetLayerId || sharedSpaceOptions[0]?.id || activeHostSpaceId;
+    if ((ev.visibility === 'private' || !destId) && user?.id) {
       await createPersonalCalendarEvent(user.id, { ...ev, visibility: 'private' });
       showToast('🔒 נשמר ביומן האישי שלך בלבד!');
-    } else if (destSpaceId) {
-      await createCalendarEvent(destSpaceId, ev);
-      const destTitle = calendarSpaces.find((s) => s.id === destSpaceId)?.title;
+    } else if (destId && destId.startsWith('layer:')) {
+      const layId = destId.replace(/^layer:/, '');
+      await createLayerCalendarEvent(layId, ev);
+      const layTitle = standaloneLayers.find((l) => l.id === layId)?.title;
+      showToast(layTitle ? `📅 נשמר בשכבת "${layTitle}"!` : '📅 נשמר בשכבת היומן!');
+    } else if (destId) {
+      await createCalendarEvent(destId, ev);
+      const destTitle = calendarSpaces.find((s) => s.id === destId)?.title;
       showToast(destTitle ? `🌐 נשמר ביומן "${destTitle}"!` : '🌐 נשמר ביומן המשותף של המרחב!');
     }
   };
@@ -505,20 +617,60 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     ev: CalendarEventItem,
     patch: Partial<Omit<CalendarEventItem, 'id' | 'createdAt'>>
   ) => {
-    await updateCalendarEvent(activeHostSpaceId || '', user?.id || 'me', ev, patch);
+    if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
+      await updateLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, patch);
+    } else {
+      await updateCalendarEvent(activeHostSpaceId || '', user?.id || 'me', ev, patch);
+    }
     showToast('✅ הפרטים עודכנו ונשמרו ביומן!');
   };
 
   const handleDeleteCalendarEvent = async (ev: CalendarEventItem) => {
     if (ev.visibility === 'private' && user?.id) {
       await deletePersonalCalendarEvent(user.id, ev.id);
+    } else if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
+      await deleteLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id);
     } else if (activeHostSpaceId) {
       await deleteCalendarEvent(activeHostSpaceId, ev.id);
     }
   };
 
   const handleToggleEventCompleted = async (ev: CalendarEventItem, completed: boolean) => {
-    await toggleCalendarEventCompleted(activeHostSpaceId || '', user?.id || 'me', ev, completed);
+    if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
+      await updateLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, { completed });
+    } else {
+      await toggleCalendarEventCompleted(activeHostSpaceId || '', user?.id || 'me', ev, completed);
+    }
+  };
+
+  const handleCreateStandaloneLayer = async (input: {
+    title: string;
+    icon: string;
+    color: string;
+    mode: 'parenting' | 'general';
+  }) => {
+    if (!user?.id) return;
+    const created = await createStandaloneCalendarLayer({
+      ...input,
+      ownerId: user.id,
+      ownerName: user.realName || user.email || 'משתמש',
+      ownerPhone: user.phone,
+    });
+    setSelectedLayerIds((prev) => [...prev, `layer:${created.id}`]);
+    showToast(`✅ שכבת היומן "${created.icon} ${created.title}" נוצרה!`);
+  };
+
+  const handleRemoveLayerPartner = async (standaloneLayerId: string, partnerId: string) => {
+    const target = standaloneLayers.find((l) => l.id === standaloneLayerId);
+    if (!target) return;
+    await removePartnerFromCalendarLayer(target, partnerId);
+    showToast('👤 השותף הוסר משכבת היומן.');
+  };
+
+  const handleDeleteStandaloneLayer = async (standaloneLayerId: string) => {
+    await deleteStandaloneCalendarLayer(standaloneLayerId);
+    setSelectedLayerIds((prev) => prev.filter((id) => id !== `layer:${standaloneLayerId}`));
+    showToast('🗑️ שכבת היומן נמחקה.');
   };
 
   const handleShareSwapLogWhatsApp = () => {
@@ -890,6 +1042,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         <CalendarLayersDrawer
           layers={layerDescriptors}
           selectedLayerIds={selectedLayerIds}
+          currentUserId={user?.id}
           onToggleLayer={(layerId) =>
             setSelectedLayerIds((prev) =>
               prev.includes(layerId)
@@ -901,6 +1054,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           }
           onSelectAll={() => setSelectedLayerIds(layerDescriptors.map((l) => l.id))}
           onSelectOnlyCurrent={() => setSelectedLayerIds(space?.id ? [space.id] : ['personal'])}
+          onCreateStandaloneLayer={handleCreateStandaloneLayer}
+          onRemoveLayerPartner={handleRemoveLayerPartner}
+          onDeleteStandaloneLayer={handleDeleteStandaloneLayer}
           onClose={() => setShowLayersDrawer(false)}
         />
       )}

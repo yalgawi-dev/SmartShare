@@ -1,15 +1,22 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { CalendarLayerMember } from '@/services/calendarLayerService';
 
 export interface CalendarLayerDescriptor {
-  id: string; // 'personal' or spaceId
+  id: string; // 'personal', 'layer:<layerId>', or spaceId
   title: string;
   color: string;
   icon: string;
   isPersonal?: boolean;
+  isStandalone?: boolean;
   isCurrentSpace?: boolean;
+  standaloneLayerId?: string;
+  mode?: 'parenting' | 'general';
+  isOwner?: boolean;
+  inviteCode?: string;
+  members?: CalendarLayerMember[];
   partnerNames: string[];
   eventCount: number;
 }
@@ -17,15 +24,28 @@ export interface CalendarLayerDescriptor {
 interface CalendarLayersDrawerProps {
   layers: CalendarLayerDescriptor[];
   selectedLayerIds: string[];
+  currentUserId?: string;
   onToggleLayer: (layerId: string) => void;
   onSelectAll: () => void;
   onSelectOnlyCurrent: () => void;
+  onCreateStandaloneLayer?: (input: {
+    title: string;
+    icon: string;
+    color: string;
+    mode: 'parenting' | 'general';
+  }) => Promise<void>;
+  onRemoveLayerPartner?: (standaloneLayerId: string, partnerId: string) => Promise<void>;
+  onDeleteStandaloneLayer?: (standaloneLayerId: string) => Promise<void>;
   onClose: () => void;
 }
 
+const LAYER_ICONS = ['📅', '👨‍👩‍👧‍👦', '💼', '🏗️', '🏋️', '🎓', '❤️', '✈️'];
+const LAYER_SWATCHES = ['#4f46e5', '#059669', '#db2777', '#ea580c', '#0284c7', '#7c3aed', '#ca8a04'];
+
 /**
- * Multi-Select Calendar Layers Picker (Membership = Access, zero per-event permission clutter).
- * Lets the user combine ANY subset of their calendars (Personal + any Space Calendars) or view all together.
+ * Multi-Select Standalone Calendar Layers & Partners Manager.
+ * Lets users create unlimited independent Calendar Layers (Personal, Co-Parenting/Divorce, Work, Projects)
+ * and invite different partners to each layer — completely independent of Spaces!
  */
 export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   layers,
@@ -33,11 +53,65 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   onToggleLayer,
   onSelectAll,
   onSelectOnlyCurrent,
+  onCreateStandaloneLayer,
+  onRemoveLayerPartner,
+  onDeleteStandaloneLayer,
   onClose,
 }) => {
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newIcon, setNewIcon] = useState('📅');
+  const [newColor, setNewColor] = useState('#4f46e5');
+  const [newMode, setNewMode] = useState<'general' | 'parenting'>('general');
+  const [creating, setCreating] = useState(false);
+  const [expandedPartnersLayerId, setExpandedPartnersLayerId] = useState<string | null>(null);
+  const [copiedLayerId, setCopiedLayerId] = useState<string | null>(null);
+
   if (typeof document === 'undefined') return null;
 
   const allSelected = layers.length > 0 && layers.every((l) => selectedLayerIds.includes(l.id));
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim() || !onCreateStandaloneLayer) return;
+    setCreating(true);
+    try {
+      await onCreateStandaloneLayer({
+        title: newTitle.trim(),
+        icon: newIcon,
+        color: newColor,
+        mode: newMode,
+      });
+      setNewTitle('');
+      setShowCreateForm(false);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const buildLayerInviteUrl = (inviteCode: string) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
+    return `${origin}/calendar?joinLayer=${encodeURIComponent(inviteCode)}`;
+  };
+
+  const handleCopyInvite = async (layer: CalendarLayerDescriptor) => {
+    if (!layer.inviteCode) return;
+    const url = buildLayerInviteUrl(layer.inviteCode);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLayerId(layer.id);
+      setTimeout(() => setCopiedLayerId((cur) => (cur === layer.id ? null : cur)), 2500);
+    } catch {
+      window.prompt('העתק קישור הצטרפות לשכבת היומן:', url);
+    }
+  };
+
+  const handleWhatsAppInvite = (layer: CalendarLayerDescriptor) => {
+    if (!layer.inviteCode) return;
+    const url = buildLayerInviteUrl(layer.inviteCode);
+    const msg = `היי! הזמנתי אותך להצטרף לשכבת היומן "${layer.icon} ${layer.title}" באפליקציית MySpace.\nלחץ כאן להצטרפות ישירה:\n${url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
 
   return createPortal(
     <div
@@ -59,8 +133,8 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '460px',
-          maxHeight: '84dvh',
+          maxWidth: '470px',
+          maxHeight: '86dvh',
           background: '#ffffff',
           borderRadius: '22px',
           overflow: 'hidden',
@@ -82,10 +156,10 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0f172a' }}>
-              📚 שכבות היומן שלי
+              📚 שכבות היומן והשותפים
             </h3>
             <div style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 600 }}>
-              סמן יומן אחד, כמה יחד או את כולם — כל שותף רואה רק את השכבה שהוא חבר בה
+              צור שכבות עצמאיות ושתף כל שכבה עם שותפים שונים — כל שותף רואה רק את השכבה שלו
             </div>
           </div>
           <button
@@ -107,45 +181,196 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
           </button>
         </div>
 
-        {/* Quick Select Buttons */}
-        <div style={{ display: 'flex', gap: '0.45rem', padding: '0.7rem 1rem 0.2rem' }}>
-          <button
-            type="button"
-            onClick={onSelectAll}
-            style={{
-              flex: 1,
-              padding: '0.46rem 0.6rem',
-              borderRadius: '10px',
-              border: allSelected ? '2px solid #4f46e5' : '1px solid #cbd5e1',
-              background: allSelected ? '#eef2ff' : '#f8fafc',
-              color: allSelected ? '#3730a3' : '#334155',
-              fontSize: '0.76rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-            }}
-          >
-            ✨ בחר הכל (יומן-על)
-          </button>
-          <button
-            type="button"
-            onClick={onSelectOnlyCurrent}
-            style={{
-              flex: 1,
-              padding: '0.46rem 0.6rem',
-              borderRadius: '10px',
-              border: '1px solid #cbd5e1',
-              background: '#f8fafc',
-              color: '#334155',
-              fontSize: '0.76rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            🎯 התמקד במרחב זה בלבד
-          </button>
+        {/* Quick Select + Add New Standalone Layer */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', padding: '0.7rem 1rem 0.2rem' }}>
+          <div style={{ display: 'flex', gap: '0.45rem' }}>
+            <button
+              type="button"
+              onClick={onSelectAll}
+              style={{
+                flex: 1,
+                padding: '0.46rem 0.6rem',
+                borderRadius: '10px',
+                border: allSelected ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                background: allSelected ? '#eef2ff' : '#f8fafc',
+                color: allSelected ? '#3730a3' : '#334155',
+                fontSize: '0.75rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              ✨ בחר הכל (יומן-על)
+            </button>
+            <button
+              type="button"
+              onClick={onSelectOnlyCurrent}
+              style={{
+                flex: 1,
+                padding: '0.46rem 0.6rem',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#334155',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              🎯 התמקד בשכבה ראשית
+            </button>
+          </div>
+
+          {onCreateStandaloneLayer && (
+            <button
+              type="button"
+              onClick={() => setShowCreateForm((v) => !v)}
+              style={{
+                width: '100%',
+                padding: '0.52rem 0.75rem',
+                borderRadius: '11px',
+                border: '1.5px dashed #4f46e5',
+                background: showCreateForm ? '#e0e7ff' : '#eef2ff',
+                color: '#3730a3',
+                fontSize: '0.8rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {showCreateForm ? '✕ סגור טופס שכבה חדשה' : '➕ צור שכבת יומן עצמאית חדשה (ללא תלות במרחב)'}
+            </button>
+          )}
         </div>
 
-        {/* Layers Checklist */}
+        {/* Inline New Standalone Layer Creator */}
+        {showCreateForm && (
+          <form
+            onSubmit={handleCreate}
+            style={{
+              margin: '0.4rem 1rem 0.2rem',
+              padding: '0.75rem',
+              borderRadius: '14px',
+              background: '#f8fafc',
+              border: '1.5px solid #c7d2fe',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.55rem',
+            }}
+          >
+            <input
+              type="text"
+              required
+              placeholder="שם השכבה (למשל: הורות משותפת, עבודה, אימונים)..."
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '0.55rem 0.7rem',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.84rem',
+                boxSizing: 'border-box',
+              }}
+            />
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+              <button
+                type="button"
+                onClick={() => setNewMode('general')}
+                style={{
+                  padding: '0.42rem',
+                  borderRadius: '9px',
+                  border: newMode === 'general' ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                  background: newMode === 'general' ? '#eef2ff' : '#ffffff',
+                  color: newMode === 'general' ? '#3730a3' : '#475569',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                📅 שכבה כללית / פרויקט
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMode('parenting');
+                  setNewIcon('👨‍👩‍👧‍👦');
+                }}
+                style={{
+                  padding: '0.42rem',
+                  borderRadius: '9px',
+                  border: newMode === 'parenting' ? '2px solid #db2777' : '1px solid #cbd5e1',
+                  background: newMode === 'parenting' ? '#fdf2f8' : '#ffffff',
+                  color: newMode === 'parenting' ? '#9d174d' : '#475569',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                👨‍👩‍👧‍👦 הורות משותפת / גירושים
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '0.25rem' }}>
+                {LAYER_ICONS.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => setNewIcon(em)}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      border: newIcon === em ? '2px solid #4f46e5' : '1px solid #e2e8f0',
+                      background: newIcon === em ? '#eef2ff' : '#ffffff',
+                      cursor: 'pointer',
+                      fontSize: '0.88rem',
+                    }}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: '0.28rem' }}>
+                {LAYER_SWATCHES.map((col) => (
+                  <button
+                    key={col}
+                    type="button"
+                    onClick={() => setNewColor(col)}
+                    style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      background: col,
+                      border: newColor === col ? '2.5px solid #0f172a' : '2px solid #ffffff',
+                      cursor: 'pointer',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={creating || !newTitle.trim()}
+              style={{
+                width: '100%',
+                padding: '0.56rem',
+                borderRadius: '10px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.84rem',
+                cursor: creating ? 'wait' : 'pointer',
+              }}
+            >
+              {creating ? '⏳ יוצר שכבה...' : '✅ צור שכבת יומן'}
+            </button>
+          </form>
+        )}
+
+        {/* Layers Checklist + Per-Layer Partners Management */}
         <div
           style={{
             flex: 1,
@@ -153,84 +378,234 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
             padding: '0.7rem 1rem 1rem',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.5rem',
+            gap: '0.55rem',
           }}
         >
           {layers.map((layer) => {
             const checked = selectedLayerIds.includes(layer.id);
+            const isPartnersOpen = expandedPartnersLayerId === layer.id;
+            const partnersList = layer.members || [];
+
             return (
-              <label
+              <div
                 key={layer.id}
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.6rem',
-                  padding: '0.7rem 0.85rem',
                   borderRadius: '14px',
                   border: checked ? `2px solid ${layer.color}` : '1.5px solid #e2e8f0',
-                  background: checked ? `${layer.color}10` : '#ffffff',
-                  cursor: 'pointer',
+                  background: checked ? `${layer.color}0d` : '#ffffff',
+                  overflow: 'hidden',
                   transition: 'all 0.14s ease',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0, flex: 1 }}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => onToggleLayer(layer.id)}
-                    style={{
-                      width: '18px',
-                      height: '18px',
-                      accentColor: layer.color,
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                    }}
-                  />
-                  <span
-                    style={{
-                      width: '12px',
-                      height: '12px',
-                      borderRadius: '50%',
-                      background: layer.color,
-                      flexShrink: 0,
-                      boxShadow: `0 0 6px ${layer.color}66`,
-                    }}
-                  />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                      <span>{layer.icon} {layer.title}</span>
-                      {layer.isCurrentSpace && (
-                        <span style={{ fontSize: '0.62rem', background: '#dbeafe', color: '#1d4ed8', padding: '1px 6px', borderRadius: '999px', fontWeight: 800 }}>
-                          מרחב נוכחי
-                        </span>
-                      )}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    padding: '0.68rem 0.82rem',
+                  }}
+                >
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0, flex: 1, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => onToggleLayer(layer.id)}
+                      style={{
+                        width: '18px',
+                        height: '18px',
+                        accentColor: layer.color,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span
+                      style={{
+                        width: '11px',
+                        height: '11px',
+                        borderRadius: '50%',
+                        background: layer.color,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+                        <span>{layer.icon} {layer.title}</span>
+                        {layer.isStandalone && (
+                          <span style={{ fontSize: '0.6rem', background: '#ecfdf5', color: '#047857', padding: '1px 6px', borderRadius: '999px', fontWeight: 800 }}>
+                            עצמאית
+                          </span>
+                        )}
+                        {layer.isCurrentSpace && (
+                          <span style={{ fontSize: '0.6rem', background: '#dbeafe', color: '#1d4ed8', padding: '1px 6px', borderRadius: '999px', fontWeight: 800 }}>
+                            מרחב נוכחי
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
+                        {layer.isPersonal
+                          ? '🔒 פרטי לחלוטין — רק אתה רואה'
+                          : layer.partnerNames.length > 0
+                            ? `👥 שותפים: ${layer.partnerNames.join(', ')}`
+                            : '👤 שכבה אישית (ללא שותפים נוספים)'}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
-                      {layer.isPersonal
-                        ? '🔒 פרטי לחלוטין — רק אתה רואה'
-                        : layer.partnerNames.length > 0
-                          ? `👥 שותפים ביומן: ${layer.partnerNames.join(', ')}`
-                          : '👤 מרחב אישי (ללא שותפים נוספים)'}
-                    </div>
+                  </label>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexShrink: 0 }}>
+                    {layer.isStandalone && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedPartnersLayerId(isPartnersOpen ? null : layer.id)}
+                        style={{
+                          border: '1px solid #c7d2fe',
+                          background: isPartnersOpen ? '#4f46e5' : '#eef2ff',
+                          color: isPartnersOpen ? '#ffffff' : '#3730a3',
+                          borderRadius: '8px',
+                          padding: '3px 7px',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        👥 שותפים ({partnersList.length})
+                      </button>
+                    )}
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 900,
+                        color: checked ? layer.color : '#64748b',
+                        background: '#ffffff',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '999px',
+                        padding: '2px 8px',
+                      }}
+                    >
+                      {layer.eventCount}
+                    </span>
                   </div>
                 </div>
 
-                <span
-                  style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 900,
-                    color: checked ? layer.color : '#64748b',
-                    background: '#ffffff',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '999px',
-                    padding: '2px 8px',
-                    flexShrink: 0,
-                  }}
-                >
-                  {layer.eventCount}
-                </span>
-              </label>
+                {/* Inline Per-Layer Partners Manager */}
+                {layer.isStandalone && isPartnersOpen && (
+                  <div
+                    style={{
+                      padding: '0.6rem 0.82rem 0.72rem',
+                      borderTop: '1px dashed #cbd5e1',
+                      background: '#f8fafc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleWhatsAppInvite(layer)}
+                        style={{
+                          flex: 1,
+                          minWidth: '120px',
+                          border: 'none',
+                          borderRadius: '9px',
+                          padding: '0.45rem 0.6rem',
+                          background: '#16a34a',
+                          color: '#ffffff',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        💬 הזמן שותף בוואטסאפ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyInvite(layer)}
+                        style={{
+                          flex: 1,
+                          minWidth: '110px',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '9px',
+                          padding: '0.45rem 0.6rem',
+                          background: '#ffffff',
+                          color: '#334155',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {copiedLayerId === layer.id ? '✓ הקישור הועתק!' : '📋 העתק קישור הצטרפות'}
+                      </button>
+                    </div>
+
+                    {partnersList.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                        {partnersList.map((m) => (
+                          <div
+                            key={m.id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              background: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '8px',
+                              padding: '0.32rem 0.55rem',
+                              fontSize: '0.74rem',
+                            }}
+                          >
+                            <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                              {m.role === 'owner' ? '👑' : '👤'} {m.name} {m.role === 'owner' ? '(בעלים)' : ''}
+                            </span>
+                            {layer.isOwner && m.role !== 'owner' && onRemoveLayerPartner && layer.standaloneLayerId && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveLayerPartner(layer.standaloneLayerId!, m.id)}
+                                style={{
+                                  border: 'none',
+                                  background: '#fef2f2',
+                                  color: '#dc2626',
+                                  borderRadius: '6px',
+                                  padding: '2px 6px',
+                                  fontSize: '0.68rem',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                הסר
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {layer.isOwner && onDeleteStandaloneLayer && layer.standaloneLayerId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`למחוק את שכבת היומן "${layer.title}"?`)) {
+                            void onDeleteStandaloneLayer(layer.standaloneLayerId!);
+                            setExpandedPartnersLayerId(null);
+                          }
+                        }}
+                        style={{
+                          alignSelf: 'flex-start',
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#dc2626',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          padding: '2px 0',
+                        }}
+                      >
+                        🗑️ מחק שכבה זו
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -248,7 +623,7 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
               background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
               color: '#ffffff',
               fontWeight: 900,
-              fontSize: '0.9rem',
+              fontSize: '0.88rem',
               cursor: 'pointer',
             }}
           >
