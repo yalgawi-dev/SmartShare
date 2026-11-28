@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { APP_VERSION } from '@/constants/version';
 import {
   CalendarEventItem,
   ParentRole,
@@ -47,6 +46,7 @@ import {
   subscribeLayerCalendarEvents,
   subscribeUserCalendarLayers,
   updateLayerCalendarEvent,
+  updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import { CalendarMonthGrid } from './CalendarMonthGrid';
 import { CalendarWeekView } from './CalendarWeekView';
@@ -55,6 +55,7 @@ import { SwapRequestModal } from './SwapRequestModal';
 import { FamilySetupModal } from './FamilySetupModal';
 import { ActivitiesAndAlimonyTab } from './ActivitiesAndAlimonyTab';
 import { CalendarLayersDrawer, CalendarLayerDescriptor } from './CalendarLayersDrawer';
+import { CalendarSettingsSheet } from './CalendarSettingsSheet';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 
 type CalendarResolution = 'month' | 'week' | 'day';
@@ -99,9 +100,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return list;
   }, [allCalendarSpaces, space]);
 
-  // Multi-Select Calendar Layers:
-  // - Inside a Space: defaults to Personal + Current Space
-  // - From Standalone `/calendar`: defaults to ALL layers (Master Calendar!)
+  // Multi-Select Calendar Layers (persisted in localStorage for standalone `/calendar`!):
+  const storageKey = !space?.id && user?.id ? `smartshare_calendar_layers_${user.id}` : null;
+  const hasSavedLayerPrefRef = React.useRef(false);
+
   const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>(() => {
     if (space?.id) return ['personal', space.id];
     const spaceIds = (Array.isArray(allCalendarSpaces) ? allCalendarSpaces : [])
@@ -110,14 +112,49 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return ['personal', ...spaceIds];
   });
 
-  // Auto-sync layers when spaces finish loading on standalone `/calendar` or when switching spaces
+  // Restore user's exact saved layer selection on standalone `/calendar`
+  useEffect(() => {
+    if (!storageKey || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          hasSavedLayerPrefRef.current = true;
+          setSelectedLayerIds(parsed);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [storageKey]);
+
+  const updateSelectedLayers = React.useCallback(
+    (updater: string[] | ((prev: string[]) => string[])) => {
+      setSelectedLayerIds((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (storageKey && typeof window !== 'undefined') {
+          try {
+            hasSavedLayerPrefRef.current = true;
+            window.localStorage.setItem(storageKey, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+        }
+        return next;
+      });
+    },
+    [storageKey]
+  );
+
+  // Auto-sync layers on first visit when no saved preference exists yet
   const initializedStandaloneRef = React.useRef(false);
   useEffect(() => {
     if (space?.id) {
       setSelectedLayerIds((prev) => (prev.includes(space.id) ? prev : [...prev, space.id]));
-    } else if (!initializedStandaloneRef.current && calendarSpaces.length > 0) {
+    } else if (!hasSavedLayerPrefRef.current && !initializedStandaloneRef.current && calendarSpaces.length > 0) {
       initializedStandaloneRef.current = true;
-      setSelectedLayerIds(['personal', ...calendarSpaces.map((s) => s.id)]);
+      setSelectedLayerIds((prev) => Array.from(new Set([...prev, 'personal', ...calendarSpaces.map((s) => s.id)])));
     }
   }, [space?.id, calendarSpaces]);
 
@@ -158,6 +195,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [standaloneLayers, setStandaloneLayers] = useState<StandaloneCalendarLayer[]>([]);
   const [eventsByStandaloneLayerId, setEventsByStandaloneLayerId] = useState<Record<string, CalendarEventItem[]>>({});
 
+  // Explicit host layer override when user picks a specific layer in Settings or taps ⚙️ on a layer card
+  const [manualHostId, setManualHostId] = useState<string | null>(null);
+
   // Subscribe to all standalone Calendar Layers where user is owner or partner
   useEffect(() => {
     if (!user?.id) {
@@ -166,8 +206,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
     return subscribeUserCalendarLayers(user.id, (list) => {
       setStandaloneLayers(list);
-      // Automatically include newly discovered/joined standalone layers in master /calendar view
-      if (!space?.id && list.length > 0) {
+      // Only auto-check standalone layers if the user hasn't saved a custom layer selection yet
+      if (!space?.id && !hasSavedLayerPrefRef.current && list.length > 0) {
         setSelectedLayerIds((prev) => {
           const next = new Set(prev);
           list.forEach((l) => next.add(`layer:${l.id}`));
@@ -228,24 +268,30 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return checkedStandalone.find((l) => l.mode === 'parenting') || checkedStandalone[0];
   }, [standaloneLayers, activeStandaloneLayerIds]);
 
-  // Unified host ID: supports BOTH standalone layers ('layer:<id>') AND Spaces ('<spaceId>')!
+  // Unified host ID: supports explicit manual selection, standalone layers ('layer:<id>'), AND Spaces ('<spaceId>')!
   const activeHostId = useMemo(() => {
-    // Inside a specific Space with that Space checked -> host is that Space
+    // 1. Respect explicit user selection (from Settings picker or ⚙️ on a layer card) if still valid/checked
+    if (manualHostId && selectedLayerIds.includes(manualHostId)) {
+      if (manualHostId.startsWith('layer:')) {
+        const lid = manualHostId.slice('layer:'.length);
+        if (standaloneLayers.some((l) => l.id === lid)) return manualHostId;
+      } else if (calendarSpaces.some((s) => s.id === manualHostId)) {
+        return manualHostId;
+      }
+    }
+    // 2. Inside a specific Space with that Space checked -> host is that Space
     if (space?.id && activeSpaceLayerIds.includes(space.id)) return space.id;
-    // In Central Calendar -> standalone layers are first-class hosts (no Space required!)
+    // 3. In Central Calendar -> standalone layers are first-class hosts (no Space required!)
     if (activeHostStandaloneLayer) return `layer:${activeHostStandaloneLayer.id}`;
     return activeHostSpace?.id || null;
-  }, [space?.id, activeSpaceLayerIds, activeHostStandaloneLayer, activeHostSpace?.id]);
+  }, [manualHostId, selectedLayerIds, standaloneLayers, calendarSpaces, space?.id, activeSpaceLayerIds, activeHostStandaloneLayer, activeHostSpace?.id]);
 
-  const activeHostLabel = useMemo(() => {
-    if (activeHostId?.startsWith('layer:') && activeHostStandaloneLayer) {
-      return `${activeHostStandaloneLayer.icon} ${activeHostStandaloneLayer.title}`;
-    }
-    if (activeHostSpace) {
-      return `${activeHostSpace.icon || '📅'} ${activeHostSpace.title || 'מרחב'}`;
-    }
-    return null;
-  }, [activeHostId, activeHostStandaloneLayer, activeHostSpace]);
+  // Active standalone layer matching activeHostId (handles manual selection too!)
+  const resolvedHostStandaloneLayer = useMemo(() => {
+    if (!activeHostId?.startsWith('layer:')) return null;
+    const lid = activeHostId.slice('layer:'.length);
+    return standaloneLayers.find((l) => l.id === lid) || null;
+  }, [activeHostId, standaloneLayers]);
 
   // 3-Month Sliding Window around current viewMonth (saves 90%+ Firestore reads, slides seamlessly to any month/year!)
   const slidingDateRange = useMemo(() => {
@@ -258,8 +304,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   }, [viewYear, viewMonth]);
 
   const firstPartner = useMemo(() => {
-    if (activeHostId?.startsWith('layer:') && activeHostStandaloneLayer) {
-      const partner = (activeHostStandaloneLayer.members || []).find(
+    if (activeHostId?.startsWith('layer:') && resolvedHostStandaloneLayer) {
+      const partner = (resolvedHostStandaloneLayer.members || []).find(
         (m) => m && m.id !== user?.id && m.role !== 'owner'
       );
       return partner ? { name: partner.name, userId: partner.id } : null;
@@ -268,7 +314,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       (m: any) => m && m.userId && m.userId !== user?.id && m.isActive !== false && m.status !== 'removed'
     );
     return members[0] || null;
-  }, [activeHostId, activeHostStandaloneLayer, activeHostSpace?.members, user?.id]);
+  }, [activeHostId, resolvedHostStandaloneLayer, activeHostSpace?.members, user?.id]);
 
   const effectiveConfig: SmartCalendarConfig = useMemo(() => {
     if (!activeHostId) {
@@ -278,21 +324,37 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         mode: 'general',
       };
     }
-    if (config) return config;
+    if (config) {
+      // Always honor standalone layer's authoritative mode if user toggled General <-> Parenting
+      if (resolvedHostStandaloneLayer) {
+        return { ...config, mode: resolvedHostStandaloneLayer.mode };
+      }
+      return config;
+    }
     const baseCfg = createDefaultCalendarConfig(
       user?.realName || 'אני',
       user?.id,
       firstPartner?.name || 'הורה ב׳',
       firstPartner?.userId
     );
-    if (activeHostId.startsWith('layer:') && activeHostStandaloneLayer) {
+    if (resolvedHostStandaloneLayer) {
       return {
         ...baseCfg,
-        mode: activeHostStandaloneLayer.mode,
+        mode: resolvedHostStandaloneLayer.mode,
       };
     }
     return baseCfg;
-  }, [activeHostId, activeHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId]);
+  }, [activeHostId, resolvedHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId]);
+
+  // Broadcast active mode to the decoupled Bottom Floating Bar (show 🔄 החלף יום ONLY in parenting mode!)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(
+      new CustomEvent('smartshare:calendar_mode_change', {
+        detail: { isParenting: effectiveConfig.mode === 'parenting' },
+      })
+    );
+  }, [effectiveConfig.mode]);
 
   // Subscribe to active host (standalone layer OR space) config + swaps
   useEffect(() => {
@@ -385,16 +447,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       });
     };
     const onOpenSettings = () => setShowSettingsSheet(true);
+    const onGoToday = () => {
+      const d = new Date();
+      setViewYear(d.getFullYear());
+      setViewMonth(d.getMonth());
+      setSelectedDate(toYMD(d));
+    };
 
     window.addEventListener('smartshare:calendar_quick_add', onQuickAdd);
     window.addEventListener('smartshare:calendar_open_layers', onOpenLayers);
     window.addEventListener('smartshare:calendar_toggle_swap', onToggleSwap);
     window.addEventListener('smartshare:calendar_open_settings', onOpenSettings);
+    window.addEventListener('smartshare:calendar_go_today', onGoToday);
     return () => {
       window.removeEventListener('smartshare:calendar_quick_add', onQuickAdd);
       window.removeEventListener('smartshare:calendar_open_layers', onOpenLayers);
       window.removeEventListener('smartshare:calendar_toggle_swap', onToggleSwap);
       window.removeEventListener('smartshare:calendar_open_settings', onOpenSettings);
+      window.removeEventListener('smartshare:calendar_go_today', onGoToday);
     };
   }, [resolution]);
 
@@ -449,6 +519,21 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     });
     return list;
   }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, eventsBySpaceId, personalEvents.length, space?.id, user?.id]);
+
+  // Quick lookup of layer color/icon/title for colored dots on Month Grid & badges in Day Drawer
+  const layerMetaMap = useMemo(() => {
+    const map: Record<string, { title: string; color: string; icon: string }> = {};
+    layerDescriptors.forEach((l) => {
+      map[l.id] = { title: l.title, color: l.color, icon: l.icon };
+    });
+    return map;
+  }, [layerDescriptors]);
+
+  // All currently checked configurable layers (standalone + space) for the explicit Settings Layer Picker
+  const configurableCheckedLayers = useMemo(
+    () => layerDescriptors.filter((l) => !l.isPersonal && selectedLayerIds.includes(l.id)),
+    [layerDescriptors, selectedLayerIds]
+  );
 
   // Merged visible events across ALL selected layers (Personal + Standalone Layers + Space Layers!)
   const events = useMemo(() => {
@@ -698,8 +783,20 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       ownerName: user.realName || user.email || 'משתמש',
       ownerPhone: user.phone,
     });
-    setSelectedLayerIds((prev) => [...prev, `layer:${created.id}`]);
+    updateSelectedLayers((prev) => [...prev, `layer:${created.id}`]);
     showToast(`✅ שכבת היומן "${created.icon} ${created.title}" נוצרה!`);
+  };
+
+  const handleUpdateStandaloneLayer = async (
+    standaloneLayerId: string,
+    patch: { title: string; icon: string; color: string; mode: 'parenting' | 'general' }
+  ) => {
+    await updateStandaloneCalendarLayer(standaloneLayerId, patch);
+    // Keep the layer's calendar config mode in sync
+    if (config && activeHostId === `layer:${standaloneLayerId}`) {
+      await saveCalendarConfig(`layer:${standaloneLayerId}`, { ...config, mode: patch.mode });
+    }
+    showToast(`✅ שכבת "${patch.icon} ${patch.title}" עודכנה!`);
   };
 
   const handleRemoveLayerPartner = async (standaloneLayerId: string, partnerId: string) => {
@@ -711,7 +808,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const handleDeleteStandaloneLayer = async (standaloneLayerId: string) => {
     await deleteStandaloneCalendarLayer(standaloneLayerId);
-    setSelectedLayerIds((prev) => prev.filter((id) => id !== `layer:${standaloneLayerId}`));
+    updateSelectedLayers((prev) => prev.filter((id) => id !== `layer:${standaloneLayerId}`));
+    if (manualHostId === `layer:${standaloneLayerId}`) setManualHostId(null);
     showToast('🗑️ שכבת היומן נמחקה.');
   };
 
@@ -908,6 +1006,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             visualSwapMode={visualSwapMode}
             swapFirstDate={swapFirstDate}
             swapSecondDate={swapSecondDate}
+            layerMetaMap={layerMetaMap}
           />
         </div>
       )}
@@ -938,6 +1037,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             visualSwapMode={visualSwapMode}
             swapFirstDate={swapFirstDate}
             swapSecondDate={swapSecondDate}
+            layerMetaMap={layerMetaMap}
           />
           <CalendarDayDrawer
             key={`week_day_${selectedDate}`}
@@ -949,6 +1049,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
             sharedSpaceOptions={sharedSpaceOptions}
             defaultTargetSpaceId={activeHostId || ''}
+            layerMetaMap={layerMetaMap}
             onAddEvent={handleAddCalendarEvent}
             onUpdateEvent={handleUpdateCalendarEvent}
             onDeleteEvent={handleDeleteCalendarEvent}
@@ -989,6 +1090,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
               sharedSpaceOptions={sharedSpaceOptions}
               defaultTargetSpaceId={activeHostId || ''}
+            layerMetaMap={layerMetaMap}
               onAddEvent={handleAddCalendarEvent}
               onUpdateEvent={handleUpdateCalendarEvent}
               onDeleteEvent={handleDeleteCalendarEvent}
@@ -1062,6 +1164,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 initialShowAddForm={daySheetAutoAdd}
                 sharedSpaceOptions={sharedSpaceOptions}
                 defaultTargetSpaceId={activeHostId || ''}
+            layerMetaMap={layerMetaMap}
                 onAddEvent={handleAddCalendarEvent}
                 onUpdateEvent={handleUpdateCalendarEvent}
                 onDeleteEvent={handleDeleteCalendarEvent}
@@ -1086,7 +1189,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           selectedLayerIds={selectedLayerIds}
           currentUserId={user?.id}
           onToggleLayer={(layerId) =>
-            setSelectedLayerIds((prev) =>
+            updateSelectedLayers((prev) =>
               prev.includes(layerId)
                 ? prev.length > 1
                   ? prev.filter((id) => id !== layerId)
@@ -1094,107 +1197,45 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 : [...prev, layerId]
             )
           }
-          onSelectAll={() => setSelectedLayerIds(layerDescriptors.map((l) => l.id))}
-          onSelectOnlyCurrent={() => setSelectedLayerIds(space?.id ? [space.id] : ['personal'])}
+          onSelectAll={() => updateSelectedLayers(layerDescriptors.map((l) => l.id))}
+          onSelectOnlyCurrent={() => updateSelectedLayers(space?.id ? [space.id] : ['personal'])}
           onCreateStandaloneLayer={handleCreateStandaloneLayer}
           onRemoveLayerPartner={handleRemoveLayerPartner}
           onDeleteStandaloneLayer={handleDeleteStandaloneLayer}
+          onOpenLayerSettings={(layerId) => {
+            // Ensure layer is checked and set it as the explicit settings target!
+            updateSelectedLayers((prev) => (prev.includes(layerId) ? prev : [...prev, layerId]));
+            setManualHostId(layerId);
+            setShowLayersDrawer(false);
+            setShowSettingsSheet(true);
+          }}
           onClose={() => setShowLayersDrawer(false)}
         />
       )}
 
-      {/* SETTINGS & MANAGEMENT ACTION SHEET (opened from Bottom Bar ⚙️ הגדרות) */}
-      {showSettingsSheet &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 999995,
-              background: 'rgba(15, 23, 42, 0.52)',
-              display: 'flex',
-              alignItems: 'flex-end',
-              justifyContent: 'center',
-              padding: '0.6rem',
-            }}
-            onClick={() => setShowSettingsSheet(false)}
-          >
-            <div
-              dir="rtl"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: '100%',
-                maxWidth: '420px',
-                background: '#ffffff',
-                borderRadius: '22px',
-                padding: '0.9rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.45rem',
-                boxShadow: '0 24px 60px rgba(15,23,42,0.34)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '0.4rem', borderBottom: '1px solid #e2e8f0' }}>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                    <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a' }}>⚙️ ניהול והגדרות לוח השנה</span>
-                    <span style={{ fontSize: '0.65rem', background: '#eef2ff', color: '#4338ca', borderRadius: '5px', padding: '1px 6px', fontWeight: 800 }}>
-                      {APP_VERSION}
-                    </span>
-                  </div>
-                  {activeHostLabel && (
-                    <div style={{ fontSize: '0.72rem', color: '#4f46e5', fontWeight: 800, marginTop: '2px' }}>
-                      שכבה פעילה: {activeHostLabel}
-                    </div>
-                  )}
-                </div>
-                <button type="button" onClick={() => setShowSettingsSheet(false)} style={{ border: 'none', background: '#f1f5f9', width: '28px', height: '28px', borderRadius: '50%', cursor: 'pointer' }}>✕</button>
-              </div>
-              {[
-                { icon: '⚙️', label: 'הגדרות משפחה, ילדים וימים קבועים', onClick: () => { setShowSettingsSheet(false); setShowSetupModal(true); } },
-                { icon: '🔄', label: `יומן החלפות ותיעוד${pendingSwapsCount > 0 ? ` (${pendingSwapsCount})` : ''}`, onClick: () => { setShowSettingsSheet(false); setShowSwapsDrawer(true); } },
-                { icon: '🏅', label: 'חוגים, חופשות ותקופות מיוחדות', onClick: () => { setShowSettingsSheet(false); setShowLifeDrawer(true); } },
-                {
-                  icon: '📅',
-                  label: 'החלפה לפי תאריכים (ידני / טווח)',
-                  onClick: () => {
-                    setShowSettingsSheet(false);
-                    const res = resolveDayCustody(selectedDate, effectiveConfig, swaps);
-                    setSwapModalState({
-                      fromParent: res.overallParent === 'parent_b' ? 'parent_b' : 'parent_a',
-                      initialDate: selectedDate,
-                    });
-                  },
-                },
-              ].map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.onClick}
-                  style={{
-                    padding: '0.68rem 0.8rem',
-                    borderRadius: '12px',
-                    border: '1px solid #e2e8f0',
-                    background: '#f8fafc',
-                    color: '#0f172a',
-                    fontWeight: 800,
-                    fontSize: '0.84rem',
-                    textAlign: 'right',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.55rem',
-                  }}
-                >
-                  <span>{item.icon}</span>
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>,
-          document.body
-        )}
+      {/* MODE-AWARE MULTI-LAYER SETTINGS SHEET (opened from Bottom Bar ⚙️ הגדרות or ⚙️ on any layer card) */}
+      {showSettingsSheet && (
+        <CalendarSettingsSheet
+          configurableLayers={configurableCheckedLayers}
+          activeHostId={activeHostId}
+          effectiveMode={effectiveConfig.mode}
+          pendingSwapsCount={pendingSwapsCount}
+          onSelectHostId={(hostId) => setManualHostId(hostId)}
+          onUpdateStandaloneLayer={handleUpdateStandaloneLayer}
+          onOpenFamilySetup={() => setShowSetupModal(true)}
+          onOpenSwapsDrawer={() => setShowSwapsDrawer(true)}
+          onOpenLifeDrawer={() => setShowLifeDrawer(true)}
+          onOpenManualSwap={() => {
+            const res = resolveDayCustody(selectedDate, effectiveConfig, swaps);
+            setSwapModalState({
+              fromParent: res.overallParent === 'parent_b' ? 'parent_b' : 'parent_a',
+              initialDate: selectedDate,
+            });
+          }}
+          onOpenLayersDrawer={() => setShowLayersDrawer(true)}
+          onClose={() => setShowSettingsSheet(false)}
+        />
+      )}
 
       {/* MODAL 1: FAMILY & VISUAL SCHEDULE SETUP */}
       {showSetupModal && (

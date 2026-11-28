@@ -189,6 +189,20 @@ export async function removePartnerFromCalendarLayer(
   }));
 }
 
+export async function updateStandaloneCalendarLayer(
+  layerId: string,
+  patch: Partial<Pick<StandaloneCalendarLayer, 'title' | 'icon' | 'color' | 'mode'>>
+): Promise<void> {
+  if (!layerId) return;
+  await updateDoc(
+    doc(db, 'calendar_layers', layerId),
+    sanitize({
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    })
+  );
+}
+
 export async function deleteStandaloneCalendarLayer(layerId: string): Promise<void> {
   await deleteDoc(doc(db, 'calendar_layers', layerId));
 }

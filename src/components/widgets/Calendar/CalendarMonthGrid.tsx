@@ -34,6 +34,7 @@ interface CalendarMonthGridProps {
   visualSwapMode?: boolean;
   swapFirstDate?: string | null;
   swapSecondDate?: string | null;
+  layerMetaMap?: Record<string, { title: string; color: string; icon: string }>;
 }
 
 export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
@@ -52,6 +53,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
   visualSwapMode = false,
   swapFirstDate = null,
   swapSecondDate = null,
+  layerMetaMap = {},
 }) => {
   const todayYMD = toYMD(new Date());
 
@@ -279,8 +281,33 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 )}
                 {resolutionDay?.activeSchoolBreak && <span title={resolutionDay.activeSchoolBreak.title}>🏖️</span>}
                 {birthdays.length > 0 && <span title="יום הולדת">🎂</span>}
-                {hasPrivateEvent && <span title="פריט אישי שלי">🔒</span>}
-                {hasSharedEvent && <span title="אירוע/משימה במרחב">📌</span>}
+                {(() => {
+                  const seenColors = new Set<string>();
+                  const dots: Array<{ color: string; title: string }> = [];
+                  dayEvents.forEach((ev) => {
+                    const key = ev.visibility === 'private' ? 'personal' : (ev.spaceId || 'shared');
+                    const meta = layerMetaMap[key];
+                    const col = meta?.color || (ev.visibility === 'private' ? '#7c3aed' : '#2563eb');
+                    if (!seenColors.has(col)) {
+                      seenColors.add(col);
+                      dots.push({ color: col, title: meta ? `${meta.icon} ${meta.title}` : (ev.visibility === 'private' ? 'אישי' : 'אירוע') });
+                    }
+                  });
+                  return dots.slice(0, 4).map((d, idx) => (
+                    <span
+                      key={idx}
+                      title={d.title}
+                      style={{
+                        width: '7px',
+                        height: '7px',
+                        borderRadius: '50%',
+                        background: d.color,
+                        display: 'inline-block',
+                        boxShadow: '0 0 0 1px rgba(255,255,255,0.85)',
+                      }}
+                    />
+                  ));
+                })()}
                 {hasActivity && <span title="חוג">🏅</span>}
               </div>
             </button>

@@ -30,6 +30,7 @@ interface CalendarWeekViewProps {
   visualSwapMode?: boolean;
   swapFirstDate?: string | null;
   swapSecondDate?: string | null;
+  layerMetaMap?: Record<string, { title: string; color: string; icon: string }>;
 }
 
 /**

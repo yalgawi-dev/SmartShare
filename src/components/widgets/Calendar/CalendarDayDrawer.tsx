@@ -34,6 +34,7 @@ interface CalendarDayDrawerProps {
   initialShowAddForm?: boolean;
   sharedSpaceOptions?: Array<{ id: string; title: string; icon?: string }>;
   defaultTargetSpaceId?: string;
+  layerMetaMap?: Record<string, { title: string; color: string; icon: string }>;
   onAddEvent: (ev: Omit<CalendarEventItem, 'id' | 'createdAt'>, targetSpaceId?: string) => Promise<void>;
   onUpdateEvent?: (ev: CalendarEventItem, patch: Partial<Omit<CalendarEventItem, 'id' | 'createdAt'>>) => Promise<void>;
   onDeleteEvent: (ev: CalendarEventItem) => Promise<void>;
@@ -79,6 +80,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   initialShowAddForm = false,
   sharedSpaceOptions,
   defaultTargetSpaceId,
+  layerMetaMap = {},
   onAddEvent,
   onUpdateEvent,
   onDeleteEvent,
@@ -870,6 +872,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             const isPrivate = ev.visibility === 'private';
             const hasConflict = conflictIds.has(ev.id);
             const isTask = ev.category === 'task';
+            const layerKey = isPrivate ? 'personal' : (ev.spaceId || '');
+            const layerMeta = layerKey ? layerMetaMap[layerKey] : undefined;
+            const accentColor = hasConflict ? '#ef4444' : (layerMeta?.color || meta.color);
             return (
               <div
                 key={ev.id}
@@ -878,7 +883,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   borderRadius: '12px',
                   background: hasConflict ? '#fef2f2' : isPrivate ? '#faf5ff' : '#ffffff',
                   border: hasConflict ? '1.5px solid #ef4444' : isPrivate ? '1px solid #d8b4fe' : '1px solid #e2e8f0',
-                  borderRight: `4px solid ${hasConflict ? '#ef4444' : meta.color}`,
+                  borderRight: `4px solid ${accentColor}`,
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -914,11 +919,16 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           fontWeight: 800,
                           padding: '1px 6px',
                           borderRadius: '999px',
-                          background: isPrivate ? '#ede9fe' : '#e0f2fe',
-                          color: isPrivate ? '#6d28d9' : '#0369a1',
+                          background: layerMeta ? `${layerMeta.color}18` : isPrivate ? '#ede9fe' : '#e0f2fe',
+                          color: layerMeta ? layerMeta.color : isPrivate ? '#6d28d9' : '#0369a1',
+                          border: layerMeta ? `1px solid ${layerMeta.color}38` : undefined,
                         }}
                       >
-                        {isPrivate ? '🔒 אישי שלי' : '🌐 משותף'}
+                        {isPrivate
+                          ? '🔒 אישי שלי'
+                          : layerMeta
+                            ? `${layerMeta.icon} ${layerMeta.title}`
+                            : '🌐 משותף'}
                       </span>
                       {hasConflict && (
                         <span style={{ fontSize: '0.64rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: '#ef4444', color: '#ffffff' }}>

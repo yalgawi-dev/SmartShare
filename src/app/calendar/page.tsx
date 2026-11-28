@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { SmartCalendarWidget } from '@/components/widgets/Calendar/SmartCalendarWidget';
@@ -10,10 +10,20 @@ import { APP_VERSION } from '@/constants/version';
  * Standalone Master Calendar Page (`/calendar`)
  * Works 100% independently — even if the user has ZERO spaces!
  * Automatically merges the user's Private Personal Calendar (`🔒 אישי שלי`)
- * with ALL spaces where `smart_calendar` is enabled (including full Parenting/Custody coloring & swaps).
+ * with ALL standalone Calendar Layers & Space calendars.
  */
 export default function StandaloneCalendarPage() {
   const { spaces } = useSpaces() as any;
+  const [isParentingMode, setIsParentingMode] = useState(false);
+
+  useEffect(() => {
+    const onModeChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ isParenting?: boolean }>).detail;
+      setIsParentingMode(Boolean(detail?.isParenting));
+    };
+    window.addEventListener('smartshare:calendar_mode_change', onModeChange);
+    return () => window.removeEventListener('smartshare:calendar_mode_change', onModeChange);
+  }, []);
 
   const allCalendarSpaces = useMemo(
     () =>
@@ -197,25 +207,47 @@ export default function StandaloneCalendarPage() {
         </div>
 
         <div style={{ display: 'flex', flex: 1, justifyContent: 'space-evenly', alignItems: 'center' }}>
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_toggle_swap'))}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              padding: '0.4rem 0.25rem',
-              borderRadius: '14px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '0.15rem',
-              cursor: 'pointer',
-              color: '#0284c7',
-            }}
-          >
-            <span style={{ fontSize: '1.2rem' }}>🔄</span>
-            <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>החלף יום</span>
-          </button>
+          {isParentingMode ? (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_toggle_swap'))}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                padding: '0.4rem 0.25rem',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.15rem',
+                cursor: 'pointer',
+                color: '#0284c7',
+              }}
+            >
+              <span style={{ fontSize: '1.2rem' }}>🔄</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>החלף יום</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_go_today'))}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                padding: '0.4rem 0.25rem',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.15rem',
+                cursor: 'pointer',
+                color: '#0284c7',
+              }}
+            >
+              <span style={{ fontSize: '1.2rem' }}>📅</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>היום</span>
+            </button>
+          )}
 
           <button
             type="button"

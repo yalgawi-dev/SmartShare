@@ -36,6 +36,7 @@ interface CalendarLayersDrawerProps {
   }) => Promise<void>;
   onRemoveLayerPartner?: (standaloneLayerId: string, partnerId: string) => Promise<void>;
   onDeleteStandaloneLayer?: (standaloneLayerId: string) => Promise<void>;
+  onOpenLayerSettings?: (layerId: string) => void;
   onClose: () => void;
 }
 
@@ -55,6 +56,7 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   onCreateStandaloneLayer,
   onRemoveLayerPartner,
   onDeleteStandaloneLayer,
+  onOpenLayerSettings,
   onClose,
 }) => {
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -415,6 +417,28 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                   </label>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexShrink: 0 }}>
+                    {!layer.isPersonal && onOpenLayerSettings && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenLayerSettings(layer.id)}
+                        title={`הגדרות ${layer.title}`}
+                        style={{
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#334155',
+                          borderRadius: '8px',
+                          width: '28px',
+                          height: '26px',
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        ⚙️
+                      </button>
+                    )}
                     {layer.isStandalone && (
                       <button
                         type="button"
