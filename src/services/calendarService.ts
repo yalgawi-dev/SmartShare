@@ -36,11 +36,24 @@ function sanitize<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
 }
 
+/**
+ * Resolves a calendar hostId to its Firestore root collection (100% DRY — Rule 4):
+ * - `'layer:<layerId>'` -> `calendar_layers/{layerId}` (100% standalone, zero Space dependency!)
+ * - `'<spaceId>'`       -> `spaces/{spaceId}` (Space-hosted calendar)
+ */
+function getCalendarRoot(hostId: string): { col: 'calendar_layers' | 'spaces'; id: string } {
+  if (hostId.startsWith('layer:')) {
+    return { col: 'calendar_layers', id: hostId.slice('layer:'.length) };
+  }
+  return { col: 'spaces', id: hostId };
+}
+
 export function subscribeCalendarConfig(
-  spaceId: string,
+  hostId: string,
   onUpdate: (config: SmartCalendarConfig | null) => void
 ): () => void {
-  const ref = doc(db, 'spaces', spaceId, 'smartCalendar', 'config');
+  const { col, id } = getCalendarRoot(hostId);
+  const ref = doc(db, col, id, 'smartCalendar', 'config');
   return onSnapshot(
     ref,
     (snap) => {
@@ -79,10 +92,11 @@ export function subscribeCalendarEvents(
 }
 
 export function subscribeCalendarSwaps(
-  spaceId: string,
+  hostId: string,
   onUpdate: (swaps: SwapRequestItem[]) => void
 ): () => void {
-  const colRef = collection(db, 'spaces', spaceId, 'smartCalendarSwaps');
+  const { col, id } = getCalendarRoot(hostId);
+  const colRef = collection(db, col, id, 'smartCalendarSwaps');
   return onSnapshot(
     colRef,
     (snap) => {
@@ -103,10 +117,11 @@ export function subscribeCalendarSwaps(
 // ============================================================
 
 export async function saveCalendarConfig(
-  spaceId: string,
+  hostId: string,
   config: SmartCalendarConfig
 ): Promise<void> {
-  const ref = doc(db, 'spaces', spaceId, 'smartCalendar', 'config');
+  const { col, id } = getCalendarRoot(hostId);
+  const ref = doc(db, col, id, 'smartCalendar', 'config');
   await setDoc(
     ref,
     sanitize({ ...config, updatedAt: new Date().toISOString() }),
@@ -218,27 +233,29 @@ export async function updateCalendarEvent(
 }
 
 export async function requestCustodySwap(
-  spaceId: string,
+  hostId: string,
   swapInput: Omit<SwapRequestItem, 'id' | 'createdAt'>
 ): Promise<SwapRequestItem> {
+  const { col, id: rootId } = getCalendarRoot(hostId);
   const id = `cal_sw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const item: SwapRequestItem = {
     ...swapInput,
     id,
     createdAt: new Date().toISOString(),
   };
-  await setDoc(doc(db, 'spaces', spaceId, 'smartCalendarSwaps', id), sanitize(item));
+  await setDoc(doc(db, col, rootId, 'smartCalendarSwaps', id), sanitize(item));
   return item;
 }
 
 export async function respondToCustodySwap(
-  spaceId: string,
+  hostId: string,
   swapId: string,
   status: 'approved' | 'declined',
   respondedBy: string,
   responseNote?: string
 ): Promise<void> {
-  await updateDoc(doc(db, 'spaces', spaceId, 'smartCalendarSwaps', swapId), {
+  const { col, id: rootId } = getCalendarRoot(hostId);
+  await updateDoc(doc(db, col, rootId, 'smartCalendarSwaps', swapId), {
     status,
     respondedBy,
     respondedAt: new Date().toISOString(),
@@ -246,8 +263,9 @@ export async function respondToCustodySwap(
   });
 }
 
-export async function deleteSwapRequest(spaceId: string, swapId: string): Promise<void> {
-  await deleteDoc(doc(db, 'spaces', spaceId, 'smartCalendarSwaps', swapId));
+export async function deleteSwapRequest(hostId: string, swapId: string): Promise<void> {
+  const { col, id: rootId } = getCalendarRoot(hostId);
+  await deleteDoc(doc(db, col, rootId, 'smartCalendarSwaps', swapId));
 }
 
 export async function addSpecialPeriod(

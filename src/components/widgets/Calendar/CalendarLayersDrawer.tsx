@@ -50,9 +50,8 @@ const LAYER_SWATCHES = ['#4f46e5', '#059669', '#db2777', '#ea580c', '#0284c7', '
 export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   layers,
   selectedLayerIds,
+  currentUserId,
   onToggleLayer,
-  onSelectAll,
-  onSelectOnlyCurrent,
   onCreateStandaloneLayer,
   onRemoveLayerPartner,
   onDeleteStandaloneLayer,
@@ -69,7 +68,7 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
 
   if (typeof document === 'undefined') return null;
 
-  const allSelected = layers.length > 0 && layers.every((l) => selectedLayerIds.includes(l.id));
+  const validSelectedCount = layers.filter((l) => selectedLayerIds.includes(l.id)).length;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,79 +180,51 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
           </button>
         </div>
 
-        {/* Quick Select + Add New Standalone Layer */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', padding: '0.7rem 1rem 0.2rem' }}>
-          <div style={{ display: 'flex', gap: '0.45rem' }}>
-            <button
-              type="button"
-              onClick={onSelectAll}
-              style={{
-                flex: 1,
-                padding: '0.46rem 0.6rem',
-                borderRadius: '10px',
-                border: allSelected ? '2px solid #4f46e5' : '1px solid #cbd5e1',
-                background: allSelected ? '#eef2ff' : '#f8fafc',
-                color: allSelected ? '#3730a3' : '#334155',
-                fontSize: '0.75rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              ✨ בחר הכל (יומן-על)
-            </button>
-            <button
-              type="button"
-              onClick={onSelectOnlyCurrent}
-              style={{
-                flex: 1,
-                padding: '0.46rem 0.6rem',
-                borderRadius: '10px',
-                border: '1px solid #cbd5e1',
-                background: '#f8fafc',
-                color: '#334155',
-                fontSize: '0.75rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              🎯 התמקד בשכבה ראשית
-            </button>
-          </div>
-
-          {onCreateStandaloneLayer && (
+        {/* Add New Standalone Layer Action */}
+        {onCreateStandaloneLayer && (
+          <div style={{ padding: '0.65rem 1rem 0.2rem' }}>
             <button
               type="button"
               onClick={() => setShowCreateForm((v) => !v)}
               style={{
                 width: '100%',
-                padding: '0.52rem 0.75rem',
+                padding: '0.56rem 0.75rem',
                 borderRadius: '11px',
                 border: '1.5px dashed #4f46e5',
                 background: showCreateForm ? '#e0e7ff' : '#eef2ff',
                 color: '#3730a3',
-                fontSize: '0.8rem',
+                fontSize: '0.82rem',
                 fontWeight: 900,
                 cursor: 'pointer',
               }}
             >
-              {showCreateForm ? '✕ סגור טופס שכבה חדשה' : '➕ צור שכבת יומן עצמאית חדשה (ללא תלות במרחב)'}
+              {showCreateForm ? '← חזור לרשימת השכבות' : '➕ צור שכבת יומן עצמאית חדשה'}
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
-        {/* Inline New Standalone Layer Creator */}
-        {showCreateForm && (
+        {/* Scrollable Body: either Clean Create Form OR Layers Checklist + Per-Layer Partners */}
+        <div
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            padding: '0.65rem 1rem 1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.55rem',
+          }}
+        >
+        {showCreateForm ? (
           <form
             onSubmit={handleCreate}
             style={{
-              margin: '0.4rem 1rem 0.2rem',
-              padding: '0.75rem',
+              padding: '0.85rem',
               borderRadius: '14px',
               background: '#f8fafc',
               border: '1.5px solid #c7d2fe',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.55rem',
+              gap: '0.65rem',
             }}
           >
             <input
@@ -368,32 +339,23 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
               {creating ? '⏳ יוצר שכבה...' : '✅ צור שכבת יומן'}
             </button>
           </form>
-        )}
-
-        {/* Layers Checklist + Per-Layer Partners Management */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '0.7rem 1rem 1rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.55rem',
-          }}
-        >
-          {layers.map((layer) => {
+        ) : (
+          layers.map((layer) => {
             const checked = selectedLayerIds.includes(layer.id);
             const isPartnersOpen = expandedPartnersLayerId === layer.id;
             const partnersList = layer.members || [];
+            const externalPartners = partnersList.filter(
+              (m) => m.role !== 'owner' && m.id !== currentUserId
+            );
 
             return (
               <div
                 key={layer.id}
                 style={{
+                  flexShrink: 0,
                   borderRadius: '14px',
                   border: checked ? `2px solid ${layer.color}` : '1.5px solid #e2e8f0',
                   background: checked ? `${layer.color}0d` : '#ffffff',
-                  overflow: 'hidden',
                   transition: 'all 0.14s ease',
                 }}
               >
@@ -468,7 +430,9 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                           cursor: 'pointer',
                         }}
                       >
-                        👥 שותפים ({partnersList.length})
+                        {externalPartners.length > 0
+                          ? `👥 שותפים (${externalPartners.length})`
+                          : '👥 הזמן שותף'}
                       </button>
                     )}
                     <span
@@ -494,6 +458,7 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                       padding: '0.6rem 0.82rem 0.72rem',
                       borderTop: '1px dashed #cbd5e1',
                       background: '#f8fafc',
+                      borderRadius: '0 0 12px 12px',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.45rem',
@@ -607,29 +572,32 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                 )}
               </div>
             );
-          })}
+          })
+        )}
         </div>
 
         {/* Done Button */}
-        <div style={{ padding: '0.7rem 1rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc' }}>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              width: '100%',
-              padding: '0.68rem',
-              borderRadius: '12px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-              color: '#ffffff',
-              fontWeight: 900,
-              fontSize: '0.88rem',
-              cursor: 'pointer',
-            }}
-          >
-            ✓ הצג {selectedLayerIds.length} שכבות נבחרות
-          </button>
-        </div>
+        {!showCreateForm && (
+          <div style={{ padding: '0.7rem 1rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc' }}>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                width: '100%',
+                padding: '0.68rem',
+                borderRadius: '12px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+              }}
+            >
+              ✓ הצג {validSelectedCount} שכבות נבחרות
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body

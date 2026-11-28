@@ -220,7 +220,32 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return calendarSpaces.find((s) => s.id === firstCheckedId) || null;
   }, [space, activeSpaceLayerIds, calendarSpaces]);
 
-  const activeHostSpaceId = activeHostSpace?.id || null;
+  // Standalone layer driving custody settings / swaps when operating in the Central Calendar (ZERO Space dependency!)
+  const activeHostStandaloneLayer = useMemo(() => {
+    const checkedStandalone = standaloneLayers.filter((l) => activeStandaloneLayerIds.includes(l.id));
+    if (checkedStandalone.length === 0) return null;
+    // Prefer a standalone co-parenting layer if checked, otherwise the first checked standalone layer
+    return checkedStandalone.find((l) => l.mode === 'parenting') || checkedStandalone[0];
+  }, [standaloneLayers, activeStandaloneLayerIds]);
+
+  // Unified host ID: supports BOTH standalone layers ('layer:<id>') AND Spaces ('<spaceId>')!
+  const activeHostId = useMemo(() => {
+    // Inside a specific Space with that Space checked -> host is that Space
+    if (space?.id && activeSpaceLayerIds.includes(space.id)) return space.id;
+    // In Central Calendar -> standalone layers are first-class hosts (no Space required!)
+    if (activeHostStandaloneLayer) return `layer:${activeHostStandaloneLayer.id}`;
+    return activeHostSpace?.id || null;
+  }, [space?.id, activeSpaceLayerIds, activeHostStandaloneLayer, activeHostSpace?.id]);
+
+  const activeHostLabel = useMemo(() => {
+    if (activeHostId?.startsWith('layer:') && activeHostStandaloneLayer) {
+      return `${activeHostStandaloneLayer.icon} ${activeHostStandaloneLayer.title}`;
+    }
+    if (activeHostSpace) {
+      return `${activeHostSpace.icon || '📅'} ${activeHostSpace.title || 'מרחב'}`;
+    }
+    return null;
+  }, [activeHostId, activeHostStandaloneLayer, activeHostSpace]);
 
   // 3-Month Sliding Window around current viewMonth (saves 90%+ Firestore reads, slides seamlessly to any month/year!)
   const slidingDateRange = useMemo(() => {
@@ -233,47 +258,60 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   }, [viewYear, viewMonth]);
 
   const firstPartner = useMemo(() => {
+    if (activeHostId?.startsWith('layer:') && activeHostStandaloneLayer) {
+      const partner = (activeHostStandaloneLayer.members || []).find(
+        (m) => m && m.id !== user?.id && m.role !== 'owner'
+      );
+      return partner ? { name: partner.name, userId: partner.id } : null;
+    }
     const members = (activeHostSpace?.members || []).filter(
       (m: any) => m && m.userId && m.userId !== user?.id && m.isActive !== false && m.status !== 'removed'
     );
     return members[0] || null;
-  }, [activeHostSpace?.members, user?.id]);
+  }, [activeHostId, activeHostStandaloneLayer, activeHostSpace?.members, user?.id]);
 
   const effectiveConfig: SmartCalendarConfig = useMemo(() => {
-    if (!activeHostSpaceId) {
-      // Pure Personal Calendar Mode (no space layer selected -> clean calendar without parent coloring!)
+    if (!activeHostId) {
+      // Pure Personal Calendar Mode (no standalone/space layer selected -> clean calendar without parent coloring!)
       return {
         ...createDefaultCalendarConfig(user?.realName || 'אני', user?.id),
         mode: 'general',
       };
     }
     if (config) return config;
-    return createDefaultCalendarConfig(
+    const baseCfg = createDefaultCalendarConfig(
       user?.realName || 'אני',
       user?.id,
       firstPartner?.name || 'הורה ב׳',
       firstPartner?.userId
     );
-  }, [activeHostSpaceId, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId]);
+    if (activeHostId.startsWith('layer:') && activeHostStandaloneLayer) {
+      return {
+        ...baseCfg,
+        mode: activeHostStandaloneLayer.mode,
+      };
+    }
+    return baseCfg;
+  }, [activeHostId, activeHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId]);
 
-  // Subscribe to active host space config + swaps
+  // Subscribe to active host (standalone layer OR space) config + swaps
   useEffect(() => {
-    if (!activeHostSpaceId) {
+    if (!activeHostId) {
       setConfig(null);
       setSwaps([]);
       setLoaded(true);
       return;
     }
-    const unsubConfig = subscribeCalendarConfig(activeHostSpaceId, (cfg) => {
+    const unsubConfig = subscribeCalendarConfig(activeHostId, (cfg) => {
       setConfig(cfg);
       setLoaded(true);
     });
-    const unsubSwaps = subscribeCalendarSwaps(activeHostSpaceId, setSwaps);
+    const unsubSwaps = subscribeCalendarSwaps(activeHostId, setSwaps);
     return () => {
       unsubConfig();
       unsubSwaps();
     };
-  }, [activeHostSpaceId]);
+  }, [activeHostId]);
 
   // Subscribe to events for EVERY checked space layer (3-month sliding window!)
   useEffect(() => {
@@ -374,7 +412,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       },
     ];
     standaloneLayers.forEach((lay) => {
-      const pNames = (lay.members || []).map((m) => m.name).filter(Boolean);
+      // Only count actual invited partners — never count the owner himself as a "partner"
+      const pNames = (lay.members || [])
+        .filter((m) => m && m.role !== 'owner' && m.id !== user?.id)
+        .map((m) => m.name)
+        .filter(Boolean);
       list.push({
         id: `layer:${lay.id}`,
         title: lay.title,
@@ -392,7 +434,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     });
     calendarSpaces.forEach((sp, idx) => {
       const partners = (sp.members || [])
-        .filter((m: any) => m && m.isActive !== false && m.status !== 'removed')
+        .filter((m: any) => m && m.userId !== user?.id && m.isActive !== false && m.status !== 'removed')
         .map((m: any) => m.name || m.realName)
         .filter(Boolean);
       list.push({
@@ -468,35 +510,35 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   };
 
   const handleSaveConfig = async (next: SmartCalendarConfig) => {
-    if (!activeHostSpaceId) {
-      showToast('במצב אישי טהור אין צורך בהגדרת הורות — כדי להוסיף שכבת הורות/מרחב פתח מרחב עם לוח שנה.');
+    if (!activeHostId) {
+      showToast('במצב אישי טהור אין הגדרות הורות — צור שכבה עצמאית ב-📚 שכבות כדי להגדיר הורות והחלפות.');
       return;
     }
-    await saveCalendarConfig(activeHostSpaceId, next);
+    await saveCalendarConfig(activeHostId, next);
     showToast('✅ הגדרות לוח השנה נשמרו והלוח עודכן!');
   };
 
   const handleToggleBagItem = async (bagId: string) => {
-    if (!activeHostSpaceId) return;
+    if (!activeHostId) return;
     const nextBag = (effectiveConfig.handoverBag || []).map((b) =>
       b.id === bagId ? { ...b, checked: !b.checked } : b
     );
-    await saveCalendarConfig(activeHostSpaceId, { ...effectiveConfig, handoverBag: nextBag });
+    await saveCalendarConfig(activeHostId, { ...effectiveConfig, handoverBag: nextBag });
   };
 
   const handleAddBagItem = async (label: string) => {
-    if (!activeHostSpaceId) return;
+    if (!activeHostId) return;
     const nextBag = [
       ...(effectiveConfig.handoverBag || []),
       { id: `bag_${Date.now()}`, label, checked: false },
     ];
-    await saveCalendarConfig(activeHostSpaceId, { ...effectiveConfig, handoverBag: nextBag });
+    await saveCalendarConfig(activeHostId, { ...effectiveConfig, handoverBag: nextBag });
   };
 
   const handleRemoveBagItem = async (bagId: string) => {
-    if (!activeHostSpaceId) return;
+    if (!activeHostId) return;
     const nextBag = (effectiveConfig.handoverBag || []).filter((b) => b.id !== bagId);
-    await saveCalendarConfig(activeHostSpaceId, { ...effectiveConfig, handoverBag: nextBag });
+    await saveCalendarConfig(activeHostId, { ...effectiveConfig, handoverBag: nextBag });
   };
 
   // Horizontal Swipe Gesture for Month / Week / Day navigation (RTL natural swipe!)
@@ -546,8 +588,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   };
 
   const handleConfirmVisualSwap = async () => {
-    if (!swapFirstDate || !activeHostSpaceId) {
-      showToast('כדי לבצע החלפת ימים יש לסמן שכבת מרחב הורות ב-📚 שכבות.');
+    if (!swapFirstDate || !activeHostId) {
+      showToast('כדי לבצע החלפת ימים יש לסמן שכבת יומן ב-📚 שכבות.');
       return;
     }
     setVisualSwapSaving(true);
@@ -557,7 +599,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       const toParent: ParentRole = fromParent === 'parent_a' ? 'parent_b' : 'parent_a';
       const isTwoWay = Boolean(swapSecondDate);
 
-      await requestCustodySwap(activeHostSpaceId, {
+      await requestCustodySwap(activeHostId, {
         type: isTwoWay ? 'two_way' : 'one_time',
         targetDate: swapFirstDate,
         endDate: swapFirstDate,
@@ -597,7 +639,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     ev: Omit<CalendarEventItem, 'id' | 'createdAt'>,
     targetLayerId?: string
   ) => {
-    const destId = targetLayerId || sharedSpaceOptions[0]?.id || activeHostSpaceId;
+    const destId = targetLayerId || sharedSpaceOptions[0]?.id || activeHostId;
     if ((ev.visibility === 'private' || !destId) && user?.id) {
       await createPersonalCalendarEvent(user.id, { ...ev, visibility: 'private' });
       showToast('🔒 נשמר ביומן האישי שלך בלבד!');
@@ -620,7 +662,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
       await updateLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, patch);
     } else {
-      await updateCalendarEvent(activeHostSpaceId || '', user?.id || 'me', ev, patch);
+      await updateCalendarEvent(activeHostSpace?.id || '', user?.id || 'me', ev, patch);
     }
     showToast('✅ הפרטים עודכנו ונשמרו ביומן!');
   };
@@ -630,8 +672,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       await deletePersonalCalendarEvent(user.id, ev.id);
     } else if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
       await deleteLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id);
-    } else if (activeHostSpaceId) {
-      await deleteCalendarEvent(activeHostSpaceId, ev.id);
+    } else if (activeHostSpace?.id) {
+      await deleteCalendarEvent(activeHostSpace.id, ev.id);
     }
   };
 
@@ -639,7 +681,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
       await updateLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, { completed });
     } else {
-      await toggleCalendarEventCompleted(activeHostSpaceId || '', user?.id || 'me', ev, completed);
+      await toggleCalendarEventCompleted(activeHostSpace?.id || '', user?.id || 'me', ev, completed);
     }
   };
 
@@ -733,8 +775,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         </div>
       )}
 
-      {/* Subtle 1-Line First-Time Setup Nudge (only if activeHostSpaceId exists and is unconfigured) */}
-      {loaded && activeHostSpaceId && !config && (
+      {/* Subtle 1-Line First-Time Setup Nudge (only if activeHostId exists and is unconfigured in parenting mode) */}
+      {loaded && activeHostId && !config && effectiveConfig.mode === 'parenting' && (
         <button
           type="button"
           onClick={() => setShowSetupModal(true)}
@@ -906,7 +948,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             currentUserId={user?.id || 'me'}
             defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
             sharedSpaceOptions={sharedSpaceOptions}
-            defaultTargetSpaceId={activeHostSpaceId || ''}
+            defaultTargetSpaceId={activeHostId || ''}
             onAddEvent={handleAddCalendarEvent}
             onUpdateEvent={handleUpdateCalendarEvent}
             onDeleteEvent={handleDeleteCalendarEvent}
@@ -946,7 +988,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               currentUserId={user?.id || 'me'}
               defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
               sharedSpaceOptions={sharedSpaceOptions}
-              defaultTargetSpaceId={activeHostSpaceId || ''}
+              defaultTargetSpaceId={activeHostId || ''}
               onAddEvent={handleAddCalendarEvent}
               onUpdateEvent={handleUpdateCalendarEvent}
               onDeleteEvent={handleDeleteCalendarEvent}
@@ -1019,7 +1061,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
                 initialShowAddForm={daySheetAutoAdd}
                 sharedSpaceOptions={sharedSpaceOptions}
-                defaultTargetSpaceId={activeHostSpaceId || ''}
+                defaultTargetSpaceId={activeHostId || ''}
                 onAddEvent={handleAddCalendarEvent}
                 onUpdateEvent={handleUpdateCalendarEvent}
                 onDeleteEvent={handleDeleteCalendarEvent}
@@ -1094,11 +1136,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '0.4rem', borderBottom: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a' }}>⚙️ ניהול והגדרות לוח השנה</span>
-                  <span style={{ fontSize: '0.65rem', background: '#eef2ff', color: '#4338ca', borderRadius: '5px', padding: '1px 6px', fontWeight: 800 }}>
-                    {APP_VERSION}
-                  </span>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a' }}>⚙️ ניהול והגדרות לוח השנה</span>
+                    <span style={{ fontSize: '0.65rem', background: '#eef2ff', color: '#4338ca', borderRadius: '5px', padding: '1px 6px', fontWeight: 800 }}>
+                      {APP_VERSION}
+                    </span>
+                  </div>
+                  {activeHostLabel && (
+                    <div style={{ fontSize: '0.72rem', color: '#4f46e5', fontWeight: 800, marginTop: '2px' }}>
+                      שכבה פעילה: {activeHostLabel}
+                    </div>
+                  )}
                 </div>
                 <button type="button" onClick={() => setShowSettingsSheet(false)} style={{ border: 'none', background: '#f1f5f9', width: '28px', height: '28px', borderRadius: '50%', cursor: 'pointer' }}>✕</button>
               </div>
@@ -1167,8 +1216,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           currentUserName={user?.realName || 'הורה'}
           onClose={() => setSwapModalState(null)}
           onSubmit={async (payload) => {
-            if (!activeHostSpaceId) return;
-            await requestCustodySwap(activeHostSpaceId, payload);
+            if (!activeHostId) {
+              showToast('כדי לבצע החלפת ימים יש לבחור שכבת יומן ב-📚 שכבות.');
+              return;
+            }
+            await requestCustodySwap(activeHostId, payload);
             showToast('🔄 ההחלפה נשמרה ועודכנה בלוח!');
           }}
         />
@@ -1216,11 +1268,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.35rem' }}>
                           {sw.status === 'pending' && (
                             <>
-                              <button type="button" onClick={() => activeHostSpaceId && respondToCustodySwap(activeHostSpaceId, sw.id, 'approved', user?.id || 'me')} style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}>✅ אשר</button>
-                              <button type="button" onClick={() => activeHostSpaceId && respondToCustodySwap(activeHostSpaceId, sw.id, 'declined', user?.id || 'me')} style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#ef4444', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}>❌ סרב</button>
+                              <button type="button" onClick={() => activeHostId && respondToCustodySwap(activeHostId, sw.id, 'approved', user?.id || 'me')} style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}>✅ אשר</button>
+                              <button type="button" onClick={() => activeHostId && respondToCustodySwap(activeHostId, sw.id, 'declined', user?.id || 'me')} style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#ef4444', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}>❌ סרב</button>
                             </>
                           )}
-                          <button type="button" onClick={() => activeHostSpaceId && deleteSwapRequest(activeHostSpaceId, sw.id)} style={{ padding: '0.28rem 0.55rem', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: '0.72rem', cursor: 'pointer' }}>מחק</button>
+                          <button type="button" onClick={() => activeHostId && deleteSwapRequest(activeHostId, sw.id)} style={{ padding: '0.28rem 0.55rem', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: '0.72rem', cursor: 'pointer' }}>מחק</button>
                         </div>
                       </div>
                     );
