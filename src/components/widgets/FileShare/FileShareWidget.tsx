@@ -2589,27 +2589,35 @@ export function FileShareWidget({
       )}
 
       {/* SHARE, RECIPIENTS & GROUPS HUB MODAL */}
-      {showShareHub && (
-        <ShareHubModal
-          isOpen={showShareHub}
-          onClose={() => setShowShareHub(false)}
-          spaceTitle={space?.title || 'מרחב שיתוף'}
-          items={activeItems || []}
-          onOpenItemShare={(targetItem) => setActiveShareItem(targetItem)}
-          onPreviewFile={(fileObj, contained) => {
-            const list = (contained && contained.length > 0 ? contained : [fileObj]).map((f) => ({
-              id: f.id,
-              url: f.url || '',
-              title: f.name,
-              type: f.fileType || (f.url?.toLowerCase().includes('.pdf') ? 'pdf' : 'image'),
-              thumbnailUrl: f.thumbnailUrl,
-              pages: f.pages
-            }));
-            const idx = list.findIndex((d) => d.id === fileObj.id);
-            setPreviewState({ docs: list, index: idx >= 0 ? idx : 0 });
-          }}
-        />
-      )}
+      {showShareHub && (() => {
+        const wallRootItem = allItems.find(
+          (i) => i.id === '__root_wall__' || i.id === `wall_${space.id}`
+        );
+        return (
+          <ShareHubModal
+            isOpen={showShareHub}
+            onClose={() => setShowShareHub(false)}
+            spaceId={space?.id || ''}
+            spaceTitle={space?.title || 'מרחב שיתוף'}
+            items={activeItems || []}
+            wallShareItem={wallRootItem}
+            wallShareConfig={wallRootItem?.shareLink}
+            onOpenItemShare={(targetItem) => setActiveShareItem(targetItem)}
+            onPreviewFile={(fileObj, contained) => {
+              const list = (contained && contained.length > 0 ? contained : [fileObj]).map((f) => ({
+                id: f.id,
+                url: f.url || '',
+                title: f.name,
+                type: f.fileType || (f.url?.toLowerCase().includes('.pdf') ? 'pdf' : 'image'),
+                thumbnailUrl: f.thumbnailUrl,
+                pages: f.pages
+              }));
+              const idx = list.findIndex((d) => d.id === fileObj.id);
+              setPreviewState({ docs: list, index: idx >= 0 ? idx : 0 });
+            }}
+          />
+        );
+      })()}
 
       {/* FLOATING ACTION FEEDBACK TOAST */}
       {saveFeedbackToast && (

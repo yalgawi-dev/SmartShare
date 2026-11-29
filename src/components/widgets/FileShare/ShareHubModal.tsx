@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { useAuth } from '@/app/context/AuthContext';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { buildWhatsAppShareUrl, type FileShareItem, type RecipientRole, type RecipientShareLink } from '@/utils/fileShareUtils';
@@ -18,6 +20,7 @@ import { buildPersonalHebrewShareMessage } from '@/utils/shareMessageFormatter';
 interface ShareHubModalProps {
   isOpen: boolean;
   onClose: () => void;
+  spaceId: string;
   spaceTitle: string;
   items: FileShareItem[];
   wallShareConfig?: any;
@@ -30,12 +33,41 @@ interface AggregatedPersonShare {
   key: string;
   name: string;
   phone?: string;
+  profession?: string;
   role?: RecipientRole;
   totalViews: number;
+  totalDurationSeconds: number;
+  lastViewedAt?: number;
   entries: Array<{
     item: FileShareItem;
     recipient: RecipientShareLink;
   }>;
+}
+
+function formatDurationHebrew(seconds?: number): string {
+  const s = Math.max(0, Math.round(Number(seconds || 0)));
+  if (s === 0) return '';
+  if (s < 60) return `${s} שנ׳`;
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  if (mins < 60) return rem > 0 ? `${mins} דק׳ ${rem} שנ׳` : `${mins} דק׳`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hrs} שע׳ ${remMins} דק׳` : `${hrs} שע׳`;
+}
+
+function formatLastSeen(ts?: number): string {
+  if (!ts || !Number.isFinite(ts)) return '';
+  try {
+    return new Date(ts).toLocaleString('he-IL', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
 }
 
 const GROUP_ICONS = ['🏗️', '📐', '🏠', '🤝', '⚡', '⭐'];
@@ -43,6 +75,7 @@ const GROUP_ICONS = ['🏗️', '📐', '🏠', '🤝', '⚡', '⭐'];
 export const ShareHubModal: React.FC<ShareHubModalProps> = ({
   isOpen,
   onClose,
+  spaceId,
   spaceTitle,
   items,
   wallShareConfig,
@@ -54,6 +87,8 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
   const [activeTab, setActiveTab] = useState<'people' | 'directory' | 'items'>('people');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [liveShareDocs, setLiveShareDocs] = useState<any[]>([]);
+  const [loadingLive, setLoadingLive] = useState(false);
 
   // Permanent Address Book & Groups state
   const [directory, setDirectory] = useState<SavedShareDirectory>({ contacts: [], groups: [], updatedAt: 0 });
@@ -69,25 +104,170 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
   useHardwareBack(isOpen, onClose, 'share_hub_modal');
 
   useEffect(() => {
-    if (!isOpen || !user?.id) return;
-    loadSavedShareDirectory(user.id).then(setDirectory).catch(() => {});
-  }, [isOpen, user?.id]);
+    if (!isOpen) return;
+    if (user?.id) {
+      loadSavedShareDirectory(user.id).then(setDirectory).catch(() => {});
+    }
+    if (!spaceId) return;
+    let cancelled = false;
+    setLoadingLive(true);
+    getDocs(query(collection(db, 'shared_links'), where('spaceId', '==', spaceId)))
+      .then((snap) => {
+        if (cancelled) return;
+        const docs = snap.docs.map((d) => ({ token: d.id, ...(d.data() as any) }));
+        setLiveShareDocs(docs);
+      })
+      .catch((err) => {
+        console.warn('[ShareHubModal] live shared_links fetch warning:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingLive(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, user?.id, spaceId]);
 
-  // Collect all shareable items (wall + folders + files) that have shareLink
+  // Merge live Firestore `shared_links` docs with local `items` + `wallShareItem` so 100% of shares & real-time stats appear!
   const allSharedItems = useMemo(() => {
-    const list: FileShareItem[] = [];
+    const byItemId = new Map<string, FileShareItem>();
+    const localItemsById = new Map<string, FileShareItem>();
+    for (const it of items || []) {
+      if (it?.id) localItemsById.set(it.id, it);
+    }
+
+    const ensureItem = (itemId: string, fallbackName: string, fallbackType: 'file' | 'folder' = 'folder'): FileShareItem => {
+      const existing = byItemId.get(itemId);
+      if (existing) return existing;
+      const local = localItemsById.get(itemId);
+      const base: FileShareItem = local
+        ? { ...local, shareLink: local.shareLink ? { ...local.shareLink, recipients: [...(local.shareLink.recipients || [])] } : undefined }
+        : {
+            id: itemId,
+            spaceId,
+            name: fallbackName || spaceTitle || 'קיר שיתוף',
+            type: fallbackType,
+            parentId: null,
+            createdAt: Date.now(),
+            createdBy: user?.id || '',
+            creatorName: user?.realName || 'מנהל',
+            allowedPartners: [],
+          };
+      byItemId.set(itemId, base);
+      return base;
+    };
+
+    const mergeRecipient = (targetItem: FileShareItem, rec: RecipientShareLink) => {
+      if (!targetItem.shareLink) {
+        targetItem.shareLink = {
+          token: rec.token || '',
+          enabled: true,
+          requirePin: false,
+          expiresAt: null,
+          allowDownload: true,
+          createdAt: rec.createdAt || Date.now(),
+          viewCount: 0,
+          recipients: [],
+        };
+      }
+      const list = Array.isArray(targetItem.shareLink.recipients) ? targetItem.shareLink.recipients : [];
+      const cleanName = String(rec.recipientName || '').trim().toLowerCase();
+      const idx = list.findIndex(
+        (existing) =>
+          (rec.token && existing.token === rec.token) ||
+          (rec.id && existing.id === rec.id) ||
+          (cleanName && String(existing.recipientName || '').trim().toLowerCase() === cleanName)
+      );
+      if (idx >= 0) {
+        const cur = list[idx];
+        list[idx] = {
+          ...cur,
+          ...rec,
+          viewCount: Math.max(Number(cur.viewCount || 0), Number(rec.viewCount || 0)),
+          totalDurationSeconds: Math.max(Number(cur.totalDurationSeconds || 0), Number(rec.totalDurationSeconds || 0)),
+          lastViewedAt: Math.max(Number(cur.lastViewedAt || 0), Number(rec.lastViewedAt || 0)) || undefined,
+          phone: cur.phone || rec.phone,
+          profession: cur.profession || rec.profession,
+        };
+      } else {
+        list.push(rec);
+      }
+      targetItem.shareLink.recipients = list;
+    };
+
+    // 1. Seed from wallShareItem + space items
     if (wallShareItem && (wallShareConfig?.enabled || wallShareConfig?.recipients?.length)) {
-      list.push({ ...wallShareItem, shareLink: wallShareConfig });
+      const target = ensureItem(wallShareItem.id, wallShareItem.name || spaceTitle, 'folder');
+      target.shareLink = { ...wallShareConfig, recipients: [...(wallShareConfig.recipients || [])] };
     }
     for (const it of items || []) {
       if (it?.shareLink?.enabled || (it?.shareLink?.recipients && it.shareLink.recipients.length > 0)) {
-        list.push(it);
+        const target = ensureItem(it.id, it.name, it.type);
+        target.shareLink = { ...it.shareLink, recipients: [...(it.shareLink.recipients || [])] };
       }
     }
-    return list;
-  }, [items, wallShareConfig, wallShareItem]);
 
-  // Group all recipient links by person (normalized phone or name)
+    // 2. Overlay authoritative live data from Firestore `shared_links` (real viewCount, totalDurationSeconds, lastViewedAt, and ALL recipients!)
+    for (const docData of liveShareDocs) {
+      const itemId = String(docData.itemId || `wall_${spaceId}`);
+      const itemName = String(docData.itemName || docData.spaceTitle || spaceTitle || 'פריט משותף');
+      const itemType: 'file' | 'folder' = docData.itemType === 'file' ? 'file' : 'folder';
+      const target = ensureItem(itemId, itemName, itemType);
+
+      if (!target.shareLink) {
+        target.shareLink = {
+          token: docData.token,
+          enabled: docData.enabled !== false,
+          requirePin: Boolean(docData.requirePin),
+          expiresAt: docData.expiresAt ?? null,
+          allowDownload: docData.allowDownload !== false,
+          createdAt: Number(docData.createdAt || Date.now()),
+          viewCount: Number(docData.viewCount || 0),
+          totalDurationSeconds: Number(docData.totalDurationSeconds || 0),
+          lastViewedAt: Number(docData.lastViewedAt || 0) || undefined,
+          recipients: [],
+        };
+      } else {
+        target.shareLink.viewCount = Math.max(Number(target.shareLink.viewCount || 0), Number(docData.viewCount || 0));
+        target.shareLink.totalDurationSeconds = Math.max(
+          Number(target.shareLink.totalDurationSeconds || 0),
+          Number(docData.totalDurationSeconds || 0)
+        );
+        const lv = Math.max(Number(target.shareLink.lastViewedAt || 0), Number(docData.lastViewedAt || 0));
+        if (lv > 0) target.shareLink.lastViewedAt = lv;
+      }
+
+      // Case A: Personal recipient doc (created per recipient with `recipientName` directly on the doc!)
+      if (docData.recipientName && String(docData.recipientName).trim()) {
+        mergeRecipient(target, {
+          id: String(docData.recipientId || docData.token),
+          token: docData.token,
+          recipientName: String(docData.recipientName).trim(),
+          phone: docData.recipientPhone || docData.phone || undefined,
+          profession: docData.profession || undefined,
+          role: docData.recipientRole || docData.role || 'client',
+          enabled: docData.enabled !== false,
+          createdAt: Number(docData.createdAt || Date.now()),
+          viewCount: Number(docData.viewCount || 0),
+          totalDurationSeconds: Number(docData.totalDurationSeconds || 0),
+          lastViewedAt: Number(docData.lastViewedAt || 0) || undefined,
+        });
+      }
+
+      // Case B: Master link doc carrying `recipients[]` (both invited recipients AND self-identified public_link visitors!)
+      if (Array.isArray(docData.recipients)) {
+        for (const r of docData.recipients) {
+          if (r && String(r.recipientName || '').trim()) {
+            mergeRecipient(target, r);
+          }
+        }
+      }
+    }
+
+    return Array.from(byItemId.values());
+  }, [items, wallShareConfig, wallShareItem, liveShareDocs, spaceId, spaceTitle, user?.id, user?.realName]);
+
+  // Group all recipient links by person (normalized phone or name) with full views, dwell time & last seen!
   const peopleList = useMemo<AggregatedPersonShare[]>(() => {
     const map = new Map<string, AggregatedPersonShare>();
     for (const item of allSharedItems) {
@@ -99,23 +279,39 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
         const phoneDigits = rawPhone.replace(/\D/g, '');
         const key = phoneDigits.length >= 7 ? `ph_${phoneDigits.slice(-9)}` : `nm_${cleanName.toLowerCase()}`;
         const existing = map.get(key);
+        const rViews = Number(r.viewCount || 0);
+        const rDur = Number(r.totalDurationSeconds || 0);
+        const rLast = Number(r.lastViewedAt || 0) || undefined;
         if (existing) {
-          existing.totalViews += Number(r.viewCount || 0);
+          existing.totalViews += rViews;
+          existing.totalDurationSeconds += rDur;
+          if (rLast && (!existing.lastViewedAt || rLast > existing.lastViewedAt)) {
+            existing.lastViewedAt = rLast;
+          }
           if (!existing.phone && rawPhone) existing.phone = rawPhone;
+          if (!existing.profession && r.profession) existing.profession = r.profession;
           existing.entries.push({ item, recipient: r });
         } else {
           map.set(key, {
             key,
             name: cleanName,
             phone: rawPhone || undefined,
+            profession: r.profession || undefined,
             role: r.role,
-            totalViews: Number(r.viewCount || 0),
+            totalViews: rViews,
+            totalDurationSeconds: rDur,
+            lastViewedAt: rLast,
             entries: [{ item, recipient: r }],
           });
         }
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.entries.length - a.entries.length || b.totalViews - a.totalViews);
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        (b.lastViewedAt || 0) - (a.lastViewedAt || 0) ||
+        b.totalViews - a.totalViews ||
+        b.entries.length - a.entries.length
+    );
   }, [allSharedItems]);
 
   const q = searchQuery.trim().toLowerCase();
@@ -450,20 +646,28 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
           {/* TAB 1: BY PEOPLE */}
           {activeTab === 'people' && (
             <>
-              {filteredPeople.length === 0 ? (
+              {loadingLive && filteredPeople.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '2rem 1rem', color: '#4f46e5', fontSize: '0.85rem', fontWeight: 800 }}>
+                  ⏳ טוען נתוני צפיות, כניסות וזמני שהייה מהענן...
+                </div>
+              ) : filteredPeople.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '2rem 1rem', color: '#64748b', fontSize: '0.85rem' }}>
                   <div style={{ fontSize: '2.2rem', marginBottom: '6px' }}>👥</div>
                   <div style={{ fontWeight: 800, color: '#334155', marginBottom: '4px' }}>אין עדיין נמענים משותפים במרחב זה</div>
                   <div>שתף תיקייה, קובץ או את הקיר כולו — וכל הנמענים יופיעו כאן מרוכזים לפי אדם!</div>
                 </div>
               ) : (
-                filteredPeople.map((person) => (
+                filteredPeople.map((person) => {
+                  const durLabel = formatDurationHebrew(person.totalDurationSeconds);
+                  const lastSeenLabel = formatLastSeen(person.lastViewedAt);
+                  const hasViewed = person.totalViews > 0;
+                  return (
                   <div
                     key={person.key}
                     style={{
                       background: '#ffffff',
                       borderRadius: '14px',
-                      border: '1px solid #e2e8f0',
+                      border: hasViewed ? '1.5px solid #bbf7d0' : '1px solid #e2e8f0',
                       padding: '11px 12px',
                       boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)',
                       display: 'flex',
@@ -471,8 +675,8 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
                       gap: '8px',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>{person.name}</span>
                           <span
@@ -485,7 +689,7 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
                               color: person.role === 'provider' ? '#b45309' : '#0369a1',
                             }}
                           >
-                            {person.role === 'provider' ? '🛠️ ספק' : '👤 לקוח'}
+                            {person.profession ? `🛠️ ${person.profession}` : person.role === 'provider' ? '🛠️ ספק' : '👤 לקוח'}
                           </span>
                         </div>
                         {person.phone && (
@@ -493,6 +697,21 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
                             📞 {person.phone}
                           </span>
                         )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px', fontSize: '0.72rem', fontWeight: 800 }}>
+                          <span style={{ color: hasViewed ? '#059669' : '#94a3b8' }}>
+                            {hasViewed ? `🟢 צפה (${person.totalViews} כניסות)` : '⏳ טרם נפתח'}
+                          </span>
+                          {durLabel && (
+                            <span style={{ color: '#4338ca', background: '#eef2ff', padding: '1px 6px', borderRadius: '6px' }}>
+                              ⏱️ {durLabel}
+                            </span>
+                          )}
+                          {lastSeenLabel && (
+                            <span style={{ color: '#64748b', fontWeight: 600 }}>
+                              🕒 {lastSeenLabel}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <span
                         style={{
@@ -503,17 +722,20 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
                           padding: '3px 9px',
                           borderRadius: '999px',
                           whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
-                        {person.entries.length} פריטים • 👁️ {person.totalViews}
+                        {person.entries.length} פריטים
                       </span>
                     </div>
 
-                    {/* Shared items chips for this person — including clickable contained files + open link! */}
+                    {/* Shared items chips for this person — including live views, dwell time & quick actions! */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       {person.entries.map(({ item, recipient }) => {
                         const containedFiles = getContainedFiles(item);
                         const isWallRoot = String(item.id || '').startsWith('wall_');
+                        const itemDur = formatDurationHebrew(recipient.totalDurationSeconds);
+                        const itemLast = formatLastSeen(recipient.lastViewedAt);
                         return (
                           <div
                             key={`${item.id}_${recipient.id}`}
@@ -537,8 +759,10 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
                                     </span>
                                   )}
                                 </span>
-                                <span style={{ fontSize: '0.67rem', color: '#64748b' }}>
-                                  {recipient.enabled ? `🟢 פעיל • 👁️ ${recipient.viewCount || 0} צפיות` : '🔴 חסום'}
+                                <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>
+                                  {recipient.enabled
+                                    ? `🟢 פעיל • 👁️ ${recipient.viewCount || 0} צפיות${itemDur ? ` • ⏱️ ${itemDur}` : ''}${itemLast ? ` • 🕒 ${itemLast}` : ''}`
+                                    : '🔴 חסום'}
                                 </span>
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
@@ -672,7 +896,8 @@ export const ShareHubModal: React.FC<ShareHubModalProps> = ({
                       })}
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </>
           )}
