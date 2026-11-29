@@ -601,6 +601,12 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       setIsLoaded(true);
       return;
     }
+    // CRITICAL: When returning from `/share/[token]` to `/` while spaces haven't loaded yet,
+    // reset `isLoaded` to `false` so Home Screen shows the loading spinner instead of falsely
+    // flashing `<WelcomeEmptyState />` ("all spaces disappeared")!
+    if (spacesBaseRef.current.length === 0) {
+      setIsLoaded(false);
+    }
     const spacesRef = collection(db, 'spaces');
     const unsubscribeSpaces = onSnapshot(spacesRef, (snapshot) => {
       const globalAnnDoc = snapshot.docs.find(d => d.id === '__global_announcement__');
@@ -807,23 +813,27 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
        setIsLoaded(true);
     });
 
-    // Anti-hang boot watchdog: if Firestore spaces snapshot stalls on PWA refresh/reopen, unlock UI with cached spaces
+    // Anti-hang boot watchdog: ONLY unlock with cached spaces if a non-empty cache actually exists.
+    // Never falsely unlock with empty `[]` (which flashes "Welcome / 0 spaces" to existing users!).
     const spacesBootWatchdog = setTimeout(() => {
       setIsLoaded((alreadyLoaded) => {
         if (alreadyLoaded) return true;
-        console.warn('[SpacesContext] Boot watchdog fired after 6s — unlocking UI with cached spaces fallback');
         try {
           const savedSpaces = localStorage.getItem('smartshare_spaces');
           if (savedSpaces) {
             const parsed = JSON.parse(savedSpaces) as Space[];
-            setSpacesBase((cur) => cur.length > 0 ? cur : parsed.map(s => {
-              const sc = { ...s }; delete (sc as any).mediaItems; return sc;
-            }));
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              console.warn('[SpacesContext] Boot watchdog fired after 10s — unlocking UI with cached spaces fallback');
+              setSpacesBase((cur) => cur.length > 0 ? cur : parsed.map(s => {
+                const sc = { ...s }; delete (sc as any).mediaItems; return sc;
+              }));
+              return true;
+            }
           }
         } catch {}
-        return true;
+        return false;
       });
-    }, 6000);
+    }, 10000);
 
     return () => {
       clearTimeout(spacesBootWatchdog);

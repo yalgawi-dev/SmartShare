@@ -13,6 +13,7 @@ export default function SavedSharedLinksHub() {
   const [isOpen, setIsOpen] = useState(false);
   const [editingToken, setEditingToken] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
   const refreshLinks = () => {
     setLinks(getSavedSharedLinks());
@@ -288,12 +289,12 @@ export default function SavedSharedLinksHub() {
                       </button>
                     </div>
 
-                    {/* Direct Launch + Mark Done / Remove Actions */}
+                    {/* Direct Launch + Copy Link + Mark Done / Remove Actions */}
                     <div style={{ display: 'flex', gap: '0.45rem' }}>
                       <a
                         href={item.url}
                         style={{
-                          flex: 1.5,
+                          flex: 1.4,
                           background: 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)',
                           color: '#ffffff',
                           textDecoration: 'none',
@@ -305,7 +306,7 @@ export default function SavedSharedLinksHub() {
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '0.4rem',
+                          gap: '0.35rem',
                           boxShadow: '0 2px 6px rgba(79, 70, 229, 0.2)'
                         }}
                       >
@@ -314,26 +315,61 @@ export default function SavedSharedLinksHub() {
                       </a>
                       <button
                         type="button"
-                        onClick={() => removeSavedSharedLink(item.token)}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(item.url);
+                          } catch {
+                            const ta = document.createElement('textarea');
+                            ta.value = item.url;
+                            document.body.appendChild(ta);
+                            ta.select();
+                            document.execCommand('copy');
+                            document.body.removeChild(ta);
+                          }
+                          setCopiedToken(item.token);
+                          setTimeout(() => setCopiedToken(null), 2000);
+                        }}
                         style={{
-                          flex: 1,
-                          background: '#ecfdf5',
-                          color: '#047857',
-                          border: '1px solid #a7f3d0',
-                          padding: '0.55rem',
+                          flex: 0.9,
+                          background: copiedToken === item.token ? '#dcfce7' : '#eff6ff',
+                          color: copiedToken === item.token ? '#166534' : '#1d4ed8',
+                          border: `1px solid ${copiedToken === item.token ? '#86efac' : '#bfdbfe'}`,
+                          padding: '0.55rem 0.4rem',
                           borderRadius: '12px',
-                          fontSize: '0.80rem',
+                          fontSize: '0.78rem',
                           fontWeight: 800,
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '0.3rem'
+                          gap: '0.25rem'
+                        }}
+                        title="העתק כתובת קישור"
+                      >
+                        <span>{copiedToken === item.token ? '✓ הועתק' : '📋 העתק'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSavedSharedLink(item.token)}
+                        style={{
+                          flex: 0.9,
+                          background: '#ecfdf5',
+                          color: '#047857',
+                          border: '1px solid #a7f3d0',
+                          padding: '0.55rem 0.4rem',
+                          borderRadius: '12px',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.25rem'
                         }}
                         title="סמן שטופל והסר מהרשימה"
                       >
                         <span>✓</span>
-                        <span>טופל / הסר</span>
+                        <span>הסר</span>
                       </button>
                     </div>
                   </div>
