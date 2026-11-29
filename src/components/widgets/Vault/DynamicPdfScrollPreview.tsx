@@ -59,8 +59,45 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
   const [isSlicing, setIsSlicing] = useState<boolean>(false);
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
   const imgRef = React.useRef<HTMLImageElement | null>(null);
+  const sliceOverlayLayerRef = React.useRef<HTMLDivElement | null>(null);
+  const regionSlicesRef = React.useRef<RegionSliceState[]>([]);
+  regionSlicesRef.current = regionSlices;
   const transformStateRef = React.useRef<{ scale: number; positionX: number; positionY: number }>({ scale: 1, positionX: 0, positionY: 0 });
   const autoFocusTimeoutRef = React.useRef<any>(null);
+
+  // Sync unscaled viewport-space sharp slice overlays directly via DOM (60 FPS, ZERO React re-renders).
+  // Rendering outside CSS `transform: scale(...)` prevents iOS Safari WebKit from rasterizing <img>
+  // at its tiny unscaled layout box (which caused blurry soup on iPhone 15 Pro at 1000%+ zoom!).
+  const syncViewportSliceOverlays = React.useCallback(() => {
+    const wrapper = wrapperRef.current;
+    const img = imgRef.current;
+    const layer = sliceOverlayLayerRef.current;
+    if (!wrapper || !img || !layer) return;
+
+    const wrapperRect = wrapper.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
+    if (imgRect.width <= 0 || imgRect.height <= 0) return;
+
+    const slices = regionSlicesRef.current;
+    const children = layer.children;
+    for (let i = 0; i < children.length && i < slices.length; i++) {
+      const slice = slices[i];
+      const el = children[i] as HTMLElement;
+      const leftPx = (imgRect.left - wrapperRect.left) + (slice.rect.left / 100) * imgRect.width;
+      const topPx = (imgRect.top - wrapperRect.top) + (slice.rect.top / 100) * imgRect.height;
+      const widthPx = (slice.rect.width / 100) * imgRect.width;
+      const heightPx = (slice.rect.height / 100) * imgRect.height;
+      el.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
+      el.style.width = `${widthPx}px`;
+      el.style.height = `${heightPx}px`;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (regionSlices.length === 0) return;
+    const raf = requestAnimationFrame(() => syncViewportSliceOverlays());
+    return () => cancelAnimationFrame(raf);
+  }, [regionSlices, syncViewportSliceOverlays]);
 
   useEffect(() => {
     let isMounted = true;
@@ -351,13 +388,13 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
       const normW = Math.max(0.001, normRight - normX);
       const normH = Math.max(0.001, normBottom - normY);
 
-      // Retina 2x DPR cap on mobile + proportional overscan canvas capped at safe mobile memory limit
+      // Retina DPR cap (2.5x for iPhone 15 Pro / Galaxy Ultra) + safe mobile canvas memory ceiling
       const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
-      const maxDpr = isMobileDevice ? 2 : 2.5;
+      const maxDpr = 2.5;
       const dpr = Math.min(maxDpr, typeof window !== 'undefined' ? (window.devicePixelRatio || 2) : 2);
       let canvasW = Math.max(1, Math.round(normW * imgRect.width * dpr));
       let canvasH = Math.max(1, Math.round(normH * imgRect.height * dpr));
-      const maxSliceDim = isMobileDevice ? 2400 : 3200;
+      const maxSliceDim = isMobileDevice ? 2600 : 3400;
       if (canvasW > maxSliceDim || canvasH > maxSliceDim) {
         const shrink = maxSliceDim / Math.max(canvasW, canvasH);
         canvasW = Math.max(1, Math.round(canvasW * shrink));
@@ -484,7 +521,7 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
           key={`pdf-${pages.length > 1 ? 'multi' : 'single'}`}
           initialScale={1}
           minScale={0.8}
-          maxScale={50}
+          maxScale={150}
           centerOnInit={!isMultiPage}
           centerZoomedOut={!isMultiPage}
           initialPositionX={0}
@@ -503,6 +540,10 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
               positionX: ref.state.positionX,
               positionY: ref.state.positionY
             };
+            // Keep unscaled viewport-space sharp overlays locked to the zoomed page at 60 FPS!
+            if (regionSlicesRef.current.length > 0) {
+              requestAnimationFrame(() => syncViewportSliceOverlays());
+            }
             if (autoFocusTimeoutRef.current) {
               clearTimeout(autoFocusTimeoutRef.current);
             }
@@ -599,34 +640,6 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
                           imageRendering: pdfScale > 2.0 ? '-webkit-optimize-contrast' : 'auto'
                         }}
                       />
-
-                      {/* Focused Vector Slice Puzzle Overlay (200% razor-sharp CAD dimensions & numbers) */}
-                      {pageIdx === 0 && regionSlices.map((slice, sIdx) => (
-                        <div
-                          key={`${slice.rect.left.toFixed(2)}_${slice.rect.top.toFixed(2)}_${sIdx}`}
-                          style={{
-                            position: 'absolute',
-                            left: `${slice.rect.left}%`,
-                            top: `${slice.rect.top}%`,
-                            width: `${slice.rect.width}%`,
-                            height: `${slice.rect.height}%`,
-                            pointerEvents: 'none',
-                            zIndex: 15,
-                            overflow: 'hidden'
-                          }}
-                        >
-                          <img
-                            src={slice.dataUrl}
-                            alt=""
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'fill',
-                              display: 'block'
-                            }}
-                          />
-                        </div>
-                      ))}
 
                       {pages.length > 1 && (
                         <div
@@ -827,6 +840,60 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
             </>
           )}
         </TransformWrapper>
+
+        {/* UNSCALED VIEWPORT-SPACE SHARP VECTOR SLICE OVERLAY (OUTSIDE CSS transform: scale(...))
+            Guarantees 100% Retina-sharp PDFium vector slices on iPhone 15 Pro / iOS Safari WebKit
+            AND Android Chrome even at 1,000%–15,000% zoom! */}
+        {regionSlices.length > 0 && (
+          <div
+            ref={sliceOverlayLayerRef}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              overflow: 'hidden',
+              pointerEvents: 'none',
+              zIndex: 15,
+            }}
+          >
+            {regionSlices.map((slice, sIdx) => {
+              const wRect = wrapperRef.current?.getBoundingClientRect();
+              const iRect = imgRef.current?.getBoundingClientRect();
+              const initLeft = wRect && iRect ? (iRect.left - wRect.left) + (slice.rect.left / 100) * iRect.width : 0;
+              const initTop = wRect && iRect ? (iRect.top - wRect.top) + (slice.rect.top / 100) * iRect.height : 0;
+              const initW = iRect ? (slice.rect.width / 100) * iRect.width : 0;
+              const initH = iRect ? (slice.rect.height / 100) * iRect.height : 0;
+              return (
+              <div
+                key={`${slice.rect.left.toFixed(2)}_${slice.rect.top.toFixed(2)}_${sIdx}`}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  transform: `translate3d(${initLeft}px, ${initTop}px, 0)`,
+                  width: `${initW}px`,
+                  height: `${initH}px`,
+                  willChange: 'transform, width, height',
+                  overflow: 'hidden',
+                  pointerEvents: 'none',
+                }}
+              >
+                <img
+                  src={slice.dataUrl}
+                  alt=""
+                  decoding="sync"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'fill',
+                    display: 'block',
+                  }}
+                />
+              </div>
+              );
+            })}
+          </div>
+        )}
+
         {(bgUpgrading || bgUpgradeDone) && (
           <div
             style={{

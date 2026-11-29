@@ -247,16 +247,23 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           dst32[i] = 0xFF000000 | ((v & 0x000000FF) << 16) | (v & 0x0000FF00) | ((v & 0x00FF0000) >>> 16);
         }
 
-        // Fast-path: encode WebP Binary Blob 100% off-main-thread via OffscreenCanvas!
+        // Fast-path: encode WebP/PNG Binary Blob 100% off-main-thread via OffscreenCanvas!
         if (typeof OffscreenCanvas !== 'undefined') {
           try {
             const offscreen = new OffscreenCanvas(canvasW, canvasH);
             const ctx = offscreen.getContext('2d');
             if (ctx) {
               ctx.putImageData(new ImageData(rgba, canvasW, canvasH), 0, 0);
-              const blob = await offscreen.convertToBlob({ type: 'image/webp', quality: 0.88 });
-              self.postMessage({ id: msg.id, ok: true, blob });
-              return;
+              let blob: Blob | null = null;
+              try {
+                blob = await offscreen.convertToBlob({ type: 'image/webp', quality: 0.90 });
+              } catch {
+                blob = await offscreen.convertToBlob({ type: 'image/png' });
+              }
+              if (blob && blob.size > 0) {
+                self.postMessage({ id: msg.id, ok: true, blob });
+                return;
+              }
             }
           } catch {
             // Fall through to zero-copy RGBA buffer transfer
