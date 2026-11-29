@@ -151,6 +151,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   useHardwareBack(!!activeChatId, () => setActiveChatId(null), 'space-chat');
 
   const [showChatPicker, setShowChatPicker] = useState(false);
+  useHardwareBack(showChatPicker, () => setShowChatPicker(false), 'space-chat-picker');
 
   const spaceUnread = useMemo(() => getSpaceUnreadSummary(space, user), [space, user]);
   const unreadChatCount = spaceUnread.totalUnread;

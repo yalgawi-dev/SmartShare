@@ -105,7 +105,15 @@ export function FileShareWidget({
   const [showRecycleBin, setShowRecycleBin] = useState(false);
   const [showShareHub, setShowShareHub] = useState(false);
 
-  // Android/Galaxy & iOS 1-Step Hardware Back Navigation for ALL FileShare nested folders & modals
+  // Android/Galaxy & iOS 1-Step Hardware Back Navigation for FileShare sub-tabs, nested folders & modals
+  useHardwareBack(
+    activeWallTab === 'incoming_submissions',
+    () => {
+      setCurrentFolderId(null);
+      setActiveWallTab('my_files');
+    },
+    'fileshare-incoming-tab'
+  );
   useHardwareBackStep(
     currentFolderId,
     () => {
@@ -115,6 +123,7 @@ export function FileShareWidget({
     },
     'fileshare-folder'
   );
+  useHardwareBack(isGuestInboxOpen, () => setIsGuestInboxOpen(false), 'fileshare-guest-inbox');
   useHardwareBack(isMultiSelect, () => { setIsMultiSelect(false); setSelectedItemIds([]); }, 'fileshare-multiselect');
   useHardwareBack(showNewFolderModal, () => setShowNewFolderModal(false), 'fileshare-new-folder');
   useHardwareBack(showImportModal, () => setShowImportModal(false), 'fileshare-import');
