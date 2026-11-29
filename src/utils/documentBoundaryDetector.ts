@@ -617,12 +617,75 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       return 1.0 * contrastMult;
     };
 
+    const edgeAngleDiffDeg = (a1: Point, a2: Point, b1: Point, b2: Point): number => {
+      const angA = ((Math.atan2(a2.y - a1.y, a2.x - a1.x) * 180) / Math.PI + 180) % 180;
+      const angB = ((Math.atan2(b2.y - b1.y, b2.x - b1.x) * 180) / Math.PI + 180) % 180;
+      const d = Math.abs(angA - angB);
+      return Math.min(d, 180 - d);
+    };
+
+    // Synthesize single-corner repaired alternatives for any candidate with a 1-corner glare/shadow spike
+    // (where 3 edges are straight/parallel, but 1 corner was pulled outward by a reflection on the desk).
+    // Both original AND repaired candidates compete fairly on real image gradients & zero background leak!
+    const allCandidates = [...rawCandidates];
+    for (const c of rawCandidates) {
+      const [tl, tr, br, bl] = c.pts;
+      const topVsBot = edgeAngleDiffDeg(tl, tr, bl, br);
+      const leftVsRight = edgeAngleDiffDeg(tl, bl, tr, br);
+      const hasOneCornerSkew =
+        (topVsBot > 7 && leftVsRight <= 8) || (leftVsRight > 7 && topVsBot <= 8);
+      if (!hasOneCornerSkew) continue;
+
+      // Try repairing each single corner via parallelogram completion from the other 3 healthy corners
+      const variants: Point[][] = [
+        // Repair BL from TL, TR, BR
+        [tl, tr, br, { x: tl.x + (br.x - tr.x), y: tl.y + (br.y - tr.y) }],
+        // Repair BR from TL, TR, BL
+        [tl, tr, { x: tr.x + (bl.x - tl.x), y: tr.y + (bl.y - tl.y) }, bl],
+        // Repair TL from TR, BR, BL
+        [{ x: bl.x + (tr.x - br.x), y: bl.y + (tr.y - br.y) }, tr, br, bl],
+        // Repair TR from TL, BR, BL
+        [tl, { x: br.x + (tl.x - bl.x), y: br.y + (tl.y - bl.y) }, br, bl],
+      ];
+
+      for (const v of variants) {
+        if (v.some((p) => p.x < -4 || p.x > canvas.width + 4 || p.y < -4 || p.y > canvas.height + 4)) {
+          continue;
+        }
+        const clamped = orderPoints(
+          v.map((p) => ({
+            x: Math.max(0, Math.min(canvas.width, p.x)),
+            y: Math.max(0, Math.min(canvas.height, p.y)),
+          }))
+        );
+        if (!hasHealthyQuadAngles(clamped)) continue;
+        const areaSmall =
+          0.5 *
+          Math.abs(
+            clamped[0].x * clamped[1].y - clamped[1].x * clamped[0].y +
+            clamped[1].x * clamped[2].y - clamped[2].x * clamped[1].y +
+            clamped[2].x * clamped[3].y - clamped[3].x * clamped[2].y +
+            clamped[3].x * clamped[0].y - clamped[0].x * clamped[3].y
+          ) *
+          tempScale *
+          tempScale;
+        if (areaSmall < imgArea * 0.10 || areaSmall > imgArea * 0.96) continue;
+        allCandidates.push({
+          pts: clamped,
+          area: areaSmall,
+          solidity: Math.max(c.solidity, 0.95),
+          weightFactor: c.weightFactor,
+          source: `${c.source}-repaired`,
+        });
+      }
+    }
+
     const scored: Array<{ pts: Point[]; score: number }> = [];
     const imgCx = canvas.width / 2;
     const imgCy = canvas.height / 2;
     const maxDiag = Math.hypot(imgCx, imgCy);
 
-    for (const c of rawCandidates) {
+    for (const c of allCandidates) {
       const quad = c.pts;
       const qCx = quad.reduce((s, p) => s + p.x, 0) / 4;
       const qCy = quad.reduce((s, p) => s + p.y, 0) / 4;
@@ -642,23 +705,17 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       const coverageBonus = 1.0 + Math.min(areaRatio, 0.78) * 0.75;
 
       // Opposite-edge parallelism sanity: rewards clean rectangular/perspective documents and
-      // gently penalizes 1-corner glare spikes where 3 edges are straight but 1 edge is sharply skewed (>11°)
-      const edgeAngleDiffDeg = (a1: Point, a2: Point, b1: Point, b2: Point): number => {
-        const angA = ((Math.atan2(a2.y - a1.y, a2.x - a1.x) * 180) / Math.PI + 180) % 180;
-        const angB = ((Math.atan2(b2.y - b1.y, b2.x - b1.x) * 180) / Math.PI + 180) % 180;
-        const d = Math.abs(angA - angB);
-        return Math.min(d, 180 - d);
-      };
+      // penalizes 1-corner glare spikes where 3 edges are straight but 1 edge is sharply skewed (>10°)
       const topVsBotDiff = edgeAngleDiffDeg(quad[0], quad[1], quad[3], quad[2]);
       const leftVsRightDiff = edgeAngleDiffDeg(quad[0], quad[3], quad[1], quad[2]);
       let rectangularityMult = 1.0;
       if (topVsBotDiff <= 7 && leftVsRightDiff <= 7) {
         rectangularityMult = 1.24;
       } else if (
-        (topVsBotDiff > 11 && leftVsRightDiff <= 6) ||
-        (leftVsRightDiff > 11 && topVsBotDiff <= 6)
+        (topVsBotDiff > 10 && leftVsRightDiff <= 7) ||
+        (leftVsRightDiff > 10 && topVsBotDiff <= 7)
       ) {
-        rectangularityMult = 0.68;
+        rectangularityMult = 0.65;
       }
 
       const borderX = canvas.width * 0.015;
