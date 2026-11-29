@@ -304,10 +304,13 @@ export function CreateShareLinkModal({
       : businessCard?.businessName || spaceTitle || 'חבר';
   };
 
+  const lastPersistedSigRef = React.useRef<string>('');
+
   const ensurePersisted = async (
     tokenToUse: string,
     updatedRecipients?: RecipientShareLink[],
-    overrideSubtree?: boolean
+    overrideSubtree?: boolean,
+    opts?: { skipRecipientsSync?: boolean }
   ): Promise<boolean> => {
     if (!item) return false;
     try {
@@ -341,6 +344,29 @@ export function CreateShareLinkModal({
         }
       }
 
+      const currentSig = JSON.stringify({
+        t: tokenToUse,
+        p: requirePin,
+        pin: requirePin ? pin : '',
+        id: requireGuestIdentity,
+        ex: expiryOption,
+        dl: allowDownload,
+        ul: allowUploads,
+        sub: activeSubtree,
+        rc: activeRecipients.length,
+        fc: filesToSave.length,
+      });
+
+      // Fast-path (0ms!): If link is already persisted in Firestore with identical settings, skip redundant network roundtrips!
+      if (
+        updatedRecipients === undefined &&
+        overrideSubtree === undefined &&
+        item.shareLink?.token === tokenToUse &&
+        lastPersistedSigRef.current === currentSig
+      ) {
+        return true;
+      }
+
       const newConfig: ShareLinkConfig = {
         enabled: true,
         token: tokenToUse,
@@ -362,7 +388,10 @@ export function CreateShareLinkModal({
         businessCard,
         spaceLogoUrl,
         folderSubfolders: subsToSave,
+        skipRecipientsSync: opts?.skipRecipientsSync,
       });
+
+      lastPersistedSigRef.current = currentSig;
 
       if (item.spaceId) {
         try {
@@ -595,7 +624,6 @@ export function CreateShareLinkModal({
 
   const handleCopy = async () => {
     if (!shareUrl) return;
-    if (token) await ensurePersisted(token);
     const richMessage = buildPersonalHebrewShareMessage({
       senderRawName,
       businessName: businessCard?.businessName,
@@ -606,14 +634,18 @@ export function CreateShareLinkModal({
       pin: requirePin && pin ? pin : undefined,
       businessCard,
     });
+    // Copy inside the immediate user-gesture window (prevents iOS Safari / Android Chrome clipboard expiry!)
     await copyTextSafe(richMessage);
+    if (token) {
+      await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
   const handleWhatsAppShare = async () => {
     if (!shareUrl) return;
-    if (token) await ensurePersisted(token);
+    if (token) await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
     const message = buildPersonalHebrewShareMessage({
       senderRawName,
       businessName: businessCard?.businessName,

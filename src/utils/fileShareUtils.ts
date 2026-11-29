@@ -192,19 +192,24 @@ export async function createOrUpdatePublicShare(
   item: FileShareItem,
   config: ShareLinkConfig,
   folderFiles?: FileShareItem[],
-  options?: { businessCard?: BusinessCardShareData; spaceLogoUrl?: string; folderSubfolders?: Array<{ id: string; name: string; parentId: string | null }> }
+  options?: {
+    businessCard?: BusinessCardShareData;
+    spaceLogoUrl?: string;
+    folderSubfolders?: Array<{ id: string; name: string; parentId: string | null }>;
+    skipRecipientsSync?: boolean;
+  }
 ): Promise<string> {
   const token = config.token || generateShareToken();
   const now = Date.now();
 
   const shareDocRef = doc(db, 'shared_links', token);
 
-  // If businessCard / spaceLogoUrl were not passed directly, try to fetch from Space doc
+  // Only fetch Space doc if businessCard or spaceLogoUrl wasn't already provided by caller (avoids 300KB+ redundant read!)
   let businessCard = options?.businessCard;
   let spaceLogoUrl = options?.spaceLogoUrl;
   let spaceFeatures: string[] = [];
 
-  if (spaceId) {
+  if (spaceId && (!businessCard || !spaceLogoUrl)) {
     try {
       const spaceSnap = await getDoc(doc(db, 'spaces', spaceId));
       if (spaceSnap.exists()) {
@@ -279,57 +284,57 @@ export async function createOrUpdatePublicShare(
     recipientPhone: null,
   }, { merge: true });
 
-  // If there are specific personal recipients (with their own unique token), store/update their personal docs in shared_links.
-  // CRITICAL GUARD: NEVER overwrite or delete the master public link doc for anonymous `public_link` visitors (r.token === token)!
-  if (Array.isArray(config.recipients)) {
-    for (const r of config.recipients) {
-      if (!r.token || r.token === token || r.origin === 'public_link' || String(r.id || '').startsWith('pub_')) {
-        continue;
-      }
-      const rDocRef = doc(db, 'shared_links', r.token);
-      if (!r.enabled) {
-        // If disabled/blocked, delete personal link from shared_links
-        await deleteDoc(rDocRef);
-      } else {
-          // Preserve existing live metrics from existing document if already present
-          let currentViewCount = r.viewCount || 0;
-          let currentDuration = r.totalDurationSeconds || 0;
-          let currentLastViewed = r.lastViewedAt || null;
+  // Parallelize personal recipient sync with Promise.all (eliminates N*2 sequential Firestore waterfall!)
+  // Skipped when caller only needs the master general link persisted (`skipRecipientsSync: true`).
+  if (!options?.skipRecipientsSync && Array.isArray(config.recipients) && config.recipients.length > 0) {
+    await Promise.all(
+      config.recipients.map(async (r) => {
+        if (!r.token || r.token === token || r.origin === 'public_link' || String(r.id || '').startsWith('pub_')) {
+          return;
+        }
+        const rDocRef = doc(db, 'shared_links', r.token);
+        if (!r.enabled) {
+          await deleteDoc(rDocRef);
+          return;
+        }
+        let currentViewCount = r.viewCount || 0;
+        let currentDuration = r.totalDurationSeconds || 0;
+        let currentLastViewed = r.lastViewedAt || null;
 
-          try {
-            const existingRSnap = await getDoc(rDocRef);
-            if (existingRSnap.exists()) {
-              const existingData = existingRSnap.data();
-              if (typeof existingData.viewCount === 'number' && existingData.viewCount > currentViewCount) {
-                currentViewCount = existingData.viewCount;
-              }
-              if (typeof existingData.totalDurationSeconds === 'number' && existingData.totalDurationSeconds > currentDuration) {
-                currentDuration = existingData.totalDurationSeconds;
-              }
-              if (existingData.lastViewedAt) {
-                currentLastViewed = existingData.lastViewedAt;
-              }
+        try {
+          const existingRSnap = await getDoc(rDocRef);
+          if (existingRSnap.exists()) {
+            const existingData = existingRSnap.data();
+            if (typeof existingData.viewCount === 'number' && existingData.viewCount > currentViewCount) {
+              currentViewCount = existingData.viewCount;
             }
-          } catch (_) {}
+            if (typeof existingData.totalDurationSeconds === 'number' && existingData.totalDurationSeconds > currentDuration) {
+              currentDuration = existingData.totalDurationSeconds;
+            }
+            if (existingData.lastViewedAt) {
+              currentLastViewed = existingData.lastViewedAt;
+            }
+          }
+        } catch (_) {}
 
-          const rPayload: PublicSharedData = {
-            ...payload,
-            token: r.token,
-            recipientId: r.id,
-            recipientName: r.recipientName,
-            recipientRole: r.role || 'general',
-            recipientPhone: r.phone || '',
-            internalNote: r.internalNote || undefined,
-            publicMessage: r.publicMessage || undefined,
-            chatChannelId: r.chatChannelId || (`guest_${r.token}`),
-            viewCount: currentViewCount,
-            lastViewedAt: currentLastViewed,
-            totalDurationSeconds: currentDuration,
-            createdAt: r.createdAt || now
-          };
-          await setDoc(rDocRef, sanitizeFirestoreData(rPayload), { merge: true });
-      }
-    }
+        const rPayload: PublicSharedData = {
+          ...payload,
+          token: r.token,
+          recipientId: r.id,
+          recipientName: r.recipientName,
+          recipientRole: r.role || 'general',
+          recipientPhone: r.phone || '',
+          internalNote: r.internalNote || undefined,
+          publicMessage: r.publicMessage || undefined,
+          chatChannelId: r.chatChannelId || (`guest_${r.token}`),
+          viewCount: currentViewCount,
+          lastViewedAt: currentLastViewed,
+          totalDurationSeconds: currentDuration,
+          createdAt: r.createdAt || now
+        };
+        await setDoc(rDocRef, sanitizeFirestoreData(rPayload), { merge: true });
+      })
+    );
   }
 
   return token;
