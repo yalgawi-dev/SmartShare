@@ -8,7 +8,12 @@ import { AuthGuard } from './AuthGuard';
 import { ChatProvider } from './context/ChatContext';
 import { useTelemetryTracker } from '../hooks/useTelemetryTracker';
 import { AssistantProvider } from '../components/common/AssistantEngine/AssistantContext';
-import { GlobalAssistantDrawer } from '../components/common/AssistantEngine/GlobalAssistantDrawer';
+
+// Dynamically load heavy GlobalAssistantDrawer off the critical initial paint path!
+const GlobalAssistantDrawer = dynamic(
+  () => import('../components/common/AssistantEngine/GlobalAssistantDrawer').then((m) => m.GlobalAssistantDrawer),
+  { ssr: false }
+);
 
 function GlobalTelemetryWatcher() {
   useTelemetryTracker();

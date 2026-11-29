@@ -80,6 +80,7 @@ export function CreateShareLinkModal({
   const [allowUploads, setAllowUploads] = useState(true);
   const [includeSubtree, setIncludeSubtree] = useState(false);
   const [shareSubject, setShareSubject] = useState('');
+  const lastPersistedSigRef = React.useRef<string>('');
   const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [token, setToken] = useState<string>('');
@@ -308,8 +309,6 @@ export function CreateShareLinkModal({
       ? `${senderPersonName}${businessCard?.businessName ? ` (${businessCard.businessName})` : spaceTitle ? ` ממרחב "${spaceTitle}"` : ''}`
       : businessCard?.businessName || spaceTitle || 'חבר';
   };
-
-  const lastPersistedSigRef = React.useRef<string>('');
 
   const ensurePersisted = async (
     tokenToUse: string,

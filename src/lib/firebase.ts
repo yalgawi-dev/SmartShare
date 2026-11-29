@@ -4,8 +4,6 @@ import { getAuth } from "firebase/auth";
 import {
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
 } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getMessaging, isSupported } from "firebase/messaging";
@@ -31,16 +29,12 @@ export const auth = getAuth(app);
 if (typeof window !== 'undefined') {
   auth.languageCode = 'iw';
 }
-// Local-First IndexedDB persistence + auto-detect long polling:
-// - Instant (<50ms) boot on refresh & PWA reopen from local IndexedDB cache
-// - Eliminates infinite WebChannel stalls on mobile cellular / Android WebAPK
+// Fast in-memory Firestore cache + auto-detect long polling (prevents mobile WebChannel stalls
+// WITHOUT the heavy IndexedDB cross-tab serialization jank of persistentMultipleTabManager on large space docs!)
 export const db = (() => {
   try {
     if (typeof window !== 'undefined') {
       return initializeFirestore(app, {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
         experimentalAutoDetectLongPolling: true,
       });
     }
