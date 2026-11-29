@@ -750,17 +750,18 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
     if (scored.length > 0) {
       scored.sort((a, b) => b.score - a.score);
-      // Apply adaptive outward safety margin: at least 1.5% OR ~0.8% of frame min-dim (~6-9px on 1000px photo)
-      // so edge symbols/prices (₪) on narrow receipts are never clipped!
+      // Apply adaptive outward safety margin (~1.4% of frame min-dim / 2.2% X, 1.8% Y)
+      // Compensates for 320px downscale + MORPH_OPEN erosion so edge symbols (₪) and footer lines are NEVER clipped!
       const best = scored[0].pts;
       const cx = best.reduce((s, p) => s + p.x, 0) / 4;
       const cy = best.reduce((s, p) => s + p.y, 0) / 4;
-      const minPad = Math.max(4, Math.min(canvas.width, canvas.height) * 0.008);
+      const minPadX = Math.max(8, Math.min(canvas.width, canvas.height) * 0.014);
+      const minPadY = Math.max(7, Math.min(canvas.width, canvas.height) * 0.012);
       return best.map((p) => {
         const vx = p.x - cx;
         const vy = p.y - cy;
-        const padX = Math.max(Math.abs(vx) * 0.015, minPad) * Math.sign(vx || 1);
-        const padY = Math.max(Math.abs(vy) * 0.015, minPad * 0.7) * Math.sign(vy || 1);
+        const padX = Math.max(Math.abs(vx) * 0.022, minPadX) * Math.sign(vx || 1);
+        const padY = Math.max(Math.abs(vy) * 0.018, minPadY) * Math.sign(vy || 1);
         return {
           x: Math.max(0, Math.min(canvas.width, p.x + padX)),
           y: Math.max(0, Math.min(canvas.height, p.y + padY)),
