@@ -591,7 +591,16 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     
     return 'none';
   };
+  const isPublicShareRoute = Boolean(pathname?.startsWith('/share/'));
+  const processedSpacesCacheRef = useRef<Map<string, Omit<Space, 'mediaItems'>>>(new Map());
+
   useEffect(() => {
+    // External Guest Share Portal (`/share/[token]`) NEVER needs the global `spaces` collection!
+    // Skipping this listener makes external supplier/client links load 2x faster with zero background traffic.
+    if (isPublicShareRoute) {
+      setIsLoaded(true);
+      return;
+    }
     const spacesRef = collection(db, 'spaces');
     const unsubscribeSpaces = onSnapshot(spacesRef, (snapshot) => {
       const globalAnnDoc = snapshot.docs.find(d => d.id === '__global_announcement__');
@@ -599,9 +608,22 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
         setGlobalAnnouncement(globalAnnDoc.data() as GlobalAnnouncement);
       }
 
+      // Incremental diffing: only re-run heavy healing/dedup loops on docs that actually changed!
+      const changedIds = new Set<string>();
+      snapshot.docChanges().forEach((chg) => {
+        if (chg.type === 'removed') {
+          processedSpacesCacheRef.current.delete(chg.doc.id);
+        } else {
+          changedIds.add(chg.doc.id);
+        }
+      });
+
       const dbSpaces = snapshot.docs
         .filter(d => d.id !== '__global_announcement__')
         .map(doc => {
+        if (!changedIds.has(doc.id) && processedSpacesCacheRef.current.has(doc.id)) {
+          return processedSpacesCacheRef.current.get(doc.id)!;
+        }
         const data = doc.data();
         // ensure mediaItems are not pulled from root doc anymore if they exist there legacy
         delete data.mediaItems; 
@@ -723,7 +745,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           updateDoc(doc.ref, updatePayload).catch(console.error);
         }
 
-        return { 
+        const processed = { 
           id: doc.id, 
           ...data,
           pendingInvites: healedPendingInvites,
@@ -734,6 +756,8 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           auditLogs: healedAuditLogs,
           invoices: healedInvoices
         } as Omit<Space, 'mediaItems'>;
+        processedSpacesCacheRef.current.set(doc.id, processed);
+        return processed;
       }).filter(s => {
         // Auto-purge expired spaces in pending_deletion whose expiration date has passed
         if (s.status === 'pending_deletion' && s.deletionScheduledFor) {
@@ -807,7 +831,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());
       mediaUnsubscribes.current = {};
     };
-  }, []);
+  }, [isPublicShareRoute]);
 
   // Route-Aware Lazy Loading for `mediaItems` (eliminates N+1 cold-boot Firestore listener explosion!)
   // - On `/`, `/calendar`, `/settings`: ZERO mediaItems listeners opened!

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { setupForegroundFCM, requestNotificationPermission } from '@/utils/notifications';
 import { signInWithPhoneNumber,  GoogleAuthProvider  } from 'firebase/auth';
@@ -142,21 +143,44 @@ export const checkIsSuperAdmin = (email?: string | null, phone?: string | null):
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
+  const loadedUsersOnceRef = useRef(false);
 
-  // Load all users for the CRM (admin view) - now in REAL-TIME
+  // Performance-Optimized Admin Users Sync:
+  // - On `/admin/users`: REAL-TIME `onSnapshot` so Admin CRM updates live.
+  // - On all other pages: ONE-TIME deferred `getDocs` (prevents every user's heartbeat from re-rendering the entire app!).
   useEffect(() => {
-    if (user?.isAdmin) {
-      const unsubscribeUsers = onSnapshot(collection(db, 'users'), (usersSnap) => {
-        setAllUsers(usersSnap.docs.map(d => ({ id: d.id, ...d.data() }) as UserProfile));
-      }, (e) => {
-        console.error("Failed to fetch CRM users real-time", e);
-      });
+    if (!user?.isAdmin) return;
+    if (pathname?.startsWith('/share/')) return;
+
+    if (pathname?.startsWith('/admin/users')) {
+      const unsubscribeUsers = onSnapshot(
+        collection(db, 'users'),
+        (usersSnap) => {
+          loadedUsersOnceRef.current = true;
+          setAllUsers(usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as UserProfile));
+        },
+        (e) => {
+          console.error("Failed to fetch CRM users real-time", e);
+        }
+      );
       return () => unsubscribeUsers();
     }
-  }, [user?.isAdmin]);
+
+    if (loadedUsersOnceRef.current) return;
+    const timer = setTimeout(() => {
+      getDocs(collection(db, 'users'))
+        .then((usersSnap) => {
+          loadedUsersOnceRef.current = true;
+          setAllUsers(usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as UserProfile));
+        })
+        .catch(() => {});
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [user?.isAdmin, pathname]);
 
   useEffect(() => {
     // Sync local keys from localStorage to Firestore whenever they change
