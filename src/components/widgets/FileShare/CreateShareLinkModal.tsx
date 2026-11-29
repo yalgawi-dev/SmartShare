@@ -81,6 +81,7 @@ export function CreateShareLinkModal({
   const [includeSubtree, setIncludeSubtree] = useState(false);
   const [shareSubject, setShareSubject] = useState('');
   const lastPersistedSigRef = React.useRef<string>('');
+  const pendingPersistRef = React.useRef<Promise<boolean> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [token, setToken] = useState<string>('');
@@ -357,6 +358,7 @@ export function CreateShareLinkModal({
         dl: allowDownload,
         ul: allowUploads,
         sub: activeSubtree,
+        subj: shareSubject.trim(),
         rc: activeRecipients.length,
         fc: filesToSave.length,
       });
@@ -389,38 +391,46 @@ export function CreateShareLinkModal({
         recipients: activeRecipients,
       };
 
-      await createOrUpdatePublicShare(item.spaceId, spaceTitle, item, newConfig, filesToSave, {
+      // Step 1 (CRITICAL — MUST SUCCEED BEFORE COPY/SEND): Confirm `shared_links/{token}` is live in Firestore!
+      const writePromise = createOrUpdatePublicShare(item.spaceId, spaceTitle, item, newConfig, filesToSave, {
         businessCard,
         spaceLogoUrl,
         folderSubfolders: subsToSave,
         skipRecipientsSync: opts?.skipRecipientsSync,
-      });
+      }).then(() => true);
+      pendingPersistRef.current = writePromise;
+      await writePromise;
+      pendingPersistRef.current = null;
 
       lastPersistedSigRef.current = currentSig;
-
-      if (item.spaceId) {
-        try {
-          const spaceDocRef = doc(db, 'spaces', item.spaceId);
-          const spaceSnap = await getDoc(spaceDocRef);
-          if (spaceSnap.exists()) {
-            const currentItems = Array.isArray(spaceSnap.data().fileShareItems) ? [...spaceSnap.data().fileShareItems] : [];
-            const idx = currentItems.findIndex((i: any) => i.id === item.id);
-            if (idx >= 0) {
-              currentItems[idx] = { ...currentItems[idx], shareLink: newConfig };
-            } else {
-              currentItems.push({ ...item, shareLink: newConfig });
-            }
-            await updateDoc(spaceDocRef, sanitizeFirestoreData({ fileShareItems: currentItems }));
-          }
-        } catch (dbErr) {
-          console.warn('Direct space update failed, falling back to onSaved:', dbErr);
-        }
-      }
-
       item.shareLink = newConfig;
       onSaved(newConfig);
+
+      // Step 2 (Secondary metadata mirror on `spaces/{spaceId}`): Run non-blocking AFTER the public link is 100% live!
+      if (item.spaceId) {
+        (async () => {
+          try {
+            const spaceDocRef = doc(db, 'spaces', item.spaceId);
+            const spaceSnap = await getDoc(spaceDocRef);
+            if (spaceSnap.exists()) {
+              const currentItems = Array.isArray(spaceSnap.data().fileShareItems) ? [...spaceSnap.data().fileShareItems] : [];
+              const idx = currentItems.findIndex((i: any) => i.id === item.id);
+              if (idx >= 0) {
+                currentItems[idx] = { ...currentItems[idx], shareLink: newConfig };
+              } else {
+                currentItems.push({ ...item, shareLink: newConfig });
+              }
+              await updateDoc(spaceDocRef, sanitizeFirestoreData({ fileShareItems: currentItems }));
+            }
+          } catch (dbErr) {
+            console.warn('Direct space update failed, falling back to onSaved:', dbErr);
+          }
+        })();
+      }
+
       return true;
     } catch (err) {
+      pendingPersistRef.current = null;
       console.error('Failed to auto-persist share link:', err);
       return false;
     }
@@ -594,6 +604,10 @@ export function CreateShareLinkModal({
   const senderRawName = user?.realName || user?.nickname || (user as any)?.displayName || businessCard?.contactName || '';
 
   const handleCopyRecipientLink = async (r: RecipientShareLink) => {
+    // Wait for any in-flight recipient Firestore write so a brand-new recipient link is 100% live before copying!
+    if (pendingPersistRef.current) {
+      await pendingPersistRef.current.catch(() => false);
+    }
     const url = `${currentOrigin}/share/${r.token}`;
     const richMessage = buildPersonalHebrewShareMessage({
       recipientName: r.recipientName,
@@ -611,7 +625,11 @@ export function CreateShareLinkModal({
     setTimeout(() => setCopiedRecipientId(null), 2500);
   };
 
-  const handleWhatsAppRecipient = (r: RecipientShareLink) => {
+  const handleWhatsAppRecipient = async (r: RecipientShareLink) => {
+    // Wait for any in-flight recipient Firestore write BEFORE switching app to WhatsApp!
+    if (pendingPersistRef.current) {
+      await pendingPersistRef.current.catch(() => false);
+    }
     const url = `${currentOrigin}/share/${r.token}`;
     const message = buildPersonalHebrewShareMessage({
       recipientName: r.recipientName,
@@ -629,6 +647,14 @@ export function CreateShareLinkModal({
 
   const handleCopy = async () => {
     if (!shareUrl) return;
+    // Rule 9: NEVER copy or show "Copied!" before Firestore confirms `shared_links/{token}` is live!
+    if (token) {
+      const ok = await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
+      if (!ok) {
+        alert('שגיאה בשמירת הקישור לשרת. אנא בדוק חיבור לאינטרנט ונסה שוב.');
+        return;
+      }
+    }
     const displayItemName = shareSubject.trim() ? `${item.name} (${shareSubject.trim()})` : item.name;
     const richMessage = buildPersonalHebrewShareMessage({
       senderRawName,
@@ -640,18 +666,20 @@ export function CreateShareLinkModal({
       pin: requirePin && pin ? pin : undefined,
       businessCard,
     });
-    // Copy inside the immediate user-gesture window (prevents iOS Safari / Android Chrome clipboard expiry!)
     await copyTextSafe(richMessage);
-    if (token) {
-      await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
-    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
   const handleWhatsAppShare = async () => {
     if (!shareUrl) return;
-    if (token) await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
+    if (token) {
+      const ok = await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
+      if (!ok) {
+        alert('שגיאה בשמירת הקישור לשרת. אנא בדוק חיבור לאינטרנט ונסה שוב.');
+        return;
+      }
+    }
     const displayItemName = shareSubject.trim() ? `${item.name} (${shareSubject.trim()})` : item.name;
     const message = buildPersonalHebrewShareMessage({
       senderRawName,
