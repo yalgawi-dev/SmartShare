@@ -90,18 +90,63 @@ export function getSpaceUnreadSummary(
 
     if (isGuest) {
       const guestKey = cid.replace(/^guest_/, '');
-      let guestName = 'אורח מקישור שיתוף';
-      for (const it of (space.fileShareItems || []) as any[]) {
+      let guestName = '';
+      const allSharedItems = [
+        ...((space.fileShareItems || []) as any[]),
+        ...(((space as any).vaultItems || []) as any[]),
+        ...(((space as any).documents || []) as any[]),
+      ];
+      for (const it of allSharedItems) {
         const rec = (it?.shareLink?.recipients || []).find(
-          (r: any) => r?.chatChannelId === cid || r?.id === guestKey || r?.token === guestKey
+          (r: any) =>
+            r?.chatChannelId === cid ||
+            r?.id === guestKey ||
+            r?.token === guestKey ||
+            (r?.guestId && r.guestId === guestKey)
         );
-        if (rec?.recipientName) {
-          guestName = rec.recipientName;
+        if (rec?.recipientName || rec?.name) {
+          guestName = rec.recipientName || rec.name;
           subtitle = rec.profession ? `🛠️ ${rec.profession}` : `🔗 ${it.name || 'קישור שיתוף'}`;
           break;
         }
+        if (
+          it?.shareLink?.chatChannelId === cid ||
+          it?.shareLink?.token === guestKey
+        ) {
+          if (it?.shareLink?.recipientName) {
+            guestName = it.shareLink.recipientName;
+            subtitle = `🔗 ${it.name || 'קישור שיתוף'}`;
+            break;
+          }
+        }
       }
-      title = guestName;
+      // Fallback 1: check conversation metadata
+      if (!guestName && ((convo as any).guestName || (convo as any).title)) {
+        const metaName = String((convo as any).guestName || (convo as any).title || '').trim();
+        if (metaName && metaName !== 'אורח' && metaName !== 'אורח מקישור שיתוף') {
+          guestName = metaName;
+        }
+      }
+      // Fallback 2: extract real senderName directly from the guest's messages in this conversation!
+      if (!guestName) {
+        for (const m of convo.messages as any[]) {
+          if (!m) continue;
+          const authoredByMe = isMessageAuthoredByReader(m, space, user.id!, myActualId);
+          const candidate = String(m.senderName || m.authorName || '').trim();
+          if (
+            !authoredByMe &&
+            candidate &&
+            candidate !== 'אורח' &&
+            candidate !== 'אורח מקישור שיתוף' &&
+            candidate !== 'משתמש'
+          ) {
+            guestName = candidate;
+            if (!subtitle && m.senderPhone) subtitle = `📞 ${m.senderPhone}`;
+            break;
+          }
+        }
+      }
+      title = guestName || 'אורח מקישור שיתוף';
     } else if (!isGroup) {
       const matchedMember = (space.members || []).find(
         (m: any) => m?.id === cid || m?.userId === cid || m?.token === cid

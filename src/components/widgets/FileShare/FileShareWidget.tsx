@@ -287,6 +287,16 @@ export function FileShareWidget({
     };
     window.addEventListener('smartshare:navigate_back_one_step', handleBackStep);
 
+    const handleOpenShareHub = () => setShowShareHub(true);
+    const handleOpenGuestInbox = () => setIsGuestInboxOpen(true);
+    const handleSwitchMyFiles = () => {
+      setCurrentFolderId(null);
+      setActiveWallTab('my_files');
+    };
+    window.addEventListener('smartshare:fileshare_open_share_hub', handleOpenShareHub);
+    window.addEventListener('smartshare:fileshare_open_guest_inbox', handleOpenGuestInbox);
+    window.addEventListener('smartshare:fileshare_switch_my_files', handleSwitchMyFiles);
+
     return () => {
       window.removeEventListener('smartshare:add_folder', handleAddFolder);
       window.removeEventListener('smartshare:fileshare_add_folder', handleAddFolder);
@@ -294,6 +304,9 @@ export function FileShareWidget({
       window.removeEventListener('smartshare:fileshare_import', handleImport);
       window.removeEventListener('smartshare:fileshare_save_scan', handleScannedDoc);
       window.removeEventListener('smartshare:navigate_back_one_step', handleBackStep);
+      window.removeEventListener('smartshare:fileshare_open_share_hub', handleOpenShareHub);
+      window.removeEventListener('smartshare:fileshare_open_guest_inbox', handleOpenGuestInbox);
+      window.removeEventListener('smartshare:fileshare_switch_my_files', handleSwitchMyFiles);
     };
   }, [currentFolderId, activeItems, allItems, space.id, currentUserId, user]);
 
@@ -383,6 +396,24 @@ export function FileShareWidget({
       item.id.startsWith('folder_sub_') ||
       (item.name || '').startsWith('📥 ') ||
       (item.createdBy || '').startsWith('guest_'));
+
+  const isInsideIncomingContext =
+    (!currentFolderId && activeWallTab === 'incoming_submissions') ||
+    Boolean(currentFolderItem && isIncomingSubmissionFolder(currentFolderItem));
+
+  // Broadcast FileShare sub-tab context to the FloatingActionBar so bottom actions adapt cleanly!
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('smartshare:fileshare_subtab', {
+        detail: { isIncoming: isInsideIncomingContext },
+      })
+    );
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent('smartshare:fileshare_subtab', { detail: { isIncoming: false } })
+      );
+    };
+  }, [isInsideIncomingContext]);
 
   const incomingRootFolders = useMemo(
     () => activeItems.filter((i) => !i.parentId && isIncomingSubmissionFolder(i)),
@@ -1030,14 +1061,11 @@ export function FileShareWidget({
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)', fontWeight: 900 }}>
+              <h2 style={{ margin: 0, fontSize: '1.12rem', color: 'var(--text-primary)', fontWeight: 900 }}>
                 שיתוף קבצים
               </h2>
               <VersionBadge />
             </div>
-            <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-              פורטל שיתוף תיקיות ומסמכים מאובטח בקישורים חיצוניים
-            </p>
           </div>
         </div>
 
@@ -1202,7 +1230,7 @@ export function FileShareWidget({
             </span>
           )}
 
-          {(hasPartners || isCreator) && (
+          {(hasPartners || isCreator) && !isInsideIncomingContext && (
             <button
               type="button"
               onClick={() => {
@@ -1246,8 +1274,8 @@ export function FileShareWidget({
             </button>
           )}
 
-          {/* Share Entire Wall / Project Link (hidden inside incoming guest submission/quote folders!) */}
-          {allItems.length > 0 && !(currentFolderItem && isIncomingSubmissionFolder(currentFolderItem)) && (
+          {/* Share Entire Wall / Project Link (hidden on incoming guest submissions/quotes tab & folders!) */}
+          {allItems.length > 0 && !isInsideIncomingContext && (
             <button
               type="button"
               onClick={() => {
@@ -1297,7 +1325,7 @@ export function FileShareWidget({
           {/* Context-Aware Share & Recipients Button:
               - On Root wall: shows Global Share Hub ("כל השיתופים" + total count across wall)
               - Inside a specific folder: shows ONLY recipients shared on this folder/its children (never a misleading global count!) */}
-          {!isMultiSelect && (() => {
+          {!isMultiSelect && !isInsideIncomingContext && (() => {
             if (!currentFolderItem) {
               const totalRecipients = (activeItems || []).reduce(
                 (acc: number, it: any) => acc + (it?.shareLink?.recipients?.length || 0),
@@ -1395,8 +1423,8 @@ export function FileShareWidget({
             );
           })()}
 
-          {/* Compact Guest Messages Inbox Button (Replaces giant wall banner; scales cleanly to 100+ guests) */}
-          {!isMultiSelect && (() => {
+          {/* Compact Guest Messages Inbox Button (moved to Floating Bar when inside Incoming Submissions tab!) */}
+          {!isMultiSelect && !isInsideIncomingContext && (() => {
             const guestConvos = (space?.conversations || []).filter(
               (c: any) => typeof c?.id === 'string' && c.id.startsWith('guest_') && Array.isArray(c.messages) && c.messages.length > 0
             );

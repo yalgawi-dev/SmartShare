@@ -26,6 +26,7 @@ import { compressImage } from '../utils/imageOptimizer';
 import { sortSpacesByUsagePriority, recordSpaceVisit, getSpaceUsageMetrics } from '../utils/spaceSorting';
 import VersionBadge from '../components/common/VersionBadge';
 import SavedSharedLinksHub from '../components/share/SavedSharedLinksHub';
+import { SpaceQuickMenuSheet } from '../components/dashboard/SpaceQuickMenuSheet';
 
 
 
@@ -38,45 +39,11 @@ export default function Dashboard() {
   const [editTitleValue, setEditTitleValue] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [expandedSpaceId, setExpandedSpaceId] = useState<string | null>(null);
-
-  const handleToggleSpace = (spaceId: string) => {
-    if (expandedSpaceId === spaceId) {
-      setExpandedSpaceId(null);
-    } else {
-      setExpandedSpaceId(spaceId);
-      // Execute after React has finished rendering the expanded space card
-      const scrollToCenter = () => {
-        const el = document.getElementById(`space-${spaceId}`);
-        if (!el) return;
-        
-        const rect = el.getBoundingClientRect();
-        const scrollTop = window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop;
-        const viewportHeight = window.innerHeight;
-        // Floating bottom navigation bar (~115px) + top sticky header (~75px)
-        const bottomBarHeight = 115;
-        const topHeaderHeight = 75;
-        const availableHeight = viewportHeight - bottomBarHeight - topHeaderHeight;
-        
-        const cardAbsoluteTop = scrollTop + rect.top;
-        let targetY: number;
-
-        if (rect.height <= availableHeight) {
-          // Center card right in the visible area between header and floating bar
-          const verticalOffset = (availableHeight - rect.height) / 2;
-          targetY = cardAbsoluteTop - topHeaderHeight - verticalOffset;
-        } else {
-          // If card is taller than visible height, position its bottom cleanly above bottom bar
-          targetY = (cardAbsoluteTop + rect.height) - (viewportHeight - bottomBarHeight) + 20;
-        }
-
-        window.scrollTo({ top: Math.max(0, Math.round(targetY)), behavior: 'smooth' });
-      };
-
-      // Immediate frame + fallback timeout for layout stabilization
-      requestAnimationFrame(() => setTimeout(scrollToCenter, 120));
-    }
-  };
+  const [menuSpaceId, setMenuSpaceId] = useState<string | null>(null);
+  const activeMenuSpace = useMemo(
+    () => (menuSpaceId ? spaces.find((s) => s.id === menuSpaceId) || null : null),
+    [menuSpaceId, spaces]
+  );
   const [logoMenuOpenId, setLogoMenuOpenId] = useState<string | null>(null);
   const activeLogoSpaceIdRef = useRef<string | null>(null);
   const [showPersonalInbox, setShowPersonalInbox] = useState(false);
@@ -767,73 +734,95 @@ export default function Dashboard() {
           if (visibleSpaces.length === 1 && index === 0 && typeof window !== 'undefined') {
             try { showFirstSpaceTip = !localStorage.getItem('tutorial_enter_space'); } catch(e) {}
           }
-          const isExpanded = expandedSpaceId === space.id;
-          
+          const activePartnersCount = (space.members || []).filter(
+            (m: any) => m && m.userId !== space.creatorId && m.isActive !== false && m.status !== 'removed'
+          ).length;
+
           return (
-          <div id={`space-${space.id}`} key={space.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', background: 'var(--bg-main)', border: isExpanded ? '2px solid var(--primary)' : '1px solid var(--border-light)', borderRadius: '16px', overflow: 'hidden', transition: 'all 0.2s ease', boxShadow: isExpanded ? '0 8px 24px rgba(0,0,0,0.1)' : '0 2px 8px rgba(0,0,0,0.05)' }}>
-            
-            {/* Header / Accordion Toggle */}
-            <div 
-              onClick={() => handleToggleSpace(space.id)}
-              style={{ padding: '1rem', display: 'flex', alignItems: 'center', gap: '1rem', cursor: 'pointer', background: isExpanded ? 'rgba(99,102,241,0.05)' : 'transparent' }}
+          <div
+            id={`space-${space.id}`}
+            key={space.id}
+            style={{
+              position: 'relative',
+              display: 'flex',
+              alignItems: 'center',
+              background: 'var(--bg-main)',
+              border: '1px solid var(--border-light)',
+              borderRadius: '16px',
+              overflow: 'hidden',
+              transition: 'all 0.16s ease',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.045)',
+            }}
+          >
+            {/* 1-Tap Direct Entry Link across the entire card */}
+            <Link
+              href={`/space/${space.id}`}
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('lastSpaceVisited', space.id);
+                  recordSpaceVisit(space.id);
+                } catch {}
+                if (showFirstSpaceTip) {
+                  try { localStorage.setItem('tutorial_enter_space', '1'); } catch {}
+                }
+              }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: '0.82rem 0.9rem 0.82rem 0.35rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.85rem',
+                textDecoration: 'none',
+                color: 'inherit',
+              }}
             >
-              <div style={{ position: 'relative' }}>
-                <div 
-                  style={{ 
-                    fontSize: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', 
-                    width: '48px', height: '48px', 
-                    background: space.logoUrl ? 'transparent' : 'var(--bg-body)', 
-                    borderRadius: '16px', overflow: 'hidden', position: 'relative',
-                    boxShadow: space.logoUrl ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
-                    flexShrink: 0
+              <div
+                style={{
+                  fontSize: '1.85rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '46px',
+                  height: '46px',
+                  background: space.logoUrl ? 'transparent' : 'var(--bg-body)',
+                  borderRadius: '14px',
+                  overflow: 'hidden',
+                  boxShadow: space.logoUrl ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
+                  flexShrink: 0,
+                }}
+              >
+                {space.logoUrl ? (
+                  <img src={space.logoUrl} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  space.icon
+                )}
+              </div>
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h3
+                  style={{
+                    margin: '0 0 0.18rem 0',
+                    fontSize: '1.08rem',
+                    fontWeight: 800,
+                    color: 'var(--text-primary)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {space.logoUrl ? (
-                    <img src={space.logoUrl} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    space.icon
-                  )}
-                </div>
-                {isExpanded && (
-                  <div 
-                    onClick={(e) => { e.stopPropagation(); setLogoMenuOpenId(logoMenuOpenId === space.id ? null : space.id); }}
-                    style={{ position: 'absolute', top: '-6px', right: '-6px', background: 'var(--primary)', color: 'white', borderRadius: '50%', width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', cursor: 'pointer', boxShadow: '0 2px 5px rgba(0,0,0,0.2)', border: '2px solid var(--bg-main)', zIndex: 10 }}
-                  >
-                    ✏️
-                  </div>
-                )}
-                {isExpanded && logoMenuOpenId === space.id && (
-                  <div style={{ position: 'absolute', top: '100%', right: 0, marginTop: '8px', background: 'white', borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.15)', padding: '0.5rem', zIndex: 20, minWidth: '130px', border: '1px solid var(--border-light)' }}>
-                    <button onClick={(e) => { e.stopPropagation(); setLogoMenuOpenId(null); activeLogoSpaceIdRef.current = space.id; setTimeout(() => document.getElementById('global-logo-camera')?.click(), 50); }} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.6rem', textAlign: 'right', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer', color: 'var(--text-primary)', borderRadius: '8px', fontWeight: 'bold' }}>
-                      <span>📷</span> צלם לוגו
-                    </button>
-                    <button onClick={(e) => { e.stopPropagation(); setLogoMenuOpenId(null); activeLogoSpaceIdRef.current = space.id; setTimeout(() => document.getElementById('global-logo-gallery')?.click(), 50); }} style={{ width: '100%', background: 'transparent', border: 'none', padding: '0.6rem', textAlign: 'right', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer', color: 'var(--text-primary)', borderRadius: '8px', fontWeight: 'bold', marginTop: '4px' }}>
-                      <span>🖼️</span> ייבא תמונה
-                    </button>
-                  </div>
-                )}
-                              </div>
-              <div style={{ flex: 1 }}>
-                <h3 style={{ margin: '0 0 0.25rem 0', fontSize: '1.2rem', color: 'var(--text-primary)' }}>{space.title}</h3>
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{space.features.length} פיצ'רים</span>
-                  {(() => {
-                    const metrics = getSpaceUsageMetrics(space.id);
-                    const createdDate = space.createdAt ? new Date(space.createdAt).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'לא ידוע';
-                    const isNew = (Date.now() - new Date(space.createdAt || 0).getTime()) < 86400000;
-                    return (
-                      <span style={{ fontSize: '0.72rem', background: 'rgba(99, 102, 241, 0.08)', color: '#4f46e5', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
-                        כניסות: <strong>{metrics.visits}</strong> | נוצר: {createdDate} {isNew ? '🔥 (<24 שעות)' : ''}
-                      </span>
-                    );
-                  })()}
+                  {space.title}
+                </h3>
+                <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    {space.features.length} פיצ'רים{activePartnersCount > 0 ? ` • ${activePartnersCount} שותפים` : ''}
+                  </span>
                   {(() => {
                     const legacyUnread = (space.members || []).reduce((acc: number, m: any) => acc + ((m.messages || []).filter((msg: any) => msg.from === 'partner' && !msg.readAt).length), 0);
                     const { totalUnread: convoUnread, firstUnreadConvoId: unreadConvoId } = getSpaceUnreadSummary(space, user);
                     const unreadMsgsCount = legacyUnread + convoUnread;
                     const hasExtension = (space.members || []).some((m: any) => m.status === 'extension_requested');
-                    
-                    // Unread documents count (added by others within 14 days and not read yet)
+
                     let unreadDocsCount = 0;
                     if (space.features?.includes('documents') && Array.isArray(space.documents)) {
                       const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
@@ -848,35 +837,39 @@ export default function Dashboard() {
                     }
 
                     return (
-                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '0.32rem', alignItems: 'center', flexWrap: 'wrap' }}>
                         {unreadMsgsCount > 0 && (
-                          <Link
-                            href={unreadConvoId ? `/space/${space.id}?openChat=${encodeURIComponent(unreadConvoId)}` : `/space/${space.id}`}
-                            onClick={(e) => e.stopPropagation()}
+                          <span
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              window.location.href = unreadConvoId
+                                ? `/space/${space.id}?openChat=${encodeURIComponent(unreadConvoId)}`
+                                : `/space/${space.id}`;
+                            }}
                             title="לחץ כדי לפתוח ישירות את ההודעות שלא נקראו"
-                            style={{ background: '#ef4444', color: 'white', borderRadius: '12px', padding: '0.12rem 0.55rem', fontSize: '0.7rem', fontWeight: 800, textDecoration: 'none' }}
+                            style={{ background: '#ef4444', color: 'white', borderRadius: '12px', padding: '0.1rem 0.52rem', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}
                           >
                             💬 {unreadMsgsCount === 1 ? 'הודעה חדשה' : `${unreadMsgsCount} הודעות חדשות`}
-                          </Link>
+                          </span>
                         )}
                         {hasExtension && (
-                          <span style={{ background: '#f59e0b', color: 'white', borderRadius: '12px', padding: '0.12rem 0.55rem', fontSize: '0.7rem', fontWeight: 800 }}>
+                          <span style={{ background: '#f59e0b', color: 'white', borderRadius: '12px', padding: '0.1rem 0.52rem', fontSize: '0.68rem', fontWeight: 800 }}>
                             ⏳ בקשת הארכה
                           </span>
                         )}
                         {unreadDocsCount > 0 && (
-                          <span 
-                            style={{ 
-                              background: '#2563eb', 
-                              color: 'white', 
-                              borderRadius: '12px', 
-                              padding: '0.1rem 0.55rem', 
-                              fontSize: '0.7rem', 
+                          <span
+                            style={{
+                              background: '#2563eb',
+                              color: 'white',
+                              borderRadius: '12px',
+                              padding: '0.08rem 0.5rem',
+                              fontSize: '0.68rem',
                               fontWeight: 800,
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '3px',
-                              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)'
                             }}
                             title="מסמכים חדשים שהועלו למרחב"
                           >
@@ -889,166 +882,96 @@ export default function Dashboard() {
                   })()}
                 </div>
               </div>
-              <div style={{ color: 'var(--text-secondary)', transition: 'transform 0.3s', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>
-                ▼
-              </div>
-            </div>
+            </Link>
 
-            {/* Expanded Content */}
-            {isExpanded && (
-              <div style={{ padding: '0 1rem 1rem 1rem', borderTop: '1px solid var(--border-light)' }}>
-                {space.coverImage && (
-                  <div style={{ height: '120px', width: 'calc(100% + 2rem)', margin: '0 -1rem 1rem -1rem', background: 'var(--border-light)', overflow: 'hidden' }}>
-                    <img src={space.coverImage} alt="Cover" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  </div>
-                )}
-                
-                {editingSpaceId === space.id ? (
-                  <form onSubmit={(e) => {
-                    e.preventDefault();
-                    if (editTitleValue.trim()) updateSpaceTitle(space.id, editTitleValue.trim());
-                    setEditingSpaceId(null);
-                  }} style={{ margin: '0 0 1rem 0' }}>
-                    <input
-                      type="text"
-                      value={editTitleValue}
-                      onChange={(e) => setEditTitleValue(e.target.value)}
-                      onBlur={() => {
-                        if (editTitleValue.trim()) updateSpaceTitle(space.id, editTitleValue.trim());
-                        setEditingSpaceId(null);
-                      }}
-                      autoFocus
-                      onFocus={(e) => { const t = e.target; setTimeout(() => t.select(), 50); }}
-                      style={{
-                        margin: 0, fontSize: '1.2rem', fontWeight: 'bold', color: 'var(--text-primary)',
-                        border: '1px solid var(--primary)', borderRadius: '6px',
-                        padding: '0.4rem', outline: 'none', background: 'var(--bg-main)', width: '100%',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </form>
-                ) : (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-                    <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-secondary)', flex: 1 }}>{space.description}</p>
-                    <button 
-                      onClick={(e) => { e.stopPropagation(); setEditTitleValue(space.title); setEditingSpaceId(space.id); }}
-                      style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '0.2rem' }}
-                      title="שנה שם"
-                    >
-                      ✏️
-                    </button>
-                  </div>
-                )}
-
-
-                <input 
-                  type="file" 
-                  id={`logo-gallery-${space.id}`} 
-                  accept="image/*" 
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      const reader = new FileReader();
-                      reader.onload = (ev) => { updateSpaceLogo(space.id, ev.target?.result as string); };
-                      reader.readAsDataURL(file);
-                    }
-                  }}
-                />
-
-                <div className={styles.badges} style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
-                  {space.features.slice(0, 5).map(fId => {
-                    const feature = getFeatureById(fId);
-                    return feature ? <span key={fId} className={styles.badge}>{feature.name}</span> : null;
-                  })}
-                  {space.features.length > 5 && (
-                    <span className={styles.badge}>+{space.features.length - 5}</span>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <Link href={`/space/${space.id}`} 
-                    onClick={() => {
-                      try { 
-                        sessionStorage.setItem('lastSpaceVisited', space.id); 
-                        recordSpaceVisit(space.id);
-                      } catch(e){}
-                      if (showFirstSpaceTip) {
-                        try { localStorage.setItem('tutorial_enter_space', '1'); } catch(e){}
-                      }
-                    }}
-                    style={{ flex: 1, background: 'var(--primary)', color: 'white', textDecoration: 'none', textAlign: 'center', padding: '0.8rem', borderRadius: '12px', fontWeight: 'bold', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem' }}
-                  >
-                    כניסה למרחב <span>→</span>
-                  </Link>
-                  {(() => {
-                    const mySpaceRole = getRoleForSpace(space.id);
-                    const isCreator = mySpaceRole === 'creator' || (user?.id && space.creatorId === user.id);
-                    const canDeleteSpace = isCreator || mySpaceRole === 'admin' || user?.isAdmin;
-                    if (canDeleteSpace) {
-                      return (
-                        <button 
-                          onClick={(e) => {
-                            e.preventDefault();
-                            const activePartners = (space.members || []).filter((m: any) => m.userId !== space.creatorId && m.isActive !== false);
-                            if (activePartners.length > 0) {
-                              alert(`לא ניתן למחוק את המרחב כיוון שיש בו ${activePartners.length} שותפים פעילים. על השותפים לעזוב או לאשר את סגירתו.`);
-                              return;
-                            }
-                            if (confirm('למחוק את המרחב "' + space.title + '"? הפעולה תעביר אותו לארכיון המחיקה.')) {
-                              deleteSpace(space.id);
-                            }
-                          }}
-                          style={{ background: '#fef2f2', color: '#ef4444', border: '1px solid #fecaca', borderRadius: '12px', padding: '0.8rem', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                          title="מחק מרחב"
-                        >
-                          🗑️
-                        </button>
-                      );
-                    }
-
-                    // Partner leave / disconnect button ("אם הם לא רוצים הם פשוט מתנתקים ממנה")
-                    return (
-                      <button
-                        onClick={(e) => {
-                          e.preventDefault();
-                          if (confirm('האם אתה בטוח שברצונך להתנתק ולעזוב את המרחב "' + space.title + '"?')) {
-                            const partnerToken = user?.spaceKeys?.[space.id]?.token || clientKeys[space.id]?.token;
-                            const myMember = (space.members || []).find((m: any) =>
-                              (user?.id && m.userId === user.id) ||
-                              (partnerToken && m.userId === partnerToken) ||
-                              guestTokens.includes(m.userId)
-                            );
-                            const memberIdToRemove = myMember?.userId || user?.id;
-                            if (memberIdToRemove && removeMember) {
-                              removeMember(space.id, memberIdToRemove, user?.realName || user?.id || 'שותף');
-                            }
-                            try {
-                              const localKeys = JSON.parse(localStorage.getItem('smartshare_keys') || '{}');
-                              if (localKeys[space.id]) {
-                                delete localKeys[space.id];
-                                localStorage.setItem('smartshare_keys', JSON.stringify(localKeys));
-                                setClientKeys({ ...localKeys });
-                              }
-                            } catch (err) {}
-                          }
-                        }}
-                        style={{ background: '#fff7ed', color: '#ea580c', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.8rem 0.9rem', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', fontSize: '0.85rem', whiteSpace: 'nowrap' }}
-                        title="התנתק מהמרחב"
-                      >
-                        <span>🚪</span>
-                        <span>התנתק</span>
-                      </button>
-                    );
-                  })()}
-                </div>
-
-              </div>
-            )}
+            {/* Clean 3-Dots Menu Button (opens SpaceQuickMenuSheet for info, rename, logo & safe delete!) */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setMenuSpaceId(space.id);
+              }}
+              aria-label={`אפשרויות עבור ${space.title}`}
+              title="פרטים, עריכה ומחיקה"
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: '#64748b',
+                width: '40px',
+                height: '44px',
+                marginLeft: '0.25rem',
+                borderRadius: '12px',
+                fontSize: '1.25rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              ⋮
+            </button>
           </div>
         );
         })}
       </div>
+
+      {/* Space Quick Action & Info Bottom Sheet (opened from ⋮ button on any card) */}
+      {activeMenuSpace && (() => {
+        const mySpaceRole = getRoleForSpace(activeMenuSpace.id);
+        const isCreator = mySpaceRole === 'creator' || (user?.id && activeMenuSpace.creatorId === user.id);
+        const canDeleteSpace = Boolean(isCreator || mySpaceRole === 'admin' || user?.isAdmin);
+        return (
+          <SpaceQuickMenuSheet
+            space={activeMenuSpace}
+            canDelete={canDeleteSpace}
+            onRename={(newTitle) => updateSpaceTitle(activeMenuSpace.id, newTitle)}
+            onTriggerCameraLogo={() => {
+              activeLogoSpaceIdRef.current = activeMenuSpace.id;
+              setTimeout(() => document.getElementById('global-logo-camera')?.click(), 50);
+            }}
+            onTriggerGalleryLogo={() => {
+              activeLogoSpaceIdRef.current = activeMenuSpace.id;
+              setTimeout(() => document.getElementById('global-logo-gallery')?.click(), 50);
+            }}
+            onDelete={() => {
+              const activePartners = (activeMenuSpace.members || []).filter((m: any) => m.userId !== activeMenuSpace.creatorId && m.isActive !== false);
+              if (activePartners.length > 0) {
+                alert(`לא ניתן למחוק את המרחב כיוון שיש בו ${activePartners.length} שותפים פעילים. על השותפים לעזוב או לאשר את סגירתו.`);
+                return;
+              }
+              if (confirm('למחוק את המרחב "' + activeMenuSpace.title + '"? הפעולה תעביר אותו לארכיון המחיקה.')) {
+                deleteSpace(activeMenuSpace.id);
+              }
+            }}
+            onLeave={() => {
+              if (confirm('האם אתה בטוח שברצונך להתנתק ולעזוב את המרחב "' + activeMenuSpace.title + '"?')) {
+                const partnerToken = user?.spaceKeys?.[activeMenuSpace.id]?.token || clientKeys[activeMenuSpace.id]?.token;
+                const myMember = (activeMenuSpace.members || []).find((m: any) =>
+                  (user?.id && m.userId === user.id) ||
+                  (partnerToken && m.userId === partnerToken) ||
+                  guestTokens.includes(m.userId)
+                );
+                const memberIdToRemove = myMember?.userId || user?.id;
+                if (memberIdToRemove && removeMember) {
+                  removeMember(activeMenuSpace.id, memberIdToRemove, user?.realName || user?.id || 'שותף');
+                }
+                try {
+                  const localKeys = JSON.parse(localStorage.getItem('smartshare_keys') || '{}');
+                  if (localKeys[activeMenuSpace.id]) {
+                    delete localKeys[activeMenuSpace.id];
+                    localStorage.setItem('smartshare_keys', JSON.stringify(localKeys));
+                    setClientKeys({ ...localKeys });
+                  }
+                } catch {}
+              }
+            }}
+            onClose={() => setMenuSpaceId(null)}
+          />
+        );
+      })()}
       </>
           )}
         </>

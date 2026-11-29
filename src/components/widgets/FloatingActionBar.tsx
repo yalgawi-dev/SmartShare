@@ -49,6 +49,7 @@ export function FloatingActionBar({
   useEffect(() => setMounted(true), []);
   const [isInShelf, setIsInShelf] = useState(false);
   const [isFileShareSubfolder, setIsFileShareSubfolder] = useState(false);
+  const [isFileshareIncoming, setIsFileshareIncoming] = useState(false);
   const [activeShelfId, setActiveShelfId] = useState<string | null>(null);
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [shelfSubTab, setShelfSubTab] = useState<'timeline' | 'vault'>('vault');
@@ -102,6 +103,10 @@ export function FloatingActionBar({
 
     window.addEventListener('smartshare:fileshare_folder_entered', handleFileShareFolderEntered);
     window.addEventListener('smartshare:fileshare_folder_exited', handleFileShareFolderExited);
+    const handleFileShareSubtab = (e?: any) => {
+      setIsFileshareIncoming(Boolean(e?.detail?.isIncoming));
+    };
+    window.addEventListener('smartshare:fileshare_subtab', handleFileShareSubtab);
     window.addEventListener('smartshare:hierarchy_state', handleHierarchyState);
     window.addEventListener('smartshare:trigger_file_upload', handleTriggerUpload);
     window.addEventListener("smartshare:shelf_opened", handleOpen);
@@ -122,6 +127,7 @@ export function FloatingActionBar({
       window.removeEventListener("smartshare:vault_tab_inactive", handleVaultOff);
       window.removeEventListener('smartshare:fileshare_folder_entered', handleFileShareFolderEntered);
       window.removeEventListener('smartshare:fileshare_folder_exited', handleFileShareFolderExited);
+      window.removeEventListener('smartshare:fileshare_subtab', handleFileShareSubtab);
       window.removeEventListener('smartshare:hierarchy_state', handleHierarchyState);
       window.removeEventListener('smartshare:trigger_file_upload', handleTriggerUpload);
       window.removeEventListener("smartshare:preview_open", handlePreviewOpen);
@@ -434,39 +440,70 @@ export function FloatingActionBar({
           </>
         ) : (
           <>
-            {/* When hasFileShare is active (either standalone or when viewing 'fileshare' wall screen) - Dedicate floating buttons to FileShare */}
+            {/* When hasFileShare is active - Context-aware actions: Incoming Submissions vs My Files */}
             {hasFileShare && (effectiveTab === 'fileshare' || (!hasFinance && (!hasVault || !isInShelf))) && (
-              <div style={{ display: 'flex', gap: '0.1rem', flex: 1, width: '100%', alignItems: 'center' }}>
-                <button 
-                  onClick={() => {
-                    window.dispatchEvent(new CustomEvent('smartshare:fileshare_add_folder'));
-                    window.dispatchEvent(new CustomEvent('smartshare:add_folder'));
-                  }} 
-                  style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#0284c7', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
-                  title="צור תיקייה חדשה"
-                >
-                  <span style={{ fontSize: '1.2rem' }}>📁⁺</span>
-                  <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '55px' }}>תיקייה</span>
-                </button>
+              isFileshareIncoming ? (
+                <div style={{ display: 'flex', gap: '0.1rem', flex: 1, width: '100%', alignItems: 'center' }}>
+                  <button
+                    onClick={() => window.dispatchEvent(new CustomEvent('smartshare:fileshare_open_share_hub'))}
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#4f46e5', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
+                    title="מעקב שיתופים ונמענים"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>🔗</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '58px' }}>שיתופים</span>
+                  </button>
 
-                <button 
-                  onClick={() => window.dispatchEvent(new CustomEvent('smartshare:fileshare_upload'))} 
-                  style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#2563eb', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
-                  title="העלה קובץ חדש מהמכשיר"
-                >
-                  <span style={{ fontSize: '1.2rem' }}>📤</span>
-                  <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '55px' }}>העלאה</span>
-                </button>
+                  <button
+                    onClick={() => window.dispatchEvent(new CustomEvent('smartshare:fileshare_open_guest_inbox'))}
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#059669', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
+                    title="הודעות מספקים ואורחים"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>💬</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '58px' }}>הודעות</span>
+                  </button>
 
-                <button 
-                  onClick={() => window.dispatchEvent(new CustomEvent('smartshare:fileshare_import'))} 
-                  style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#7c3aed', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
-                  title="ייבא קובץ קיים ממרחב אחר (ללא שכפול נפח)"
-                >
-                  <span style={{ fontSize: '1.2rem' }}>📥</span>
-                  <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '55px' }}>ייבוא</span>
-                </button>
-              </div>
+                  <button
+                    onClick={() => window.dispatchEvent(new CustomEvent('smartshare:fileshare_switch_my_files'))}
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#0284c7', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
+                    title="חזרה לקבצים שלי"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📂</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '58px' }}>הקבצים שלי</span>
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: '0.1rem', flex: 1, width: '100%', alignItems: 'center' }}>
+                  <button 
+                    onClick={() => {
+                      window.dispatchEvent(new CustomEvent('smartshare:fileshare_add_folder'));
+                      window.dispatchEvent(new CustomEvent('smartshare:add_folder'));
+                    }} 
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#0284c7', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
+                    title="צור תיקייה חדשה"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📁⁺</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '55px' }}>תיקייה</span>
+                  </button>
+
+                  <button 
+                    onClick={() => window.dispatchEvent(new CustomEvent('smartshare:fileshare_upload'))} 
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#2563eb', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
+                    title="העלה קובץ חדש מהמכשיר"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📤</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '55px' }}>העלאה</span>
+                  </button>
+
+                  <button 
+                    onClick={() => window.dispatchEvent(new CustomEvent('smartshare:fileshare_import'))} 
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#7c3aed', minWidth: '42px', transition: 'all 0.2s', flex: 1 }}
+                    title="ייבא קובץ קיים ממרחב אחר (ללא שכפול נפח)"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📥</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '55px' }}>ייבוא</span>
+                  </button>
+                </div>
+              )
             )}
 
             {hasPartners && !(hasFileShare && (effectiveTab === 'fileshare' || (!hasFinance && (!hasVault || !isInShelf)))) && !(hasVault && isInShelf) && (
