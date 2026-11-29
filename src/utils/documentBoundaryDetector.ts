@@ -138,8 +138,14 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       }
       approx.delete();
 
-      // Fallback: rotated minimum-area bounding rectangle for slightly curved receipts
+      // Fallback: rotated minimum-area bounding rectangle for slightly curved receipts.
+      // CRITICAL GUARD: Require contour to fill >= 84% of its minAreaRect!
+      // Real rectangular documents (A4, receipts, supermarket receipts) fill 88-99%;
+      // a dumbbell/T-shape (receipt fused with a nearby smaller paper scrap) fills only ~70-79% -> rejected!
       const rect = cv.minAreaRect(cnt);
+      const rectArea = (rect.size?.width || 0) * (rect.size?.height || 0);
+      const cntArea = cv.contourArea(cnt);
+      if (rectArea <= 0 || cntArea / rectArea < 0.84) return null;
       const vertices = cv.RotatedRect.points(rect);
       const pts: Point[] = [];
       for (let i = 0; i < 4; i++) {
@@ -308,8 +314,14 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       cnts.delete(); hier.delete(); cleaned.delete(); kOpen.delete(); kClose.delete(); otsuMat.delete();
     }
 
-    // --- PASS 4: HSV Bright Low-Saturation Paper Mask (for colored/dark wood desks) ---
-    {
+    // --- PASS 4: HSV Bright Low-Saturation Paper Mask (ONLY for colored or dark wood desks!) ---
+    // Skip on light-grey neutral fabrics where tablecloth also has low saturation & high value
+    // (otherwise HSV merges background + nearby scraps and chops dark footer text!).
+    const bgMaxC = sampledBgRgb ? Math.max(sampledBgRgb.r, sampledBgRgb.g, sampledBgRgb.b) : 0;
+    const bgMinC = sampledBgRgb ? Math.min(sampledBgRgb.r, sampledBgRgb.g, sampledBgRgb.b) : 0;
+    const bgSatApprox = bgMaxC > 0 ? ((bgMaxC - bgMinC) / bgMaxC) * 255 : 0;
+    const bgLumApprox = sampledBgRgb ? 0.299 * sampledBgRgb.r + 0.587 * sampledBgRgb.g + 0.114 * sampledBgRgb.b : 0;
+    if (!sampledBgRgb || bgSatApprox > 36 || bgLumApprox < 120) {
       const hsv = new cv.Mat();
       cv.cvtColor(src, hsv, cv.COLOR_RGBA2RGB);
       cv.cvtColor(hsv, hsv, cv.COLOR_RGB2HSV);
@@ -323,7 +335,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       cv.threshold(sat, lowSat, 48, 255, cv.THRESH_BINARY_INV);
       cv.threshold(val, highVal, 115, 255, cv.THRESH_BINARY);
       cv.bitwise_and(lowSat, highVal, paperMask);
-      const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(7, 7));
+      const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
       const closed = new cv.Mat();
       cv.morphologyEx(paperMask, closed, cv.MORPH_CLOSE, kClose);
       const cnts = new cv.MatVector();
