@@ -797,7 +797,26 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
        setIsLoaded(true);
     });
 
+    // Anti-hang boot watchdog: if Firestore spaces snapshot stalls on PWA refresh/reopen, unlock UI with cached spaces
+    const spacesBootWatchdog = setTimeout(() => {
+      setIsLoaded((alreadyLoaded) => {
+        if (alreadyLoaded) return true;
+        console.warn('[SpacesContext] Boot watchdog fired after 6s — unlocking UI with cached spaces fallback');
+        try {
+          const savedSpaces = localStorage.getItem('smartshare_spaces');
+          if (savedSpaces) {
+            const parsed = JSON.parse(savedSpaces) as Space[];
+            setSpacesBase((cur) => cur.length > 0 ? cur : parsed.map(s => {
+              const sc = { ...s }; delete (sc as any).mediaItems; return sc;
+            }));
+          }
+        } catch {}
+        return true;
+      });
+    }, 6000);
+
     return () => {
+      clearTimeout(spacesBootWatchdog);
       unsubscribeSpaces();
       Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());
     };

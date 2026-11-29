@@ -1,7 +1,7 @@
 // Import the functions you need from the SDKs you need
 import { initializeApp, getApps } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getMessaging, isSupported } from "firebase/messaging";
 
@@ -26,7 +26,14 @@ export const auth = getAuth(app);
 if (typeof window !== 'undefined') {
   auth.languageCode = 'iw';
 }
-export const db = getFirestore(app);
+// Auto-detect long polling prevents infinite Firestore WebChannel stalls on mobile cellular / Android WebAPK!
+export const db = (() => {
+  try {
+    return initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+  } catch {
+    return getFirestore(app);
+  }
+})();
 export const storage = getStorage(app);
 
 import { GoogleAuthProvider } from "firebase/auth";

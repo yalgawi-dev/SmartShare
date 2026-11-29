@@ -57,6 +57,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [editColor, setEditColor] = useState(activeLayer?.color || '#4f46e5');
   const [editMode, setEditMode] = useState<'general' | 'parenting'>(activeLayer?.mode || 'general');
   const [savingLayer, setSavingLayer] = useState(false);
+  const [switchingMode, setSwitchingMode] = useState(false);
 
   useEffect(() => {
     setEditTitle(activeLayer?.title || '');
@@ -68,6 +69,23 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   }, [activeLayer?.id, activeLayer?.title, activeLayer?.icon, activeLayer?.color, activeLayer?.mode, activeLayer?.isStandalone, activeLayer?.isOwner, effectiveMode]);
 
   if (typeof document === 'undefined') return null;
+
+  const handleInstantModeSwitch = async (targetMode: 'general' | 'parenting') => {
+    if (!activeLayer?.standaloneLayerId || !onUpdateStandaloneLayer || switchingMode) return;
+    if (editMode === targetMode && (targetMode === 'parenting') === isParenting) return;
+    setEditMode(targetMode);
+    setSwitchingMode(true);
+    try {
+      await onUpdateStandaloneLayer(activeLayer.standaloneLayerId, {
+        title: (editTitle || activeLayer.title).trim() || activeLayer.title,
+        icon: editIcon || activeLayer.icon,
+        color: editColor || activeLayer.color,
+        mode: targetMode,
+      });
+    } finally {
+      setSwitchingMode(false);
+    }
+  };
 
   const handleSaveLayerEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,6 +266,51 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
           </div>
         )}
 
+        {/* ALWAYS-VISIBLE 1-TAP LAYER MODE SWITCHER (General <-> Co-Parenting — never gets stuck!) */}
+        {isStandaloneOwner && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b' }}>
+              סוג השכבה (מעבר מיידי בלחיצה):
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+              <button
+                type="button"
+                disabled={switchingMode}
+                onClick={() => handleInstantModeSwitch('general')}
+                style={{
+                  padding: '0.48rem 0.5rem',
+                  borderRadius: '10px',
+                  border: !isParenting ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                  background: !isParenting ? '#eef2ff' : '#ffffff',
+                  color: !isParenting ? '#3730a3' : '#475569',
+                  fontSize: '0.76rem',
+                  fontWeight: 900,
+                  cursor: switchingMode ? 'wait' : 'pointer',
+                }}
+              >
+                📅 שכבה כללית / פרויקט
+              </button>
+              <button
+                type="button"
+                disabled={switchingMode}
+                onClick={() => handleInstantModeSwitch('parenting')}
+                style={{
+                  padding: '0.48rem 0.5rem',
+                  borderRadius: '10px',
+                  border: isParenting ? '2px solid #db2777' : '1px solid #cbd5e1',
+                  background: isParenting ? '#fdf2f8' : '#ffffff',
+                  color: isParenting ? '#9d174d' : '#475569',
+                  fontSize: '0.76rem',
+                  fontWeight: 900,
+                  cursor: switchingMode ? 'wait' : 'pointer',
+                }}
+              >
+                👨‍👩‍👧‍👦 הורות משותפת / גירושים
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* CASE 2: Co-Parenting Layer -> Full Custody / Swaps / Holidays Controls */}
         {isParenting && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.42rem' }}>
@@ -362,41 +425,6 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                 boxSizing: 'border-box',
               }}
             />
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
-              <button
-                type="button"
-                onClick={() => setEditMode('general')}
-                style={{
-                  padding: '0.44rem',
-                  borderRadius: '9px',
-                  border: editMode === 'general' ? '2px solid #4f46e5' : '1px solid #cbd5e1',
-                  background: editMode === 'general' ? '#eef2ff' : '#ffffff',
-                  color: editMode === 'general' ? '#3730a3' : '#475569',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                📅 שכבה כללית / פרויקט
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditMode('parenting')}
-                style={{
-                  padding: '0.44rem',
-                  borderRadius: '9px',
-                  border: editMode === 'parenting' ? '2px solid #db2777' : '1px solid #cbd5e1',
-                  background: editMode === 'parenting' ? '#fdf2f8' : '#ffffff',
-                  color: editMode === 'parenting' ? '#9d174d' : '#475569',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                👨‍👩‍👧‍👦 הורות משותפת / גירושים
-              </button>
-            </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', gap: '0.25rem' }}>

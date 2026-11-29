@@ -182,8 +182,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setupForegroundFCM();
     getRedirectResult(auth).then(res => { if (res && res.user) { console.log('Redirect result:', res.user); syncProviderData(res.user); } }).catch(err => console.error('Redirect Error:', err));
 
+    // Anti-hang boot watchdog: if Firestore stalls on PWA cold-resume/refresh, never freeze on infinite spinner!
+    let authSettled = false;
+    const bootWatchdog = setTimeout(() => {
+      if (authSettled) return;
+      console.warn('[AuthContext] Boot watchdog fired after 6s — unlocking UI with cached profile fallback');
+      try {
+        const cachedRaw = typeof window !== 'undefined' ? window.localStorage.getItem('smartshare_cached_user_profile') : null;
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw) as UserProfile;
+          if (cached?.id) setUser((prev) => prev || cached);
+        }
+      } catch {
+        // ignore
+      }
+      setIsLoaded(true);
+    }, 6000);
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
+        authSettled = true;
+        clearTimeout(bootWatchdog);
+        try {
+          if (typeof window !== 'undefined') window.localStorage.removeItem('smartshare_cached_user_profile');
+        } catch {}
         setUser(null);
         setIsLoaded(true);
         return;
@@ -381,9 +403,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (!activeUser.isBlocked) {
+          authSettled = true;
+          clearTimeout(bootWatchdog);
           const resolvedUser = { ...activeUser, id: canonicalUserId } as UserProfile;
           setUser(resolvedUser);
           setIsLoaded(true);
+          try {
+            if (typeof window !== 'undefined') {
+              window.localStorage.setItem('smartshare_cached_user_profile', JSON.stringify(resolvedUser));
+            }
+          } catch {}
 
           if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
             requestNotificationPermission(canonicalUserId).catch(console.error);
@@ -408,14 +437,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             updateDoc(doc(db, 'users', canonicalUserId), presenceUpdates).catch(() => {});
           } catch(e) {}
         } else {
+          authSettled = true;
+          clearTimeout(bootWatchdog);
           setIsLoaded(true);
         }
       } catch (error) {
         console.error("Auth context error:", error);
+        authSettled = true;
+        clearTimeout(bootWatchdog);
         setIsLoaded(true);
       }
     });
     return () => {
+      clearTimeout(bootWatchdog);
       unsubscribe();
       if (typeof window !== 'undefined') window.removeEventListener('smartshare_new_key', handleNewKey);
     };
