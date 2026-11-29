@@ -14,6 +14,9 @@ interface CalendarSettingsSheetProps {
   /** Explicit layer ID currently being configured (null = show Layer Directory Picker!) */
   settingsLayerId: string | null;
   pendingSwapsCount: number;
+  /** User's chosen default startup view for `/calendar` ('last' | 'all' | 'personal' | layerId) */
+  defaultOpenMode?: string;
+  onChangeDefaultOpenMode?: (mode: string) => void;
   onSelectSettingsLayer: (layerId: string | null) => void;
   onUpdateStandaloneLayer?: (
     standaloneLayerId: string,
@@ -37,6 +40,8 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   allConfigurableLayers,
   settingsLayerId,
   pendingSwapsCount,
+  defaultOpenMode = 'last',
+  onChangeDefaultOpenMode,
   onSelectSettingsLayer,
   onUpdateStandaloneLayer,
   onOpenFamilySetup,
@@ -215,6 +220,48 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
             ✕
           </button>
         </div>
+
+        {/* GLOBAL DEFAULT STARTUP VIEW SELECTOR (Shown on root settings screen) */}
+        {!targetLayer && onChangeDefaultOpenMode && (
+          <div
+            style={{
+              padding: '0.72rem 0.8rem',
+              borderRadius: '14px',
+              background: '#f8fafc',
+              border: '1.5px solid #e2e8f0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.35rem',
+            }}
+          >
+            <label style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
+              🏠 ברירת מחדל בפתיחת היומן:
+            </label>
+            <select
+              value={defaultOpenMode}
+              onChange={(e) => onChangeDefaultOpenMode(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '0.52rem 0.65rem',
+                borderRadius: '10px',
+                border: '1.5px solid #c7d2fe',
+                background: '#ffffff',
+                color: '#1e293b',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+              }}
+            >
+              <option value="last">📌 השכבות האחרונות שסימנתי</option>
+              <option value="all">✨ כל השכבות יחד (יומן-על)</option>
+              <option value="personal">🔒 היומן האישי שלי בלבד</option>
+              {allConfigurableLayers.map((lay) => (
+                <option key={lay.id} value={lay.id}>
+                  {lay.icon} {lay.title} בלבד
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* VIEW A: ZERO CONFIGURABLE LAYERS (Pure Personal Calendar) */}
         {allConfigurableLayers.length === 0 && (

@@ -109,6 +109,17 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [targetSpaceId, setTargetSpaceId] = useState<string>(
     defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id || ''
   );
+
+  // Sync default target layer if standaloneLayers finish loading after drawer mount
+  React.useEffect(() => {
+    if (!editingEvent && defaultVisibility === 'shared' && !targetSpaceId) {
+      const nextId = defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id || '';
+      if (nextId) {
+        setTargetSpaceId(nextId);
+        setVisibility('shared');
+      }
+    }
+  }, [defaultVisibility, defaultTargetSpaceId, sharedSpaceOptions, targetSpaceId, editingEvent]);
   const [childScope, setChildScope] = useState<string>('all');
   const [location, setLocation] = useState('');
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
@@ -238,7 +249,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             completed: false,
             createdBy: currentUserId,
           },
-          visibility === 'shared' ? (targetSpaceId || defaultTargetSpaceId) : undefined
+          visibility === 'shared' ? (targetSpaceId || defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id) : undefined
         );
       }
       setEditingEvent(null);

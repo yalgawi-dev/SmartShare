@@ -100,9 +100,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return list;
   }, [allCalendarSpaces, space]);
 
-  // Multi-Select Calendar Layers (persisted in localStorage for standalone `/calendar`!):
+  // Multi-Select Calendar Layers + User-Configurable Default Startup View (persisted in localStorage for standalone `/calendar`!):
   const storageKey = !space?.id && user?.id ? `smartshare_calendar_layers_${user.id}` : null;
+  const defaultOpenKey = !space?.id && user?.id ? `smartshare_calendar_default_open_${user.id}` : null;
   const hasSavedLayerPrefRef = React.useRef(false);
+  const [defaultOpenMode, setDefaultOpenMode] = useState<string>('last');
 
   const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>(() => {
     if (space?.id) return ['personal', space.id];
@@ -112,10 +114,27 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return ['personal', ...spaceIds];
   });
 
-  // Restore user's exact saved layer selection on standalone `/calendar`
+  // Restore user's startup preference (`all` / `personal` / specific layerId / `last`) on standalone `/calendar`
   useEffect(() => {
-    if (!storageKey || typeof window === 'undefined') return;
+    if (!storageKey || !defaultOpenKey || typeof window === 'undefined') return;
     try {
+      const savedMode = window.localStorage.getItem(defaultOpenKey) || 'last';
+      setDefaultOpenMode(savedMode);
+      if (savedMode === 'personal') {
+        hasSavedLayerPrefRef.current = true;
+        setSelectedLayerIds(['personal']);
+        return;
+      }
+      if (savedMode !== 'last' && savedMode !== 'all') {
+        hasSavedLayerPrefRef.current = true;
+        setSelectedLayerIds([savedMode]);
+        return;
+      }
+      if (savedMode === 'all') {
+        // Let standaloneLayers + calendarSpaces listeners include all layers
+        hasSavedLayerPrefRef.current = false;
+        return;
+      }
       const raw = window.localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -127,7 +146,25 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     } catch {
       // ignore storage errors
     }
-  }, [storageKey]);
+  }, [storageKey, defaultOpenKey]);
+
+  const handleChangeDefaultOpenMode = (nextMode: string) => {
+    setDefaultOpenMode(nextMode);
+    if (defaultOpenKey && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(defaultOpenKey, nextMode);
+      } catch {}
+    }
+    if (nextMode === 'all') {
+      const allIds = ['personal', ...standaloneLayers.map((l) => `layer:${l.id}`), ...calendarSpaces.map((s) => s.id)];
+      setSelectedLayerIds(allIds);
+    } else if (nextMode === 'personal') {
+      setSelectedLayerIds(['personal']);
+    } else if (nextMode !== 'last') {
+      setSelectedLayerIds([nextMode]);
+    }
+    showToast('✅ ברירת המחדל בפתיחת היומן נשמרה!');
+  };
 
   const updateSelectedLayers = React.useCallback(
     (updater: string[] | ((prev: string[]) => string[])) => {
@@ -717,11 +754,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const sharedSpaceOptions = useMemo(() => {
     const opts: Array<{ id: string; title: string; icon?: string }> = [];
+    // Put currently checked layers FIRST so the active layer is always pre-selected, followed by any other layers
     standaloneLayers
       .filter((l) => activeStandaloneLayerIds.includes(l.id))
       .forEach((l) => opts.push({ id: `layer:${l.id}`, title: l.title, icon: l.icon }));
     calendarSpaces
       .filter((sp) => activeSpaceLayerIds.includes(sp.id))
+      .forEach((sp) => opts.push({ id: sp.id, title: sp.title || 'מרחב', icon: sp.icon }));
+    standaloneLayers
+      .filter((l) => !activeStandaloneLayerIds.includes(l.id))
+      .forEach((l) => opts.push({ id: `layer:${l.id}`, title: l.title, icon: l.icon }));
+    calendarSpaces
+      .filter((sp) => !activeSpaceLayerIds.includes(sp.id))
       .forEach((sp) => opts.push({ id: sp.id, title: sp.title || 'מרחב', icon: sp.icon }));
     return opts;
   }, [standaloneLayers, activeStandaloneLayerIds, calendarSpaces, activeSpaceLayerIds]);
@@ -730,17 +774,23 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     ev: Omit<CalendarEventItem, 'id' | 'createdAt'>,
     targetLayerId?: string
   ) => {
-    const destId = targetLayerId || sharedSpaceOptions[0]?.id || activeHostId;
+    const destId = ev.visibility === 'private' ? null : (targetLayerId || activeHostId || sharedSpaceOptions[0]?.id || null);
     if ((ev.visibility === 'private' || !destId) && user?.id) {
       await createPersonalCalendarEvent(user.id, { ...ev, visibility: 'private' });
       showToast('🔒 נשמר ביומן האישי שלך בלבד!');
     } else if (destId && destId.startsWith('layer:')) {
       const layId = destId.replace(/^layer:/, '');
-      await createLayerCalendarEvent(layId, ev);
+      await createLayerCalendarEvent(layId, { ...ev, visibility: 'shared' });
+      if (!selectedLayerIds.includes(destId)) {
+        updateSelectedLayers((prev) => (prev.includes(destId) ? prev : [...prev, destId]));
+      }
       const layTitle = standaloneLayers.find((l) => l.id === layId)?.title;
       showToast(layTitle ? `📅 נשמר בשכבת "${layTitle}"!` : '📅 נשמר בשכבת היומן!');
     } else if (destId) {
-      await createCalendarEvent(destId, ev);
+      await createCalendarEvent(destId, { ...ev, visibility: 'shared' });
+      if (!selectedLayerIds.includes(destId)) {
+        updateSelectedLayers((prev) => (prev.includes(destId) ? prev : [...prev, destId]));
+      }
       const destTitle = calendarSpaces.find((s) => s.id === destId)?.title;
       showToast(destTitle ? `🌐 נשמר ביומן "${destTitle}"!` : '🌐 נשמר ביומן המשותף של המרחב!');
     }
@@ -1224,6 +1274,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           allConfigurableLayers={allConfigurableLayers}
           settingsLayerId={settingsLayerId}
           pendingSwapsCount={pendingSwapsCount}
+          defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
+          onChangeDefaultOpenMode={!space?.id ? handleChangeDefaultOpenMode : undefined}
           onSelectSettingsLayer={(layerId) => setSettingsLayerId(layerId)}
           onUpdateStandaloneLayer={handleUpdateStandaloneLayer}
           onOpenFamilySetup={(layerId) => {
