@@ -276,7 +276,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           const bgHier = new cv.Mat();
           cv.findContours(cleaned, bgContours, bgHier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
           for (let i = 0; i < bgContours.size(); i++) {
-            collectContourCandidate(bgContours.get(i), 1.9, 'border-bg-dist');
+            collectContourCandidate(bgContours.get(i), 2.1, 'border-bg-dist');
           }
 
           bgContours.delete(); bgHier.delete(); cleaned.delete();
@@ -435,6 +435,22 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
                   }))
                 );
                 if (!hasHealthyQuadAngles(clampedFull)) continue;
+                // Scale-invariant segment coverage guard: each Hough line MUST actually span >= 55% of its reconstructed edge!
+                // Prevents a short tilted edge from a nearby paper scrap (e.g. 48px) from hijacking a 145px receipt edge,
+                // while still passing narrow supermarket receipts (where a 45px segment spans ~90% of a 50px top edge!).
+                const edgeTopLen = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+                const edgeBotLen = Math.hypot(br.x - bl.x, br.y - bl.y);
+                const edgeLeftLen = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+                const edgeRightLen = Math.hypot(br.x - tr.x, br.y - tr.y);
+                if (
+                  edgeTopLen < 1 || edgeBotLen < 1 || edgeLeftLen < 1 || edgeRightLen < 1 ||
+                  t.len / edgeTopLen < 0.55 ||
+                  b.len / edgeBotLen < 0.55 ||
+                  l.len / edgeLeftLen < 0.50 ||
+                  r.len / edgeRightLen < 0.50
+                ) {
+                  continue;
+                }
                 const qAreaSmall =
                   0.5 *
                   Math.abs(
@@ -448,7 +464,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
                   pts: clampedFull,
                   area: qAreaSmall,
                   solidity: 0.98,
-                  weightFactor: 2.15,
+                  weightFactor: 1.85,
                   source: 'hough-4lines',
                 });
               }
@@ -600,8 +616,8 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       const boundaryScore = 1.0 + Math.min(avgStep / 8, 3.5);
       // Penalize any quad where at least one edge floats over empty background (e.g. jumping to a nearby scrap)
       const edgeSupportMult = minEdgeSupport >= 0.55 ? 1.15 : 0.28 + minEdgeSupport * 1.1;
-      // Penalize quads trapping a wide strip of outer-background color inside any edge
-      const bgLeakMult = maxBgLeak >= 0.45 ? 0.35 : maxBgLeak >= 0.30 ? 0.72 : 1.0;
+      // Penalize quads trapping a strip/wedge of outer-background color inside any edge
+      const bgLeakMult = maxBgLeak >= 0.40 ? 0.30 : maxBgLeak >= 0.25 ? 0.55 : 1.0;
       const paperScore = getPaperUniformityScore(quad);
 
       // Smooth coverage curve (no 0.35 cliff that bribes bloated boxes to swallow background)
