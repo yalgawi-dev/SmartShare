@@ -8,9 +8,9 @@ export type { Point };
 
 /**
  * Attempts to auto-detect a document contour in the given canvas.
- * Delegates to modular v18 Engine (`documentBoundaryDetector.ts`):
- * Texture Suppression + Text Erasure (MORPH_CLOSE) + CLAHE + Border-Background Distance
- * + HoughLinesP 4-Edge Line-Intersection + Angle-Sanity Unified Scoring.
+ * Delegates to modular v19 Engine (`documentBoundaryDetector.ts`):
+ * Shadow-Invariant Robust 2D Planar Illumination Normalization (IRLS) + 5x5 Text Erasure
+ * + Planar Excess/Color Segmentation + HoughLinesP + Cut-Through-Paper Guard + 640px Edge-Peak Snapping.
  */
 export function detectDocument(canvas: HTMLCanvasElement): Point[] | null {
   return detectDocumentBoundaryV18(canvas);

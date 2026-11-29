@@ -7,12 +7,91 @@ export interface Point {
 }
 
 /**
- * v18 Document Boundary Detection Engine (CamScanner / Adobe Scan Architecture):
- * 1. Texture Suppression (`medianBlur`) + Text Erasure (`MORPH_CLOSE 9x9`) + Local Contrast (`CLAHE`)
- * 2. Border-Sampled Background Color/Luminance Distance Mask (excels on white paper over light-grey fabric/desks)
- * 3. Multi-Threshold Canny + Text-Erased Otsu + HSV Paper Mask
- * 4. `HoughLinesP` 4-Edge Line-Intersection Reconstructor (recovers exact 4 corners even when 1–2 corners have glare/shadows/tears!)
- * 5. Angle-Sanity + Gradient-Step + Paper-Uniformity Unified Scoring (rejects triangles/spikes/viewport borders)
+ * Fits a robust 2D illumination plane `f(x, y) = a*x + b*y + c` to outer-border samples
+ * using IRLS (Iteratively Reweighted Least Squares / Huber-like trimming) so a stray white paper scrap
+ * touching part of the border NEVER skews the table/cloth lighting plane!
+ */
+function fitRobustPlane(samples: Array<{ x: number; y: number; v: number }>): { a: number; b: number; c: number } {
+  if (samples.length < 6) {
+    const avg = samples.length > 0 ? samples.reduce((s, p) => s + p.v, 0) / samples.length : 128;
+    return { a: 0, b: 0, c: avg };
+  }
+
+  let weights = new Float64Array(samples.length).fill(1);
+  let a = 0, b = 0, c = 128;
+
+  for (let iter = 0; iter < 3; iter++) {
+    let sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, sw = 0;
+    let sxv = 0, syv = 0, sv = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const w = weights[i];
+      const { x, y, v } = samples[i];
+      sxx += w * x * x;
+      sxy += w * x * y;
+      sx += w * x;
+      syy += w * y * y;
+      sy += w * y;
+      sw += w;
+      sxv += w * x * v;
+      syv += w * y * v;
+      sv += w * v;
+    }
+
+    // Solve 3x3 symmetric system via Cramer's rule
+    const det =
+      sxx * (syy * sw - sy * sy) -
+      sxy * (sxy * sw - sy * sx) +
+      sx * (sxy * sy - syy * sx);
+    if (Math.abs(det) < 1e-6) {
+      c = sw > 0 ? sv / sw : 128;
+      a = 0;
+      b = 0;
+      break;
+    }
+
+    const detA =
+      sxv * (syy * sw - sy * sy) -
+      sxy * (syv * sw - sy * sv) +
+      sx * (syv * sy - syy * sv);
+    const detB =
+      sxx * (syv * sw - sy * sv) -
+      sxv * (sxy * sw - sy * sx) +
+      sx * (sxy * sv - syv * sx);
+    const detC =
+      sxx * (syy * sv - syv * sy) -
+      sxy * (sxy * sv - syv * sx) +
+      sxv * (sxy * sy - syy * sx);
+
+    a = detA / det;
+    b = detB / det;
+    c = detC / det;
+
+    // Robust reweighting: strongly downweight outliers (e.g. a bright paper scrap touching the top border!)
+    const residuals: number[] = [];
+    for (let i = 0; i < samples.length; i++) {
+      const pred = a * samples[i].x + b * samples[i].y + c;
+      residuals.push(Math.abs(samples[i].v - pred));
+    }
+    const sortedRes = [...residuals].sort((u, v) => u - v);
+    const mad = Math.max(4, sortedRes[Math.floor(sortedRes.length * 0.5)] * 1.4826);
+    const cutoff = mad * 1.8;
+    for (let i = 0; i < samples.length; i++) {
+      const r = residuals[i];
+      weights[i] = r <= cutoff ? 1.0 : Math.max(0.02, (cutoff / r) * (cutoff / r));
+    }
+  }
+
+  return { a, b, c };
+}
+
+/**
+ * v19 Document Boundary Detection Engine (Shadow-Invariant Planar Illumination Architecture):
+ * 1. Robust 2D Planar RGB + Luminance Illumination Fit (`L_bg(x, y) = a*x + b*y + c`) across the outer border:
+ *    completely cancels soft phone/hand shadows on receipts & desks while ignoring border paper scraps!
+ * 2. Gentle 5x5 Grayscale Text Erasure (erases printed letters cleanly WITHOUT bridging narrow 5-6px gaps to nearby scraps!)
+ * 3. Shadow-Normalized Foreground Segmentation (Bright-Paper Excess + Full-Color RGB Distance for dark A4 headers!)
+ * 4. Clean Non-CLAHE Canny + Collinear-Merged HoughLinesP 4-Edge Reconstructor
+ * 5. Per-Edge Support + Background-Leak + Inward 1-Corner Glare Repair + High-Res 640px Edge-Peak Snapping
  *
  * Returns 4 ordered points (TL, TR, BR, BL) in original canvas coordinates, or null if no confident document found.
  */
@@ -39,8 +118,8 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
   let gray: any = null;
   let smoothGray: any = null;
   let textFreeGray: any = null;
-  let enhancedGray: any = null;
-  let globalEdges: any = null;
+  let planarExcessMat: any = null;
+  let planarColorMat: any = null;
 
   try {
     src = cv.imread(tempCanvas);
@@ -51,22 +130,85 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
     smoothGray = new cv.Mat();
     cv.medianBlur(gray, smoothGray, 5);
 
-    // 2. Erase dark printed text, logos & lines inside the document via Grayscale Morphological Closing
-    //    so the paper becomes a clean uniform bright sheet!
+    // 2. Gentle 5x5 Grayscale Morphological Closing: erases thin dark printed receipt text
+    //    WITHOUT dilating nearby separate white paper scraps across 5-6px gaps!
     textFreeGray = new cv.Mat();
-    const closeTextKernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
+    const closeTextKernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
     cv.morphologyEx(smoothGray, textFreeGray, cv.MORPH_CLOSE, closeTextKernel);
     closeTextKernel.delete();
 
-    // 3. Boost local contrast across faint low-contrast boundaries (white receipt on light-grey fabric)
-    enhancedGray = new cv.Mat();
-    if (typeof cv.CLAHE === 'function') {
-      const clahe = new cv.CLAHE(3.0, new cv.Size(8, 8));
-      clahe.apply(textFreeGray, enhancedGray);
-      clahe.delete();
-    } else {
-      textFreeGray.copyTo(enhancedGray);
+    // 3. Fit Robust 2D Illumination Planes (R, G, B, Lum) to the outer 4% border strip
+    const imgData = tempCtx.getImageData(0, 0, tempW, tempH);
+    const tempRgba = imgData.data;
+    const textFreeData = textFreeGray.data;
+
+    const rSamples: Array<{ x: number; y: number; v: number }> = [];
+    const gSamples: Array<{ x: number; y: number; v: number }> = [];
+    const bSamples: Array<{ x: number; y: number; v: number }> = [];
+    const lSamples: Array<{ x: number; y: number; v: number }> = [];
+    const stripX = Math.max(5, Math.round(tempW * 0.045));
+    const stripY = Math.max(5, Math.round(tempH * 0.045));
+
+    for (let y = 0; y < tempH; y += 3) {
+      for (let x = 0; x < tempW; x += 3) {
+        if (x < stripX || x >= tempW - stripX || y < stripY || y >= tempH - stripY) {
+          const idx = (y * tempW + x) * 4;
+          const nx = x / tempW;
+          const ny = y / tempH;
+          rSamples.push({ x: nx, y: ny, v: tempRgba[idx] });
+          gSamples.push({ x: nx, y: ny, v: tempRgba[idx + 1] });
+          bSamples.push({ x: nx, y: ny, v: tempRgba[idx + 2] });
+          lSamples.push({ x: nx, y: ny, v: textFreeData[y * tempW + x] });
+        }
+      }
     }
+
+    const planeR = fitRobustPlane(rSamples);
+    const planeG = fitRobustPlane(gSamples);
+    const planeB = fitRobustPlane(bSamples);
+    const planeL = fitRobustPlane(lSamples);
+
+    const evalPlane = (pl: { a: number; b: number; c: number }, x: number, y: number) =>
+      pl.a * (x / tempW) + pl.b * (y / tempH) + pl.c;
+
+    // Build TWO shadow-invariant foreground maps:
+    // (A) planarExcessBuf: bright paper excess over local table illumination (eliminates phone shadows!)
+    // (B) planarColorBuf: full RGB distance + bright excess (handles dark A4 headers & colored logos!)
+    const planarExcessBuf = new Uint8Array(tempW * tempH);
+    const planarColorBuf = new Uint8Array(tempW * tempH);
+    let maxExcess = 1;
+    let maxColorDist = 1;
+
+    for (let y = 0; y < tempH; y++) {
+      const ny = y / tempH;
+      for (let x = 0; x < tempW; x++) {
+        const nx = x / tempW;
+        const i = y * tempW + x;
+        const p = i * 4;
+        const bgR = planeR.a * nx + planeR.b * ny + planeR.c;
+        const bgG = planeG.a * nx + planeG.b * ny + planeG.c;
+        const bgB = planeB.a * nx + planeB.b * ny + planeB.c;
+        const bgL = planeL.a * nx + planeL.b * ny + planeL.c;
+
+        const tfL = textFreeData[i];
+        const excess = Math.max(0, tfL - bgL);
+        // Scale excess into 0..255 cleanly (a +45 delta becomes ~180)
+        const exVal = Math.min(255, Math.round(excess * 3.2));
+        planarExcessBuf[i] = exVal;
+        if (exVal > maxExcess) maxExcess = exVal;
+
+        const dr = tempRgba[p] - bgR;
+        const dg = tempRgba[p + 1] - bgG;
+        const db = tempRgba[p + 2] - bgB;
+        const rgbDist = Math.sqrt(dr * dr + dg * dg + db * db);
+        const cVal = Math.min(255, Math.round(rgbDist * 0.95 + excess * 1.8));
+        planarColorBuf[i] = cVal;
+        if (cVal > maxColorDist) maxColorDist = cVal;
+      }
+    }
+
+    planarExcessMat = cv.matFromArray(tempH, tempW, cv.CV_8UC1, planarExcessBuf);
+    planarColorMat = cv.matFromArray(tempH, tempW, cv.CV_8UC1, planarColorBuf);
 
     // Helper: Sort 4 points strictly clockwise (TL, TR, BR, BL)
     const orderPoints = (pts: Point[]): Point[] => {
@@ -118,8 +260,9 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       return true;
     };
 
-    // Helper: Extract best 4 corners from a contour
-    const extractBest4Corners = (cnt: any): Point[] | null => {
+    // Helper: Extract BOTH approxPolyDP quad AND minAreaRect quad (when contour is clean rectangle!)
+    const extractCandidateQuads = (cnt: any): Point[][] => {
+      const results: Point[][] = [];
       const peri = cv.arcLength(cnt, true);
       const approx = new cv.Mat();
       for (const eps of [0.02, 0.03, 0.04, 0.05, 0.015, 0.065]) {
@@ -132,53 +275,37 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
               y: approx.data32S[i * 2 + 1] / tempScale,
             });
           }
-          approx.delete();
-          return orderPoints(pts);
+          results.push(orderPoints(pts));
+          break;
         }
       }
       approx.delete();
 
-      // Fallback: rotated minimum-area bounding rectangle for slightly curved receipts.
-      // CRITICAL GUARD: Require contour to fill >= 84% of its minAreaRect!
-      // Real rectangular documents (A4, receipts, supermarket receipts) fill 88-99%;
-      // a dumbbell/T-shape (receipt fused with a nearby smaller paper scrap) fills only ~70-79% -> rejected!
+      // Also offer rotated minimum-area bounding rectangle when contour cleanly fills >= 82% of its rect
+      // (recovers exact corners if a small shadow bite/curl prevented 4-point approxPolyDP,
+      // while rejecting dumbbell shapes from fused paper scraps whose fill is < 80%!)
       const rect = cv.minAreaRect(cnt);
       const rectArea = (rect.size?.width || 0) * (rect.size?.height || 0);
       const cntArea = cv.contourArea(cnt);
-      if (rectArea <= 0 || cntArea / rectArea < 0.84) return null;
-      const vertices = cv.RotatedRect.points(rect);
-      const pts: Point[] = [];
-      for (let i = 0; i < 4; i++) {
-        pts.push({
-          x: Math.max(0, Math.min(canvas.width, vertices[i].x / tempScale)),
-          y: Math.max(0, Math.min(canvas.height, vertices[i].y / tempScale)),
-        });
+      if (rectArea > 0 && cntArea / rectArea >= 0.82) {
+        const vertices = cv.RotatedRect.points(rect);
+        const pts: Point[] = [];
+        for (let i = 0; i < 4; i++) {
+          pts.push({
+            x: Math.max(0, Math.min(canvas.width, vertices[i].x / tempScale)),
+            y: Math.max(0, Math.min(canvas.height, vertices[i].y / tempScale)),
+          });
+        }
+        results.push(orderPoints(pts));
       }
-      return orderPoints(pts);
+
+      return results;
     };
 
     const collectContourCandidate = (cnt: any, weightFactor: number, source: string) => {
       const area = cv.contourArea(cnt);
       // Support long narrow supermarket receipts & checks (down to 10%) up to full-page A4 (96%)
       if (area < imgArea * 0.10 || area > imgArea * 0.96) return;
-
-      const quad = extractBest4Corners(cnt);
-      if (!quad || quad.length !== 4) return;
-      if (!hasHealthyQuadAngles(quad)) return;
-
-      const wTop = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y);
-      const wBot = Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y);
-      const hLeft = Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y);
-      const hRight = Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y);
-
-      const avgW = (wTop + wBot) / 2;
-      const avgH = (hLeft + hRight) / 2;
-      // Allow narrow supermarket receipts (down to 26px on 320px working scale)
-      if (avgW * tempScale < 26 || avgH * tempScale < 26) return;
-
-      // Support long narrow supermarket receipts (aspect down to 0.12) AND wide landscape documents (up to 4.5)
-      const aspect = avgW / avgH;
-      if (aspect < 0.12 || aspect > 4.5) return;
 
       const hull = new cv.Mat();
       cv.convexHull(cnt, hull);
@@ -187,178 +314,130 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       const solidity = hullArea > 0 ? area / hullArea : 0.8;
       if (solidity < 0.72) return;
 
-      rawCandidates.push({ pts: quad, area, solidity, weightFactor, source });
+      const quads = extractCandidateQuads(cnt);
+      for (const quad of quads) {
+        if (!quad || quad.length !== 4) continue;
+        if (!hasHealthyQuadAngles(quad)) continue;
+
+        const wTop = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y);
+        const wBot = Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y);
+        const hLeft = Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y);
+        const hRight = Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y);
+
+        const avgW = (wTop + wBot) / 2;
+        const avgH = (hLeft + hRight) / 2;
+        if (avgW * tempScale < 26 || avgH * tempScale < 26) continue;
+
+        const aspect = avgW / avgH;
+        if (aspect < 0.12 || aspect > 4.5) continue;
+
+        const qAreaSmall =
+          0.5 *
+          Math.abs(
+            quad[0].x * quad[1].y - quad[1].x * quad[0].y +
+            quad[1].x * quad[2].y - quad[2].x * quad[1].y +
+            quad[2].x * quad[3].y - quad[3].x * quad[2].y +
+            quad[3].x * quad[0].y - quad[0].x * quad[3].y
+          ) *
+          tempScale *
+          tempScale;
+        if (qAreaSmall < imgArea * 0.10 || qAreaSmall > imgArea * 0.96) continue;
+
+        rawCandidates.push({ pts: quad, area: qAreaSmall, solidity, weightFactor, source });
+      }
     };
 
-    // --- PASS 1: Text-Erased CLAHE Multi-Threshold Canny ---
-    const cannyPairs = [
-      { low: 25, high: 85, weight: 1.1 },
-      { low: 45, high: 135, weight: 1.25 },
-      { low: 70, high: 190, weight: 1.05 },
-    ];
-    for (const pair of cannyPairs) {
-      const edged = new cv.Mat();
-      cv.Canny(enhancedGray, edged, pair.low, pair.high);
-      const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-      const closed = new cv.Mat();
-      cv.morphologyEx(edged, closed, cv.MORPH_CLOSE, k);
-      const contours = new cv.MatVector();
-      const hierarchy = new cv.Mat();
-      cv.findContours(closed, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-      for (let i = 0; i < contours.size(); i++) {
-        collectContourCandidate(contours.get(i), pair.weight, 'canny-clahe');
-      }
-      contours.delete(); hierarchy.delete(); closed.delete(); k.delete(); edged.delete();
-    }
-
-    // --- PASS 2: Border-Sampled Background Color/Luminance Distance Mask ---
-    // Samples the outer 4% border strip (the table/cloth background) and segments the foreground receipt!
-    let sampledBgRgb: { r: number; g: number; b: number } | null = null;
-    let tempRgba: Uint8ClampedArray | null = null;
-    try {
-      const imgData = tempCtx.getImageData(0, 0, tempW, tempH);
-      const rgba = imgData.data;
-      tempRgba = rgba;
-      const borderR: number[] = [];
-      const borderG: number[] = [];
-      const borderB: number[] = [];
-      const stripX = Math.max(4, Math.round(tempW * 0.04));
-      const stripY = Math.max(4, Math.round(tempH * 0.04));
-
-      for (let y = 0; y < tempH; y += 2) {
-        for (let x = 0; x < tempW; x += 2) {
-          if (x < stripX || x >= tempW - stripX || y < stripY || y >= tempH - stripY) {
-            const idx = (y * tempW + x) * 4;
-            borderR.push(rgba[idx]);
-            borderG.push(rgba[idx + 1]);
-            borderB.push(rgba[idx + 2]);
-          }
-        }
-      }
-
-      if (borderR.length > 20) {
-        borderR.sort((a, b) => a - b);
-        borderG.sort((a, b) => a - b);
-        borderB.sort((a, b) => a - b);
-        const mid = Math.floor(borderR.length / 2);
-        const bgR = borderR[mid];
-        const bgG = borderG[mid];
-        const bgB = borderB[mid];
-        sampledBgRgb = { r: bgR, g: bgG, b: bgB };
-        const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
-
-        const textFreeData = textFreeGray.data;
-        const distBuf = new Uint8Array(tempW * tempH);
-        let maxDist = 1;
-        for (let i = 0; i < tempW * tempH; i++) {
-          const p = i * 4;
-          const r = rgba[p];
-          const g = rgba[p + 1];
-          const b = rgba[p + 2];
-          // Use text-erased luminance (`textFreeGray`) so dense black text blocks near receipt edges
-          // (like "Service not included") stay bright paper and are NEVER chopped off!
-          const lum = textFreeData ? textFreeData[i] : (0.299 * r + 0.587 * g + 0.114 * b);
-          const dr = r - bgR;
-          const dg = g - bgG;
-          const db = b - bgB;
-          // Favor pixels brighter than background (paper on grey/wood/cloth) + color distance
-          const brightBoost = lum > bgLum ? (lum - bgLum) * 1.4 : 0;
-          const d = Math.min(255, Math.round(Math.sqrt(dr * dr + dg * dg + db * db) * 0.8 + brightBoost));
-          distBuf[i] = d;
-          if (d > maxDist) maxDist = d;
-        }
-
-        if (maxDist > 22) {
-          const distMat = cv.matFromArray(tempH, tempW, cv.CV_8UC1, distBuf);
-          const distBlur = new cv.Mat();
-          cv.GaussianBlur(distMat, distBlur, new cv.Size(3, 3), 0);
-          const bgBin = new cv.Mat();
-          cv.threshold(distBlur, bgBin, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
-
-          // Use small 3x3 kernels (text is already erased in textFreeGray!) so we NEVER bridge
-          // a 5px gap to fuse a separate nearby paper scrap onto the receipt!
-          const openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-          const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-          const cleaned = new cv.Mat();
-          cv.morphologyEx(bgBin, cleaned, cv.MORPH_OPEN, openK);
-          cv.morphologyEx(cleaned, cleaned, cv.MORPH_CLOSE, closeK);
-
-          const bgContours = new cv.MatVector();
-          const bgHier = new cv.Mat();
-          cv.findContours(cleaned, bgContours, bgHier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-          for (let i = 0; i < bgContours.size(); i++) {
-            collectContourCandidate(bgContours.get(i), 2.1, 'border-bg-dist');
-          }
-
-          bgContours.delete(); bgHier.delete(); cleaned.delete();
-          openK.delete(); closeK.delete(); bgBin.delete(); distBlur.delete(); distMat.delete();
-        }
-      }
-    } catch (_) {}
-
-    // --- PASS 3: Text-Erased CLAHE Otsu Thresholding ---
-    {
-      const otsuMat = new cv.Mat();
-      cv.threshold(enhancedGray, otsuMat, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
-      const kOpen = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-      const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+    const runMaskContours = (binMat: any, weight: number, source: string, closeSize = 3, openSize = 3) => {
+      const kOpen = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(openSize, openSize));
+      const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(closeSize, closeSize));
       const cleaned = new cv.Mat();
-      cv.morphologyEx(otsuMat, cleaned, cv.MORPH_OPEN, kOpen);
+      cv.morphologyEx(binMat, cleaned, cv.MORPH_OPEN, kOpen);
       cv.morphologyEx(cleaned, cleaned, cv.MORPH_CLOSE, kClose);
       const cnts = new cv.MatVector();
       const hier = new cv.Mat();
       cv.findContours(cleaned, cnts, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
       for (let i = 0; i < cnts.size(); i++) {
-        collectContourCandidate(cnts.get(i), 1.45, 'otsu-clahe');
+        collectContourCandidate(cnts.get(i), weight, source);
       }
-      cnts.delete(); hier.delete(); cleaned.delete(); kOpen.delete(); kClose.delete(); otsuMat.delete();
+      cnts.delete(); hier.delete(); cleaned.delete(); kOpen.delete(); kClose.delete();
+    };
+
+    // --- PASS 1: Shadow-Free Planar Bright-Paper Excess Mask (Otsu + Fixed low-contrast thresholds) ---
+    if (maxExcess > 24) {
+      const blurred = new cv.Mat();
+      cv.GaussianBlur(planarExcessMat, blurred, new cv.Size(3, 3), 0);
+      // 1a. Otsu threshold on shadow-free paper excess
+      const binOtsu = new cv.Mat();
+      cv.threshold(blurred, binOtsu, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+      runMaskContours(binOtsu, 2.2, 'planar-excess-otsu', 3, 3);
+      binOtsu.delete();
+
+      // 1b. Lower fixed threshold (+18 gray levels above local background plane) catches shadowed edges!
+      const binLow = new cv.Mat();
+      cv.threshold(blurred, binLow, 52, 255, cv.THRESH_BINARY);
+      runMaskContours(binLow, 2.15, 'planar-excess-low', 3, 3);
+      binLow.delete();
+
+      blurred.delete();
     }
 
-    // --- PASS 4: HSV Bright Low-Saturation Paper Mask (ONLY for colored or dark wood desks!) ---
-    // Skip on light-grey neutral fabrics where tablecloth also has low saturation & high value
-    // (otherwise HSV merges background + nearby scraps and chops dark footer text!).
-    const bgMaxC = sampledBgRgb ? Math.max(sampledBgRgb.r, sampledBgRgb.g, sampledBgRgb.b) : 0;
-    const bgMinC = sampledBgRgb ? Math.min(sampledBgRgb.r, sampledBgRgb.g, sampledBgRgb.b) : 0;
-    const bgSatApprox = bgMaxC > 0 ? ((bgMaxC - bgMinC) / bgMaxC) * 255 : 0;
-    const bgLumApprox = sampledBgRgb ? 0.299 * sampledBgRgb.r + 0.587 * sampledBgRgb.g + 0.114 * sampledBgRgb.b : 0;
-    if (!sampledBgRgb || bgSatApprox > 36 || bgLumApprox < 120) {
-      const hsv = new cv.Mat();
-      cv.cvtColor(src, hsv, cv.COLOR_RGBA2RGB);
-      cv.cvtColor(hsv, hsv, cv.COLOR_RGB2HSV);
-      const planes = new cv.MatVector();
-      cv.split(hsv, planes);
-      const sat = planes.get(1);
-      const val = planes.get(2);
-      const lowSat = new cv.Mat();
-      const highVal = new cv.Mat();
-      const paperMask = new cv.Mat();
-      cv.threshold(sat, lowSat, 48, 255, cv.THRESH_BINARY_INV);
-      cv.threshold(val, highVal, 115, 255, cv.THRESH_BINARY);
-      cv.bitwise_and(lowSat, highVal, paperMask);
-      const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-      const closed = new cv.Mat();
-      cv.morphologyEx(paperMask, closed, cv.MORPH_CLOSE, kClose);
-      const cnts = new cv.MatVector();
-      const hier = new cv.Mat();
-      cv.findContours(closed, cnts, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-      for (let i = 0; i < cnts.size(); i++) {
-        collectContourCandidate(cnts.get(i), 1.55, 'hsv-paper');
-      }
-      cnts.delete(); hier.delete(); closed.delete(); kClose.delete();
-      paperMask.delete(); highVal.delete(); lowSat.delete();
-      sat.delete(); val.delete(); planes.delete(); hsv.delete();
+    // --- PASS 2: Shadow-Free Planar Full-Color RGB Distance Mask (Handles A4 with Dark Headers/Photos!) ---
+    if (maxColorDist > 26) {
+      const blurred = new cv.Mat();
+      cv.GaussianBlur(planarColorMat, blurred, new cv.Size(3, 3), 0);
+      const binOtsu = new cv.Mat();
+      cv.threshold(blurred, binOtsu, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+      runMaskContours(binOtsu, 2.05, 'planar-color-otsu', 5, 3);
+      binOtsu.delete();
+
+      const binMid = new cv.Mat();
+      cv.threshold(blurred, binMid, 44, 255, cv.THRESH_BINARY);
+      runMaskContours(binMid, 2.0, 'planar-color-low', 5, 3);
+      binMid.delete();
+
+      blurred.delete();
     }
 
-    // --- PASS 5: HoughLinesP 4-Edge Line-Intersection Reconstructor ---
-    // Recovers exact 4 corners EVEN WHEN 1 or 2 corners are broken by glare, shadow, or curled receipt edges!
+    // --- PASS 3: Clean Non-CLAHE Text-Free Otsu (Classic High-Contrast Fallback) ---
+    {
+      const otsuMat = new cv.Mat();
+      cv.threshold(textFreeGray, otsuMat, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+      runMaskContours(otsuMat, 1.5, 'otsu-textfree', 3, 3);
+      otsuMat.delete();
+    }
+
+    // --- PASS 4: Clean Multi-Threshold Canny on Shadow-Normalized Maps (NO CLAHE fabric noise!) ---
+    for (const [srcMat, name] of [
+      [planarColorMat, 'canny-planar'],
+      [textFreeGray, 'canny-gray'],
+    ]) {
+      for (const pair of [
+        { low: 30, high: 95, weight: 1.3 },
+        { low: 55, high: 150, weight: 1.25 },
+      ]) {
+        const edged = new cv.Mat();
+        cv.Canny(srcMat, edged, pair.low, pair.high);
+        const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+        const closed = new cv.Mat();
+        cv.morphologyEx(edged, closed, cv.MORPH_CLOSE, k);
+        const cnts = new cv.MatVector();
+        const hier = new cv.Mat();
+        cv.findContours(closed, cnts, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+        for (let i = 0; i < cnts.size(); i++) {
+          collectContourCandidate(cnts.get(i), pair.weight, name);
+        }
+        cnts.delete(); hier.delete(); closed.delete(); k.delete(); edged.delete();
+      }
+    }
+
+    // --- PASS 5: Clean HoughLinesP 4-Edge Line-Intersection Reconstructor (on Planar Color Edges!) ---
     if (typeof cv.HoughLinesP === 'function') {
       const houghEdges = new cv.Mat();
       const lines = new cv.Mat();
       try {
-        cv.Canny(enhancedGray, houghEdges, 35, 110);
-        // 11% (~35px on 320px scale) so short top/bottom edges of narrow supermarket receipts are also detected
+        cv.Canny(planarColorMat, houghEdges, 35, 110);
         const minLineLen = Math.max(20, Math.round(Math.min(tempW, tempH) * 0.11));
-        cv.HoughLinesP(houghEdges, lines, 1, Math.PI / 180, 28, minLineLen, 16);
+        cv.HoughLinesP(houghEdges, lines, 1, Math.PI / 180, 26, minLineLen, 18);
 
         interface SegLine {
           p1: Point;
@@ -380,18 +459,18 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           const ny = dx / len;
           let diffSum = 0;
           let samples = 0;
-          for (let t = 0.2; t <= 0.8; t += 0.15) {
+          for (let t = 0.15; t <= 0.85; t += 0.14) {
             const sx = x1 + dx * t;
             const sy = y1 + dy * t;
             const ax = Math.min(tempW - 1, Math.max(0, Math.round(sx + nx * 3)));
             const ay = Math.min(tempH - 1, Math.max(0, Math.round(sy + ny * 3)));
             const bx = Math.min(tempW - 1, Math.max(0, Math.round(sx - nx * 3)));
             const by = Math.min(tempH - 1, Math.max(0, Math.round(sy - ny * 3)));
-            diffSum += Math.abs(enhancedGray.ucharPtr(ay, ax)[0] - enhancedGray.ucharPtr(by, bx)[0]);
+            diffSum += Math.abs(planarColorMat.ucharPtr(ay, ax)[0] - planarColorMat.ucharPtr(by, bx)[0]);
             samples++;
           }
           const avgGrad = samples > 0 ? diffSum / samples : 0;
-          return len * (1 + avgGrad / 15);
+          return len * (1 + avgGrad / 14);
         };
 
         for (let i = 0; i < lines.rows; i++) {
@@ -413,7 +492,6 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
             midY,
           };
 
-          // Skip lines glued right onto the camera viewport border
           const margin = 4;
           if (Math.abs(angleDeg - 90) <= 22) {
             if (midX > margin && midX < tempW * 0.52) leftLines.push(seg);
@@ -424,11 +502,11 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           }
         }
 
-        const top2 = (arr: SegLine[]) => arr.sort((a, b) => b.score - a.score).slice(0, 2);
-        const L = top2(leftLines);
-        const R = top2(rightLines);
-        const T = top2(topLines);
-        const B = top2(bottomLines);
+        const top3 = (arr: SegLine[]) => arr.sort((a, b) => b.score - a.score).slice(0, 3);
+        const L = top3(leftLines);
+        const R = top3(rightLines);
+        const T = top3(topLines);
+        const B = top3(bottomLines);
 
         for (const l of L) {
           for (const r of R) {
@@ -452,9 +530,6 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
                   }))
                 );
                 if (!hasHealthyQuadAngles(clampedFull)) continue;
-                // Scale-invariant segment coverage guard: each Hough line MUST actually span >= 55% of its reconstructed edge!
-                // Prevents a short tilted edge from a nearby paper scrap (e.g. 48px) from hijacking a 145px receipt edge,
-                // while still passing narrow supermarket receipts (where a 45px segment spans ~90% of a 50px top edge!).
                 const edgeTopLen = Math.hypot(tr.x - tl.x, tr.y - tl.y);
                 const edgeBotLen = Math.hypot(br.x - bl.x, br.y - bl.y);
                 const edgeLeftLen = Math.hypot(bl.x - tl.x, bl.y - tl.y);
@@ -481,7 +556,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
                   pts: clampedFull,
                   area: qAreaSmall,
                   solidity: 0.98,
-                  weightFactor: 1.85,
+                  weightFactor: 1.9,
                   source: 'hough-4lines',
                 });
               }
@@ -495,20 +570,14 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       }
     }
 
-    // --- UNIFIED MULTI-FACTOR SCORING ENGINE (v18.1) ---
-    globalEdges = new cv.Mat();
-    cv.Canny(gray, globalEdges, 40, 120);
-
-    // Evaluates BOTH average gradient step AND per-edge support + background-leak detection.
-    // Works for A4 pages with dark headers (high edge gradient, low bg-color match) AND prevents
-    // phantom edges jumping over a background gap to swallow a nearby paper scrap!
-    const getPerEdgeBoundaryStats = (quad: Point[]): { avgStep: number; minEdgeSupport: number; maxBgLeak: number } => {
+    // --- UNIFIED SHADOW-INVARIANT SCORING ENGINE (v19) ---
+    const getPerEdgeBoundaryStats = (quad: Point[]): { avgStep: number; minEdgeSupport: number; maxBgLeak: number; cutThroughPaper: number } => {
       let totalStep = 0;
       let totalCount = 0;
       let minEdgeSupport = 1.0;
       let maxBgLeak = 0;
+      let cutThroughPaper = 0;
 
-      // Measure quad interior span so interior strip offset adapts cleanly to both A4 and narrow receipts
       const quadW = (Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y) + Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y)) * 0.5 * tempScale;
       const quadH = (Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y) + Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y)) * 0.5 * tempScale;
 
@@ -524,16 +593,16 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         const len = Math.hypot(dx, dy);
         if (len <= 0) continue;
 
-        // For strictly clockwise quads in screen coordinates (x right, y down),
-        // (nx, ny) = (-dy/len, dx/len) points strictly INWARD into the quad.
+        // Clockwise screen coords -> (nx, ny) = (-dy/len, dx/len) points strictly INWARD
         const nx = -dy / len;
         const ny = dx / len;
         const perpSpan = i % 2 === 0 ? quadH : quadW;
-        const innerStripDepth = Math.max(5, Math.min(22, Math.round(perpSpan * 0.08)));
+        const innerStripDepth = Math.max(5, Math.min(20, Math.round(perpSpan * 0.08)));
 
         let edgeHits = 0;
         let edgeSamples = 0;
         let bgLeakHits = 0;
+        let outsidePaperHits = 0;
 
         for (let step = 0.14; step <= 0.86; step += 0.09) {
           const sx = p1x + dx * step;
@@ -542,24 +611,30 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           const inY = Math.min(tempH - 1, Math.max(0, Math.round(sy + ny * 3)));
           const outX = Math.min(tempW - 1, Math.max(0, Math.round(sx - nx * 3)));
           const outY = Math.min(tempH - 1, Math.max(0, Math.round(sy - ny * 3)));
-          const diff = Math.abs(enhancedGray.ucharPtr(inY, inX)[0] - enhancedGray.ucharPtr(outY, outX)[0]);
+
+          // Measure contrast on the shadow-normalized planarColorMat!
+          const valIn = planarColorMat.ucharPtr(inY, inX)[0];
+          const valOut = planarColorMat.ucharPtr(outY, outX)[0];
+          const diff = Math.abs(valIn - valOut);
           totalStep += diff;
           totalCount++;
           edgeSamples++;
-          if (diff >= 14) edgeHits++;
+          if (diff >= 18) edgeHits++;
 
-          // Check whether the interior strip just inside this edge matches the OUTER background color
-          // (trapped grey tablecloth gap between receipt & nearby scrap) — safe for dark A4 headers!
-          if (sampledBgRgb && tempRgba) {
-            const deepX = Math.min(tempW - 1, Math.max(0, Math.round(sx + nx * innerStripDepth)));
-            const deepY = Math.min(tempH - 1, Math.max(0, Math.round(sy + ny * innerStripDepth)));
-            const pIdx = (deepY * tempW + deepX) * 4;
-            const dr = tempRgba[pIdx] - sampledBgRgb.r;
-            const dg = tempRgba[pIdx + 1] - sampledBgRgb.g;
-            const db = tempRgba[pIdx + 2] - sampledBgRgb.b;
-            const bgDist = Math.sqrt(dr * dr + dg * dg + db * db);
-            if (bgDist < 26) bgLeakHits++;
+          // Check if the OUTSIDE of this edge is STILL foreground paper (means this quad CHOPPED the document in half!)
+          if (valOut >= 52 && valIn >= 52) {
+            outsidePaperHits++;
           }
+
+          // Check if the interior strip just inside this edge matches the LOCAL planar background color
+          const deepX = Math.min(tempW - 1, Math.max(0, Math.round(sx + nx * innerStripDepth)));
+          const deepY = Math.min(tempH - 1, Math.max(0, Math.round(sy + ny * innerStripDepth)));
+          const pIdx = (deepY * tempW + deepX) * 4;
+          const dr = tempRgba[pIdx] - evalPlane(planeR, deepX, deepY);
+          const dg = tempRgba[pIdx + 1] - evalPlane(planeG, deepX, deepY);
+          const db = tempRgba[pIdx + 2] - evalPlane(planeB, deepX, deepY);
+          const localBgDist = Math.sqrt(dr * dr + dg * dg + db * db);
+          if (localBgDist < 22) bgLeakHits++;
         }
 
         if (edgeSamples > 0) {
@@ -567,6 +642,8 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           if (support < minEdgeSupport) minEdgeSupport = support;
           const leak = bgLeakHits / edgeSamples;
           if (leak > maxBgLeak) maxBgLeak = leak;
+          const cutFrac = outsidePaperHits / edgeSamples;
+          if (cutFrac > cutThroughPaper) cutThroughPaper = cutFrac;
         }
       }
 
@@ -574,10 +651,11 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         avgStep: totalCount > 0 ? totalStep / totalCount : 0,
         minEdgeSupport,
         maxBgLeak,
+        cutThroughPaper,
       };
     };
 
-    const getPaperUniformityScore = (quad: Point[]): number => {
+    const getForegroundPurityScore = (quad: Point[]): number => {
       const mask = new cv.Mat.zeros(tempH, tempW, cv.CV_8UC1);
       const ptsVec = new cv.MatVector();
       const matPts = cv.matFromArray(4, 1, cv.CV_32SC2, [
@@ -591,30 +669,24 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
       const inMean = new cv.Mat();
       const inStd = new cv.Mat();
-      cv.meanStdDev(textFreeGray, inMean, inStd, mask);
-      const meanLum = inMean.doubleAt(0, 0);
-      const stdDev = inStd.doubleAt(0, 0);
+      cv.meanStdDev(planarColorMat, inMean, inStd, mask);
+      const inDist = inMean.doubleAt(0, 0);
 
       const invMask = new cv.Mat();
       cv.bitwise_not(mask, invMask);
       const outMean = new cv.Mat();
       const outStd = new cv.Mat();
-      cv.meanStdDev(textFreeGray, outMean, outStd, invMask);
-      const outLum = outMean.doubleAt(0, 0);
+      cv.meanStdDev(planarColorMat, outMean, outStd, invMask);
+      const outDist = outMean.doubleAt(0, 0);
 
       mask.delete(); invMask.delete(); ptsVec.delete(); matPts.delete();
       inMean.delete(); inStd.delete(); outMean.delete(); outStd.delete();
 
-      const lumDiff = meanLum - outLum;
-      let contrastMult = 1.0;
-      if (lumDiff > 30) contrastMult = 2.8;
-      else if (lumDiff > 12) contrastMult = 2.0; // Rewards white receipt on light-grey fabric!
-      else if (lumDiff < -12) contrastMult = 0.2;
-
-      if (meanLum >= 135 && stdDev <= 45) return 2.4 * contrastMult;
-      if (meanLum >= 100 && stdDev <= 55) return 1.6 * contrastMult;
-      if (meanLum < 70) return 0.2;
-      return 1.0 * contrastMult;
+      const sep = inDist - outDist;
+      if (sep > 55) return 3.2;
+      if (sep > 30) return 2.4;
+      if (sep > 15) return 1.6;
+      return 0.4;
     };
 
     const edgeAngleDiffDeg = (a1: Point, a2: Point, b1: Point, b2: Point): number => {
@@ -624,9 +696,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       return Math.min(d, 180 - d);
     };
 
-    // Synthesize single-corner repaired alternatives for any candidate with a 1-corner glare/shadow spike
-    // (where 3 edges are straight/parallel, but 1 corner was pulled outward by a reflection on the desk).
-    // Both original AND repaired candidates compete fairly on real image gradients & zero background leak!
+    // Synthesize strictly-inward single-corner glare repairs
     const allCandidates = [...rawCandidates];
     for (const c of rawCandidates) {
       const [tl, tr, br, bl] = c.pts;
@@ -636,22 +706,15 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         (topVsBot > 7 && leftVsRight <= 8) || (leftVsRight > 7 && topVsBot <= 8);
       if (!hasOneCornerSkew) continue;
 
-      // Try repairing each single corner via parallelogram completion from the other 3 healthy corners
       const variants: Point[][] = [
-        // Repair BL from TL, TR, BR
         [tl, tr, br, { x: tl.x + (br.x - tr.x), y: tl.y + (br.y - tr.y) }],
-        // Repair BR from TL, TR, BL
         [tl, tr, { x: tr.x + (bl.x - tl.x), y: tr.y + (bl.y - tl.y) }, bl],
-        // Repair TL from TR, BR, BL
         [{ x: bl.x + (tr.x - br.x), y: bl.y + (tr.y - br.y) }, tr, br, bl],
-        // Repair TR from TL, BR, BL
         [tl, { x: br.x + (tl.x - bl.x), y: br.y + (tl.y - bl.y) }, br, bl],
       ];
 
       for (const v of variants) {
-        if (v.some((p) => p.x < -4 || p.x > canvas.width + 4 || p.y < -4 || p.y > canvas.height + 4)) {
-          continue;
-        }
+        if (v.some((p) => p.x < -4 || p.x > canvas.width + 4 || p.y < -4 || p.y > canvas.height + 4)) continue;
         const clamped = orderPoints(
           v.map((p) => ({
             x: Math.max(0, Math.min(canvas.width, p.x)),
@@ -669,8 +732,6 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           ) *
           tempScale *
           tempScale;
-        // Only allow INWARD corner repairs (trimming a 1-corner glare/shadow protrusion);
-        // NEVER expand a healthy corner outward into empty background/tablecloth!
         if (areaSmall < imgArea * 0.10 || areaSmall >= c.area * 0.99) continue;
         allCandidates.push({
           pts: clamped,
@@ -682,7 +743,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       }
     }
 
-    const scored: Array<{ pts: Point[]; score: number }> = [];
+    const scored: Array<{ pts: Point[]; score: number; source: string }> = [];
     const imgCx = canvas.width / 2;
     const imgCy = canvas.height / 2;
     const maxDiag = Math.hypot(imgCx, imgCy);
@@ -694,25 +755,22 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       const normDist = Math.hypot(qCx - imgCx, qCy - imgCy) / maxDiag;
       const centerWeight = Math.exp(-1.4 * normDist * normDist);
 
-      const { avgStep, minEdgeSupport, maxBgLeak } = getPerEdgeBoundaryStats(quad);
-      const boundaryScore = 1.0 + Math.min(avgStep / 8, 3.5);
-      // Penalize any quad where at least one edge floats over empty background (e.g. jumping to a nearby scrap)
-      const edgeSupportMult = minEdgeSupport >= 0.55 ? 1.15 : 0.28 + minEdgeSupport * 1.1;
-      // Penalize quads trapping a strip/wedge of outer-background color inside any edge
-      const bgLeakMult = maxBgLeak >= 0.40 ? 0.30 : maxBgLeak >= 0.25 ? 0.55 : 1.0;
-      const paperScore = getPaperUniformityScore(quad);
+      const { avgStep, minEdgeSupport, maxBgLeak, cutThroughPaper } = getPerEdgeBoundaryStats(quad);
+      const boundaryScore = 1.0 + Math.min(avgStep / 12, 3.5);
+      const edgeSupportMult = minEdgeSupport >= 0.55 ? 1.2 : 0.25 + minEdgeSupport * 1.2;
+      const bgLeakMult = maxBgLeak >= 0.40 ? 0.25 : maxBgLeak >= 0.22 ? 0.52 : 1.0;
+      // Strongly penalize quads that chop across the middle of the paper (paper still continues outside an edge!)
+      const cutPenalty = cutThroughPaper >= 0.45 ? 0.28 : cutThroughPaper >= 0.25 ? 0.65 : 1.0;
+      const purityScore = getForegroundPurityScore(quad);
 
-      // Smooth coverage curve (no 0.35 cliff that bribes bloated boxes to swallow background)
       const areaRatio = c.area / imgArea;
-      const coverageBonus = 1.0 + Math.min(areaRatio, 0.78) * 0.75;
+      const coverageBonus = 1.0 + Math.min(areaRatio, 0.80) * 0.85;
 
-      // Opposite-edge parallelism sanity: rewards clean rectangular/perspective documents and
-      // penalizes 1-corner glare spikes where 3 edges are straight but 1 edge is sharply skewed (>10°)
       const topVsBotDiff = edgeAngleDiffDeg(quad[0], quad[1], quad[3], quad[2]);
       const leftVsRightDiff = edgeAngleDiffDeg(quad[0], quad[3], quad[1], quad[2]);
       let rectangularityMult = 1.0;
       if (topVsBotDiff <= 7 && leftVsRightDiff <= 7) {
-        rectangularityMult = 1.24;
+        rectangularityMult = 1.25;
       } else if (
         (topVsBotDiff > 10 && leftVsRightDiff <= 7) ||
         (leftVsRightDiff > 10 && topVsBotDiff <= 7)
@@ -740,21 +798,20 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         boundaryScore *
         edgeSupportMult *
         bgLeakMult *
+        cutPenalty *
         rectangularityMult *
-        paperScore *
+        purityScore *
         coverageBonus *
         borderPenalty;
 
-      scored.push({ pts: quad, score });
+      scored.push({ pts: quad, score, source: c.source });
     }
 
     if (scored.length > 0) {
       scored.sort((a, b) => b.score - a.score);
       const best = scored[0].pts;
 
-      // High-Res 1D Edge-Peak Snapping (Permanent root-cause refinement — replaces flat % padding!):
-      // Runs on an un-blurred, un-eroded 640px luminance buffer and snaps each of the 4 edges
-      // independently to the exact physical paper-cut gradient peak (+/-0.4mm accuracy on both narrow receipts & A4!).
+      // High-Res 640px 1D Edge-Peak Snapping onto physical paper edges (+/-0.4mm precision!)
       try {
         const refineW = Math.min(640, canvas.width);
         const refineScale = refineW / canvas.width;
@@ -766,15 +823,13 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         if (refCtx) {
           refCtx.drawImage(canvas, 0, 0, refineW, refineH);
           const refRgba = refCtx.getImageData(0, 0, refineW, refineH).data;
-          const lumAt = (x: number, y: number): number => {
+          const rgbAt = (x: number, y: number): [number, number, number] => {
             const cx = Math.min(refineW - 1, Math.max(0, Math.round(x)));
             const cy = Math.min(refineH - 1, Math.max(0, Math.round(y)));
             const idx = (cy * refineW + cx) * 4;
-            return 0.299 * refRgba[idx] + 0.587 * refRgba[idx + 1] + 0.114 * refRgba[idx + 2];
+            return [refRgba[idx], refRgba[idx + 1], refRgba[idx + 2]];
           };
 
-          // For each clockwise edge (0: Top, 1: Right, 2: Bottom, 3: Left), find the exact outward/inward
-          // shift (in 640px space) where the paper-to-background edge gradient peaks!
           const shiftedEdges: Array<{ p1: Point; p2: Point }> = [];
           for (let i = 0; i < 4; i++) {
             const a = { x: best[i].x * refineScale, y: best[i].y * refineScale };
@@ -786,7 +841,6 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
               shiftedEdges.push({ p1: a, p2: b });
               continue;
             }
-            // Clockwise screen coords -> outward normal is (dy/len, -dx/len)
             const ox = dy / len;
             const oy = -dx / len;
 
@@ -796,23 +850,31 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
             for (let shift = -4; shift <= 14; shift += 1) {
               const grads: number[] = [];
-              let validInPaper = 0;
+              let outMatchesBg = 0;
               for (let s = 0; s < 15; s++) {
                 const t = 0.12 + (0.76 * s) / 14;
                 const sx = a.x + dx * t + ox * shift;
                 const sy = a.y + dy * t + oy * shift;
-                const lumIn = lumAt(sx - ox * 2, sy - oy * 2);
-                const lumOut = lumAt(sx + ox * 2, sy + oy * 2);
-                const diff = Math.abs(lumIn - lumOut);
-                // Prefer transitions where the inner side is actual paper (not dark printed text)
-                const paperMult = lumIn >= 95 ? (lumIn > lumOut ? 1.25 : 1.0) : 0.45;
-                if (lumIn >= 95) validInPaper++;
-                grads.push(diff * paperMult);
+                const [rIn, gIn, bIn] = rgbAt(sx - ox * 2.5, sy - oy * 2.5);
+                const [rOut, gOut, bOut] = rgbAt(sx + ox * 2.5, sy + oy * 2.5);
+                const colorDiff = Math.sqrt((rIn - rOut) ** 2 + (gIn - gOut) ** 2 + (bIn - bOut) ** 2);
+
+                // Verify outer side actually looks closer to the local background plane (prevents snapping to internal text lines!)
+                const nxOut = Math.min(1, Math.max(0, (sx + ox * 3) / refineW));
+                const nyOut = Math.min(1, Math.max(0, (sy + oy * 3) / refineH));
+                const bgOutDist = Math.sqrt(
+                  (rOut - (planeR.a * nxOut + planeR.b * nyOut + planeR.c)) ** 2 +
+                  (gOut - (planeG.a * nxOut + planeG.b * nyOut + planeG.c)) ** 2 +
+                  (bOut - (planeB.a * nxOut + planeB.b * nyOut + planeB.c)) ** 2
+                );
+                if (bgOutDist < 34) outMatchesBg++;
+                grads.push(colorDiff);
               }
               grads.sort((u, v) => u - v);
-              // Trimmed upper-median (robust to a single text/shadow touch along the edge)
               const med = grads[Math.floor(grads.length * 0.6)];
-              const scoreVal = validInPaper >= 8 ? med : med * 0.5;
+              // Strongly prefer shifts where the outer side is genuinely the desk/cloth background!
+              const bgBonus = outMatchesBg >= 9 ? 1.35 : outMatchesBg >= 5 ? 1.0 : 0.45;
+              const scoreVal = med * bgBonus;
               if (shift === 0) zeroScore = scoreVal;
               if (scoreVal > bestPeakScore) {
                 bestPeakScore = scoreVal;
@@ -820,15 +882,13 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
               }
             }
 
-            // Apply snapped shift only if peak is genuine, plus a hairline 1.5px (~0.4mm) outer breathing margin
-            const finalShift = bestPeakScore >= 10 && bestPeakScore >= zeroScore * 1.05 ? bestShift + 1.5 : 1.5;
+            const finalShift = bestPeakScore >= 14 && bestPeakScore >= zeroScore * 1.04 ? bestShift + 2.0 : 2.0;
             shiftedEdges.push({
               p1: { x: a.x + ox * finalShift, y: a.y + oy * finalShift },
               p2: { x: b.x + ox * finalShift, y: b.y + oy * finalShift },
             });
           }
 
-          // Re-intersect the 4 snapped physical edges: TL=L∩T, TR=R∩T, BR=R∩B, BL=L∩B
           const rTL = lineIntersection(shiftedEdges[3].p1, shiftedEdges[3].p2, shiftedEdges[0].p1, shiftedEdges[0].p2);
           const rTR = lineIntersection(shiftedEdges[1].p1, shiftedEdges[1].p2, shiftedEdges[0].p1, shiftedEdges[0].p2);
           const rBR = lineIntersection(shiftedEdges[1].p1, shiftedEdges[1].p2, shiftedEdges[2].p1, shiftedEdges[2].p2);
@@ -839,7 +899,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
               x: Math.max(0, Math.min(canvas.width, p.x / refineScale)),
               y: Math.max(0, Math.min(canvas.height, p.y / refineScale)),
             }));
-            const maxMove = Math.max(24, Math.min(canvas.width, canvas.height) * 0.045);
+            const maxMove = Math.max(26, Math.min(canvas.width, canvas.height) * 0.05);
             const isSane =
               hasHealthyQuadAngles(refinedFull) &&
               refinedFull.every((p, idx) => Math.hypot(p.x - best[idx].x, p.y - best[idx].y) <= maxMove);
@@ -855,11 +915,11 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
     return null;
   } catch (err) {
-    console.warn('[Scanner v18] Auto-detect failed:', err);
+    console.warn('[Scanner v19] Auto-detect failed:', err);
     return null;
   } finally {
-    try { globalEdges?.delete(); } catch {}
-    try { enhancedGray?.delete(); } catch {}
+    try { planarColorMat?.delete(); } catch {}
+    try { planarExcessMat?.delete(); } catch {}
     try { textFreeGray?.delete(); } catch {}
     try { smoothGray?.delete(); } catch {}
     try { gray?.delete(); } catch {}
@@ -869,7 +929,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
 /**
  * DRY Single-Source-of-Truth wrapper for all scanner flows (Camera, Import, Batch, Vault).
- * Validates detected quadrilateral area (>= 14% for narrow thermal receipts, <= 97% of frame)
+ * Validates detected quadrilateral area (>= 10% for narrow supermarket receipts & checks, <= 97% of frame)
  * and falls back cleanly to a 2% margin full-frame box when no document is detected.
  */
 export function detectSafeDocumentPoints(
