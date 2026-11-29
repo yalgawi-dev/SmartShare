@@ -7,6 +7,7 @@ interface GuestIdentityGateCardProps {
   spaceLogoUrl?: string;
   itemName: string;
   itemType: 'file' | 'folder';
+  initialProfession?: string;
   onSubmit: (guest: { name: string; phone: string; profession?: string; acceptedTermsAt: number }) => Promise<void> | void;
 }
 
@@ -17,11 +18,12 @@ export function GuestIdentityGateCard({
   spaceLogoUrl,
   itemName,
   itemType,
+  initialProfession = '',
   onSubmit,
 }: GuestIdentityGateCardProps) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [profession, setProfession] = useState('');
+  const [profession, setProfession] = useState(initialProfession);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showTermsPreview, setShowTermsPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);

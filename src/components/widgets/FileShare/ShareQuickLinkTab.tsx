@@ -5,6 +5,8 @@ import React from 'react';
 interface ShareQuickLinkTabProps {
   isEnabled: boolean;
   shareUrl: string;
+  shareSubject: string;
+  onChangeShareSubject: (val: string) => void;
   copied: boolean;
   scopeSummaryText: string;
   onEnableSharing: () => void;
@@ -18,6 +20,8 @@ interface ShareQuickLinkTabProps {
 export function ShareQuickLinkTab({
   isEnabled,
   shareUrl,
+  shareSubject,
+  onChangeShareSubject,
   copied,
   scopeSummaryText,
   onEnableSharing,
@@ -100,6 +104,30 @@ export function ShareQuickLinkTab({
         >
           שנה בהגדרות ›
         </button>
+      </div>
+
+      {/* Optional Subject / Role Tag — embedded in URL so each supplier is automatically tagged when connecting! */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+        <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155' }}>
+          🏷️ כותרת / נושא / תפקיד הספק (אופציונלי — למעקב מי התחבר):
+        </label>
+        <input
+          type="text"
+          value={shareSubject}
+          onChange={(e) => onChangeShareSubject(e.target.value)}
+          placeholder="למשל: קבלן שלד, חשמלאי, הצעת מחיר אינסטלציה..."
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            padding: '0.56rem 0.72rem',
+            borderRadius: '11px',
+            border: shareSubject.trim() ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+            background: '#ffffff',
+            fontSize: '0.84rem',
+            fontWeight: 700,
+            color: '#0f172a',
+          }}
+        />
       </div>
 
       {/* URL Box + Big Copy CTA */}

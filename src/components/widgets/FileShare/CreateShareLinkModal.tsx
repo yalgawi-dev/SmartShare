@@ -79,6 +79,7 @@ export function CreateShareLinkModal({
   const [allowDownload, setAllowDownload] = useState(true);
   const [allowUploads, setAllowUploads] = useState(true);
   const [includeSubtree, setIncludeSubtree] = useState(false);
+  const [shareSubject, setShareSubject] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [token, setToken] = useState<string>('');
@@ -187,6 +188,7 @@ export function CreateShareLinkModal({
         setAllowDownload(link.allowDownload !== false);
         setAllowUploads(link.allowUploads !== false);
         setIncludeSubtree(Boolean(link.includeSubtree));
+        setShareSubject(link.shareSubject || '');
         setRecipients(Array.isArray(link.recipients) ? link.recipients : []);
 
         if (!link.expiresAt) {
@@ -242,6 +244,7 @@ export function CreateShareLinkModal({
         setAllowDownload(true);
         setAllowUploads(true);
         setIncludeSubtree(false);
+        setShareSubject('');
         setRecipients([]);
       }
       setCopied(false);
@@ -287,7 +290,9 @@ export function CreateShareLinkModal({
   if (!isOpen || !item) return null;
 
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
-  const shareUrl = token ? `${currentOrigin}/share/${token}` : '';
+  const shareUrl = token
+    ? `${currentOrigin}/share/${token}${shareSubject.trim() ? `?subject=${encodeURIComponent(shareSubject.trim())}` : ''}`
+    : '';
 
   const calculateExpiryTimestamp = (opt: string): number | null => {
     const now = Date.now();
@@ -377,6 +382,7 @@ export function CreateShareLinkModal({
         allowDownload,
         allowUploads,
         includeSubtree: activeSubtree,
+        ...(shareSubject.trim() ? { shareSubject: shareSubject.trim() } : {}),
         viewCount: item.shareLink?.viewCount || 0,
         totalDurationSeconds: item.shareLink?.totalDurationSeconds || 0,
         lastViewedAt: item.shareLink?.lastViewedAt || null,
@@ -624,11 +630,12 @@ export function CreateShareLinkModal({
 
   const handleCopy = async () => {
     if (!shareUrl) return;
+    const displayItemName = shareSubject.trim() ? `${item.name} (${shareSubject.trim()})` : item.name;
     const richMessage = buildPersonalHebrewShareMessage({
       senderRawName,
       businessName: businessCard?.businessName,
       spaceTitle,
-      itemName: item.name,
+      itemName: displayItemName,
       itemType: item.type === 'folder' ? 'folder' : 'file',
       url: shareUrl,
       pin: requirePin && pin ? pin : undefined,
@@ -646,11 +653,12 @@ export function CreateShareLinkModal({
   const handleWhatsAppShare = async () => {
     if (!shareUrl) return;
     if (token) await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
+    const displayItemName = shareSubject.trim() ? `${item.name} (${shareSubject.trim()})` : item.name;
     const message = buildPersonalHebrewShareMessage({
       senderRawName,
       businessName: businessCard?.businessName,
       spaceTitle,
-      itemName: item.name,
+      itemName: displayItemName,
       itemType: item.type === 'folder' ? 'folder' : 'file',
       url: shareUrl,
       pin: requirePin && pin ? pin : undefined,
@@ -1002,6 +1010,8 @@ export function CreateShareLinkModal({
             <ShareQuickLinkTab
               isEnabled={isEnabled}
               shareUrl={shareUrl}
+              shareSubject={shareSubject}
+              onChangeShareSubject={setShareSubject}
               copied={copied}
               scopeSummaryText={scopeSummaryText}
               onEnableSharing={() => setIsEnabled(true)}

@@ -34,6 +34,7 @@ export interface ShareLinkConfig {
   allowDownload: boolean;   // if false: view-only mode
   allowUploads?: boolean;  // if true: recipient can upload submissions / quotes
   includeSubtree?: boolean; // if true: exposes all descendant subfolders and files under this folder
+  shareSubject?: string; // optional topic/role tag (e.g. "קבלן שלד", "חשמלאי")
   viewCount?: number;
   totalDurationSeconds?: number;
   lastViewedAt?: number | null;
@@ -140,6 +141,7 @@ export interface PublicSharedData {
   allowDownload: boolean;
   allowUploads?: boolean;
   includeSubtree?: boolean;
+  shareSubject?: string;
   viewCount: number;
   totalDurationSeconds?: number;
   lastViewedAt: number | null;
@@ -254,6 +256,7 @@ export async function createOrUpdatePublicShare(
     allowDownload: config.allowDownload !== false,
     allowUploads: config.allowUploads !== false,
     includeSubtree: Boolean(config.includeSubtree),
+    ...(config.shareSubject ? { shareSubject: config.shareSubject } : {}),
     viewCount: config.viewCount || 0,
     lastViewedAt: config.lastViewedAt || null,
     createdAt: config.createdAt || now,
