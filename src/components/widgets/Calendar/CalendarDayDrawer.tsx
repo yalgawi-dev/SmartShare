@@ -91,6 +91,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onRemoveBagItem,
 }) => {
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEventItem | null>(null);
   const [title, setTitle] = useState('');
   const [hasTime, setHasTime] = useState(false);
@@ -322,22 +323,24 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: '0.38rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => setShowAddForm((prev) => !prev)}
-              style={{
-                padding: '0.38rem 0.72rem',
-                borderRadius: '10px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #0f172a, #1e293b)',
-                color: '#ffffff',
-                fontSize: '0.74rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              {showAddForm ? '✕ סגור טופס' : '➕ הוסף ליום'}
-            </button>
+            {!(initialShowAddForm && showAddForm) && (
+              <button
+                type="button"
+                onClick={() => setShowAddForm((prev) => !prev)}
+                style={{
+                  padding: '0.38rem 0.72rem',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #0f172a, #1e293b)',
+                  color: '#ffffff',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {showAddForm ? '✕ סגור טופס' : '➕ הוסף ליום'}
+              </button>
+            )}
             {config.mode === 'parenting' && resolution && (
               <button
                 type="button"
@@ -413,244 +416,59 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         </div>
       </div>
 
-      {/* ADD FORM SITS IMMEDIATELY AT TOP WHEN OPEN (Zero scrolling!) */}
+      {/* CLEAN, APPLE-STYLE ADD/EDIT FORM: Big Spacious Message Box FIRST -> 1 Compact Controls Row -> Save! */}
       {showAddForm && (
         <form
           onSubmit={handleSaveEvent}
           style={{
-            background: visibility === 'private' ? '#faf5ff' : '#f8fafc',
-            borderRadius: '14px',
+            background: visibility === 'private' ? '#faf5ff' : '#ffffff',
+            borderRadius: '16px',
             border: visibility === 'private' ? '1.5px solid #c084fc' : '1.5px solid #cbd5e1',
-            padding: '0.75rem',
+            padding: '0.8rem',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.52rem',
+            gap: '0.6rem',
+            boxShadow: '0 4px 14px rgba(15, 23, 42, 0.05)',
           }}
         >
-          {/* Privacy Layer Toggle */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
-            <button
-              type="button"
-              onClick={() => setVisibility('shared')}
-              style={{
-                padding: '0.42rem 0.35rem',
-                borderRadius: '10px',
-                border: visibility === 'shared' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                background: visibility === 'shared' ? '#eff6ff' : '#ffffff',
-                color: visibility === 'shared' ? '#1d4ed8' : '#475569',
-                fontWeight: 900,
-                fontSize: '0.74rem',
-                cursor: 'pointer',
-              }}
-            >
-              🌐 משותף במרחב
-            </button>
-            <button
-              type="button"
-              onClick={() => setVisibility('private')}
-              style={{
-                padding: '0.42rem 0.35rem',
-                borderRadius: '10px',
-                border: visibility === 'private' ? '2px solid #7c3aed' : '1px solid #cbd5e1',
-                background: visibility === 'private' ? '#f3e8ff' : '#ffffff',
-                color: visibility === 'private' ? '#6d28d9' : '#475569',
-                fontWeight: 900,
-                fontSize: '0.74rem',
-                cursor: 'pointer',
-              }}
-            >
-              🔒 אישי שלי בלבד
-            </button>
-          </div>
-
-          {/* Target Shared Space Selector (shown automatically when >1 shared space layers are active!) */}
-          {visibility === 'shared' && !editingEvent && sharedSpaceOptions && sharedSpaceOptions.length > 1 && (
-            <select
-              aria-label="מרחב יעד לשמירה"
-              value={targetSpaceId || sharedSpaceOptions[0].id}
-              onChange={(e) => setTargetSpaceId(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '0.45rem 0.6rem',
-                borderRadius: '10px',
-                border: '1.5px solid #93c5fd',
-                background: '#eff6ff',
-                color: '#1e3a8a',
-                fontSize: '0.8rem',
-                fontWeight: 800,
-              }}
-            >
-              {sharedSpaceOptions.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  📁 יומן מרחב: {sp.icon ? `${sp.icon} ` : ''}{sp.title}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {/* Open-Ended Categories: Built-in + Saved Custom Categories + "➕ קטגוריה חדשה" */}
-          <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
-            {(['task', 'meeting', 'note', 'doctor', 'school', 'activity'] as CalendarEventCategory[]).map((cat) => {
-              const m = EVENT_CAT_META[cat];
-              const active = !selectedCustomCat && category === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => {
-                    setCategory(cat);
-                    setSelectedCustomCat(null);
-                  }}
-                  style={{
-                    padding: '0.26rem 0.52rem',
-                    borderRadius: '999px',
-                    border: active ? `2px solid ${m.color}` : '1px solid #cbd5e1',
-                    background: active ? `${m.color}18` : '#ffffff',
-                    color: active ? m.color : '#475569',
-                    fontSize: '0.71rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {m.icon} {m.label}
-                </button>
-              );
-            })}
-
-            {customCategories.map((cc) => {
-              const active = selectedCustomCat?.id === cc.id;
-              return (
-                <span key={cc.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCategory('general');
-                      setSelectedCustomCat(cc);
-                    }}
-                    style={{
-                      padding: '0.26rem 0.52rem',
-                      borderRadius: '999px',
-                      border: active ? `2px solid ${cc.color}` : '1px solid #cbd5e1',
-                      background: active ? `${cc.color}18` : '#ffffff',
-                      color: active ? cc.color : '#334155',
-                      fontSize: '0.71rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {cc.icon} {cc.label}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveCustomCategory(cc.id)}
-                    style={{ border: 'none', background: 'none', color: '#94a3b8', fontSize: '0.68rem', cursor: 'pointer', padding: '0 2px' }}
-                    title="הסר קטגוריה"
-                  >
-                    ✕
-                  </button>
-                </span>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => setShowNewCatForm((v) => !v)}
-              style={{
-                padding: '0.26rem 0.55rem',
-                borderRadius: '999px',
-                border: '1.5px dashed #6366f1',
-                background: '#eef2ff',
-                color: '#4338ca',
-                fontSize: '0.71rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              ➕ קטגוריה חדשה
-            </button>
-          </div>
-
-          {/* Inline Custom Category Creator */}
-          {showNewCatForm && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', background: '#ffffff', padding: '0.5rem', borderRadius: '10px', border: '1px solid #c7d2fe' }}>
-              <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
-                {CUSTOM_EMOJIS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => setNewCatEmoji(em)}
-                    style={{
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '8px',
-                      border: newCatEmoji === em ? '2px solid #4f46e5' : '1px solid #e2e8f0',
-                      background: newCatEmoji === em ? '#eef2ff' : '#f8fafc',
-                      cursor: 'pointer',
-                      fontSize: '0.9rem',
-                    }}
-                  >
-                    {em}
-                  </button>
-                ))}
-              </div>
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <input
-                  type="text"
-                  placeholder="שם הקטגוריה (למשל: קבלן, מוסך, אימון)..."
-                  value={newCatLabel}
-                  onChange={(e) => setNewCatLabel(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddCustomCategory();
-                    }
-                  }}
-                  style={{ flex: 1, padding: '0.42rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCustomCategory}
-                  style={{ padding: '0.42rem 0.7rem', borderRadius: '8px', border: 'none', background: '#4f46e5', color: '#fff', fontWeight: 800, fontSize: '0.76rem', cursor: 'pointer' }}
-                >
-                  הוסף
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            <input
-              type="text"
+          {/* 1. HERO TEXTAREA FIRST — Spacious 3-line input so even a 12-year-old writes effortlessly! */}
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: '0.4rem' }}>
+            <textarea
               required
-              placeholder={
-                selectedCustomCat
-                  ? `כותרת (${selectedCustomCat.label})...`
-                  : category === 'task'
-                    ? 'מה המשימה? (למשל: לשלוח אישור, לקנות ציוד)'
-                    : category === 'meeting'
-                      ? 'עם מי הפגישה? (למשל: פגישה עם קבלן / רו״ח)'
-                      : category === 'note'
-                        ? 'כתוב הערה ליום זה...'
-                        : 'כותרת (למשל: רופא שיניים, אסיפת הורים)'
-              }
+              rows={3}
+              autoFocus={initialShowAddForm}
+              placeholder="כתוב כאן משימה, אירוע, תזכורת או הודעה..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              style={{ flex: 1, minWidth: 0, padding: '0.52rem 0.65rem', borderRadius: '10px', border: isListening && activeVoiceField === 'title' ? '2px solid #ef4444' : '1px solid #cbd5e1', fontSize: '0.85rem' }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: '0.65rem 0.78rem',
+                borderRadius: '12px',
+                border: isListening && activeVoiceField === 'title' ? '2px solid #ef4444' : '1.5px solid #cbd5e1',
+                fontSize: '0.94rem',
+                lineHeight: 1.45,
+                resize: 'vertical',
+                fontFamily: 'inherit',
+                background: '#f8fafc',
+                color: '#0f172a',
+                boxSizing: 'border-box',
+              }}
             />
             {isVoiceSupported && (
               <button
                 type="button"
                 onClick={() => handleToggleVoiceForField('title')}
-                title={isListening && activeVoiceField === 'title' ? 'עצור הכתבה קולית' : 'הכתבה קולית חיה (חינם)'}
-                aria-label="הכתבה קולית לכותרת"
+                title={isListening && activeVoiceField === 'title' ? 'עצור הכתבה קולית' : 'הכתבה קולית חיה'}
+                aria-label="הכתבה קולית"
                 style={{
                   border: 'none',
-                  borderRadius: '10px',
-                  width: '38px',
-                  height: '38px',
+                  borderRadius: '12px',
+                  width: '42px',
+                  height: '42px',
                   flexShrink: 0,
                   cursor: 'pointer',
-                  fontSize: '1rem',
+                  fontSize: '1.15rem',
                   background: isListening && activeVoiceField === 'title' ? '#ef4444' : '#eef2ff',
                   color: isListening && activeVoiceField === 'title' ? '#ffffff' : '#4338ca',
                   boxShadow: isListening && activeVoiceField === 'title' ? '0 0 0 4px rgba(239,68,68,0.22)' : 'none',
@@ -661,28 +479,62 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             )}
           </div>
 
-          {/* Clean Optional Time Toggle + Location (replaces confusing empty [ v : v ]!) */}
-          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* 2. ONE COMPACT CONTROLS ROW: Unified Calendar Layer Picker + Time + Optional Category/Location Toggle */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+            {!editingEvent && (
+              <select
+                aria-label="בחר יומן לשמירה"
+                value={visibility === 'private' ? '__personal__' : (targetSpaceId || sharedSpaceOptions?.[0]?.id || '__personal__')}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__personal__') {
+                    setVisibility('private');
+                  } else {
+                    setVisibility('shared');
+                    setTargetSpaceId(val);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  minWidth: '140px',
+                  padding: '0.46rem 0.6rem',
+                  borderRadius: '10px',
+                  border: visibility === 'private' ? '1.5px solid #c084fc' : '1.5px solid #93c5fd',
+                  background: visibility === 'private' ? '#f3e8ff' : '#eff6ff',
+                  color: visibility === 'private' ? '#6d28d9' : '#1e3a8a',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                }}
+              >
+                <option value="__personal__">🔒 היומן האישי שלי</option>
+                {(sharedSpaceOptions || []).map((sp) => (
+                  <option key={sp.id} value={sp.id}>
+                    {sp.icon ? `${sp.icon} ` : '📅 '}{sp.title}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {!hasTime ? (
               <button
                 type="button"
                 onClick={() => setHasTime(true)}
                 style={{
-                  padding: '0.45rem 0.65rem',
+                  padding: '0.46rem 0.62rem',
                   borderRadius: '10px',
-                  border: '1px dashed #94a3b8',
-                  background: '#ffffff',
-                  color: '#475569',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#334155',
                   fontSize: '0.76rem',
                   fontWeight: 800,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                 }}
               >
-                🕒 הוסף שעה
+                🕒 שעה
               </button>
             ) : (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', background: '#ffffff', padding: '0.25rem 0.45rem', borderRadius: '10px', border: '1px solid #c7d2fe' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', background: '#f8fafc', padding: '0.22rem 0.42rem', borderRadius: '10px', border: '1px solid #c7d2fe' }}>
                 <HebrewTimeSelect value={time} onChange={setTime} compact />
                 <button
                   type="button"
@@ -695,87 +547,254 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               </div>
             )}
 
-            <div style={{ flex: 1, minWidth: '140px', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <input
-                type="text"
-                placeholder="מיקום / הערה נוספת (אופציונלי)"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                style={{ flex: 1, minWidth: 0, padding: '0.46rem 0.6rem', borderRadius: '10px', border: isListening && activeVoiceField === 'location' ? '2px solid #ef4444' : '1px solid #cbd5e1', fontSize: '0.8rem' }}
-              />
-              {isVoiceSupported && (
-                <button
-                  type="button"
-                  onClick={() => handleToggleVoiceForField('location')}
-                  title={isListening && activeVoiceField === 'location' ? 'עצור הכתבה קולית' : 'הכתבה קולית להערה/מיקום'}
-                  aria-label="הכתבה קולית להערה"
-                  style={{
-                    border: 'none',
-                    borderRadius: '10px',
-                    width: '34px',
-                    height: '34px',
-                    flexShrink: 0,
-                    cursor: 'pointer',
-                    fontSize: '0.92rem',
-                    background: isListening && activeVoiceField === 'location' ? '#ef4444' : '#f1f5f9',
-                    color: isListening && activeVoiceField === 'location' ? '#ffffff' : '#475569',
-                  }}
-                >
-                  {isListening && activeVoiceField === 'location' ? '⏹️' : '🎙️'}
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowMoreOptions((v) => !v)}
+              style={{
+                padding: '0.46rem 0.62rem',
+                borderRadius: '10px',
+                border: showMoreOptions ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                background: showMoreOptions ? '#eef2ff' : '#f8fafc',
+                color: showMoreOptions ? '#3730a3' : '#475569',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {showMoreOptions ? '▲ פחות' : '🏷️ קטגוריה / מיקום'}
+            </button>
           </div>
 
-          {visibility === 'shared' && config.mode === 'parenting' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-              {config.children.length > 0 && (
-                <select
-                  value={childScope}
-                  onChange={(e) => setChildScope(e.target.value)}
-                  style={{ padding: '0.45rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.78rem' }}
+          {/* 3. OPTIONAL EXPANDABLE DETAILS (Hidden by default so form stays calm & clutter-free!) */}
+          {showMoreOptions && (
+            <div
+              style={{
+                padding: '0.62rem',
+                borderRadius: '12px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem',
+              }}
+            >
+              {/* Categories */}
+              <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
+                {(['task', 'meeting', 'note', 'doctor', 'school', 'activity'] as CalendarEventCategory[]).map((cat) => {
+                  const m = EVENT_CAT_META[cat];
+                  const active = !selectedCustomCat && category === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setCategory(cat);
+                        setSelectedCustomCat(null);
+                      }}
+                      style={{
+                        padding: '0.26rem 0.52rem',
+                        borderRadius: '999px',
+                        border: active ? `2px solid ${m.color}` : '1px solid #cbd5e1',
+                        background: active ? `${m.color}18` : '#ffffff',
+                        color: active ? m.color : '#475569',
+                        fontSize: '0.71rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {m.icon} {m.label}
+                    </button>
+                  );
+                })}
+
+                {customCategories.map((cc) => {
+                  const active = selectedCustomCat?.id === cc.id;
+                  return (
+                    <span key={cc.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategory('general');
+                          setSelectedCustomCat(cc);
+                        }}
+                        style={{
+                          padding: '0.26rem 0.52rem',
+                          borderRadius: '999px',
+                          border: active ? `2px solid ${cc.color}` : '1px solid #cbd5e1',
+                          background: active ? `${cc.color}18` : '#ffffff',
+                          color: active ? cc.color : '#334155',
+                          fontSize: '0.71rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {cc.icon} {cc.label}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomCategory(cc.id)}
+                        style={{ border: 'none', background: 'none', color: '#94a3b8', fontSize: '0.68rem', cursor: 'pointer', padding: '0 2px' }}
+                        title="הסר קטגוריה"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setShowNewCatForm((v) => !v)}
+                  style={{
+                    padding: '0.26rem 0.55rem',
+                    borderRadius: '999px',
+                    border: '1.5px dashed #6366f1',
+                    background: '#eef2ff',
+                    color: '#4338ca',
+                    fontSize: '0.71rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
                 >
-                  <option value="all">👨‍👩‍👧‍👦 כל הילדים</option>
-                  {config.children.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.emoji || '🧒'} {c.name}
-                    </option>
-                  ))}
-                </select>
+                  ➕ קטגוריה חדשה
+                </button>
+              </div>
+
+              {/* Inline Custom Category Creator */}
+              {showNewCatForm && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', background: '#ffffff', padding: '0.5rem', borderRadius: '10px', border: '1px solid #c7d2fe' }}>
+                  <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                    {CUSTOM_EMOJIS.map((em) => (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => setNewCatEmoji(em)}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '8px',
+                          border: newCatEmoji === em ? '2px solid #4f46e5' : '1px solid #e2e8f0',
+                          background: newCatEmoji === em ? '#eef2ff' : '#f8fafc',
+                          cursor: 'pointer',
+                          fontSize: '0.9rem',
+                        }}
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    <input
+                      type="text"
+                      placeholder="שם הקטגוריה (למשל: קבלן, מוסך, אימון)..."
+                      value={newCatLabel}
+                      onChange={(e) => setNewCatLabel(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomCategory();
+                        }
+                      }}
+                      style={{ flex: 1, padding: '0.42rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomCategory}
+                      style={{ padding: '0.42rem 0.7rem', borderRadius: '8px', border: 'none', background: '#4f46e5', color: '#fff', fontWeight: 800, fontSize: '0.76rem', cursor: 'pointer' }}
+                    >
+                      הוסף
+                    </button>
+                  </div>
+                </div>
               )}
-              <select
-                value={driverParent}
-                onChange={(e) => setDriverParent(e.target.value as any)}
-                style={{ padding: '0.45rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.78rem' }}
-              >
-                <option value="">🚗 מי מסיע/מלווה? (אופציונלי)</option>
-                <option value="parent_a">{pA.name}</option>
-                <option value="parent_b">{pB.name}</option>
-                <option value="both">שני ההורים</option>
-              </select>
+
+              {/* Location / Extra Note */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <input
+                  type="text"
+                  placeholder="📍 מיקום / הערה נוספת (אופציונלי)"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  style={{ flex: 1, minWidth: 0, padding: '0.46rem 0.6rem', borderRadius: '10px', border: isListening && activeVoiceField === 'location' ? '2px solid #ef4444' : '1px solid #cbd5e1', fontSize: '0.8rem', background: '#ffffff' }}
+                />
+                {isVoiceSupported && (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleVoiceForField('location')}
+                    title={isListening && activeVoiceField === 'location' ? 'עצור הכתבה קולית' : 'הכתבה קולית למיקום'}
+                    aria-label="הכתבה קולית למיקום"
+                    style={{
+                      border: 'none',
+                      borderRadius: '10px',
+                      width: '34px',
+                      height: '34px',
+                      flexShrink: 0,
+                      cursor: 'pointer',
+                      fontSize: '0.92rem',
+                      background: isListening && activeVoiceField === 'location' ? '#ef4444' : '#e2e8f0',
+                      color: isListening && activeVoiceField === 'location' ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    {isListening && activeVoiceField === 'location' ? '⏹️' : '🎙️'}
+                  </button>
+                )}
+              </div>
+
+              {visibility === 'shared' && config.mode === 'parenting' && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                  {config.children.length > 0 && (
+                    <select
+                      value={childScope}
+                      onChange={(e) => setChildScope(e.target.value)}
+                      style={{ padding: '0.45rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.78rem' }}
+                    >
+                      <option value="all">👨‍👩‍👧‍👦 כל הילדים</option>
+                      {config.children.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.emoji || '🧒'} {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <select
+                    value={driverParent}
+                    onChange={(e) => setDriverParent(e.target.value as any)}
+                    style={{ padding: '0.45rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.78rem' }}
+                  >
+                    <option value="">🚗 מי מסיע/מלווה?</option>
+                    <option value="parent_a">{pA.name}</option>
+                    <option value="parent_b">{pB.name}</option>
+                    <option value="both">שני ההורים</option>
+                  </select>
+                </div>
+              )}
             </div>
           )}
 
+          {/* 4. BIG CLEAR SAVE CTA */}
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !title.trim()}
             style={{
-              padding: '0.6rem',
-              borderRadius: '10px',
+              padding: '0.68rem',
+              borderRadius: '12px',
               border: 'none',
               background: visibility === 'private' ? 'linear-gradient(135deg, #7c3aed, #6d28d9)' : 'linear-gradient(135deg, #2563eb, #4f46e5)',
               color: '#ffffff',
               fontWeight: 900,
+              fontSize: '0.9rem',
               cursor: saving ? 'wait' : 'pointer',
+              opacity: !title.trim() ? 0.65 : 1,
             }}
           >
             {saving
-              ? 'שומר...'
+              ? '⏳ שומר...'
               : editingEvent
                 ? '💾 שמור שינויים'
                 : visibility === 'private'
-                  ? '🔒 שמור ביומן האישי שלי בלבד'
-                  : '🌐 שמור ביומן המשותף'}
+                  ? '🔒 שמור ביומן האישי'
+                  : '✅ שמור ביומן'}
           </button>
         </form>
       )}
