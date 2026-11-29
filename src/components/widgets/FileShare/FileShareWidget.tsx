@@ -1075,11 +1075,16 @@ export function FileShareWidget({
               </h2>
               <VersionBadge />
             </div>
+            {totalItemsInFolder > 0 && (
+              <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600, marginTop: '1px' }}>
+                {folders.length > 0 ? `${folders.length} תיקיות • ` : ''}{files.length} קבצים
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Global Stats Counter, View Switcher & Recycle Bin */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+        {/* Compact Utility Icons ONLY (View Mode + Recycle Bin + Undo/Redo) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem' }}>
           {/* View Mode Switcher (List / Medium Grid / Large Grid) - Shown only when there are items */}
           {totalItemsInFolder > 0 && (
             <div style={{ position: 'relative' }}>
@@ -1233,66 +1238,55 @@ export function FileShareWidget({
             </button>
           )}
 
-          {totalItemsInFolder > 0 && (
-            <span style={{ fontSize: '0.74rem', background: 'var(--bg-card, #ffffff)', border: '1px solid var(--border-light)', padding: '4px 9px', borderRadius: '10px', color: 'var(--text-secondary)', fontWeight: 700, whiteSpace: 'nowrap' }}>
-              {folders.length} תיקיות • {files.length} קבצים
-            </span>
-          )}
+          {/* Word-style Undo / Redo Bar (appears automatically after any move/copy/rename/delete) */}
+          <UndoRedoBar
+            canUndo={actionHistory.canUndo}
+            canRedo={actionHistory.canRedo}
+            lastUndoLabel={actionHistory.lastUndoLabel}
+            lastRedoLabel={actionHistory.lastRedoLabel}
+            isApplying={actionHistory.isApplying}
+            onUndo={actionHistory.undo}
+            onRedo={actionHistory.redo}
+          />
+        </div>
+      </div>
 
-          {(hasPartners || isCreator) && !isInsideIncomingContext && (
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenPartners && activePartnersCount > 0 && !currentFolderItem) {
-                  onOpenPartners();
-                } else {
-                  setInviteModalScopeFolder(currentFolderItem);
-                  setShowInviteModal(true);
+      {/* 1B. HERO ACTIONS BAR — Clean 2-Button Visual Hierarchy (Share CTA + Share Tracking Hub) */}
+      {!isMultiSelect && !isInsideIncomingContext && allItems.length > 0 && (() => {
+        const totalRecipients = !currentFolderItem
+          ? (activeItems || []).reduce((acc: number, it: any) => acc + (it?.shareLink?.recipients?.length || 0), 0)
+          : (() => {
+              const descendantIds = new Set<string>([currentFolderItem.id]);
+              let added = true;
+              while (added) {
+                added = false;
+                for (const it of activeItems || []) {
+                  if (it.parentId && descendantIds.has(it.parentId) && !descendantIds.has(it.id)) {
+                    descendantIds.add(it.id);
+                    added = true;
+                  }
                 }
-              }}
-              style={{
-                background: '#ffffff',
-                color: '#334155',
-                border: '1px solid #cbd5e1',
-                padding: '4px 10px',
-                borderRadius: '10px',
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                whiteSpace: 'nowrap'
-              }}
-              title="ניהול שותפים / הזמנת שותף"
-            >
-              <span>👥</span>
-              <span>שותפים</span>
-              {activePartnersCount > 0 && (
-                <span style={{
-                  background: '#eff6ff',
-                  color: 'var(--primary, #4f46e5)',
-                  borderRadius: '999px',
-                  padding: '0 5px',
-                  fontSize: '0.68rem',
-                  fontWeight: 800
-                }}>
-                  {activePartnersCount}
-                </span>
-              )}
-            </button>
-          )}
+              }
+              return (activeItems || [])
+                .filter((it: any) => descendantIds.has(it.id))
+                .reduce((acc: number, it: any) => acc + (it?.shareLink?.recipients?.length || 0), 0);
+            })();
 
-          {/* Share Entire Wall / Project Link (hidden on incoming guest submissions/quotes tab & folders!) */}
-          {allItems.length > 0 && !isInsideIncomingContext && (
+        return (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1.45fr 1fr',
+              gap: '0.5rem',
+            }}
+          >
+            {/* Primary Hero Green CTA — Unmistakable #1 Action */}
             <button
               type="button"
               onClick={() => {
-                // If inside a folder, share that folder. If on root wall, share root project/wall
                 if (currentFolderItem) {
                   setActiveShareItem(currentFolderItem);
                 } else {
-                  // Find or create synthetic root wall item for public sharing
                   const rootFolder: FileShareItem = (allItems.find(i => i.id === '__root_wall__' || i.id === `wall_${space.id}`) as FileShareItem) || {
                     id: `wall_${space.id}`,
                     spaceId: space.id,
@@ -1311,206 +1305,73 @@ export function FileShareWidget({
                 background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                 color: '#ffffff',
                 border: 'none',
-                padding: '4px 10px',
-                borderRadius: '10px',
-                fontSize: '0.76rem',
+                padding: '0.62rem 0.8rem',
+                borderRadius: '13px',
+                fontSize: '0.84rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                boxShadow: '0 4px 14px rgba(16, 185, 129, 0.34)',
+                minWidth: 0,
+              }}
+              title={currentFolderItem ? `שתף את התיקייה "${currentFolderItem.name}" עם אנשים` : 'שתף קבצים ותיקיות עם אנשים בקישור מאובטח'}
+            >
+              <span>📤</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {currentFolderItem ? `שתף את "${currentFolderItem.name}"` : 'שתף עם אנשים'}
+              </span>
+            </button>
+
+            {/* Secondary Clean Share Tracking Hub Button */}
+            <button
+              type="button"
+              onClick={() => {
+                if (currentFolderItem && totalRecipients > 0) {
+                  setActiveShareItem(currentFolderItem);
+                } else {
+                  setShowShareHub(true);
+                }
+              }}
+              style={{
+                background: '#eef2ff',
+                color: '#3730a3',
+                border: '1.5px solid #c7d2fe',
+                padding: '0.62rem 0.65rem',
+                borderRadius: '13px',
+                fontSize: '0.8rem',
                 fontWeight: 800,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.3rem',
+                justifyContent: 'center',
+                gap: '0.32rem',
                 whiteSpace: 'nowrap',
-                boxShadow: '0 2px 6px rgba(16, 185, 129, 0.28)'
               }}
-              title={currentFolderItem ? `שתף את התיקייה "${currentFolderItem.name}" עם אנשים` : 'צור או נהל קישור שיתוף חיצוני לכל הקיר / פרויקט'}
+              title="מעקב שיתופים, צפיות, זמני צפייה ונמענים"
             >
-              <span>👥</span>
-              <span style={{ maxWidth: '170px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currentFolderItem ? `שתף את "${currentFolderItem.name}"` : 'שתף קיר עם אנשים'}
-              </span>
-            </button>
-          )}
-
-          {/* Context-Aware Share & Recipients Button:
-              - On Root wall: shows Global Share Hub ("כל השיתופים" + total count across wall)
-              - Inside a specific folder: shows ONLY recipients shared on this folder/its children (never a misleading global count!) */}
-          {!isMultiSelect && !isInsideIncomingContext && (() => {
-            if (!currentFolderItem) {
-              const totalRecipients = (activeItems || []).reduce(
-                (acc: number, it: any) => acc + (it?.shareLink?.recipients?.length || 0),
-                0
-              );
-              return (
-                <button
-                  type="button"
-                  onClick={() => setShowShareHub(true)}
+              <span>🔗</span>
+              <span>{currentFolderItem && totalRecipients > 0 ? 'משותפים' : 'מעקב שיתופים'}</span>
+              {totalRecipients > 0 && (
+                <span
                   style={{
-                    background: 'rgba(79, 70, 229, 0.1)',
-                    color: '#3730a3',
-                    border: '1px solid rgba(79, 70, 229, 0.28)',
-                    padding: '4px 10px',
-                    borderRadius: '10px',
-                    fontSize: '0.76rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.3rem',
-                    whiteSpace: 'nowrap'
+                    background: '#4f46e5',
+                    color: '#ffffff',
+                    borderRadius: '999px',
+                    padding: '1px 6px',
+                    fontSize: '0.68rem',
+                    fontWeight: 900,
                   }}
-                  title="מרכז שיתופים כללי של כל הקיר, נמענים, ספר כתובות קבוע וקבוצות"
                 >
-                  <span>🔗</span>
-                  <span>כל השיתופים</span>
-                  {totalRecipients > 0 && (
-                    <span style={{
-                      background: '#4f46e5',
-                      color: '#ffffff',
-                      borderRadius: '999px',
-                      padding: '0 5px',
-                      fontSize: '0.68rem',
-                      fontWeight: 900
-                    }}>
-                      {totalRecipients}
-                    </span>
-                  )}
-                </button>
-              );
-            }
-
-            // Inside a specific folder: count recipients on this folder + descendants only
-            const descendantIds = new Set<string>([currentFolderItem.id]);
-            let added = true;
-            while (added) {
-              added = false;
-              for (const it of activeItems || []) {
-                if (it.parentId && descendantIds.has(it.parentId) && !descendantIds.has(it.id)) {
-                  descendantIds.add(it.id);
-                  added = true;
-                }
-              }
-            }
-            const folderRecipientsCount = (activeItems || [])
-              .filter((it: any) => descendantIds.has(it.id))
-              .reduce((acc: number, it: any) => acc + (it?.shareLink?.recipients?.length || 0), 0);
-
-            if (folderRecipientsCount === 0) return null;
-
-            return (
-              <button
-                type="button"
-                onClick={() => setActiveShareItem(currentFolderItem)}
-                style={{
-                  background: 'rgba(79, 70, 229, 0.1)',
-                  color: '#3730a3',
-                  border: '1px solid rgba(79, 70, 229, 0.28)',
-                  padding: '4px 10px',
-                  borderRadius: '10px',
-                  fontSize: '0.76rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  whiteSpace: 'nowrap'
-                }}
-                title={`נמענים משותפים בתיקייה "${currentFolderItem.name}"`}
-              >
-                <span>🔗</span>
-                <span>משותפים כאן</span>
-                <span style={{
-                  background: '#4f46e5',
-                  color: '#ffffff',
-                  borderRadius: '999px',
-                  padding: '0 5px',
-                  fontSize: '0.68rem',
-                  fontWeight: 900
-                }}>
-                  {folderRecipientsCount}
+                  {totalRecipients}
                 </span>
-              </button>
-            );
-          })()}
-
-          {/* Compact Guest Messages Inbox Button (moved to Floating Bar when inside Incoming Submissions tab!) */}
-          {!isMultiSelect && !isInsideIncomingContext && (() => {
-            const guestConvos = (space?.conversations || []).filter(
-              (c: any) => typeof c?.id === 'string' && c.id.startsWith('guest_') && Array.isArray(c.messages) && c.messages.length > 0
-            );
-            if (guestConvos.length === 0) return null;
-            const myToken = typeof getTokenForSpace === 'function' && space?.id ? getTokenForSpace(space.id) : null;
-            const teamIds = new Set([user?.id, space?.creatorId, space?.createdBy, myToken, 'me', 'creator'].filter(Boolean));
-            const totalUnread = guestConvos.reduce((sum: number, convo: any) => {
-              const unread = (convo.messages || []).filter((m: any) => {
-                if (teamIds.has(m.senderId) || m.from === 'creator') return false;
-                if (m.readAt) return false;
-                if (Array.isArray(m.readBy) && m.readBy.some((rid: string) => rid && (teamIds.has(rid) || !String(rid).startsWith('guest_')))) {
-                  return false;
-                }
-                return true;
-              }).length;
-              return sum + unread;
-            }, 0);
-
-            return (
-              <button
-                type="button"
-                onClick={() => setIsGuestInboxOpen(true)}
-                style={{
-                  position: 'relative',
-                  background: totalUnread > 0 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(15, 23, 42, 0.06)',
-                  color: totalUnread > 0 ? '#065f46' : '#334155',
-                  border: totalUnread > 0 ? '1.5px solid #10b981' : '1px solid rgba(15, 23, 42, 0.15)',
-                  padding: '4px 10px',
-                  borderRadius: '10px',
-                  fontSize: '0.76rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.32rem',
-                  whiteSpace: 'nowrap',
-                }}
-                title="תיבת הודעות מאורחי קישורי שיתוף"
-              >
-                <span>💬</span>
-                <span>הודעות</span>
-                {totalUnread > 0 && (
-                  <span
-                    style={{
-                      background: '#ef4444',
-                      color: '#ffffff',
-                      borderRadius: '999px',
-                      padding: '0 6px',
-                      minWidth: '18px',
-                      height: '18px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '0.68rem',
-                      fontWeight: 900,
-                      boxShadow: '0 2px 6px rgba(239,68,68,0.4)',
-                    }}
-                  >
-                    {totalUnread}
-                  </span>
-                )}
-              </button>
-            );
-          })()}
-
-          {/* Word-style Undo / Redo Bar (appears automatically after any move/copy/rename/delete) */}
-          <UndoRedoBar
-            canUndo={actionHistory.canUndo}
-            canRedo={actionHistory.canRedo}
-            lastUndoLabel={actionHistory.lastUndoLabel}
-            lastRedoLabel={actionHistory.lastRedoLabel}
-            isApplying={actionHistory.isApplying}
-            onUndo={actionHistory.undo}
-            onRedo={actionHistory.redo}
-          />
-        </div>
-      </div>
+              )}
+            </button>
+          </div>
+        );
+      })()}
 
       {/* UNIFIED STICKY CUT/COPY/PASTE CLIPBOARD BAR (DRY Single Source of Truth) */}
       <VaultTransferClipboardBar
