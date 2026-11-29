@@ -5,7 +5,7 @@ import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { createPortal } from 'react-dom';
 import { compressCanvas, mergeImagesCleanly, compressToBudget, toCleanDataUrl } from '../../utils/imageOptimizer';
 import { useCamera } from '../../hooks/useCamera';
-import { detectDocument, applyPerspectiveAndFilters, Point } from '../../utils/opencvFilters';
+import { detectSafeDocumentPoints, applyPerspectiveAndFilters, Point } from '../../utils/opencvFilters';
 import { convertImagesToPdfBlob } from '@/utils/documentUtils';
 import SortableTray from './SortableTray';
 import type { TrayItem } from './SortableTray';
@@ -317,30 +317,15 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
 
-      let pts: Point[] = [
+      // Wait for OpenCV so boundary detection reliably identifies real paper edges
+      await ensureCvReady(4500);
+
+      const { pts } = detectSafeDocumentPoints(canvas, [
         { x: w * 0.015, y: h * 0.015 },
         { x: w * 0.985, y: h * 0.015 },
         { x: w * 0.985, y: h * 0.985 },
         { x: w * 0.015, y: h * 0.985 }
-      ];
-
-      // Wait for OpenCV so boundary detection reliably identifies real paper edges
-      await ensureCvReady(2500);
-
-      const detected = detectDocument(canvas);
-      if (detected && detected.length === 4) {
-        const p1 = detected[0], p2 = detected[1], p3 = detected[2], p4 = detected[3];
-        const polyArea = 0.5 * Math.abs(
-          (p1.x * p2.y - p2.x * p1.y) +
-          (p2.x * p3.y - p3.x * p2.y) +
-          (p3.x * p4.y - p4.x * p3.y) +
-          (p4.x * p1.y - p1.x * p4.y)
-        );
-        const ratio = polyArea / (w * h);
-        if (ratio >= 0.35 && ratio <= 0.98) {
-          pts = detected;
-        }
-      }
+      ]);
 
       const rawUrl = compressCanvas(canvas, 0.88, 'image/webp');
       return { canvas, rawUrl, pts };
@@ -448,7 +433,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
     // Fix mobile Safari canvas tainting just in case
     const img = new Image();
     img.crossOrigin = 'Anonymous';
-    img.onload = () => {
+    img.onload = async () => {
       let w = img.width;
       let h = img.height;
       if (w > 1500) { h = Math.round(h * (1500 / w)); w = 1500; }
@@ -460,28 +445,9 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
-        let detectedPts = detectDocument(canvas);
-        let pts = [
-          {x: w * 0.02, y: h * 0.02},
-          {x: w * 0.98, y: h * 0.02},
-          {x: w * 0.98, y: h * 0.98},
-          {x: w * 0.02, y: h * 0.98}
-        ];
-        let autoConfidence = false;
-        if (detectedPts && detectedPts.length === 4) {
-          const p1 = detectedPts[0], p2 = detectedPts[1], p3 = detectedPts[2], p4 = detectedPts[3];
-          const polyArea = 0.5 * Math.abs(
-            (p1.x * p2.y - p2.x * p1.y) +
-            (p2.x * p3.y - p3.x * p2.y) +
-            (p3.x * p4.y - p4.x * p3.y) +
-            (p4.x * p1.y - p1.x * p4.y)
-          );
-          const ratio = polyArea / (w * h);
-          if (ratio >= 0.35 && ratio <= 0.98) {
-            pts = detectedPts;
-            if (ratio >= 0.55) autoConfidence = true;
-          }
-        }
+        // Ensure OpenCV WASM runtime is loaded before running v18 boundary detection
+        await ensureCvReady(4500);
+        const { pts } = detectSafeDocumentPoints(canvas);
         setCropPoints(pts);
         const snapshotUrl = compressCanvas(canvas, 0.88, 'image/webp');
         setRawSnapshot(snapshotUrl);
@@ -508,6 +474,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
 
   /** Commits imported items to the tray. When isAutoEngine is true, processes auto-crop & smart_plus on each item. */
   const commitImportsRaw = async (items: { id: string, url: string }[], startPageNum: number) => {
+    await ensureCvReady(4500);
     const newPages: ScannedPage[] = [];
     for (let idx = 0; idx < items.length; idx++) {
       const cleanUrl = await toCleanDataUrl(items[idx].url);
@@ -525,26 +492,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
         ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
         
-        let detectedPts = detectDocument(canvas);
-        let pts = [
-          {x: w * 0.02, y: h * 0.02},
-          {x: w * 0.98, y: h * 0.02},
-          {x: w * 0.98, y: h * 0.98},
-          {x: w * 0.02, y: h * 0.98}
-        ];
-        if (detectedPts && detectedPts.length === 4) {
-          const p1 = detectedPts[0], p2 = detectedPts[1], p3 = detectedPts[2], p4 = detectedPts[3];
-          const polyArea = 0.5 * Math.abs(
-            (p1.x * p2.y - p2.x * p1.y) +
-            (p2.x * p3.y - p3.x * p2.y) +
-            (p3.x * p4.y - p4.x * p3.y) +
-            (p4.x * p1.y - p1.x * p4.y)
-          );
-          const ratio = polyArea / (w * h);
-          if (ratio >= 0.35 && ratio <= 0.98) {
-            pts = detectedPts;
-          }
-        }
+        const { pts } = detectSafeDocumentPoints(canvas);
 
         const rawUrl = compressCanvas(canvas, 0.88, 'image/webp');
         let finalImageUrl = rawUrl;
@@ -735,38 +683,23 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       { x: gLeft, y: gBottom }
     ];
 
-    // Compute document boundaries directly using fast thumbnail (runs in ~20ms)
+    // Compute document boundaries directly using fast v18 detector (DRY single source of truth)
     let initialPts = defaultPts;
     let autoConfidence = false;
     try {
-      const detectedPts = detectDocument(canvas);
-      if (detectedPts && detectedPts.length === 4) {
-        // Safe Boundary Verification: calculate area of detected polygon
-        const p1 = detectedPts[0], p2 = detectedPts[1], p3 = detectedPts[2], p4 = detectedPts[3];
-        const polyArea = 0.5 * Math.abs(
-          (p1.x * p2.y - p2.x * p1.y) +
-          (p2.x * p3.y - p3.x * p2.y) +
-          (p3.x * p4.y - p4.x * p3.y) +
-          (p4.x * p1.y - p1.x * p4.y)
-        );
-        const canvasArea = canvas.width * canvas.height;
-        const coverageRatio = polyArea / canvasArea;
-
-        // If detected area is robust (> 35% and < 98% of frame), accept it
-        if (coverageRatio >= 0.35 && coverageRatio <= 0.98) {
-          initialPts = detectedPts;
-          if (coverageRatio >= 0.55) {
-            autoConfidence = true;
-          }
-        } else {
-          // Dangerous / small triangle detected: safe fallback to full frame
-          initialPts = [
-            { x: canvas.width * 0.02, y: canvas.height * 0.02 },
-            { x: canvas.width * 0.98, y: canvas.height * 0.02 },
-            { x: canvas.width * 0.98, y: canvas.height * 0.98 },
-            { x: canvas.width * 0.02, y: canvas.height * 0.98 }
-          ];
+      const { pts, detected, coverageRatio } = detectSafeDocumentPoints(canvas, [
+        { x: canvas.width * 0.02, y: canvas.height * 0.02 },
+        { x: canvas.width * 0.98, y: canvas.height * 0.02 },
+        { x: canvas.width * 0.98, y: canvas.height * 0.98 },
+        { x: canvas.width * 0.02, y: canvas.height * 0.98 }
+      ]);
+      if (detected) {
+        initialPts = pts;
+        if (coverageRatio >= 0.35) {
+          autoConfidence = true;
         }
+      } else {
+        initialPts = pts;
       }
     } catch (err) {
       console.warn("Boundary detection warning:", err);

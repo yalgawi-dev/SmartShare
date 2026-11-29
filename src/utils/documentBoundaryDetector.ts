@@ -261,7 +261,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           cv.threshold(distBlur, bgBin, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
 
           const openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-          const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11));
+          const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
           const cleaned = new cv.Mat();
           cv.morphologyEx(bgBin, cleaned, cv.MORPH_OPEN, openK);
           cv.morphologyEx(cleaned, cleaned, cv.MORPH_CLOSE, closeK);
@@ -602,4 +602,42 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
     try { gray?.delete(); } catch {}
     try { src?.delete(); } catch {}
   }
+}
+
+/**
+ * DRY Single-Source-of-Truth wrapper for all scanner flows (Camera, Import, Batch, Vault).
+ * Validates detected quadrilateral area (>= 14% for narrow thermal receipts, <= 97% of frame)
+ * and falls back cleanly to a 2% margin full-frame box when no document is detected.
+ */
+export function detectSafeDocumentPoints(
+  canvas: HTMLCanvasElement,
+  fallbackPts?: Point[]
+): { pts: Point[]; detected: boolean; coverageRatio: number } {
+  const w = canvas.width;
+  const h = canvas.height;
+  const defaultPts: Point[] = fallbackPts || [
+    { x: w * 0.02, y: h * 0.02 },
+    { x: w * 0.98, y: h * 0.02 },
+    { x: w * 0.98, y: h * 0.98 },
+    { x: w * 0.02, y: h * 0.98 },
+  ];
+
+  const detectedPts = detectDocumentBoundaryV18(canvas);
+  if (detectedPts && detectedPts.length === 4 && w > 0 && h > 0) {
+    const [p1, p2, p3, p4] = detectedPts;
+    const polyArea =
+      0.5 *
+      Math.abs(
+        p1.x * p2.y - p2.x * p1.y +
+        p2.x * p3.y - p3.x * p2.y +
+        p3.x * p4.y - p4.x * p3.y +
+        p4.x * p1.y - p1.x * p4.y
+      );
+    const coverageRatio = polyArea / (w * h);
+    if (coverageRatio >= 0.14 && coverageRatio <= 0.97) {
+      return { pts: detectedPts, detected: true, coverageRatio };
+    }
+  }
+
+  return { pts: defaultPts, detected: false, coverageRatio: 0 };
 }

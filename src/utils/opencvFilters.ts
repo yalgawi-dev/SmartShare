@@ -1,8 +1,9 @@
 /* eslint-disable */
 // @ts-nocheck
 import { compressCanvas } from './imageOptimizer';
-import { detectDocumentBoundaryV18, type Point } from './documentBoundaryDetector';
+import { detectDocumentBoundaryV18, detectSafeDocumentPoints, type Point } from './documentBoundaryDetector';
 
+export { detectSafeDocumentPoints };
 export type { Point };
 
 /**
