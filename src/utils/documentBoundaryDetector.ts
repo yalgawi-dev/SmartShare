@@ -153,7 +153,8 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
     const collectContourCandidate = (cnt: any, weightFactor: number, source: string) => {
       const area = cv.contourArea(cnt);
-      if (area < imgArea * 0.14 || area > imgArea * 0.96) return;
+      // Support long narrow supermarket receipts & checks (down to 10%) up to full-page A4 (96%)
+      if (area < imgArea * 0.10 || area > imgArea * 0.96) return;
 
       const quad = extractBest4Corners(cnt);
       if (!quad || quad.length !== 4) return;
@@ -166,11 +167,12 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
       const avgW = (wTop + wBot) / 2;
       const avgH = (hLeft + hRight) / 2;
-      if (avgW * tempScale < 45 || avgH * tempScale < 45) return;
+      // Allow narrow supermarket receipts (down to 26px on 320px working scale)
+      if (avgW * tempScale < 26 || avgH * tempScale < 26) return;
 
-      // Support long narrow thermal receipts (aspect down to 0.22) AND landscape documents (up to 3.2)
+      // Support long narrow supermarket receipts (aspect down to 0.12) AND wide landscape documents (up to 4.5)
       const aspect = avgW / avgH;
-      if (aspect < 0.22 || aspect > 3.2) return;
+      if (aspect < 0.12 || aspect > 4.5) return;
 
       const hull = new cv.Mat();
       cv.convexHull(cnt, hull);
@@ -205,9 +207,12 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
     // --- PASS 2: Border-Sampled Background Color/Luminance Distance Mask ---
     // Samples the outer 4% border strip (the table/cloth background) and segments the foreground receipt!
+    let sampledBgRgb: { r: number; g: number; b: number } | null = null;
+    let tempRgba: Uint8ClampedArray | null = null;
     try {
       const imgData = tempCtx.getImageData(0, 0, tempW, tempH);
       const rgba = imgData.data;
+      tempRgba = rgba;
       const borderR: number[] = [];
       const borderG: number[] = [];
       const borderB: number[] = [];
@@ -233,6 +238,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         const bgR = borderR[mid];
         const bgG = borderG[mid];
         const bgB = borderB[mid];
+        sampledBgRgb = { r: bgR, g: bgG, b: bgB };
         const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
 
         const distBuf = new Uint8Array(tempW * tempH);
@@ -333,8 +339,9 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       const lines = new cv.Mat();
       try {
         cv.Canny(enhancedGray, houghEdges, 35, 110);
-        const minLineLen = Math.max(24, Math.round(Math.min(tempW, tempH) * 0.22));
-        cv.HoughLinesP(houghEdges, lines, 1, Math.PI / 180, 32, minLineLen, 18);
+        // 11% (~35px on 320px scale) so short top/bottom edges of narrow supermarket receipts are also detected
+        const minLineLen = Math.max(20, Math.round(Math.min(tempW, tempH) * 0.11));
+        cv.HoughLinesP(houghEdges, lines, 1, Math.PI / 180, 28, minLineLen, 16);
 
         interface SegLine {
           p1: Point;
@@ -436,7 +443,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
                     br.x * bl.y - bl.x * br.y +
                     bl.x * tl.y - tl.x * bl.y
                   );
-                if (qAreaSmall < imgArea * 0.14 || qAreaSmall > imgArea * 0.95) continue;
+                if (qAreaSmall < imgArea * 0.10 || qAreaSmall > imgArea * 0.95) continue;
                 rawCandidates.push({
                   pts: clampedFull,
                   area: qAreaSmall,
@@ -455,13 +462,23 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       }
     }
 
-    // --- UNIFIED MULTI-FACTOR SCORING ENGINE ---
+    // --- UNIFIED MULTI-FACTOR SCORING ENGINE (v18.1) ---
     globalEdges = new cv.Mat();
     cv.Canny(gray, globalEdges, 40, 120);
 
-    const getBoundaryGradientStep = (quad: Point[]): number => {
+    // Evaluates BOTH average gradient step AND per-edge support + background-leak detection.
+    // Works for A4 pages with dark headers (high edge gradient, low bg-color match) AND prevents
+    // phantom edges jumping over a background gap to swallow a nearby paper scrap!
+    const getPerEdgeBoundaryStats = (quad: Point[]): { avgStep: number; minEdgeSupport: number; maxBgLeak: number } => {
       let totalStep = 0;
-      let count = 0;
+      let totalCount = 0;
+      let minEdgeSupport = 1.0;
+      let maxBgLeak = 0;
+
+      // Measure quad interior span so interior strip offset adapts cleanly to both A4 and narrow receipts
+      const quadW = (Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y) + Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y)) * 0.5 * tempScale;
+      const quadH = (Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y) + Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y)) * 0.5 * tempScale;
+
       for (let i = 0; i < 4; i++) {
         const p1 = quad[i];
         const p2 = quad[(i + 1) % 4];
@@ -473,20 +490,58 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         const dy = p2y - p1y;
         const len = Math.hypot(dx, dy);
         if (len <= 0) continue;
+
+        // For strictly clockwise quads in screen coordinates (x right, y down),
+        // (nx, ny) = (-dy/len, dx/len) points strictly INWARD into the quad.
         const nx = -dy / len;
         const ny = dx / len;
-        for (let step = 0.2; step <= 0.8; step += 0.12) {
+        const perpSpan = i % 2 === 0 ? quadH : quadW;
+        const innerStripDepth = Math.max(5, Math.min(22, Math.round(perpSpan * 0.08)));
+
+        let edgeHits = 0;
+        let edgeSamples = 0;
+        let bgLeakHits = 0;
+
+        for (let step = 0.14; step <= 0.86; step += 0.09) {
           const sx = p1x + dx * step;
           const sy = p1y + dy * step;
-          const inX = Math.min(tempW - 1, Math.max(0, Math.round(sx - nx * 3)));
-          const inY = Math.min(tempH - 1, Math.max(0, Math.round(sy - ny * 3)));
-          const outX = Math.min(tempW - 1, Math.max(0, Math.round(sx + nx * 3)));
-          const outY = Math.min(tempH - 1, Math.max(0, Math.round(sy + ny * 3)));
-          totalStep += Math.abs(enhancedGray.ucharPtr(inY, inX)[0] - enhancedGray.ucharPtr(outY, outX)[0]);
-          count++;
+          const inX = Math.min(tempW - 1, Math.max(0, Math.round(sx + nx * 3)));
+          const inY = Math.min(tempH - 1, Math.max(0, Math.round(sy + ny * 3)));
+          const outX = Math.min(tempW - 1, Math.max(0, Math.round(sx - nx * 3)));
+          const outY = Math.min(tempH - 1, Math.max(0, Math.round(sy - ny * 3)));
+          const diff = Math.abs(enhancedGray.ucharPtr(inY, inX)[0] - enhancedGray.ucharPtr(outY, outX)[0]);
+          totalStep += diff;
+          totalCount++;
+          edgeSamples++;
+          if (diff >= 14) edgeHits++;
+
+          // Check whether the interior strip just inside this edge matches the OUTER background color
+          // (trapped grey tablecloth gap between receipt & nearby scrap) — safe for dark A4 headers!
+          if (sampledBgRgb && tempRgba) {
+            const deepX = Math.min(tempW - 1, Math.max(0, Math.round(sx + nx * innerStripDepth)));
+            const deepY = Math.min(tempH - 1, Math.max(0, Math.round(sy + ny * innerStripDepth)));
+            const pIdx = (deepY * tempW + deepX) * 4;
+            const dr = tempRgba[pIdx] - sampledBgRgb.r;
+            const dg = tempRgba[pIdx + 1] - sampledBgRgb.g;
+            const db = tempRgba[pIdx + 2] - sampledBgRgb.b;
+            const bgDist = Math.sqrt(dr * dr + dg * dg + db * db);
+            if (bgDist < 26) bgLeakHits++;
+          }
+        }
+
+        if (edgeSamples > 0) {
+          const support = edgeHits / edgeSamples;
+          if (support < minEdgeSupport) minEdgeSupport = support;
+          const leak = bgLeakHits / edgeSamples;
+          if (leak > maxBgLeak) maxBgLeak = leak;
         }
       }
-      return count > 0 ? totalStep / count : 0;
+
+      return {
+        avgStep: totalCount > 0 ? totalStep / totalCount : 0,
+        minEdgeSupport,
+        maxBgLeak,
+      };
     };
 
     const getPaperUniformityScore = (quad: Point[]): number => {
@@ -541,17 +596,17 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       const normDist = Math.hypot(qCx - imgCx, qCy - imgCy) / maxDiag;
       const centerWeight = Math.exp(-1.4 * normDist * normDist);
 
-      const gradStep = getBoundaryGradientStep(quad);
-      const boundaryScore = 1.0 + Math.min(gradStep / 8, 3.5);
+      const { avgStep, minEdgeSupport, maxBgLeak } = getPerEdgeBoundaryStats(quad);
+      const boundaryScore = 1.0 + Math.min(avgStep / 8, 3.5);
+      // Penalize any quad where at least one edge floats over empty background (e.g. jumping to a nearby scrap)
+      const edgeSupportMult = minEdgeSupport >= 0.55 ? 1.15 : 0.28 + minEdgeSupport * 1.1;
+      // Penalize quads trapping a wide strip of outer-background color inside any edge
+      const bgLeakMult = maxBgLeak >= 0.45 ? 0.35 : maxBgLeak >= 0.30 ? 0.72 : 1.0;
       const paperScore = getPaperUniformityScore(quad);
 
+      // Smooth coverage curve (no 0.35 cliff that bribes bloated boxes to swallow background)
       const areaRatio = c.area / imgArea;
-      let coverageBonus = 1.0;
-      if (areaRatio >= 0.35 && areaRatio <= 0.90) {
-        coverageBonus = 1.6 + areaRatio * 1.4;
-      } else if (areaRatio >= 0.18 && areaRatio < 0.35) {
-        coverageBonus = 1.3;
-      }
+      const coverageBonus = 1.0 + Math.min(areaRatio, 0.78) * 0.75;
 
       const borderX = canvas.width * 0.015;
       const borderY = canvas.height * 0.015;
@@ -571,6 +626,8 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         c.weightFactor *
         centerWeight *
         boundaryScore *
+        edgeSupportMult *
+        bgLeakMult *
         paperScore *
         coverageBonus *
         borderPenalty;
@@ -580,14 +637,22 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
 
     if (scored.length > 0) {
       scored.sort((a, b) => b.score - a.score);
-      // Apply subtle 1% outward safety expansion so receipt edge text/prices are never clipped
+      // Apply adaptive outward safety margin: at least 1.5% OR ~0.8% of frame min-dim (~6-9px on 1000px photo)
+      // so edge symbols/prices (₪) on narrow receipts are never clipped!
       const best = scored[0].pts;
       const cx = best.reduce((s, p) => s + p.x, 0) / 4;
       const cy = best.reduce((s, p) => s + p.y, 0) / 4;
-      return best.map((p) => ({
-        x: Math.max(0, Math.min(canvas.width, cx + (p.x - cx) * 1.015)),
-        y: Math.max(0, Math.min(canvas.height, cy + (p.y - cy) * 1.015)),
-      }));
+      const minPad = Math.max(4, Math.min(canvas.width, canvas.height) * 0.008);
+      return best.map((p) => {
+        const vx = p.x - cx;
+        const vy = p.y - cy;
+        const padX = Math.max(Math.abs(vx) * 0.015, minPad) * Math.sign(vx || 1);
+        const padY = Math.max(Math.abs(vy) * 0.015, minPad * 0.7) * Math.sign(vy || 1);
+        return {
+          x: Math.max(0, Math.min(canvas.width, p.x + padX)),
+          y: Math.max(0, Math.min(canvas.height, p.y + padY)),
+        };
+      });
     }
 
     return null;
@@ -634,7 +699,7 @@ export function detectSafeDocumentPoints(
         p4.x * p1.y - p1.x * p4.y
       );
     const coverageRatio = polyArea / (w * h);
-    if (coverageRatio >= 0.14 && coverageRatio <= 0.97) {
+    if (coverageRatio >= 0.10 && coverageRatio <= 0.97) {
       return { pts: detectedPts, detected: true, coverageRatio };
     }
   }
