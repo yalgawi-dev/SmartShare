@@ -669,7 +669,9 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           ) *
           tempScale *
           tempScale;
-        if (areaSmall < imgArea * 0.10 || areaSmall > imgArea * 0.96) continue;
+        // Only allow INWARD corner repairs (trimming a 1-corner glare/shadow protrusion);
+        // NEVER expand a healthy corner outward into empty background/tablecloth!
+        if (areaSmall < imgArea * 0.10 || areaSmall >= c.area * 0.99) continue;
         allCandidates.push({
           pts: clamped,
           area: areaSmall,
