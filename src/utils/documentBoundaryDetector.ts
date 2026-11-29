@@ -241,6 +241,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         sampledBgRgb = { r: bgR, g: bgG, b: bgB };
         const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
 
+        const textFreeData = textFreeGray.data;
         const distBuf = new Uint8Array(tempW * tempH);
         let maxDist = 1;
         for (let i = 0; i < tempW * tempH; i++) {
@@ -248,7 +249,9 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
           const r = rgba[p];
           const g = rgba[p + 1];
           const b = rgba[p + 2];
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          // Use text-erased luminance (`textFreeGray`) so dense black text blocks near receipt edges
+          // (like "Service not included") stay bright paper and are NEVER chopped off!
+          const lum = textFreeData ? textFreeData[i] : (0.299 * r + 0.587 * g + 0.114 * b);
           const dr = r - bgR;
           const dg = g - bgG;
           const db = b - bgB;
@@ -262,12 +265,14 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         if (maxDist > 22) {
           const distMat = cv.matFromArray(tempH, tempW, cv.CV_8UC1, distBuf);
           const distBlur = new cv.Mat();
-          cv.GaussianBlur(distMat, distBlur, new cv.Size(5, 5), 0);
+          cv.GaussianBlur(distMat, distBlur, new cv.Size(3, 3), 0);
           const bgBin = new cv.Mat();
           cv.threshold(distBlur, bgBin, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
 
-          const openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-          const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
+          // Use small 3x3 kernels (text is already erased in textFreeGray!) so we NEVER bridge
+          // a 5px gap to fuse a separate nearby paper scrap onto the receipt!
+          const openK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+          const closeK = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
           const cleaned = new cv.Mat();
           cv.morphologyEx(bgBin, cleaned, cv.MORPH_OPEN, openK);
           cv.morphologyEx(cleaned, cleaned, cv.MORPH_CLOSE, closeK);
@@ -289,8 +294,8 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
     {
       const otsuMat = new cv.Mat();
       cv.threshold(enhancedGray, otsuMat, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
-      const kOpen = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-      const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
+      const kOpen = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+      const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
       const cleaned = new cv.Mat();
       cv.morphologyEx(otsuMat, cleaned, cv.MORPH_OPEN, kOpen);
       cv.morphologyEx(cleaned, cleaned, cv.MORPH_CLOSE, kClose);
