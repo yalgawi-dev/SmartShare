@@ -1469,7 +1469,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           else if (url.includes('dwf')) ext = 'dwf';
           else if (url.includes('dxf')) ext = 'dxf';
           const path = `documents/${space.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
-          finalUrl = await uploadImageToStorage(url, path, updateProgress);
+          finalUrl = await uploadImageToStorage(url, path, updateProgress, title || initialFileName);
         }
 
         if (previewUrl && (previewUrl.startsWith('data:image') || previewUrl.startsWith('blob:'))) {
@@ -1486,7 +1486,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
               if (pageUrl.startsWith('data:') || pageUrl.startsWith('blob:')) {
                 const pageExt = pageUrl.startsWith('data:application/pdf') ? 'pdf' : (pageUrl.startsWith('data:image/webp') ? 'webp' : 'jpg');
                 const pagePath = `documents/${space.id}/page_${Date.now()}_${idx}_${Math.random().toString(36).substring(7)}.${pageExt}`;
-                return await uploadImageToStorage(pageUrl, pagePath);
+                return await uploadImageToStorage(pageUrl, pagePath, undefined, `${title || 'מסמך'} (עמוד ${idx + 1})`);
               }
               return pageUrl;
             })

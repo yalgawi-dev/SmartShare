@@ -72,6 +72,7 @@ import { Providers } from "./Providers";
 import GlobalPWAPrompt from "../components/GlobalPWAPrompt";
 import GlobalFloatingBackButton from "../components/common/GlobalFloatingBackButton";
 import VersionUpdateBanner from "../components/common/VersionUpdateBanner";
+import GlobalUploadProgressDock from "../components/common/GlobalUploadProgressDock";
 
 
 export default function RootLayout({
@@ -102,6 +103,7 @@ export default function RootLayout({
       <body>
         <Providers>
           <VersionUpdateBanner />
+          <GlobalUploadProgressDock />
           {children}
           <GlobalFloatingBackButton />
           <GlobalPWAPrompt />

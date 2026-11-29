@@ -1643,7 +1643,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
                         if (pageUrl.startsWith('data:')) {
                           const ext = pageUrl.startsWith('data:application/pdf') ? 'pdf' : (pageUrl.startsWith('data:image/webp') ? 'webp' : 'jpg');
                           const path = `documents/${space.id}/page_${Date.now()}_${idx}_${Math.random().toString(36).substring(7)}.${ext}`;
-                          return await uploadImageToStorage(pageUrl, path);
+                          return await uploadImageToStorage(pageUrl, path, undefined, `עמוד ${idx + 1}`);
                         }
                         return pageUrl;
                       })

@@ -54,12 +54,19 @@ export const storage = getStorage(app);
 import { GoogleAuthProvider } from "firebase/auth";
 export const googleProvider = new GoogleAuthProvider();
 
-import { ref, uploadString, uploadBytes, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
+import { ref, uploadString, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
+import {
+  startGlobalUpload,
+  updateGlobalUpload,
+  finishGlobalUpload,
+  failGlobalUpload,
+} from "../utils/globalUploadTracker";
 
 export const uploadBlobToStorage = async (
   blob: Blob,
   path: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  displayName?: string
 ): Promise<string> => {
   const storageRef = ref(storage, path);
   const metadata = {
@@ -67,47 +74,55 @@ export const uploadBlobToStorage = async (
     cacheControl: 'public, max-age=31536000, immutable'
   };
 
-  if (onProgress) {
-    return new Promise((resolve, reject) => {
-      const uploadTask = uploadBytesResumable(storageRef, blob, metadata);
-      uploadTask.on(
-        'state_changed',
-        (snapshot) => {
-          if (snapshot.totalBytes > 0) {
-            const progress = Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
-            onProgress(progress);
-          }
-        },
-        (error) => {
-          console.error('uploadBytesResumable error:', error);
-          reject(error);
-        },
-        async () => {
-          try {
-            const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-            resolve(downloadURL);
-          } catch (e) {
-            reject(e);
-          }
-        }
-      );
-    });
-  }
+  const resolvedName =
+    displayName ||
+    (typeof File !== 'undefined' && blob instanceof File ? blob.name : undefined);
+  const trackId =
+    typeof window !== 'undefined'
+      ? startGlobalUpload(path, blob.size || 0, resolvedName)
+      : '';
 
-  const snapshot = await uploadBytes(storageRef, blob, metadata);
-  return await getDownloadURL(snapshot.ref);
+  return new Promise((resolve, reject) => {
+    const uploadTask = uploadBytesResumable(storageRef, blob, metadata);
+    uploadTask.on(
+      'state_changed',
+      (snapshot) => {
+        if (snapshot.totalBytes > 0) {
+          const progress = Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
+          if (trackId) updateGlobalUpload(trackId, snapshot.bytesTransferred, snapshot.totalBytes);
+          if (onProgress) onProgress(progress);
+        }
+      },
+      (error) => {
+        console.error('uploadBytesResumable error:', error);
+        if (trackId) failGlobalUpload(trackId);
+        reject(error);
+      },
+      async () => {
+        try {
+          const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+          if (trackId) finishGlobalUpload(trackId);
+          resolve(downloadURL);
+        } catch (e) {
+          if (trackId) failGlobalUpload(trackId);
+          reject(e);
+        }
+      }
+    );
+  });
 };
 
 export const uploadImageToStorage = async (
   inputDataUrl: string,
   path: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  displayName?: string
 ): Promise<string> => {
   if (inputDataUrl.startsWith('blob:')) {
     try {
       const res = await fetch(inputDataUrl);
       const blob = await res.blob();
-      return await uploadBlobToStorage(blob, path, onProgress);
+      return await uploadBlobToStorage(blob, path, onProgress, displayName);
     } catch (blobErr) {
       console.warn("Failed uploading blob URL directly:", blobErr);
     }
@@ -153,11 +168,11 @@ export const uploadImageToStorage = async (
     try {
       const res = await fetch(dataUrl);
       const binaryBlob = await res.blob();
-      return await uploadBlobToStorage(binaryBlob, resolvedPath, onProgress);
+      return await uploadBlobToStorage(binaryBlob, resolvedPath, onProgress, displayName);
     } catch (blobConversionErr) {
       console.warn("fetch(dataUrl) blob conversion fallback to uploadBytesResumable/uploadString:", blobConversionErr);
       if (onProgress) {
-        return await uploadBlobToStorage(new Blob([dataUrl], { type: contentType }), resolvedPath, onProgress);
+        return await uploadBlobToStorage(new Blob([dataUrl], { type: contentType }), resolvedPath, onProgress, displayName);
       }
       const snapshot = await uploadString(storageRef, dataUrl, 'data_url', metadata);
       return await getDownloadURL(snapshot.ref);

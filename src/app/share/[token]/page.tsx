@@ -446,7 +446,7 @@ export default function PublicSharePage({ params }: SharePageProps) {
 
         // Storage upload (Native Binary Blob!)
         const storagePath = `spaces/${shareData.spaceId}/submissions/${shareData.recipientId || 'guest'}_${now}_${finalFileName}`;
-        const downloadUrl = await uploadBlobToStorage(uploadBlob, storagePath);
+        const downloadUrl = await uploadBlobToStorage(uploadBlob, storagePath, undefined, finalFileName);
 
         let identifiedGuestName = shareData.recipientName || '';
         let identifiedGuestProfession = '';
