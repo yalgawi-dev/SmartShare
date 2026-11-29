@@ -3,42 +3,41 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { APP_VERSION } from '@/constants/version';
-import type { CalendarMode } from '@/types/calendar';
 import type { CalendarLayerDescriptor } from './CalendarLayersDrawer';
 
 const LAYER_ICONS = ['📅', '👨‍👩‍👧‍👦', '💼', '🏗️', '🏋️', '🎓', '❤️', '✈️'];
 const LAYER_SWATCHES = ['#4f46e5', '#059669', '#db2777', '#ea580c', '#0284c7', '#7c3aed', '#ca8a04'];
 
 interface CalendarSettingsSheetProps {
-  configurableLayers: CalendarLayerDescriptor[];
-  activeHostId: string | null;
-  effectiveMode: CalendarMode;
+  /** All user's configurable layers (standalone + spaces), independent of which layer drives the calendar background */
+  allConfigurableLayers: CalendarLayerDescriptor[];
+  /** Explicit layer ID currently being configured (null = show Layer Directory Picker!) */
+  settingsLayerId: string | null;
   pendingSwapsCount: number;
-  onSelectHostId: (hostId: string) => void;
+  onSelectSettingsLayer: (layerId: string | null) => void;
   onUpdateStandaloneLayer?: (
     standaloneLayerId: string,
     patch: { title: string; icon: string; color: string; mode: 'parenting' | 'general' }
   ) => Promise<void>;
-  onOpenFamilySetup: () => void;
-  onOpenSwapsDrawer: () => void;
-  onOpenLifeDrawer: () => void;
-  onOpenManualSwap: () => void;
+  onOpenFamilySetup: (layerId: string) => void;
+  onOpenSwapsDrawer: (layerId: string) => void;
+  onOpenLifeDrawer: (layerId: string) => void;
+  onOpenManualSwap: (layerId: string) => void;
   onOpenLayersDrawer: () => void;
   onClose: () => void;
 }
 
 /**
- * Mode-Aware, Multi-Layer Calendar Settings Sheet (Rule 13 Modular UI).
- * - Never shows divorce/custody settings for General or Personal layers.
- * - Lets users pick WHICH checked layer they are configuring when multiple layers are active.
- * - Lets owners edit any standalone layer's name, icon, color, and mode (General <-> Co-Parenting).
+ * Decoupled, Mode-Aware Calendar Settings Sheet (Apple / Google Calendar Architecture):
+ * - Decouples `settingsLayerId` (the layer being configured) from the calendar's live background layer.
+ * - When opened from the bottom bar with 2+ layers, shows a clean Layer Directory so it NEVER guesses.
+ * - Uses an unmistakable iOS-style Toggle Switch for Co-Parenting / Custody mode (zero accidental tab taps).
  */
 export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
-  configurableLayers,
-  activeHostId,
-  effectiveMode,
+  allConfigurableLayers,
+  settingsLayerId,
   pendingSwapsCount,
-  onSelectHostId,
+  onSelectSettingsLayer,
   onUpdateStandaloneLayer,
   onOpenFamilySetup,
   onOpenSwapsDrawer,
@@ -47,66 +46,70 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   onOpenLayersDrawer,
   onClose,
 }) => {
-  const activeLayer = configurableLayers.find((l) => l.id === activeHostId) || null;
-  const isParenting = Boolean(activeLayer && effectiveMode === 'parenting');
-  const isStandaloneOwner = Boolean(activeLayer?.isStandalone && activeLayer?.isOwner && activeLayer?.standaloneLayerId);
+  // Auto-resolve only if there is literally 1 configurable layer; if 2+, show the clear directory!
+  const effectiveTargetId =
+    settingsLayerId || (allConfigurableLayers.length === 1 ? allConfigurableLayers[0].id : null);
+  const targetLayer = allConfigurableLayers.find((l) => l.id === effectiveTargetId) || null;
 
-  const [showEditLayer, setShowEditLayer] = useState(false);
-  const [editTitle, setEditTitle] = useState(activeLayer?.title || '');
-  const [editIcon, setEditIcon] = useState(activeLayer?.icon || '📅');
-  const [editColor, setEditColor] = useState(activeLayer?.color || '#4f46e5');
-  const [editMode, setEditMode] = useState<'general' | 'parenting'>(activeLayer?.mode || 'general');
-  const [savingLayer, setSavingLayer] = useState(false);
-  const [switchingMode, setSwitchingMode] = useState(false);
+  const isParenting = Boolean(
+    targetLayer && (targetLayer.isStandalone ? targetLayer.mode === 'parenting' : true)
+  );
+  const isStandaloneOwner = Boolean(
+    targetLayer?.isStandalone && targetLayer?.isOwner && targetLayer?.standaloneLayerId
+  );
+
+  const [editTitle, setEditTitle] = useState(targetLayer?.title || '');
+  const [editIcon, setEditIcon] = useState(targetLayer?.icon || '📅');
+  const [editColor, setEditColor] = useState(targetLayer?.color || '#4f46e5');
+  const [savingMeta, setSavingMeta] = useState(false);
+  const [togglingMode, setTogglingMode] = useState(false);
 
   useEffect(() => {
-    setEditTitle(activeLayer?.title || '');
-    setEditIcon(activeLayer?.icon || '📅');
-    setEditColor(activeLayer?.color || '#4f46e5');
-    setEditMode(activeLayer?.mode || 'general');
-    // For a general standalone layer, open the edit panel automatically so the sheet is immediately useful!
-    setShowEditLayer(Boolean(activeLayer?.isStandalone && activeLayer?.isOwner && effectiveMode !== 'parenting'));
-  }, [activeLayer?.id, activeLayer?.title, activeLayer?.icon, activeLayer?.color, activeLayer?.mode, activeLayer?.isStandalone, activeLayer?.isOwner, effectiveMode]);
+    setEditTitle(targetLayer?.title || '');
+    setEditIcon(targetLayer?.icon || '📅');
+    setEditColor(targetLayer?.color || '#4f46e5');
+  }, [targetLayer?.id, targetLayer?.title, targetLayer?.icon, targetLayer?.color]);
 
   if (typeof document === 'undefined') return null;
 
-  const handleInstantModeSwitch = async (targetMode: 'general' | 'parenting') => {
-    if (!activeLayer?.standaloneLayerId || !onUpdateStandaloneLayer || switchingMode) return;
-    if (editMode === targetMode && (targetMode === 'parenting') === isParenting) return;
-    setEditMode(targetMode);
-    setSwitchingMode(true);
+  const handleToggleParentingMode = async () => {
+    if (!targetLayer?.standaloneLayerId || !onUpdateStandaloneLayer || togglingMode) return;
+    const nextMode: 'parenting' | 'general' = isParenting ? 'general' : 'parenting';
+    setTogglingMode(true);
     try {
-      await onUpdateStandaloneLayer(activeLayer.standaloneLayerId, {
-        title: (editTitle || activeLayer.title).trim() || activeLayer.title,
-        icon: editIcon || activeLayer.icon,
-        color: editColor || activeLayer.color,
-        mode: targetMode,
+      await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
+        title: (editTitle || targetLayer.title).trim() || targetLayer.title,
+        icon: editIcon || targetLayer.icon,
+        color: editColor || targetLayer.color,
+        mode: nextMode,
       });
     } finally {
-      setSwitchingMode(false);
+      setTogglingMode(false);
     }
   };
 
-  const handleSaveLayerEdit = async (e: React.FormEvent) => {
+  const handleSaveLayerMeta = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeLayer?.standaloneLayerId || !onUpdateStandaloneLayer || !editTitle.trim()) return;
-    setSavingLayer(true);
+    if (!targetLayer?.standaloneLayerId || !onUpdateStandaloneLayer || !editTitle.trim()) return;
+    setSavingMeta(true);
     try {
-      await onUpdateStandaloneLayer(activeLayer.standaloneLayerId, {
+      await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
         title: editTitle.trim(),
         icon: editIcon,
         color: editColor,
-        mode: editMode,
+        mode: isParenting ? 'parenting' : 'general',
       });
-      if (editMode === 'general') {
-        onClose();
-      } else {
-        setShowEditLayer(false);
-      }
     } finally {
-      setSavingLayer(false);
+      setSavingMeta(false);
     }
   };
+
+  const hasUnsavedMetaChanges = Boolean(
+    targetLayer &&
+      (editTitle.trim() !== targetLayer.title ||
+        editIcon !== targetLayer.icon ||
+        editColor !== targetLayer.color)
+  );
 
   return createPortal(
     <div
@@ -136,7 +139,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
           padding: '0.95rem',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.55rem',
+          gap: '0.6rem',
           boxShadow: '0 24px 60px rgba(15,23,42,0.34)',
         }}
       >
@@ -150,29 +153,50 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
             borderBottom: '1px solid #e2e8f0',
           }}
         >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#0f172a' }}>
-                ⚙️ הגדרות לוח השנה
-              </span>
-              <span
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+            {targetLayer && allConfigurableLayers.length > 1 && (
+              <button
+                type="button"
+                onClick={() => onSelectSettingsLayer(null)}
                 style={{
-                  fontSize: '0.64rem',
-                  background: '#eef2ff',
-                  color: '#4338ca',
-                  borderRadius: '5px',
-                  padding: '1px 6px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#334155',
+                  borderRadius: '8px',
+                  padding: '2px 8px',
+                  fontSize: '0.74rem',
                   fontWeight: 800,
+                  cursor: 'pointer',
+                  flexShrink: 0,
                 }}
               >
-                {APP_VERSION}
-              </span>
-            </div>
-            {activeLayer && (
-              <div style={{ fontSize: '0.73rem', color: activeLayer.color || '#4f46e5', fontWeight: 800, marginTop: '2px' }}>
-                {activeLayer.icon} {activeLayer.title} • {isParenting ? 'הורות משותפת' : 'שכבה כללית'}
-              </div>
+                → שכבות
+              </button>
             )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a' }}>
+                  {targetLayer ? `${targetLayer.icon} ${targetLayer.title}` : '⚙️ הגדרות שכבות היומן'}
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.62rem',
+                    background: '#eef2ff',
+                    color: '#4338ca',
+                    borderRadius: '5px',
+                    padding: '1px 6px',
+                    fontWeight: 800,
+                  }}
+                >
+                  {APP_VERSION}
+                </span>
+              </div>
+              {targetLayer && (
+                <div style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700, marginTop: '1px' }}>
+                  {isParenting ? '👨‍👩‍👧‍👦 מצב הורות משותפת פעיל' : '📅 שכבה כללית / פרויקט'}
+                </div>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -185,50 +209,18 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
               borderRadius: '50%',
               cursor: 'pointer',
               fontWeight: 900,
+              flexShrink: 0,
             }}
           >
             ✕
           </button>
         </div>
 
-        {/* Explicit Layer Picker when 2+ configurable layers are checked */}
-        {configurableLayers.length > 1 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b' }}>
-              בחר איזו שכבה להגדיר:
-            </span>
-            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-              {configurableLayers.map((lay) => {
-                const selected = lay.id === activeHostId;
-                return (
-                  <button
-                    key={lay.id}
-                    type="button"
-                    onClick={() => onSelectHostId(lay.id)}
-                    style={{
-                      padding: '0.34rem 0.65rem',
-                      borderRadius: '999px',
-                      border: selected ? `2px solid ${lay.color}` : '1px solid #cbd5e1',
-                      background: selected ? `${lay.color}18` : '#f8fafc',
-                      color: selected ? '#0f172a' : '#475569',
-                      fontSize: '0.74rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {lay.icon} {lay.title}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* CASE 1: Pure Personal Calendar (no standalone/space layer checked) */}
-        {!activeLayer && (
+        {/* VIEW A: ZERO CONFIGURABLE LAYERS (Pure Personal Calendar) */}
+        {allConfigurableLayers.length === 0 && (
           <div
             style={{
-              padding: '0.9rem',
+              padding: '0.95rem',
               borderRadius: '14px',
               background: '#faf5ff',
               border: '1px solid #ddd6fe',
@@ -239,10 +231,10 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
             }}
           >
             <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#5b21b6' }}>
-              🔒 אתה צופה כרגע ביומן האישי שלך בלבד
+              🔒 כרגע קיים רק היומן האישי שלך
             </div>
             <div style={{ fontSize: '0.76rem', color: '#6b7280', lineHeight: 1.45 }}>
-              היומן האישי פרטי לחלוטין ואינו דורש הגדרות נוספות. כדי להוסיף שכבה משותפת, שותפים או הורות משותפת — פתח את מסך השכבות.
+              היומן האישי פרטי לחלוטין ואינו דורש הגדרות. כדי ליצור שכבת פרויקט, שותפים או הורות משותפת — פתח את מסך השכבות.
             </div>
             <button
               type="button"
@@ -251,7 +243,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                 onOpenLayersDrawer();
               }}
               style={{
-                padding: '0.55rem 0.9rem',
+                padding: '0.56rem 0.9rem',
                 borderRadius: '11px',
                 border: 'none',
                 background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
@@ -266,242 +258,295 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
           </div>
         )}
 
-        {/* ALWAYS-VISIBLE 1-TAP LAYER MODE SWITCHER (General <-> Co-Parenting — never gets stuck!) */}
-        {isStandaloneOwner && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b' }}>
-              סוג השכבה (מעבר מיידי בלחיצה):
-            </span>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
-              <button
-                type="button"
-                disabled={switchingMode}
-                onClick={() => handleInstantModeSwitch('general')}
-                style={{
-                  padding: '0.48rem 0.5rem',
-                  borderRadius: '10px',
-                  border: !isParenting ? '2px solid #4f46e5' : '1px solid #cbd5e1',
-                  background: !isParenting ? '#eef2ff' : '#ffffff',
-                  color: !isParenting ? '#3730a3' : '#475569',
-                  fontSize: '0.76rem',
-                  fontWeight: 900,
-                  cursor: switchingMode ? 'wait' : 'pointer',
-                }}
-              >
-                📅 שכבה כללית / פרויקט
-              </button>
-              <button
-                type="button"
-                disabled={switchingMode}
-                onClick={() => handleInstantModeSwitch('parenting')}
-                style={{
-                  padding: '0.48rem 0.5rem',
-                  borderRadius: '10px',
-                  border: isParenting ? '2px solid #db2777' : '1px solid #cbd5e1',
-                  background: isParenting ? '#fdf2f8' : '#ffffff',
-                  color: isParenting ? '#9d174d' : '#475569',
-                  fontSize: '0.76rem',
-                  fontWeight: 900,
-                  cursor: switchingMode ? 'wait' : 'pointer',
-                }}
-              >
-                👨‍👩‍👧‍👦 הורות משותפת / גירושים
-              </button>
+        {/* VIEW B: LAYER DIRECTORY (When 2+ layers exist and no specific layer was tapped — ZERO GUESSING!) */}
+        {allConfigurableLayers.length > 1 && !targetLayer && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <div style={{ fontSize: '0.76rem', color: '#475569', fontWeight: 700 }}>
+              בחר איזו שכבה תרצה להגדיר או לערוך:
             </div>
+            {allConfigurableLayers.map((lay) => {
+              const layIsParenting = lay.isStandalone ? lay.mode === 'parenting' : true;
+              return (
+                <button
+                  key={lay.id}
+                  type="button"
+                  onClick={() => onSelectSettingsLayer(lay.id)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    padding: '0.7rem 0.82rem',
+                    borderRadius: '13px',
+                    border: '1.5px solid #e2e8f0',
+                    background: '#f8fafc',
+                    cursor: 'pointer',
+                    textAlign: 'right',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: '12px',
+                        height: '12px',
+                        borderRadius: '50%',
+                        background: lay.color,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a' }}>
+                        {lay.icon} {lay.title}
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
+                        {layIsParenting ? '👨‍👩‍👧‍👦 הורות משותפת / משמורת' : '📅 שכבה כללית / פרויקט'}
+                      </div>
+                    </div>
+                  </div>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#4f46e5', flexShrink: 0 }}>
+                    הגדר ←
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
 
-        {/* CASE 2: Co-Parenting Layer -> Full Custody / Swaps / Holidays Controls */}
-        {isParenting && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.42rem' }}>
-            {[
-              {
-                icon: '⚙️',
-                label: 'הגדרות משפחה, ילדים וימים קבועים',
-                onClick: () => {
-                  onClose();
-                  onOpenFamilySetup();
-                },
-              },
-              {
-                icon: '🔄',
-                label: `יומן החלפות ותיעוד${pendingSwapsCount > 0 ? ` (${pendingSwapsCount})` : ''}`,
-                onClick: () => {
-                  onClose();
-                  onOpenSwapsDrawer();
-                },
-              },
-              {
-                icon: '🏅',
-                label: 'חוגים, חופשות ותקופות מיוחדות',
-                onClick: () => {
-                  onClose();
-                  onOpenLifeDrawer();
-                },
-              },
-              {
-                icon: '📅',
-                label: 'החלפה לפי תאריכים (ידני / טווח)',
-                onClick: () => {
-                  onClose();
-                  onOpenManualSwap();
-                },
-              },
-            ].map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={item.onClick}
+        {/* VIEW C: SINGLE LAYER SETTINGS */}
+        {targetLayer && (
+          <>
+            {/* Apple/iOS-Style Explicit Toggle Switch for Co-Parenting / Custody Mode */}
+            {isStandaloneOwner && (
+              <div
                 style={{
-                  padding: '0.66rem 0.8rem',
-                  borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
-                  background: '#f8fafc',
-                  color: '#0f172a',
-                  fontWeight: 800,
-                  fontSize: '0.84rem',
-                  textAlign: 'right',
-                  cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.55rem',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  padding: '0.7rem 0.8rem',
+                  borderRadius: '14px',
+                  border: isParenting ? '1.5px solid #f472b6' : '1.5px solid #e2e8f0',
+                  background: isParenting ? '#fdf2f8' : '#f8fafc',
                 }}
               >
-                <span>{item.icon}</span>
-                <span>{item.label}</span>
-              </button>
-            ))}
-
-            {isStandaloneOwner && (
-              <button
-                type="button"
-                onClick={() => setShowEditLayer((v) => !v)}
-                style={{
-                  padding: '0.56rem 0.8rem',
-                  borderRadius: '11px',
-                  border: '1px dashed #94a3b8',
-                  background: '#ffffff',
-                  color: '#475569',
-                  fontWeight: 800,
-                  fontSize: '0.78rem',
-                  cursor: 'pointer',
-                }}
-              >
-                {showEditLayer ? '✕ סגור עריכת פרטי שכבה' : '✏️ ערוך שם, צבע, אייקון או סוג שכבה'}
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* CASE 3: Edit Standalone Layer Form (Shown automatically for General Layers, or on toggle for Parenting Layers) */}
-        {isStandaloneOwner && showEditLayer && (
-          <form
-            onSubmit={handleSaveLayerEdit}
-            style={{
-              padding: '0.78rem',
-              borderRadius: '14px',
-              background: '#f8fafc',
-              border: '1.5px solid #cbd5e1',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.58rem',
-            }}
-          >
-            <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
-              ✏️ עריכת השכבה
-            </div>
-            <input
-              type="text"
-              required
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              placeholder="שם השכבה..."
-              style={{
-                width: '100%',
-                padding: '0.52rem 0.7rem',
-                borderRadius: '10px',
-                border: '1px solid #cbd5e1',
-                fontSize: '0.84rem',
-                boxSizing: 'border-box',
-              }}
-            />
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', gap: '0.25rem' }}>
-                {LAYER_ICONS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => setEditIcon(em)}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
+                    👨‍👩‍👧‍👦 מצב הורות משותפת / משמורת
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
+                    {isParenting
+                      ? 'פעיל — צביעת ימי משמורת, החלפת ימים וחופשות'
+                      : 'כבוי — שכבה כללית נקייה ללא צביעת משמורת'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isParenting}
+                  disabled={togglingMode}
+                  onClick={handleToggleParentingMode}
+                  style={{
+                    width: '48px',
+                    height: '28px',
+                    borderRadius: '999px',
+                    border: 'none',
+                    padding: '3px',
+                    background: isParenting ? '#db2777' : '#cbd5e1',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: isParenting ? 'flex-start' : 'flex-end',
+                    cursor: togglingMode ? 'wait' : 'pointer',
+                    transition: 'background 0.18s ease',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
                     style={{
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '8px',
-                      border: editIcon === em ? '2px solid #4f46e5' : '1px solid #e2e8f0',
-                      background: editIcon === em ? '#eef2ff' : '#ffffff',
+                      width: '22px',
+                      height: '22px',
+                      borderRadius: '50%',
+                      background: '#ffffff',
+                      boxShadow: '0 2px 5px rgba(15,23,42,0.22)',
+                    }}
+                  />
+                </button>
+              </div>
+            )}
+
+            {/* Co-Parenting Management Actions (ONLY when Parenting Mode is ON!) */}
+            {isParenting && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                {[
+                  {
+                    icon: '⚙️',
+                    label: 'הגדרות משפחה, ילדים וימים קבועים',
+                    onClick: () => {
+                      onClose();
+                      onOpenFamilySetup(targetLayer.id);
+                    },
+                  },
+                  {
+                    icon: '🔄',
+                    label: `יומן החלפות ותיעוד${pendingSwapsCount > 0 ? ` (${pendingSwapsCount})` : ''}`,
+                    onClick: () => {
+                      onClose();
+                      onOpenSwapsDrawer(targetLayer.id);
+                    },
+                  },
+                  {
+                    icon: '🏅',
+                    label: 'חוגים, חופשות ותקופות מיוחדות',
+                    onClick: () => {
+                      onClose();
+                      onOpenLifeDrawer(targetLayer.id);
+                    },
+                  },
+                  {
+                    icon: '📅',
+                    label: 'החלפה לפי תאריכים (ידני / טווח)',
+                    onClick: () => {
+                      onClose();
+                      onOpenManualSwap(targetLayer.id);
+                    },
+                  },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={item.onClick}
+                    style={{
+                      padding: '0.64rem 0.8rem',
+                      borderRadius: '12px',
+                      border: '1px solid #e2e8f0',
+                      background: '#f8fafc',
+                      color: '#0f172a',
+                      fontWeight: 800,
+                      fontSize: '0.83rem',
+                      textAlign: 'right',
                       cursor: 'pointer',
-                      fontSize: '0.88rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.55rem',
                     }}
                   >
-                    {em}
+                    <span>{item.icon}</span>
+                    <span>{item.label}</span>
                   </button>
                 ))}
               </div>
-              <div style={{ display: 'flex', gap: '0.28rem' }}>
-                {LAYER_SWATCHES.map((col) => (
+            )}
+
+            {/* Clean Layer Appearance Editor (Name, Icon, Color) for Standalone Owners */}
+            {isStandaloneOwner && (
+              <form
+                onSubmit={handleSaveLayerMeta}
+                style={{
+                  padding: '0.75rem',
+                  borderRadius: '14px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#334155' }}>
+                  🎨 שם, אייקון וצבע השכבה
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder="שם השכבה..."
+                  style={{
+                    width: '100%',
+                    padding: '0.5rem 0.68rem',
+                    borderRadius: '10px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.84rem',
+                    boxSizing: 'border-box',
+                    background: '#ffffff',
+                  }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '0.24rem' }}>
+                    {LAYER_ICONS.map((em) => (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => setEditIcon(em)}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '8px',
+                          border: editIcon === em ? '2px solid #4f46e5' : '1px solid #e2e8f0',
+                          background: editIcon === em ? '#eef2ff' : '#ffffff',
+                          cursor: 'pointer',
+                          fontSize: '0.86rem',
+                        }}
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.26rem' }}>
+                    {LAYER_SWATCHES.map((col) => (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setEditColor(col)}
+                        style={{
+                          width: '20px',
+                          height: '20px',
+                          borderRadius: '50%',
+                          background: col,
+                          border: editColor === col ? '2.5px solid #0f172a' : '2px solid #ffffff',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+                {hasUnsavedMetaChanges && (
                   <button
-                    key={col}
-                    type="button"
-                    onClick={() => setEditColor(col)}
+                    type="submit"
+                    disabled={savingMeta || !editTitle.trim()}
                     style={{
-                      width: '20px',
-                      height: '20px',
-                      borderRadius: '50%',
-                      background: col,
-                      border: editColor === col ? '2.5px solid #0f172a' : '2px solid #ffffff',
-                      cursor: 'pointer',
+                      width: '100%',
+                      padding: '0.54rem',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                      color: '#ffffff',
+                      fontWeight: 900,
+                      fontSize: '0.82rem',
+                      cursor: savingMeta ? 'wait' : 'pointer',
                     }}
-                  />
-                ))}
+                  >
+                    {savingMeta ? '⏳ שומר...' : '💾 שמור שינויים'}
+                  </button>
+                )}
+              </form>
+            )}
+
+            {!isParenting && !isStandaloneOwner && (
+              <div
+                style={{
+                  padding: '0.8rem',
+                  borderRadius: '12px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  fontSize: '0.78rem',
+                  color: '#475569',
+                  textAlign: 'center',
+                  fontWeight: 700,
+                }}
+              >
+                שכבה זו מנוהלת על ידי בעל השכבה.
               </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={savingLayer || !editTitle.trim()}
-              style={{
-                width: '100%',
-                padding: '0.58rem',
-                borderRadius: '10px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '0.84rem',
-                cursor: savingLayer ? 'wait' : 'pointer',
-              }}
-            >
-              {savingLayer ? '⏳ שומר...' : '💾 שמור הגדרות שכבה'}
-            </button>
-          </form>
-        )}
-
-        {/* Non-owner viewing a general standalone layer */}
-        {activeLayer && !isParenting && !isStandaloneOwner && (
-          <div
-            style={{
-              padding: '0.85rem',
-              borderRadius: '13px',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              fontSize: '0.78rem',
-              color: '#475569',
-              textAlign: 'center',
-              fontWeight: 700,
-            }}
-          >
-            שכבה זו היא שכבה כללית — רק בעל השכבה יכול לערוך את הגדרותיה.
-          </div>
+            )}
+          </>
         )}
       </div>
     </div>,

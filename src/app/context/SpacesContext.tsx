@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { AVAILABLE_FEATURES } from '../data/features';
 import { isAuthenticPartnerName, calculateCurrentSharesSnapshot } from '../../utils/partnerUtils';
 import { useAuth } from './AuthContext';
@@ -516,6 +517,7 @@ const SpacesContext = createContext<SpacesContextType | undefined>(undefined);
 
 export function SpacesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const pathname = usePathname();
   const [spacesBase, setSpacesBase] = useState<Omit<Space, 'mediaItems'>[]>([]);
   const spacesBaseRef = useRef<Omit<Space, 'mediaItems'>[]>([]);
   // Keep ref strictly synced during renders for outside reads if needed
@@ -762,22 +764,6 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
 
       spacesBaseRef.current = mergedDbSpaces;
       setSpacesBase(mergedDbSpaces);
-      
-      // Setup mediaItems listeners for all spaces
-      dbSpaces.forEach(space => {
-        if (!mediaUnsubscribes.current[space.id]) {
-          const mediaRef = collection(db, 'spaces', space.id, 'mediaItems');
-          const unsub = onSnapshot(mediaRef, (mediaSnap) => {
-            const items = mediaSnap.docs.map(d => ({ id: d.id, ...d.data() } as MediaItem));
-            setMediaItemsBySpace(prev => ({
-              ...prev,
-              [space.id]: items
-            }));
-          });
-          mediaUnsubscribes.current[space.id] = unsub;
-        }
-      });
-
       setIsLoaded(true);
     }, (error) => {
        console.error("Firestore error:", error);
@@ -819,8 +805,45 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       clearTimeout(spacesBootWatchdog);
       unsubscribeSpaces();
       Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());
+      mediaUnsubscribes.current = {};
     };
   }, []);
+
+  // Route-Aware Lazy Loading for `mediaItems` (eliminates N+1 cold-boot Firestore listener explosion!)
+  // - On `/`, `/calendar`, `/settings`: ZERO mediaItems listeners opened!
+  // - Inside `/space/<id>`: subscribes ONLY to that active space's mediaItems!
+  // - Inside `/admin/users`: subscribes to all spaces so Admin storage stats stay 100% accurate!
+  useEffect(() => {
+    const activeSpaceMatch = pathname?.match(/^\/space\/([^/]+)/);
+    const activeSpaceId = activeSpaceMatch && activeSpaceMatch[1] !== 'new' ? activeSpaceMatch[1] : null;
+    const needsAllMedia = Boolean(pathname?.startsWith('/admin/users'));
+
+    const targetIds: string[] = needsAllMedia
+      ? spacesBase.map((s) => s.id)
+      : activeSpaceId
+        ? [activeSpaceId]
+        : [];
+
+    targetIds.forEach((spId) => {
+      if (!mediaUnsubscribes.current[spId]) {
+        const mediaRef = collection(db, 'spaces', spId, 'mediaItems');
+        const unsub = onSnapshot(
+          mediaRef,
+          (mediaSnap) => {
+            const items = mediaSnap.docs.map((d) => ({ id: d.id, ...d.data() } as MediaItem));
+            setMediaItemsBySpace((prev) => ({
+              ...prev,
+              [spId]: items,
+            }));
+          },
+          (err) => {
+            console.warn('[SpacesContext] mediaItems listener warning:', spId, err);
+          }
+        );
+        mediaUnsubscribes.current[spId] = unsub;
+      }
+    });
+  }, [pathname, spacesBase.length]);
 
   // Auto-sync authentic user name to spaces
   useEffect(() => {

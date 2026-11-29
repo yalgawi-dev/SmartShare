@@ -195,8 +195,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [standaloneLayers, setStandaloneLayers] = useState<StandaloneCalendarLayer[]>([]);
   const [eventsByStandaloneLayerId, setEventsByStandaloneLayerId] = useState<Record<string, CalendarEventItem[]>>({});
 
-  // Explicit host layer override when user picks a specific layer in Settings or taps ⚙️ on a layer card
+  // Explicit parenting host override (ONLY set when user actively opens a parenting modal for a specific parenting layer)
   const [manualHostId, setManualHostId] = useState<string | null>(null);
+  // Completely decoupled Settings Sheet target (editing another layer's name/color NEVER alters calendar custody background!)
+  const [settingsLayerId, setSettingsLayerId] = useState<string | null>(null);
 
   // Subscribe to all standalone Calendar Layers where user is owner or partner
   useEffect(() => {
@@ -446,7 +448,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         return true;
       });
     };
-    const onOpenSettings = () => setShowSettingsSheet(true);
+    const onOpenSettings = () => {
+      // Open Settings on the clean Layer Directory (if 2+ layers) — never guess!
+      setSettingsLayerId(null);
+      setShowSettingsSheet(true);
+    };
     const onGoToday = () => {
       const d = new Date();
       setViewYear(d.getFullYear());
@@ -529,10 +535,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return map;
   }, [layerDescriptors]);
 
-  // All currently checked configurable layers (standalone + space) for the explicit Settings Layer Picker
-  const configurableCheckedLayers = useMemo(
-    () => layerDescriptors.filter((l) => !l.isPersonal && selectedLayerIds.includes(l.id)),
-    [layerDescriptors, selectedLayerIds]
+  // All configurable layers (standalone + space) for the explicit Settings Layer Directory
+  const allConfigurableLayers = useMemo(
+    () => layerDescriptors.filter((l) => !l.isPersonal),
+    [layerDescriptors]
   );
 
   // Merged visible events across ALL selected layers (Personal + Standalone Layers + Space Layers!)
@@ -1203,9 +1209,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onRemoveLayerPartner={handleRemoveLayerPartner}
           onDeleteStandaloneLayer={handleDeleteStandaloneLayer}
           onOpenLayerSettings={(layerId) => {
-            // Ensure layer is checked and set it as the explicit settings target!
-            updateSelectedLayers((prev) => (prev.includes(layerId) ? prev : [...prev, layerId]));
-            setManualHostId(layerId);
+            // Open Settings directly for THIS exact layer without altering calendar background!
+            setSettingsLayerId(layerId);
             setShowLayersDrawer(false);
             setShowSettingsSheet(true);
           }}
@@ -1213,19 +1218,32 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         />
       )}
 
-      {/* MODE-AWARE MULTI-LAYER SETTINGS SHEET (opened from Bottom Bar ⚙️ הגדרות or ⚙️ on any layer card) */}
+      {/* DECOUPLED MODE-AWARE SETTINGS SHEET (opened from Bottom Bar ⚙️ הגדרות or ⚙️ on any layer card) */}
       {showSettingsSheet && (
         <CalendarSettingsSheet
-          configurableLayers={configurableCheckedLayers}
-          activeHostId={activeHostId}
-          effectiveMode={effectiveConfig.mode}
+          allConfigurableLayers={allConfigurableLayers}
+          settingsLayerId={settingsLayerId}
           pendingSwapsCount={pendingSwapsCount}
-          onSelectHostId={(hostId) => setManualHostId(hostId)}
+          onSelectSettingsLayer={(layerId) => setSettingsLayerId(layerId)}
           onUpdateStandaloneLayer={handleUpdateStandaloneLayer}
-          onOpenFamilySetup={() => setShowSetupModal(true)}
-          onOpenSwapsDrawer={() => setShowSwapsDrawer(true)}
-          onOpenLifeDrawer={() => setShowLifeDrawer(true)}
-          onOpenManualSwap={() => {
+          onOpenFamilySetup={(layerId) => {
+            updateSelectedLayers((prev) => (prev.includes(layerId) ? prev : [...prev, layerId]));
+            setManualHostId(layerId);
+            setShowSetupModal(true);
+          }}
+          onOpenSwapsDrawer={(layerId) => {
+            updateSelectedLayers((prev) => (prev.includes(layerId) ? prev : [...prev, layerId]));
+            setManualHostId(layerId);
+            setShowSwapsDrawer(true);
+          }}
+          onOpenLifeDrawer={(layerId) => {
+            updateSelectedLayers((prev) => (prev.includes(layerId) ? prev : [...prev, layerId]));
+            setManualHostId(layerId);
+            setShowLifeDrawer(true);
+          }}
+          onOpenManualSwap={(layerId) => {
+            updateSelectedLayers((prev) => (prev.includes(layerId) ? prev : [...prev, layerId]));
+            setManualHostId(layerId);
             const res = resolveDayCustody(selectedDate, effectiveConfig, swaps);
             setSwapModalState({
               fromParent: res.overallParent === 'parent_b' ? 'parent_b' : 'parent_a',
