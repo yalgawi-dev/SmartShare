@@ -641,6 +641,26 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
       const areaRatio = c.area / imgArea;
       const coverageBonus = 1.0 + Math.min(areaRatio, 0.78) * 0.75;
 
+      // Opposite-edge parallelism sanity: rewards clean rectangular/perspective documents and
+      // gently penalizes 1-corner glare spikes where 3 edges are straight but 1 edge is sharply skewed (>11°)
+      const edgeAngleDiffDeg = (a1: Point, a2: Point, b1: Point, b2: Point): number => {
+        const angA = ((Math.atan2(a2.y - a1.y, a2.x - a1.x) * 180) / Math.PI + 180) % 180;
+        const angB = ((Math.atan2(b2.y - b1.y, b2.x - b1.x) * 180) / Math.PI + 180) % 180;
+        const d = Math.abs(angA - angB);
+        return Math.min(d, 180 - d);
+      };
+      const topVsBotDiff = edgeAngleDiffDeg(quad[0], quad[1], quad[3], quad[2]);
+      const leftVsRightDiff = edgeAngleDiffDeg(quad[0], quad[3], quad[1], quad[2]);
+      let rectangularityMult = 1.0;
+      if (topVsBotDiff <= 7 && leftVsRightDiff <= 7) {
+        rectangularityMult = 1.24;
+      } else if (
+        (topVsBotDiff > 11 && leftVsRightDiff <= 6) ||
+        (leftVsRightDiff > 11 && topVsBotDiff <= 6)
+      ) {
+        rectangularityMult = 0.68;
+      }
+
       const borderX = canvas.width * 0.015;
       const borderY = canvas.height * 0.015;
       let onBorder = 0;
@@ -661,6 +681,7 @@ export function detectDocumentBoundaryV18(canvas: HTMLCanvasElement): Point[] | 
         boundaryScore *
         edgeSupportMult *
         bgLeakMult *
+        rectangularityMult *
         paperScore *
         coverageBonus *
         borderPenalty;
