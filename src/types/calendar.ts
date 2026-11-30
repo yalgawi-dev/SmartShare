@@ -83,7 +83,12 @@ export interface SpecialPeriodItem {
   childIds: string[] | 'all';
   notes?: string;
   createdBy: string;
+  createdByName?: string;
   createdAt: string;
+  /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedByName?: string;
 }
 
 export type SwapRequestType = 'one_time' | 'two_way' | 'shift_forward';
@@ -148,7 +153,12 @@ export interface CalendarEventItem {
   pickupParent?: ParentRole | 'both';
   notes?: string;
   createdBy: string;
+  createdByName?: string;
   createdAt: string;
+  /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedByName?: string;
 }
 
 export type ActivityPaymentArrangement =

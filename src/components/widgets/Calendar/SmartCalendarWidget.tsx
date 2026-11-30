@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/context/AuthContext';
+import { useSpaces } from '@/app/context/SpacesContext';
+import { getSharedContactsForUser } from '@/utils/partnerUtils';
 import {
   CalendarEventItem,
   ParentRole,
@@ -28,6 +30,7 @@ import {
   requestCustodySwap,
   respondToCustodySwap,
   saveCalendarConfig,
+  softDeleteCalendarEvent,
   subscribeCalendarConfig,
   subscribeCalendarEvents,
   subscribeCalendarSwaps,
@@ -36,12 +39,14 @@ import {
   updateCalendarEvent,
 } from '@/services/calendarService';
 import {
+  addDirectPartnerToCalendarLayer,
   createLayerCalendarEvent,
   createStandaloneCalendarLayer,
   deleteLayerCalendarEvent,
   deleteStandaloneCalendarLayer,
   joinCalendarLayerByInviteCode,
   removePartnerFromCalendarLayer,
+  softDeleteLayerCalendarEvent,
   StandaloneCalendarLayer,
   subscribeLayerCalendarEvents,
   subscribeUserCalendarLayers,
@@ -76,6 +81,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   allCalendarSpaces,
 }) => {
   const { user } = useAuth();
+  const { spaces: allSpacesForContacts } = useSpaces();
+  const knownContacts = useMemo(() => {
+    try {
+      const list = getSharedContactsForUser(user, allSpacesForContacts || []);
+      return list
+        .filter((c) => c.id && c.name)
+        .map((c) => ({ id: c.id, name: c.name, phone: c.phone }));
+    } catch {
+      return [];
+    }
+  }, [user, allSpacesForContacts]);
   const [resolution, setResolution] = useState<CalendarResolution>('month');
   const [config, setConfig] = useState<SmartCalendarConfig | null>(null);
   const [eventsBySpaceId, setEventsBySpaceId] = useState<Record<string, CalendarEventItem[]>>({});
@@ -778,25 +794,27 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     ev: Omit<CalendarEventItem, 'id' | 'createdAt'>,
     targetLayerId?: string
   ) => {
+    const authorName = user?.realName || user?.nickname || (user as any)?.displayName || 'שותף';
+    const enrichedEv = { ...ev, createdByName: ev.createdByName || authorName };
     const destId = ev.visibility === 'private' ? null : (targetLayerId || activeHostId || sharedSpaceOptions[0]?.id || null);
     if ((ev.visibility === 'private' || !destId) && user?.id) {
-      await createPersonalCalendarEvent(user.id, { ...ev, visibility: 'private' });
+      await createPersonalCalendarEvent(user.id, { ...enrichedEv, visibility: 'private' });
       showToast('🔒 נשמר ביומן האישי שלך בלבד!');
     } else if (destId && destId.startsWith('layer:')) {
       const layId = destId.replace(/^layer:/, '');
-      await createLayerCalendarEvent(layId, { ...ev, visibility: 'shared' });
+      await createLayerCalendarEvent(layId, { ...enrichedEv, visibility: 'shared' });
       if (!selectedLayerIds.includes(destId)) {
         updateSelectedLayers((prev) => (prev.includes(destId) ? prev : [...prev, destId]));
       }
       const layTitle = standaloneLayers.find((l) => l.id === layId)?.title;
-      showToast(layTitle ? `📅 נשמר בשכבת "${layTitle}"!` : '📅 נשמר בשכבת היומן!');
+      showToast(layTitle ? `📅 נשמר ביומן "${layTitle}"!` : '📅 נשמר ביומן!');
     } else if (destId) {
-      await createCalendarEvent(destId, { ...ev, visibility: 'shared' });
+      await createCalendarEvent(destId, { ...enrichedEv, visibility: 'shared' });
       if (!selectedLayerIds.includes(destId)) {
         updateSelectedLayers((prev) => (prev.includes(destId) ? prev : [...prev, destId]));
       }
       const destTitle = calendarSpaces.find((s) => s.id === destId)?.title;
-      showToast(destTitle ? `🌐 נשמר ביומן "${destTitle}"!` : '🌐 נשמר ביומן המשותף של המרחב!');
+      showToast(destTitle ? `🌐 נשמר ביומן "${destTitle}"!` : '🌐 נשמר ביומן המשותף!');
     }
   };
 
@@ -813,12 +831,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   };
 
   const handleDeleteCalendarEvent = async (ev: CalendarEventItem) => {
+    const deleterId = user?.id || 'me';
+    const deleterName = user?.realName || user?.nickname || (user as any)?.displayName || 'שותף';
     if (ev.visibility === 'private' && user?.id) {
       await deletePersonalCalendarEvent(user.id, ev.id);
     } else if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
-      await deleteLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id);
-    } else if (activeHostSpace?.id) {
-      await deleteCalendarEvent(activeHostSpace.id, ev.id);
+      // Soft-delete with audit trail so partners always see who deleted what & when!
+      await softDeleteLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, deleterId, deleterName);
+      showToast('🗑️ נמחק ותועד בהיסטוריית היום.');
+    } else if (ev.spaceId || activeHostSpace?.id) {
+      await softDeleteCalendarEvent(ev.spaceId || activeHostSpace!.id, ev.id, deleterId, deleterName);
+      showToast('🗑️ נמחק ותועד בהיסטוריית היום.');
     }
   };
 
@@ -863,7 +886,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     const target = standaloneLayers.find((l) => l.id === standaloneLayerId);
     if (!target) return;
     await removePartnerFromCalendarLayer(target, partnerId);
-    showToast('👤 השותף הוסר משכבת היומן.');
+    showToast(partnerId === user?.id ? '🚪 עזבת את היומן.' : '👤 השותף הוסר מהיומן.');
+  };
+
+  const handleAddDirectPartner = async (
+    standaloneLayerId: string,
+    partner: { id: string; name: string; phone?: string }
+  ) => {
+    const target = standaloneLayers.find((l) => l.id === standaloneLayerId);
+    if (!target) return;
+    await addDirectPartnerToCalendarLayer(target, partner);
+    showToast(`✅ ${partner.name} צורף ישירות ליומן "${target.title}"!`);
   };
 
   const handleDeleteStandaloneLayer = async (standaloneLayerId: string) => {
@@ -1314,6 +1347,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onSelectOnlyCurrent={() => updateSelectedLayers(space?.id ? [space.id] : ['personal'])}
           onCreateStandaloneLayer={handleCreateStandaloneLayer}
           onRemoveLayerPartner={handleRemoveLayerPartner}
+          onAddDirectPartner={handleAddDirectPartner}
+          knownContacts={knownContacts}
           onDeleteStandaloneLayer={handleDeleteStandaloneLayer}
           onOpenLayerSettings={(layerId) => {
             // Open Settings directly for THIS exact layer without altering calendar background!

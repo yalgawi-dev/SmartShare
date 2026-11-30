@@ -147,6 +147,19 @@ export async function deleteCalendarEvent(spaceId: string, eventId: string): Pro
   await deleteDoc(doc(db, 'spaces', spaceId, 'smartCalendarEvents', eventId));
 }
 
+export async function softDeleteCalendarEvent(
+  spaceId: string,
+  eventId: string,
+  deletedBy: string,
+  deletedByName: string
+): Promise<void> {
+  await updateDoc(doc(db, 'spaces', spaceId, 'smartCalendarEvents', eventId), {
+    deletedAt: new Date().toISOString(),
+    deletedBy,
+    deletedByName,
+  });
+}
+
 // ============================================================
 // Private Personal Calendar Layer (`users/{userId}/personalCalendarEvents`)
 // True DB-level privacy: partners in any space NEVER have access to this collection!

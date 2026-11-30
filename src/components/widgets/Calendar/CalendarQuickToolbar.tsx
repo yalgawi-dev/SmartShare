@@ -53,6 +53,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
     if (!q) return [];
     return events
       .filter((ev) => {
+        if (ev.deletedAt) return false;
         const hay = `${ev.title || ''} ${ev.location || ''} ${ev.notes || ''}`.toLowerCase();
         return hay.includes(q);
       })

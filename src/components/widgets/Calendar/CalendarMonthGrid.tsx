@@ -79,6 +79,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEventItem[]> = {};
     events.forEach((ev) => {
+      if (ev.deletedAt) return;
       if (!map[ev.date]) map[ev.date] = [];
       map[ev.date].push(ev);
     });

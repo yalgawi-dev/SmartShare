@@ -175,6 +175,30 @@ export async function joinCalendarLayerByInviteCode(
   }
 }
 
+export async function addDirectPartnerToCalendarLayer(
+  layer: StandaloneCalendarLayer,
+  partner: { id: string; name: string; phone?: string }
+): Promise<boolean> {
+  if (!layer.id || !partner.id || partner.id === layer.ownerId) return false;
+  const memberIds = Array.isArray(layer.memberIds) ? [...layer.memberIds] : [];
+  const members = Array.isArray(layer.members) ? [...layer.members] : [];
+  if (memberIds.includes(partner.id)) return true;
+  memberIds.push(partner.id);
+  members.push({
+    id: partner.id,
+    name: partner.name || 'שותף',
+    ...(partner.phone ? { phone: partner.phone } : {}),
+    role: 'partner',
+    joinedAt: new Date().toISOString(),
+  });
+  await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    memberIds,
+    members,
+    updatedAt: new Date().toISOString(),
+  }));
+  return true;
+}
+
 export async function removePartnerFromCalendarLayer(
   layer: StandaloneCalendarLayer,
   partnerId: string
@@ -272,4 +296,20 @@ export async function updateLayerCalendarEvent(
 
 export async function deleteLayerCalendarEvent(layerId: string, eventId: string): Promise<void> {
   await deleteDoc(doc(db, 'calendar_layers', layerId, 'events', eventId));
+}
+
+export async function softDeleteLayerCalendarEvent(
+  layerId: string,
+  eventId: string,
+  deletedBy: string,
+  deletedByName: string
+): Promise<void> {
+  await updateDoc(
+    doc(db, 'calendar_layers', layerId, 'events', eventId),
+    sanitize({
+      deletedAt: new Date().toISOString(),
+      deletedBy,
+      deletedByName,
+    })
+  );
 }

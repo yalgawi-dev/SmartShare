@@ -168,7 +168,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       ? resolveDayCustody(selectedDate, config, swaps)
       : null;
   const birthdays = getBirthdaysForDate(selectedDate, config);
-  const dayEvents = events.filter((e) => e.date === selectedDate);
+  const dayEvents = events.filter((e) => e.date === selectedDate && !e.deletedAt);
+  const deletedDayEvents = events.filter((e) => e.date === selectedDate && Boolean(e.deletedAt));
   const conflictIds = detectDayTimeConflicts(dayEvents);
   const dayActivities = (config.activities || []).filter((a) => a.daysOfWeek.includes(dow));
 
@@ -284,6 +285,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 
   const [overridingCustody, setOverridingCustody] = useState(false);
   const [loggingHandoff, setLoggingHandoff] = useState(false);
+  const [showDeletedHistory, setShowDeletedHistory] = useState(false);
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const israeliHoliday = getIsraeliHoliday(selectedDate);
 
@@ -1130,6 +1132,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           : ''}
                       </div>
                     )}
+                    {!isPrivate && ev.createdByName && (
+                      <div style={{ fontSize: '0.66rem', color: '#94a3b8', fontWeight: 700, marginTop: '2px' }}>
+                        ✍️ נוסף ע״י {ev.createdByName}
+                        {ev.createdAt ? ` • ${new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
@@ -1162,6 +1170,61 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             אין משימות, פגישות או הערות ליום זה — לחץ למעלה כדי להוסיף.
           </div>
         )
+      )}
+
+      {/* Collapsible Deletion Audit Trail for Shared Calendars (Full Transparency: Who Deleted What & When!) */}
+      {deletedDayEvents.length > 0 && (
+        <div style={{ borderTop: '1px dashed #fecaca', paddingTop: '0.4rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+          <button
+            type="button"
+            onClick={() => setShowDeletedHistory((p) => !p)}
+            style={{
+              alignSelf: 'flex-start',
+              border: '1px solid #fecaca',
+              background: '#fef2f2',
+              color: '#991b1b',
+              borderRadius: '8px',
+              padding: '3px 9px',
+              fontSize: '0.7rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            🗑️ היסטוריית מחיקות ({deletedDayEvents.length}) {showDeletedHistory ? '▲' : '▼'}
+          </button>
+          {showDeletedHistory && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+              {deletedDayEvents.map((ev) => {
+                const delDt = ev.deletedAt ? new Date(ev.deletedAt) : null;
+                const delStamp = delDt
+                  ? `${delDt.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })} בשעה ${delDt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`
+                  : '';
+                return (
+                  <div
+                    key={ev.id}
+                    style={{
+                      padding: '0.4rem 0.6rem',
+                      borderRadius: '9px',
+                      background: '#fff5f5',
+                      border: '1px solid #fee2e2',
+                      fontSize: '0.72rem',
+                      color: '#7f1d1d',
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, textDecoration: 'line-through', opacity: 0.85 }}>
+                      {ev.title}
+                    </div>
+                    <div style={{ fontSize: '0.66rem', color: '#991b1b', marginTop: '2px' }}>
+                      🗑️ נמחק ע״י <strong>{ev.deletedByName || 'שותף'}</strong>
+                      {delStamp ? ` ב-${delStamp}` : ''}
+                      {ev.createdByName ? ` (נוסף ע״י ${ev.createdByName})` : ''}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Compact Collapsible Bottom Tools: Kids WhatsApp Update + Editable Handover Bag Checklist */}
