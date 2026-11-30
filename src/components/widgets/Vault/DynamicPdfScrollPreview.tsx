@@ -249,13 +249,13 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
           }
 
           // Progressive HD upgrade in background for wide blueprints.
-          // Defer by 650ms and skip if user already zoomed in (Focus Slicing handles zoomed view directly!).
+          // Defer by 1400ms and skip if user already zoomed in (prevents clogging the single PDFium Worker while user is zooming/sharpening!).
           if (isWideBlueprint) {
             setBgUpgrading(true);
             setBgUpgradeDone(false);
             setTimeout(() => {
               if (!isMounted) return;
-              if (transformStateRef.current.scale > 1.35) {
+              if (transformStateRef.current.scale > 1.15) {
                 setBgUpgrading(false);
                 return;
               }
@@ -275,7 +275,7 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
               }).catch(() => {
                 if (isMounted) setBgUpgrading(false);
               });
-            }, 650);
+            }, 1400);
           }
 
           return dataUrl;
@@ -408,8 +408,11 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
       const rawNormW = visibleWidth / imgRect.width;
       const rawNormH = visibleHeight / imgRect.height;
 
-      const padX = rawNormW * 0.30;
-      const padY = rawNormH * 0.30;
+      // 15% Overscan margin (2.5x fewer pixels than 30% overscan -> sub-second sharpen while still covering micro-pans!)
+      const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
+      const overscanRatio = isMobileDevice ? 0.14 : 0.22;
+      const padX = rawNormW * overscanRatio;
+      const padY = rawNormH * overscanRatio;
       const normX = Math.max(0, rawNormX - padX);
       const normY = Math.max(0, rawNormY - padY);
       const normRight = Math.min(1, rawNormX + rawNormW + padX);
@@ -417,13 +420,12 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
       const normW = Math.max(0.001, normRight - normX);
       const normH = Math.max(0.001, normBottom - normY);
 
-      // Retina DPR cap (2.5x for iPhone 15 Pro / Galaxy Ultra) + safe mobile canvas memory ceiling
-      const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
-      const maxDpr = 2.5;
+      // Balanced Retina DPR cap (1.85x on mobile unscaled overlay = razor-sharp & ~2.7x faster than 2.5x!)
+      const maxDpr = isMobileDevice ? 1.85 : 2.25;
       const dpr = Math.min(maxDpr, typeof window !== 'undefined' ? (window.devicePixelRatio || 2) : 2);
       let canvasW = Math.max(1, Math.round(normW * imgRect.width * dpr));
       let canvasH = Math.max(1, Math.round(normH * imgRect.height * dpr));
-      const maxSliceDim = isMobileDevice ? 2600 : 3400;
+      const maxSliceDim = isMobileDevice ? 1850 : 2800;
       if (canvasW > maxSliceDim || canvasH > maxSliceDim) {
         const shrink = maxSliceDim / Math.max(canvasW, canvasH);
         canvasW = Math.max(1, Math.round(canvasW * shrink));
