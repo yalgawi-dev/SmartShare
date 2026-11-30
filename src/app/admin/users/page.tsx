@@ -40,6 +40,7 @@ import { db } from '../../../lib/firebase';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { AdminBugReportsModal } from '@/components/admin/AdminBugReportsModal';
 import { AdminShareGuestsSection } from '@/components/admin/AdminShareGuestsSection';
+import { AdminQuotaMonitor } from '@/components/admin/AdminQuotaMonitor';
 import { fetchAllBugReportsForAdmin } from '@/components/common/AssistantEngine/assistantBugReporter';
 import { AgentIntelligencePanel } from '@/components/common/AssistantEngine/AgentIntelligencePanel';
 
@@ -1743,6 +1744,9 @@ export default function AdminUsersPage() {
                 בקרת נפח ענן, סטטוס מודל עסקי ומוניטור מהירות סריקות. לחץ על נושא להרחבה או לעריכה.
               </p>
             </div>
+
+            {/* LIVE FREE-TIER EXPENSE & QUOTA MONITOR (Visual Gauges) */}
+            <AdminQuotaMonitor spaces={spaces} allUsers={allUsers} />
 
             {/* SECTION 1: CLOUD STORAGE & CAPACITY ALERT */}
             <div style={{

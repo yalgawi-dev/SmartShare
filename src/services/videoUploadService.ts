@@ -1,6 +1,7 @@
 'use client';
 
 import { uploadBlobToStorage } from '@/lib/firebase';
+import { recordVideoCompressionTelemetry } from '@/services/cloudQuotaTelemetry';
 
 export const VIDEO_COMPRESSOR_URL =
   process.env.NEXT_PUBLIC_VIDEO_COMPRESSOR_URL ||
@@ -98,6 +99,7 @@ export async function uploadAndCompressVideo(
   options.onProgress?.(85);
 
   try {
+    const compressStartedAt = Date.now();
     const response = await fetch(VIDEO_COMPRESSOR_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -119,7 +121,14 @@ export async function uploadAndCompressVideo(
     options.onProgress?.(100);
 
     if (data?.compressedUrl) {
-      const savedMb = ((data.compressedBytes || 0) / (1024 * 1024)).toFixed(1);
+      const origBytes = Number(data.originalBytes) || file.size;
+      const compBytes = Number(data.compressedBytes) || file.size;
+      void recordVideoCompressionTelemetry({
+        originalBytes: origBytes,
+        compressedBytes: compBytes,
+        durationMs: Date.now() - compressStartedAt,
+      });
+      const savedMb = (compBytes / (1024 * 1024)).toFixed(1);
       const pct = Number(data.savingsPercent) || 0;
       options.onStage?.(
         pct > 0
@@ -129,8 +138,8 @@ export async function uploadAndCompressVideo(
       return {
         url: data.compressedUrl,
         thumbnailUrl: data.thumbnailUrl,
-        originalBytes: Number(data.originalBytes) || file.size,
-        compressedBytes: Number(data.compressedBytes) || file.size,
+        originalBytes: origBytes,
+        compressedBytes: compBytes,
         savingsPercent: pct,
         usedCompression: true,
       };
