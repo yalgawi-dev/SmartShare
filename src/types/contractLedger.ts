@@ -107,8 +107,11 @@ export interface ContractLedger {
   milestones: ContractMilestone[];
   claims: ContractInvoiceClaim[];
   payments: ContractPaymentRecord[];
-  /** Dedicated invite code for isolated Counterparty View (Phase B.2) */
+  /** Dedicated invite code for isolated Counterparty View (`/contract/[inviteCode]`) */
   inviteCode: string;
+  /** Timestamp when the external counterparty actually opened/connected via their invite link */
+  counterpartyJoinedAt?: string;
+  counterpartyConnectedName?: string;
   createdBy: string;
   createdAt: string;
   updatedAt?: string;

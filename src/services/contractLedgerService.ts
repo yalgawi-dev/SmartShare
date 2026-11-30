@@ -11,6 +11,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   setDoc,
   updateDoc,
@@ -117,7 +118,99 @@ export async function createContractLedger(
   };
 
   await setDoc(doc(db, 'spaces', spaceId, 'contractLedgers', id), sanitize(ledger));
+  // Register direct invite lookup record (zero Space exposure for counterparty!)
+  await setDoc(
+    doc(db, 'contract_invites', inviteCode),
+    sanitize({ spaceId, ledgerId: id, inviteCode, createdAt: now })
+  );
   return ledger;
+}
+
+/**
+ * Ensures `contract_invites/{inviteCode}` exists before sharing a link (handles legacy ledgers too).
+ */
+export async function ensureContractInviteRecord(ledger: ContractLedger): Promise<string> {
+  const code = ledger.inviteCode || `cg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  if (!ledger.inviteCode) {
+    await updateContractLedger(ledger.spaceId, ledger.id, { inviteCode: code });
+  }
+  await setDoc(
+    doc(db, 'contract_invites', code),
+    sanitize({
+      spaceId: ledger.spaceId,
+      ledgerId: ledger.id,
+      inviteCode: code,
+      updatedAt: new Date().toISOString(),
+    }),
+    { merge: true }
+  );
+  return code;
+}
+
+/**
+ * Resolves an isolated counterparty invite code (`/contract/[code]`) -> `{ spaceId, ledgerId }`.
+ */
+export async function resolveContractInviteCode(
+  inviteCode: string
+): Promise<{ spaceId: string; ledgerId: string } | null> {
+  if (!inviteCode) return null;
+  try {
+    const snap = await getDoc(doc(db, 'contract_invites', inviteCode));
+    if (!snap.exists()) return null;
+    const d = snap.data() as any;
+    if (!d?.spaceId || !d?.ledgerId) return null;
+    return { spaceId: String(d.spaceId), ledgerId: String(d.ledgerId) };
+  } catch (err) {
+    console.warn('[ContractLedgerService] resolve invite error:', err);
+    return null;
+  }
+}
+
+/**
+ * Subscribes to a single ContractLedger document (used by the isolated Counterparty Portal).
+ */
+export function subscribeSingleContractLedger(
+  spaceId: string,
+  ledgerId: string,
+  onUpdate: (ledger: ContractLedger | null) => void
+): () => void {
+  if (!spaceId || !ledgerId) {
+    onUpdate(null);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const raw = snap.data() as Omit<ContractLedger, 'id'>;
+      onUpdate({
+        ...raw,
+        id: snap.id,
+        attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
+        milestones: Array.isArray(raw.milestones) ? raw.milestones : [],
+        claims: Array.isArray(raw.claims) ? raw.claims : [],
+        payments: Array.isArray(raw.payments) ? raw.payments : [],
+      });
+    },
+    () => onUpdate(null)
+  );
+}
+
+/**
+ * Marks that the external counterparty actually opened and connected to their personal contract link.
+ */
+export async function markCounterpartyConnected(
+  spaceId: string,
+  ledgerId: string,
+  connectedName: string
+): Promise<void> {
+  await updateContractLedger(spaceId, ledgerId, {
+    counterpartyJoinedAt: new Date().toISOString(),
+    counterpartyConnectedName: connectedName.trim() || undefined,
+  });
 }
 
 export async function updateContractLedger(

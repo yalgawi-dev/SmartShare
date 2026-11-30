@@ -10,8 +10,8 @@ import {
   addContractAttachment,
   addContractClaim,
   computeLedgerTotals,
-  confirmContractPaymentByCounterparty,
   deleteContractLedger,
+  ensureContractInviteRecord,
   findCrossLedgerDuplicate,
   logMilestoneRemindersToCalendar,
   recordContractPayment,
@@ -93,6 +93,10 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   const [payMilestoneId, setPayMilestoneId] = useState<string | undefined>(undefined);
   const [payFile, setPayFile] = useState<File | null>(null);
   const [savingPay, setSavingPay] = useState(false);
+  const [isScanningCheckOcr, setIsScanningCheckOcr] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const payOcrInputRef = useRef<HTMLInputElement>(null);
+  const payDirectInputRef = useRef<HTMLInputElement>(null);
 
   // Add Milestone
   const [showAddMilestone, setShowAddMilestone] = useState(false);
@@ -146,6 +150,73 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   const flash = (msg: string) => {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg((cur) => (cur === msg ? null : cur)), 3500);
+  };
+
+  const buildCounterpartyUrl = (code: string) => {
+    const origin =
+      typeof window !== 'undefined'
+        ? window.location.origin
+        : 'https://smart-share-tvwn-delta.vercel.app';
+    return `${origin}/contract/${encodeURIComponent(code)}`;
+  };
+
+  const handleCopyCounterpartyInvite = async () => {
+    const code = await ensureContractInviteRecord(ledger);
+    const url = buildCounterpartyUrl(code);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2500);
+      flash('📋 קישור הכרטיסייה האישית הועתק! שלח אותו לצד השני.');
+    } catch {
+      window.prompt('העתק קישור אישי לצד השני:', url);
+    }
+  };
+
+  const handleWhatsAppCounterpartyInvite = async () => {
+    const code = await ensureContractInviteRecord(ledger);
+    const url = buildCounterpartyUrl(code);
+    const cleanPhone = (ledger.counterpartyPhone || '').replace(/[^\d]/g, '');
+    const waPhone = cleanPhone.startsWith('0') ? `972${cleanPhone.slice(1)}` : cleanPhone;
+    const msg = `היי ${ledger.counterpartyName}! פתחתי לנו כרטיסיית מעקב מסודרת עבור "${ledger.title}" באפליקציית MySpace (הסכם, תשלומים, אישורים ומסמכים).\nלחץ/י כאן לכניסה ישירה לכרטיסייה שלך:\n${url}`;
+    const base = waPhone ? `https://wa.me/${waPhone}` : 'https://wa.me/';
+    window.open(`${base}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleScanCheckWithOcr = async (file: File | undefined) => {
+    if (!file) return;
+    setPayFile(file);
+    setIsScanningCheckOcr(true);
+    try {
+      const compressed = await compressImage(file, 1400, 1400, 0.85);
+      const res = await fetch('/api/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: compressed }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.amount && Number(data.amount) > 0) {
+          setPayAmount(String(data.amount));
+        }
+        if (data?.date && /^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
+          setPayDate(data.date);
+        }
+        const extractedNum = data?.invoiceNumber || data?.checkNumber;
+        if (extractedNum) {
+          setPayNote((prev) =>
+            prev ? `${prev} • מס׳ צ׳ק/אסמכתא: ${extractedNum}` : `מס׳ צ׳ק/אסמכתא: ${extractedNum}`
+          );
+        }
+        flash('🤖 סריקת הצ׳ק הושלמה! הסכום והפרטים מולאו אוטומטית והצילום צורף.');
+      } else {
+        flash('📷 הצילום צורף (לא ניתן היה לחלץ פרטים אוטומטית — השלם ידנית).');
+      }
+    } catch {
+      flash('📷 הצילום צורף (השלם את הפרטים ידנית).');
+    } finally {
+      setIsScanningCheckOcr(false);
+    }
   };
 
   const uploadBinaryAttachment = async (file: File, folderPrefix: string): Promise<{ url: string; thumbnailUrl?: string; size: number }> => {
@@ -433,6 +504,41 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 <div style={{ fontSize: '0.75rem', color: '#475569', fontWeight: 700, marginTop: '2px' }}>
                   {ledger.counterpartyName}
                   {ledger.counterpartyPhone ? ` • 📞 ${ledger.counterpartyPhone}` : ''}
+                  {ledger.counterpartyJoinedAt ? ' • 🟢 מחובר/ת' : ' • ⚪ טרם חובר/ה'}
+                </div>
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => void handleWhatsAppCounterpartyInvite()}
+                    style={{
+                      border: 'none',
+                      borderRadius: '8px',
+                      padding: '4px 9px',
+                      background: '#16a34a',
+                      color: '#ffffff',
+                      fontSize: '0.71rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    💬 הזמן את {ledger.counterpartyName} בוואטסאפ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCounterpartyInvite()}
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '8px',
+                      padding: '4px 9px',
+                      background: '#ffffff',
+                      color: '#334155',
+                      fontSize: '0.71rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {copiedInvite ? '✓ הועתק!' : '📋 העתק קישור אישי'}
+                  </button>
                 </div>
               </div>
               <button
@@ -732,7 +838,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       </div>
                     )}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0.4rem' }}>
                       <input
                         type="number"
                         required
@@ -740,21 +846,21 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                         placeholder="סכום ששולם בפועל (₪)"
                         value={payAmount}
                         onChange={(e) => setPayAmount(e.target.value)}
-                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.84rem', fontWeight: 800 }}
+                        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.84rem', fontWeight: 800 }}
                       />
                       <input
                         type="date"
                         value={payDate}
                         onChange={(e) => setPayDate(e.target.value)}
-                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.8rem' }}
+                        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.5rem 0.55rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem' }}
                       />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0.4rem' }}>
                       <select
                         value={payMethod}
                         onChange={(e) => setPayMethod(e.target.value as ContractPaymentMethod)}
-                        style={{ padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff' }}
+                        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff' }}
                       >
                         {(Object.keys(METHOD_LABELS) as ContractPaymentMethod[]).map((m) => (
                           <option key={m} value={m}>
@@ -765,7 +871,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       <select
                         value={payPayerId}
                         onChange={(e) => setPayPayerId(e.target.value)}
-                        style={{ padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff' }}
+                        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff' }}
                       >
                         {activeMembers.map((m: any) => (
                           <option key={m.userId} value={m.userId}>
@@ -780,14 +886,77 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       placeholder="הערה / מספר צ׳ק / אסמכתא..."
                       value={payNote}
                       onChange={(e) => setPayNote(e.target.value)}
-                      style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.8rem' }}
+                      style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.8rem' }}
+                    />
+
+                    {/* Dual Check / Receipt Capture: WITH OCR vs Direct Photo (NO OCR) */}
+                    <input
+                      ref={payOcrInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        void handleScanCheckWithOcr(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
                     />
                     <input
+                      ref={payDirectInputRef}
                       type="file"
                       accept="image/*,application/pdf,.pdf"
-                      onChange={(e) => setPayFile(e.target.files?.[0] || null)}
-                      style={{ fontSize: '0.74rem' }}
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        if (f) {
+                          setPayFile(f);
+                          flash(`📷 הקובץ "${f.name}" צורף (ללא OCR).`);
+                        }
+                        e.target.value = '';
+                      }}
                     />
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0.4rem' }}>
+                      <button
+                        type="button"
+                        disabled={isScanningCheckOcr}
+                        onClick={() => payOcrInputRef.current?.click()}
+                        style={{
+                          padding: '0.46rem 0.4rem',
+                          borderRadius: '8px',
+                          border: '1.5px solid #4f46e5',
+                          background: '#eef2ff',
+                          color: '#3730a3',
+                          fontSize: '0.73rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isScanningCheckOcr ? '⏳ סורק צ׳ק...' : '🤖 סרוק צ׳ק (OCR)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => payDirectInputRef.current?.click()}
+                        style={{
+                          padding: '0.46rem 0.4rem',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#334155',
+                          fontSize: '0.73rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        📷 צלם/צרף ללא OCR
+                      </button>
+                    </div>
+                    {payFile && (
+                      <div style={{ fontSize: '0.71rem', color: '#047857', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>📎 מצורף: {payFile.name}</span>
+                        <button type="button" onClick={() => setPayFile(null)} style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 800, cursor: 'pointer', fontSize: '0.7rem' }}>
+                          הסר
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="submit"
                       disabled={savingPay}
@@ -900,21 +1069,16 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', marginTop: '2px' }}>
                           {p.counterpartyConfirmedAt ? (
                             <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#047857', background: '#ecfdf5', padding: '2px 7px', borderRadius: '999px' }}>
-                              ✅ אושר קבלה ע״י {p.counterpartyConfirmedByName || ledger.counterpartyName}
+                              ✅ אושר ע״י {p.counterpartyConfirmedByName || ledger.counterpartyName} ({new Date(p.counterpartyConfirmedAt).toLocaleDateString('he-IL')})
+                            </span>
+                          ) : ledger.counterpartyJoinedAt ? (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#92400e', background: '#fef3c7', padding: '2px 7px', borderRadius: '999px' }}>
+                              🟡 ממתין לאישור של {ledger.counterpartyName} בקישור שלה
                             </span>
                           ) : (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                              <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#92400e', background: '#fef3c7', padding: '2px 7px', borderRadius: '999px' }}>
-                                🟡 ממתין לאישור קבלה מ-{ledger.counterpartyName}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => void confirmContractPaymentByCounterparty(space.id, ledger, p.id, ledger.counterpartyName)}
-                                style={{ border: '1px solid #cbd5e1', background: '#fff', borderRadius: '6px', padding: '1px 6px', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer', color: '#334155' }}
-                              >
-                                ✓ סמן שאושר
-                              </button>
-                            </div>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#475569', background: '#f1f5f9', padding: '2px 7px', borderRadius: '999px' }}>
+                              🔒 תיעוד פנימי (הזמן את {ledger.counterpartyName} למעלה לאישור דו-צדדי)
+                            </span>
                           )}
                           {p.attachmentUrl && (
                             <button
