@@ -339,9 +339,7 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
   // High-Resolution Local Viewport Slicing (100% Pure PDFium WASM Web Worker):
   // Renders ONLY the currently visible on-screen rectangle (+30% overscan) at razor-sharp vector scale!
   const handleRenderFocusedRegion = async () => {
-    const memoryCache = (typeof window !== 'undefined' ? (window as any).__smartshare_pdf_bytes_cache : undefined) as Map<string, Uint8Array> | undefined;
-    const pdfBytes = memoryCache?.get(url);
-    if (!pdfBytes || isSlicing) return;
+    if (isSlicing) return;
     const wrapper = wrapperRef.current;
     const img = imgRef.current;
     if (!wrapper || !img) return;
@@ -352,6 +350,37 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
 
     setIsSlicing(true);
     try {
+      // Ensure PDF bytes are available on-demand (handles cached-pages instant open & cellular race!)
+      const memoryCache = (
+        (typeof window !== 'undefined' ? (window as any).__smartshare_pdf_bytes_cache : null) ||
+        new Map<string, Uint8Array>()
+      ) as Map<string, Uint8Array>;
+      if (typeof window !== 'undefined') {
+        (window as any).__smartshare_pdf_bytes_cache = memoryCache;
+      }
+      let pdfBytes = memoryCache.get(url);
+      if (!pdfBytes || pdfBytes.length === 0) {
+        const dbBytes = await getCachedPdfBytes(url).catch(() => null);
+        if (dbBytes && dbBytes.length > 0) {
+          pdfBytes = dbBytes;
+          memoryCache.set(url, pdfBytes);
+        } else {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            pdfBytes = new Uint8Array(await res.arrayBuffer());
+          } catch {
+            const proxyRes = await fetch(`/api/pdf-proxy?url=${encodeURIComponent(url)}`);
+            if (proxyRes.ok) {
+              pdfBytes = new Uint8Array(await proxyRes.arrayBuffer());
+            }
+          }
+          if (pdfBytes && pdfBytes.length > 0) {
+            memoryCache.set(url, pdfBytes);
+            setCachedPdfBytes(url, pdfBytes).catch(() => {});
+          }
+        }
+      }
       const wrapperRect = wrapper.getBoundingClientRect();
       const imgRect = img.getBoundingClientRect();
 
@@ -402,20 +431,46 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
       }
 
       viewerMetrics.recordStep(sliceSessionId, `מתחיל רינדור וקטורי (PDFium WASM ${canvasW}x${canvasH}px, DPR=${dpr})`);
-      const { renderSliceWithPdfium } = await import('@/utils/pdfiumSliceRenderer');
-      const sliceDataUrl = await renderSliceWithPdfium({
-        pdfBytes,
-        docKey: url,
-        pageIndex: 0,
-        normX,
-        normY,
-        normW,
-        normH,
-        canvasW,
-        canvasH,
-        onStep: (lbl) => viewerMetrics.recordStep(sliceSessionId, lbl),
-      });
-      viewerMetrics.recordStep(sliceSessionId, 'רינדור PDFium WASM הושלם');
+      let sliceDataUrl: string | null = null;
+      if (pdfBytes && pdfBytes.length > 0) {
+        try {
+          const { renderSliceWithPdfium } = await import('@/utils/pdfiumSliceRenderer');
+          sliceDataUrl = await renderSliceWithPdfium({
+            pdfBytes,
+            docKey: url,
+            pageIndex: 0,
+            normX,
+            normY,
+            normW,
+            normH,
+            canvasW,
+            canvasH,
+            onStep: (lbl) => viewerMetrics.recordStep(sliceSessionId, lbl),
+          });
+          viewerMetrics.recordStep(sliceSessionId, 'רינדור PDFium WASM הושלם');
+        } catch (pdfiumErr) {
+          console.warn('[DynamicPdfScrollPreview] PDFium slice failed, falling back to Cloud Renderer:', pdfiumErr);
+        }
+      }
+
+      // Guaranteed Cloud Fallback (renderBlueprint v2) if local WASM or direct PDF bytes failed
+      if (!sliceDataUrl && url.startsWith('http')) {
+        const { CLOUD_RENDERER_URL } = await import('@/utils/cloudBlueprintRenderer');
+        const cloudUrl =
+          `${CLOUD_RENDERER_URL}?pdfUrl=${encodeURIComponent(url)}&page=1` +
+          `&cropX=${normX.toFixed(5)}&cropY=${normY.toFixed(5)}` +
+          `&cropW=${normW.toFixed(5)}&cropH=${normH.toFixed(5)}` +
+          `&canvasW=${canvasW}&canvasH=${canvasH}&quality=88`;
+        const cloudRes = await fetch(cloudUrl);
+        if (!cloudRes.ok) throw new Error(`Cloud sharpen HTTP ${cloudRes.status}`);
+        const blob = await cloudRes.blob();
+        sliceDataUrl = URL.createObjectURL(blob);
+        viewerMetrics.recordStep(sliceSessionId, 'רינדור חידוד בענן הושלם');
+      }
+
+      if (!sliceDataUrl) {
+        throw new Error('לא ניתן היה לחדד את האזור המבוקש');
+      }
 
       // Calculate relative position within the unscaled image container so it sits right in place!
       const relativeLeft = (normX * 100);
@@ -815,7 +870,12 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
                 {/* Manual Sharpness Trigger Button */}
                 <button
                   type="button"
-                  onClick={handleRenderFocusedRegion}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleRenderFocusedRegion();
+                  }}
                   disabled={isSlicing}
                   title="חדד אזור מוצג (Focus Slicing)"
                   style={{
