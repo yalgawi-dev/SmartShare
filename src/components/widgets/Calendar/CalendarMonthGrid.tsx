@@ -132,7 +132,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
         }}
       >
         {cells.map((cell, idx) => {
-          if (!cell) return <div key={`empty_${idx}`} style={{ minHeight: '50px' }} />;
+          if (!cell) return <div key={`empty_${idx}`} style={{ minHeight: '72px' }} />;
 
           const isSelected = !visualSwapMode && cell.ymd === selectedDate;
           const isSwapFirst = visualSwapMode && cell.ymd === swapFirstDate;
@@ -195,7 +195,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
               onClick={() => onSelectDate(cell.ymd)}
               style={{
                 position: 'relative',
-                minHeight: '50px',
+                minHeight: '72px',
                 padding: '6px 2px 3px',
                 borderRadius: '11px',
                 border: borderStyle,
@@ -203,8 +203,9 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                alignItems: 'stretch',
+                justifyContent: 'flex-start',
+                gap: '2px',
                 overflow: 'hidden',
                 boxShadow: boxShadowStyle,
                 transform: isSelected || isSwapFirst || isSwapSecond ? 'scale(1.03)' : 'scale(1)',
@@ -243,73 +244,89 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 </span>
               )}
 
-              {/* Day Number */}
-              <span
-                style={{
-                  fontSize: '0.88rem',
-                  fontWeight: isToday || isSelected ? 900 : 800,
-                  color: isToday ? '#ffffff' : isShabbat ? '#92400e' : '#0f172a',
-                  background: isToday ? '#2563eb' : 'transparent',
-                  borderRadius: isToday ? '999px' : undefined,
-                  padding: isToday ? '1px 6px' : '1px 2px',
-                  lineHeight: 1.15,
-                  marginTop: '1px',
-                }}
-              >
-                {cell.day}
-              </span>
-
-              {/* Clean Badges Row */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '2px',
-                  flexWrap: 'wrap',
-                  fontSize: '0.62rem',
-                  lineHeight: 1,
-                  minHeight: '13px',
-                }}
-              >
-                {hasConflict && <span title="התנגשות שעות">⚠️</span>}
-                {resolutionDay?.source === 'swap' && <span title="החלפה">🔄</span>}
+              {/* Day Number + Micro Status Icons Row */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px', width: '100%' }}>
+                <span
+                  style={{
+                    fontSize: '0.82rem',
+                    fontWeight: isToday || isSelected ? 900 : 800,
+                    color: isToday ? '#ffffff' : isShabbat ? '#92400e' : '#0f172a',
+                    background: isToday ? '#2563eb' : 'transparent',
+                    borderRadius: isToday ? '999px' : undefined,
+                    padding: isToday ? '1px 6px' : '0px 2px',
+                    lineHeight: 1.15,
+                  }}
+                >
+                  {cell.day}
+                </span>
+                {hasConflict && <span style={{ fontSize: '0.58rem' }} title="התנגשות שעות">⚠️</span>}
+                {resolutionDay?.source === 'swap' && <span style={{ fontSize: '0.58rem' }} title="החלפה">🔄</span>}
                 {resolutionDay?.activeSpecialPeriod && (
-                  <span title={resolutionDay.activeSpecialPeriod.title}>
+                  <span style={{ fontSize: '0.58rem' }} title={resolutionDay.activeSpecialPeriod.title}>
                     {SPECIAL_PERIOD_META[resolutionDay.activeSpecialPeriod.category].icon}
                   </span>
                 )}
-                {resolutionDay?.activeSchoolBreak && <span title={resolutionDay.activeSchoolBreak.title}>🏖️</span>}
-                {birthdays.length > 0 && <span title="יום הולדת">🎂</span>}
-                {(() => {
-                  const seenColors = new Set<string>();
-                  const dots: Array<{ color: string; title: string }> = [];
-                  dayEvents.forEach((ev) => {
+                {resolutionDay?.activeSchoolBreak && <span style={{ fontSize: '0.58rem' }} title={resolutionDay.activeSchoolBreak.title}>🏖️</span>}
+                {birthdays.length > 0 && <span style={{ fontSize: '0.58rem' }} title="יום הולדת">🎂</span>}
+                {hasActivity && <span style={{ fontSize: '0.58rem' }} title="חוג">🏅</span>}
+              </div>
+
+              {/* Inline Glanceable Event Title Pills (Up to 2 written directly inside the day cell + "+N" overflow!) */}
+              {dayEvents.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px',
+                    width: '100%',
+                    padding: '0 1px',
+                    marginTop: '1px',
+                  }}
+                >
+                  {dayEvents.slice(0, 2).map((ev) => {
                     const key = ev.visibility === 'private' ? 'personal' : (ev.spaceId || 'shared');
                     const meta = layerMetaMap[key];
                     const col = meta?.color || (ev.visibility === 'private' ? '#7c3aed' : '#2563eb');
-                    if (!seenColors.has(col)) {
-                      seenColors.add(col);
-                      dots.push({ color: col, title: meta ? `${meta.icon} ${meta.title}` : (ev.visibility === 'private' ? 'אישי' : 'אירוע') });
-                    }
-                  });
-                  return dots.slice(0, 4).map((d, idx) => (
-                    <span
-                      key={idx}
-                      title={d.title}
+                    return (
+                      <div
+                        key={ev.id}
+                        title={ev.title}
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          background: `${col}1d`,
+                          borderRight: `2.5px solid ${col}`,
+                          borderRadius: '3px',
+                          padding: '1px 3px',
+                          fontSize: '0.56rem',
+                          fontWeight: 800,
+                          color: '#0f172a',
+                          lineHeight: 1.18,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          textAlign: 'right',
+                        }}
+                      >
+                        {ev.title}
+                      </div>
+                    );
+                  })}
+                  {dayEvents.length > 2 && (
+                    <div
                       style={{
-                        width: '7px',
-                        height: '7px',
-                        borderRadius: '50%',
-                        background: d.color,
-                        display: 'inline-block',
-                        boxShadow: '0 0 0 1px rgba(255,255,255,0.85)',
+                        fontSize: '0.54rem',
+                        fontWeight: 900,
+                        color: '#475569',
+                        textAlign: 'center',
+                        lineHeight: 1,
                       }}
-                    />
-                  ));
-                })()}
-                {hasActivity && <span title="חוג">🏅</span>}
-              </div>
+                    >
+                      +{dayEvents.length - 2} נוספים
+                    </div>
+                  )}
+                </div>
+              )}
             </button>
           );
         })}

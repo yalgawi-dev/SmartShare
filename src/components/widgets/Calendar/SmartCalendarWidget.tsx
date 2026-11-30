@@ -56,6 +56,7 @@ import { FamilySetupModal } from './FamilySetupModal';
 import { ActivitiesAndAlimonyTab } from './ActivitiesAndAlimonyTab';
 import { CalendarLayersDrawer, CalendarLayerDescriptor } from './CalendarLayersDrawer';
 import { CalendarSettingsSheet } from './CalendarSettingsSheet';
+import { CalendarQuickToolbar } from './CalendarQuickToolbar';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 
 type CalendarResolution = 'month' | 'week' | 'day';
@@ -1043,7 +1044,26 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         </div>
       )}
 
-      {/* RESOLUTION 1: COMPACT FULL-MONTH GRID (Swipe Left/Right supported!) */}
+      {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR */}
+      <CalendarQuickToolbar
+        layers={layerDescriptors}
+        selectedLayerIds={selectedLayerIds}
+        defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
+        events={events}
+        layerMetaMap={layerMetaMap}
+        onSelectSingleLayer={(layerId) => updateSelectedLayers([layerId])}
+        onSelectAllLayers={() => updateSelectedLayers(layerDescriptors.map((l) => l.id))}
+        onJumpToDate={(ymd) => {
+          const dt = parseYMD(ymd);
+          setViewYear(dt.getFullYear());
+          setViewMonth(dt.getMonth());
+          setSelectedDate(ymd);
+          setDaySheetAutoAdd(false);
+          setShowDaySheet(true);
+        }}
+      />
+
+      {/* RESOLUTION 1: GLANCEABLE FULL-MONTH GRID WITH INLINE EVENT TITLES (Swipe Left/Right supported!) */}
       {resolution === 'month' && (
         <div {...swipeHandlers}>
           <CalendarMonthGrid
@@ -1264,6 +1284,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             setShowLayersDrawer(false);
             setShowSettingsSheet(true);
           }}
+          defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
+          onSetDefaultOpenMode={!space?.id ? handleChangeDefaultOpenMode : undefined}
           onClose={() => setShowLayersDrawer(false)}
         />
       )}

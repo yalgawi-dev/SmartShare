@@ -175,13 +175,13 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                   flexShrink: 0,
                 }}
               >
-                → שכבות
+                → כל היומנים
               </button>
             )}
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a' }}>
-                  {targetLayer ? `${targetLayer.icon} ${targetLayer.title}` : '⚙️ הגדרות שכבות היומן'}
+                  {targetLayer ? `${targetLayer.icon} ${targetLayer.title}` : '⚙️ הגדרות היומנים'}
                 </span>
                 <span
                   style={{
@@ -198,7 +198,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
               </div>
               {targetLayer && (
                 <div style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700, marginTop: '1px' }}>
-                  {isParenting ? '👨‍👩‍👧‍👦 מצב הורות משותפת פעיל' : '📅 שכבה כללית / פרויקט'}
+                  {isParenting ? '👨‍👩‍👧‍👦 יומן גירושים / משמורת' : '📅 יומן רגיל'}
                 </div>
               )}
             </div>
@@ -251,8 +251,8 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                 fontWeight: 800,
               }}
             >
-              <option value="last">📌 השכבות האחרונות שסימנתי</option>
-              <option value="all">✨ כל השכבות יחד (יומן-על)</option>
+              <option value="last">📌 היומן האחרון שפתחתי</option>
+              <option value="all">✨ כל היומנים יחד</option>
               <option value="personal">🔒 היומן האישי שלי בלבד</option>
               {allConfigurableLayers.map((lay) => (
                 <option key={lay.id} value={lay.id}>
@@ -281,7 +281,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
               🔒 כרגע קיים רק היומן האישי שלך
             </div>
             <div style={{ fontSize: '0.76rem', color: '#6b7280', lineHeight: 1.45 }}>
-              היומן האישי פרטי לחלוטין ואינו דורש הגדרות. כדי ליצור שכבת פרויקט, שותפים או הורות משותפת — פתח את מסך השכבות.
+              היומן האישי פרטי לחלוטין ואינו דורש הגדרות. כדי ליצור יומן משותף, עבודה או יומן גירושים/משמורת — פתח את מסך היומנים.
             </div>
             <button
               type="button"
@@ -300,16 +300,16 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                 cursor: 'pointer',
               }}
             >
-              📚 פתח ניהול שכבות ושותפים
+              📚 פתח ניהול יומנים ושותפים
             </button>
           </div>
         )}
 
-        {/* VIEW B: LAYER DIRECTORY (When 2+ layers exist and no specific layer was tapped — ZERO GUESSING!) */}
+        {/* VIEW B: CALENDAR DIRECTORY (When 2+ calendars exist and no specific calendar was tapped) */}
         {allConfigurableLayers.length > 1 && !targetLayer && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             <div style={{ fontSize: '0.76rem', color: '#475569', fontWeight: 700 }}>
-              בחר איזו שכבה תרצה להגדיר או לערוך:
+              בחר איזה יומן תרצה להגדיר או לערוך:
             </div>
             {allConfigurableLayers.map((lay) => {
               const layIsParenting = lay.isStandalone ? lay.mode === 'parenting' : true;
@@ -346,7 +346,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                         {lay.icon} {lay.title}
                       </div>
                       <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
-                        {layIsParenting ? '👨‍👩‍👧‍👦 הורות משותפת / משמורת' : '📅 שכבה כללית / פרויקט'}
+                        {layIsParenting ? '👨‍👩‍👧‍👦 יומן גירושים / משמורת' : '📅 יומן רגיל'}
                       </div>
                     </div>
                   </div>
@@ -359,11 +359,10 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
           </div>
         )}
 
-        {/* VIEW C: SINGLE LAYER SETTINGS */}
+        {/* VIEW C: SINGLE CALENDAR SETTINGS (No band-aid custody toggle inside regular calendars!) */}
         {targetLayer && (
           <>
-            {/* Apple/iOS-Style Explicit Toggle Switch for Co-Parenting / Custody Mode */}
-            {isStandaloneOwner && (
+            {isStandaloneOwner && isParenting && (
               <div
                 style={{
                   display: 'flex',
@@ -372,18 +371,16 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                   gap: '0.75rem',
                   padding: '0.7rem 0.8rem',
                   borderRadius: '14px',
-                  border: isParenting ? '1.5px solid #f472b6' : '1.5px solid #e2e8f0',
-                  background: isParenting ? '#fdf2f8' : '#f8fafc',
+                  border: '1.5px solid #f472b6',
+                  background: '#fdf2f8',
                 }}
               >
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
-                    👨‍👩‍👧‍👦 מצב הורות משותפת / משמורת
+                    👨‍👩‍👧‍👦 יומן גירושים / משמורת פעיל
                   </div>
                   <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>
-                    {isParenting
-                      ? 'פעיל — צביעת ימי משמורת, החלפת ימים וחופשות'
-                      : 'כבוי — שכבה כללית נקייה ללא צביעת משמורת'}
+                    צביעת ימי אבא/אמא, החלפת ימים וחופשות
                   </div>
                 </div>
                 <button
@@ -498,14 +495,14 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                 }}
               >
                 <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#334155' }}>
-                  🎨 שם, אייקון וצבע השכבה
+                  🎨 שם, אייקון וצבע היומן
                 </div>
                 <input
                   type="text"
                   required
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  placeholder="שם השכבה..."
+                  placeholder="שם היומן..."
                   style={{
                     width: '100%',
                     padding: '0.5rem 0.68rem',

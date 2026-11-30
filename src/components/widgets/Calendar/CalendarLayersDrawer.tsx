@@ -37,6 +37,8 @@ interface CalendarLayersDrawerProps {
   onRemoveLayerPartner?: (standaloneLayerId: string, partnerId: string) => Promise<void>;
   onDeleteStandaloneLayer?: (standaloneLayerId: string) => Promise<void>;
   onOpenLayerSettings?: (layerId: string) => void;
+  defaultOpenMode?: string;
+  onSetDefaultOpenMode?: (mode: string) => void;
   onClose: () => void;
 }
 
@@ -57,6 +59,8 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   onRemoveLayerPartner,
   onDeleteStandaloneLayer,
   onOpenLayerSettings,
+  defaultOpenMode,
+  onSetDefaultOpenMode,
   onClose,
 }) => {
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -157,10 +161,10 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0f172a' }}>
-              📚 שכבות היומן והשותפים
+              📚 היומנים שלי והשותפים
             </h3>
             <div style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 600 }}>
-              צור שכבות עצמאיות ושתף כל שכבה עם שותפים שונים — כל שותף רואה רק את השכבה שלו
+              צור יומנים נפרדים (גירושים, ילדים, עבודה) ושתף כל יומן עם השותפים שלו
             </div>
           </div>
           <button
@@ -200,12 +204,12 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                 cursor: 'pointer',
               }}
             >
-              {showCreateForm ? '← חזור לרשימת השכבות' : '➕ צור שכבת יומן עצמאית חדשה'}
+              {showCreateForm ? '← חזור לרשימת היומנים' : '➕ צור יומן חדש'}
             </button>
           </div>
         )}
 
-        {/* Scrollable Body: either Clean Create Form OR Layers Checklist + Per-Layer Partners */}
+        {/* Scrollable Body: either Clean Create Form OR Calendars Checklist + Per-Calendar Partners */}
         <div
           style={{
             flex: 1,
@@ -232,7 +236,7 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
             <input
               type="text"
               required
-              placeholder="שם השכבה (למשל: הורות משותפת, עבודה, אימונים)..."
+              placeholder="שם היומן (למשל: יומן גירושים, איתי והילי, עבודה)..."
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               style={{
@@ -338,7 +342,7 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                 cursor: creating ? 'wait' : 'pointer',
               }}
             >
-              {creating ? '⏳ יוצר שכבה...' : '✅ צור שכבת יומן'}
+              {creating ? '⏳ יוצר יומן...' : '✅ צור יומן'}
             </button>
           </form>
         ) : (
@@ -411,12 +415,34 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                           ? '🔒 פרטי לחלוטין — רק אתה רואה'
                           : layer.partnerNames.length > 0
                             ? `👥 שותפים: ${layer.partnerNames.join(', ')}`
-                            : '👤 שכבה אישית (ללא שותפים נוספים)'}
+                            : '👤 יומן אישי (ללא שותפים נוספים)'}
                       </div>
                     </div>
                   </label>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexShrink: 0 }}>
+                    {onSetDefaultOpenMode && (
+                      <button
+                        type="button"
+                        onClick={() => onSetDefaultOpenMode(defaultOpenMode === layer.id ? 'all' : layer.id)}
+                        title={defaultOpenMode === layer.id ? 'יומן ברירת מחדל בפתיחה (לחץ לביטול)' : `קבע את "${layer.title}" כיומן ברירת מחדל בפתיחה`}
+                        style={{
+                          border: defaultOpenMode === layer.id ? '1.5px solid #f59e0b' : '1px solid #e2e8f0',
+                          background: defaultOpenMode === layer.id ? '#fef3c7' : '#ffffff',
+                          color: defaultOpenMode === layer.id ? '#d97706' : '#94a3b8',
+                          borderRadius: '8px',
+                          width: '28px',
+                          height: '26px',
+                          fontSize: '0.8rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {defaultOpenMode === layer.id ? '⭐' : '☆'}
+                      </button>
+                    )}
                     {!layer.isPersonal && onOpenLayerSettings && (
                       <button
                         type="button"

@@ -161,7 +161,7 @@ export default function StandaloneCalendarPage() {
             }}
           >
             <span style={{ fontSize: '1.2rem' }}>📚</span>
-            <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>שכבות</span>
+            <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>היומנים</span>
           </button>
         </div>
 
