@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { AVAILABLE_FEATURES } from '../data/features';
 import { isAuthenticPartnerName, calculateCurrentSharesSnapshot } from '../../utils/partnerUtils';
 import { useAuth } from './AuthContext';
+import { logFinanceEventToSpaceCalendar } from '@/services/calendarLedgerBridge';
 import { db } from '@/lib/firebase';
 import { triggerPushNotification } from '@/utils/notifications';
 import { collection, doc, onSnapshot, setDoc, deleteDoc, updateDoc, addDoc, getDocs, runTransaction } from 'firebase/firestore';
@@ -2488,12 +2489,31 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
     });
 
     const space = spacesBase.find(s => s.id === spaceId);
+    const senderName = user?.realName || user?.nickname || 'שותף';
     if (space && space.members) {
-      const senderName = user?.nickname || user?.realName || 'שותף';
       const title = space.title;
       const body = `${senderName} הוסיף הוצאה חדשה: ${invoiceData.amount} ₪ (${invoiceData.category || 'כללי'})`;
       const otherUserIds = space.members.filter(m => m.userId !== user?.id).map(m => m.userId);
       triggerPushNotification(otherUserIds, title, body, { url: `/space/${spaceId}` });
+    }
+
+    // ADR-018: Automatically log payment/expense into the Space's Smart Calendar with receipt link!
+    if (space && Array.isArray(space.features) && space.features.includes('smart_calendar') && user?.id) {
+      const receiptUrl =
+        (invoiceData as any).fileUrl ||
+        (invoiceData as any).imageUrl ||
+        (Array.isArray((invoiceData as any).pages) && (invoiceData as any).pages[0]) ||
+        undefined;
+      void logFinanceEventToSpaceCalendar({
+        spaceId,
+        title: (invoiceData as any).vendor || (invoiceData as any).description || invoiceData.category || 'הוצאה',
+        amount: Number(invoiceData.amount || 0),
+        category: invoiceData.category,
+        date: typeof invoiceData.date === 'string' ? invoiceData.date.slice(0, 10) : undefined,
+        actorId: user.id,
+        actorName: senderName,
+        receiptUrl,
+      });
     }
   };
 

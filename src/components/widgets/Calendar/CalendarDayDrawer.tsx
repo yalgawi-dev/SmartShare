@@ -1138,6 +1138,29 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         {ev.createdAt ? ` • ${new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : ''}
                       </div>
                     )}
+                    {ev.linkedReceiptUrl && (
+                      <a
+                        href={ev.linkedReceiptUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem',
+                          marginTop: '4px',
+                          padding: '2px 8px',
+                          borderRadius: '8px',
+                          background: '#ecfdf5',
+                          border: '1px solid #a7f3d0',
+                          color: '#047857',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        🧾 צפה בחשבונית / קבלה ↗
+                      </a>
+                    )}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>

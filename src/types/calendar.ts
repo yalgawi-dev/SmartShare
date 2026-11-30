@@ -89,6 +89,10 @@ export interface SpecialPeriodItem {
   deletedAt?: string;
   deletedBy?: string;
   deletedByName?: string;
+  /** Optional deep-link back to a financial record (invoice / receipt / settlement) logged automatically */
+  linkedEntityType?: 'invoice' | 'settlement';
+  linkedEntityId?: string;
+  linkedReceiptUrl?: string;
 }
 
 export type SwapRequestType = 'one_time' | 'two_way' | 'shift_forward';
@@ -159,6 +163,10 @@ export interface CalendarEventItem {
   deletedAt?: string;
   deletedBy?: string;
   deletedByName?: string;
+  /** Optional deep-link back to a financial record (invoice / receipt / settlement) logged automatically */
+  linkedEntityType?: 'invoice' | 'settlement';
+  linkedEntityId?: string;
+  linkedReceiptUrl?: string;
 }
 
 export type ActivityPaymentArrangement =
