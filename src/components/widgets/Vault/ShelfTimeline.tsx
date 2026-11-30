@@ -9,6 +9,7 @@ import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import ShareChoiceModal, { ShareChoiceDoc } from './ShareChoiceModal';
 import DynamicPdfScrollPreview from './DynamicPdfScrollPreview';
 import StationNotesEditor from './StationNotesEditor';
+import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
 
 interface ShelfTimelineProps {
   space: Space;
@@ -215,10 +216,26 @@ export default function ShelfTimeline({ space, activeShelfId, shelfDocs, onAddEv
     lastRestoredKeyRef.current = draftStorageKey;
   };
 
-  const handleLocalUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLocalUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file && showDocSelector?.eventId && onUploadAndLink) {
       setIsUploadingLocal(true);
+      if (isVideoFile(file)) {
+        try {
+          const vidRes = await uploadAndCompressVideo(file, {
+            targetFolder: 'vault',
+            spaceId: space.id,
+            fileName: file.name,
+          });
+          await onUploadAndLink(showDocSelector.eventId, vidRes.url);
+        } catch (err) {
+          console.error('Timeline video upload failed:', err);
+        } finally {
+          setIsUploadingLocal(false);
+          setShowDocSelector(null);
+        }
+        return;
+      }
       const reader = new FileReader();
       reader.onload = async (ev) => {
          const url = ev.target?.result as string;
@@ -441,7 +458,7 @@ export default function ShelfTimeline({ space, activeShelfId, shelfDocs, onAddEv
           }
         }
       `}</style>
-      <input type="file" accept="image/*,application/pdf" style={{ display: 'none' }} ref={fileInputRef} onChange={handleLocalUpload} />
+      <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,application/pdf" style={{ display: 'none' }} ref={fileInputRef} onChange={handleLocalUpload} />
       <div style={{padding: '0 0.25rem', display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.25rem' }}>
       
       {/* TIMELINE CONTROLS: SORT, SEARCH & FILTER BY STATIONS */}

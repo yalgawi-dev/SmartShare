@@ -12,6 +12,7 @@ import { GuestIdentityGateCard } from '@/components/share/GuestIdentityGateCard'
 import { setActiveGuestShareSession } from '@/utils/guestSessionContext';
 import { saveSharedLink } from '@/utils/savedSharedLinksUtils';
 import { uploadBlobToStorage } from '@/lib/firebase';
+import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
 import UniversalViewerModal from '@/components/common/ViewerEngine/UniversalViewerModal';
 import { SenderBusinessCardBanner } from '@/components/share/SenderBusinessCardBanner';
 import PdfThumbnail from '@/components/shared/PdfThumbnail';
@@ -401,52 +402,70 @@ export default function PublicSharePage({ params }: SharePageProps) {
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-        const isImg = file.type.startsWith('image/');
-        const fileType = isPdf ? 'pdf' : (isImg ? 'image' : 'other');
+        const isVid = isVideoFile(file);
+        const isPdf = !isVid && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'));
+        const isImg = !isVid && file.type.startsWith('image/');
+        const fileType: 'pdf' | 'image' | 'video' | 'other' = isVid ? 'video' : (isPdf ? 'pdf' : (isImg ? 'image' : 'other'));
 
-        // Native Binary WebP Compression for camera photos (Zero Base64 — Rule 21! Cuts 2.4MB camera JPEGs down to ~150KB WebP!)
-        let uploadBlob: Blob | File = file;
+        let downloadUrl = '';
+        let thumbnailUrl: string | undefined = undefined;
+        let finalSize = file.size;
         let finalFileName = file.name;
-        if (isImg && typeof document !== 'undefined') {
-          try {
-            const objUrl = URL.createObjectURL(file);
-            const compressed = await new Promise<Blob | null>((resolve) => {
-              const img = new Image();
-              img.onload = () => {
-                URL.revokeObjectURL(objUrl);
-                const MAX_DIM = 1600;
-                let w = img.naturalWidth || img.width;
-                let h = img.naturalHeight || img.height;
-                if (w > MAX_DIM || h > MAX_DIM) {
-                  const ratio = Math.min(MAX_DIM / w, MAX_DIM / h);
-                  w = Math.round(w * ratio);
-                  h = Math.round(h * ratio);
-                }
-                const canvas = document.createElement('canvas');
-                canvas.width = w;
-                canvas.height = h;
-                const ctx = canvas.getContext('2d');
-                if (!ctx) return resolve(null);
-                ctx.drawImage(img, 0, 0, w, h);
-                canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.78);
-              };
-              img.onerror = () => {
-                URL.revokeObjectURL(objUrl);
-                resolve(null);
-              };
-              img.src = objUrl;
-            });
-            if (compressed && compressed.size > 0 && compressed.size < file.size) {
-              uploadBlob = compressed;
-              finalFileName = file.name.replace(/\.[^.]+$/, '') + '.webp';
-            }
-          } catch {}
-        }
 
-        // Storage upload (Native Binary Blob!)
-        const storagePath = `spaces/${shareData.spaceId}/submissions/${shareData.recipientId || 'guest'}_${now}_${finalFileName}`;
-        const downloadUrl = await uploadBlobToStorage(uploadBlob, storagePath, undefined, finalFileName);
+        if (isVid) {
+          const vidRes = await uploadAndCompressVideo(file, {
+            targetFolder: 'fileshare',
+            spaceId: shareData.spaceId,
+            fileName: file.name,
+          });
+          downloadUrl = vidRes.url;
+          thumbnailUrl = vidRes.thumbnailUrl;
+          finalSize = vidRes.compressedBytes;
+          finalFileName = file.name.replace(/\.[^.]+$/, '') + '.mp4';
+        } else {
+          // Native Binary WebP Compression for camera photos (Zero Base64 — Rule 21! Cuts 2.4MB camera JPEGs down to ~150KB WebP!)
+          let uploadBlob: Blob | File = file;
+          if (isImg && typeof document !== 'undefined') {
+            try {
+              const objUrl = URL.createObjectURL(file);
+              const compressed = await new Promise<Blob | null>((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                  URL.revokeObjectURL(objUrl);
+                  const MAX_DIM = 1600;
+                  let w = img.naturalWidth || img.width;
+                  let h = img.naturalHeight || img.height;
+                  if (w > MAX_DIM || h > MAX_DIM) {
+                    const ratio = Math.min(MAX_DIM / w, MAX_DIM / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                  }
+                  const canvas = document.createElement('canvas');
+                  canvas.width = w;
+                  canvas.height = h;
+                  const ctx = canvas.getContext('2d');
+                  if (!ctx) return resolve(null);
+                  ctx.drawImage(img, 0, 0, w, h);
+                  canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.78);
+                };
+                img.onerror = () => {
+                  URL.revokeObjectURL(objUrl);
+                  resolve(null);
+                };
+                img.src = objUrl;
+              });
+              if (compressed && compressed.size > 0 && compressed.size < file.size) {
+                uploadBlob = compressed;
+                finalFileName = file.name.replace(/\.[^.]+$/, '') + '.webp';
+              }
+            } catch {}
+          }
+
+          // Storage upload (Native Binary Blob!)
+          const storagePath = `spaces/${shareData.spaceId}/submissions/${shareData.recipientId || 'guest'}_${now}_${finalFileName}`;
+          downloadUrl = await uploadBlobToStorage(uploadBlob, storagePath, undefined, finalFileName);
+          finalSize = uploadBlob.size;
+        }
 
         let identifiedGuestName = shareData.recipientName || '';
         let identifiedGuestProfession = '';
@@ -472,8 +491,9 @@ export default function PublicSharePage({ params }: SharePageProps) {
           {
             name: finalFileName,
             url: downloadUrl,
+            ...(thumbnailUrl ? { thumbnailUrl } : {}),
             fileType,
-            size: uploadBlob.size
+            size: finalSize
           },
           submissionNote.trim(),
           identifiedGuestPhone || undefined,
@@ -1443,7 +1463,7 @@ export default function PublicSharePage({ params }: SharePageProps) {
               ref={submissionFileInputRef}
               type="file"
               multiple
-              accept="image/*,application/pdf"
+              accept="image/*,video/*,.mp4,.mov,.webm,.m4v,application/pdf"
               style={{ display: 'none' }}
               onChange={handleRecipientFileUpload}
             />

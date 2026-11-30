@@ -723,7 +723,8 @@ export async function uploadRecipientSubmission(
   fileData: {
     name: string;
     url: string;
-    fileType: 'pdf' | 'image' | 'doc' | 'sheet' | 'other';
+    thumbnailUrl?: string;
+    fileType: 'pdf' | 'image' | 'doc' | 'sheet' | 'video' | 'other';
     size: number;
     pages?: string[];
   },
@@ -799,7 +800,7 @@ export async function uploadRecipientSubmission(
       type: 'file',
       parentId: targetFolder.id,
       url: fileData.url,
-      thumbnailUrl: fileData.pages && fileData.pages.length > 0 ? fileData.pages[0] : (fileData.url && !fileData.url.includes('.pdf') ? fileData.url : undefined),
+      thumbnailUrl: fileData.thumbnailUrl || (fileData.pages && fileData.pages.length > 0 ? fileData.pages[0] : (fileData.fileType === 'image' && fileData.url ? fileData.url : undefined)),
       pages: fileData.pages || [fileData.url],
       fileType: fileData.fileType,
       size: fileData.size,

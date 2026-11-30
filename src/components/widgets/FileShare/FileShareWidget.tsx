@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { db, uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
+import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
@@ -719,13 +720,38 @@ export function FileShareWidget({
         setUploadProgress(`מעלה קובץ ${i + 1} מתוך ${selectedFiles.length}: ${file.name}`);
 
         const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
-        let fileType: 'pdf' | 'image' | 'doc' | 'sheet' | 'other' = 'other';
-        if (fileExt === 'pdf' || file.type.includes('pdf')) fileType = 'pdf';
+        let fileType: 'pdf' | 'image' | 'doc' | 'sheet' | 'video' | 'other' = 'other';
+        if (isVideoFile(file)) fileType = 'video';
+        else if (fileExt === 'pdf' || file.type.includes('pdf')) fileType = 'pdf';
         else if (['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(fileExt) || file.type.includes('image')) fileType = 'image';
         else if (['xls', 'xlsx', 'csv'].includes(fileExt)) fileType = 'sheet';
         else if (['doc', 'docx', 'txt'].includes(fileExt)) fileType = 'doc';
 
-        if (fileType === 'image') {
+        if (fileType === 'video') {
+          const vidRes = await uploadAndCompressVideo(file, {
+            targetFolder: 'fileshare',
+            spaceId: space.id,
+            fileName: file.name,
+            onStage: (stage) => setUploadProgress(stage),
+          });
+          const baseName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+          const newItem: FileShareItem = {
+            id: `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            spaceId: space.id,
+            name: `${baseName}.mp4`,
+            type: 'file',
+            parentId: currentFolderId,
+            url: vidRes.url,
+            ...(vidRes.thumbnailUrl ? { thumbnailUrl: vidRes.thumbnailUrl } : {}),
+            fileType: 'video',
+            size: vidRes.compressedBytes,
+            createdAt: Date.now(),
+            createdBy: currentUserId,
+            creatorName: user?.realName || user?.nickname || 'שותף',
+            allowedPartners: []
+          };
+          newUploadedItems.push(newItem);
+        } else if (fileType === 'image') {
           // ADR: Convert raw JPG/PNG/HEIC to ultra-light, crisp WebP (Single Source of Truth)
           const webpDataUrl = await compressImage(file, 1800, 1800, 0.85);
           const baseName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
@@ -1725,7 +1751,7 @@ export function FileShareWidget({
         ref={fileInputRef}
         type="file" 
         multiple 
-        accept="*/*,image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.dwg,.dxf,.dwf,.dwfx"
+        accept="*/*,image/*,video/*,.mp4,.mov,.webm,.m4v,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.dwg,.dxf,.dwf,.dwfx"
         onChange={handleFileUpload} 
         style={{ display: 'none' }}
       />

@@ -586,8 +586,25 @@ export default function SharedFileHandler() {
           for (let i = 0; i < filesToProcess.length; i++) {
             setUploadProgress({ current: i + 1, total: filesToProcess.length });
             const cleanUri = filesToProcess[i].replace(/^"|"$/g, '');
-            const compressedUri = await downscaleBase64(cleanUri, 1500, 0.85);
-            const publicUrl = await uploadImageToStorage(compressedUri, 'personal_inbox/' + (user?.id || 'me') + '/' + Date.now() + '-' + Math.random().toString(36).substring(7) + '.webp');
+            const correspondingBlob = sharedBlobs[i];
+            const isVidPersonal = isVideoFile(correspondingBlob?.blob || correspondingBlob?.name || cleanUri, correspondingBlob?.type);
+            let publicUrl = '';
+            if (isVidPersonal) {
+              const blobToUpload = (correspondingBlob?.blob instanceof Blob)
+                ? correspondingBlob.blob
+                : await fetch(cleanUri).then(r => r.blob());
+              const vidRes = await uploadAndCompressVideo(blobToUpload, {
+                targetFolder: 'vault',
+                spaceId: user?.id || 'me',
+                fileName: correspondingBlob?.name || 'video.mp4',
+                onStage: (stage) => setUploadStage(stage),
+                onProgress: (pct) => setUploadPercent(pct),
+              });
+              publicUrl = vidRes.url;
+            } else {
+              const compressedUri = await downscaleBase64(cleanUri, 1500, 0.85);
+              publicUrl = await uploadImageToStorage(compressedUri, 'personal_inbox/' + (user?.id || 'me') + '/' + Date.now() + '-' + Math.random().toString(36).substring(7) + '.webp');
+            }
             await addToPersonalInbox({
               imageUrl: publicUrl,
               status: 'processing',
@@ -1545,7 +1562,8 @@ export default function SharedFileHandler() {
             }}>
               {sharedFiles.slice(0, 3).map((uri, idx) => {
                 const blobItem = sharedBlobs[idx];
-                const isPdf = Boolean(
+                const isVidThumb = isVideoFile(blobItem?.blob || blobItem?.name || uri, blobItem?.type);
+                const isPdf = !isVidThumb && Boolean(
                   blobItem?.type === 'application/pdf' ||
                   blobItem?.blob?.type === 'application/pdf' ||
                   blobItem?.name?.toLowerCase().endsWith('.pdf') ||
@@ -1553,7 +1571,38 @@ export default function SharedFileHandler() {
                   uri.startsWith('data:application/pdf')
                 );
                 const fileSize = blobItem?.blob?.size || blobItem?.size;
-                const fileName = blobItem?.name || blobItem?.blob?.name || 'קובץ PDF';
+                const fileName = blobItem?.name || blobItem?.blob?.name || (isVidThumb ? 'סרטון וידאו' : 'קובץ PDF');
+                if (isVidThumb) {
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.55rem',
+                        height: '72px',
+                        padding: '0.35rem 0.65rem',
+                        borderRadius: '10px',
+                        background: '#fae8ff',
+                        border: '1px solid #f0abfc',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <video
+                        src={uri}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        style={{ height: '60px', width: '60px', objectFit: 'cover', borderRadius: '8px', background: '#000' }}
+                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'right' }}>
+                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#86198f' }}>🎬 סרטון וידאו</span>
+                        <span style={{ fontSize: '0.7rem', color: '#6b21a8', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileName}</span>
+                        {fileSize ? <span style={{ fontSize: '0.67rem', color: '#7e22ce', fontWeight: 700 }}>{(fileSize / (1024 * 1024)).toFixed(1)} MB (יידחס בענן)</span> : null}
+                      </div>
+                    </div>
+                  );
+                }
                 return isPdf ? (
                   <div
                     key={idx}
