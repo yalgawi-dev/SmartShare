@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { CalendarEventItem } from '@/types/calendar';
 import type { CalendarLayerDescriptor } from './CalendarLayersDrawer';
 import { HEBREW_MONTHS, parseYMD } from '@/utils/calendarCustodyEngine';
@@ -34,6 +34,17 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    const onToggleSearch = () => {
+      setSearchOpen((prev) => {
+        if (prev) setQuery('');
+        return !prev;
+      });
+    };
+    window.addEventListener('smartshare:calendar_toggle_search', onToggleSearch);
+    return () => window.removeEventListener('smartshare:calendar_toggle_search', onToggleSearch);
+  }, []);
 
   const allSelected = layers.length > 1 && layers.every((l) => selectedLayerIds.includes(l.id));
 
@@ -135,7 +146,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                 }}
               >
                 <span>{layer.icon}</span>
-                <span>{layer.title}</span>
+                <span>{layer.isPersonal ? 'אישי' : layer.title}</span>
                 {isDefault && <span style={{ fontSize: '0.68rem' }}>⭐</span>}
               </button>
             );

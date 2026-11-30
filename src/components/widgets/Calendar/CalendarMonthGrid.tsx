@@ -123,12 +123,12 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
         ))}
       </div>
 
-      {/* CLEAN COMPACT MONTH GRID — ALL 5–6 WEEKS FIT ON ONE SCREEN! */}
+      {/* GLANCEABLE FULL-MONTH GRID — Tight 2px gaps give wider readable event titles inside every cell! */}
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(7, 1fr)',
-          gap: '4px',
+          gap: '2px',
         }}
       >
         {cells.map((cell, idx) => {
@@ -196,8 +196,8 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
               style={{
                 position: 'relative',
                 minHeight: '72px',
-                padding: '6px 2px 3px',
-                borderRadius: '11px',
+                padding: '5px 1px 3px',
+                borderRadius: '10px',
                 border: borderStyle,
                 background: bg,
                 cursor: 'pointer',
@@ -287,6 +287,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                     const key = ev.visibility === 'private' ? 'personal' : (ev.spaceId || 'shared');
                     const meta = layerMetaMap[key];
                     const col = meta?.color || (ev.visibility === 'private' ? '#7c3aed' : '#2563eb');
+                    const isSingleEvent = dayEvents.length === 1;
                     return (
                       <div
                         key={ev.id}
@@ -295,17 +296,28 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                           width: '100%',
                           boxSizing: 'border-box',
                           background: `${col}1d`,
-                          borderRight: `2.5px solid ${col}`,
+                          borderRight: `2px solid ${col}`,
                           borderRadius: '3px',
-                          padding: '1px 3px',
-                          fontSize: '0.56rem',
+                          padding: '1px 2px',
+                          fontSize: '0.58rem',
                           fontWeight: 800,
+                          letterSpacing: '-0.02em',
                           color: '#0f172a',
-                          lineHeight: 1.18,
+                          lineHeight: 1.15,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
                           textAlign: 'right',
+                          ...(isSingleEvent
+                            ? {
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical' as any,
+                                whiteSpace: 'normal',
+                                wordBreak: 'break-word',
+                              }
+                            : {
+                                whiteSpace: 'nowrap',
+                              }),
                         }}
                       >
                         {ev.title}

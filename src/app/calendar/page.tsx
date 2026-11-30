@@ -43,27 +43,27 @@ export default function StandaloneCalendarPage() {
       style={{
         minHeight: '100dvh',
         background: '#f8fafc',
-        padding: '0.65rem 0.65rem 6rem',
+        padding: '0.55rem 0.55rem 7.2rem',
         maxWidth: '640px',
         margin: '0 auto',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.55rem',
+        gap: '0.45rem',
       }}
     >
-      {/* Clean Compact Top Header */}
+      {/* Clean Compact Top Header (no duplicate Home button — already in bottom bar!) */}
       <header
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: '0.5rem',
-          padding: '0.35rem 0.25rem',
+          padding: '0.2rem 0.2rem',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-          <span style={{ fontSize: '1.35rem' }}>📅</span>
-          <h1 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 900, color: '#0f172a' }}>
+          <span style={{ fontSize: '1.3rem' }}>📅</span>
+          <h1 style={{ margin: 0, fontSize: '1.06rem', fontWeight: 900, color: '#0f172a' }}>
             היומן שלי
           </h1>
           <span
@@ -80,27 +80,6 @@ export default function StandaloneCalendarPage() {
             {APP_VERSION}
           </span>
         </div>
-
-        <Link
-          href="/"
-          style={{
-            background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-            color: '#ffffff',
-            border: '1.5px solid #4338ca',
-            padding: '0.32rem 0.78rem',
-            borderRadius: '10px',
-            fontWeight: 800,
-            fontSize: '0.78rem',
-            textDecoration: 'none',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.32rem',
-            boxShadow: '0 3px 10px rgba(79,70,229,0.28)',
-          }}
-        >
-          <span>🏠</span>
-          <span>דף ראשי</span>
-        </Link>
       </header>
 
       {/* Single Source of Truth Calendar Engine (Zero Duplication!) */}
@@ -230,7 +209,7 @@ export default function StandaloneCalendarPage() {
           ) : (
             <button
               type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_go_today'))}
+              onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_toggle_search'))}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -244,8 +223,8 @@ export default function StandaloneCalendarPage() {
                 color: '#0284c7',
               }}
             >
-              <span style={{ fontSize: '1.2rem' }}>📅</span>
-              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>היום</span>
+              <span style={{ fontSize: '1.2rem' }}>🔍</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>חיפוש</span>
             </button>
           )}
 
