@@ -18,6 +18,11 @@ export interface CalendarLayerDescriptor {
   inviteCode?: string;
   members?: CalendarLayerMember[];
   partnerNames: string[];
+  /** Space calendar-only external guests (NO access to Space/Vault/Finance!) */
+  calendarGuests?: Array<{ id: string; name: string; phone?: string }>;
+  spaceMemberIds?: string[];
+  /** True when the current user is ONLY an external calendar guest on this Space */
+  isCalendarGuestOnly?: boolean;
   eventCount: number;
 }
 
@@ -36,6 +41,9 @@ interface CalendarLayersDrawerProps {
   }) => Promise<void>;
   onRemoveLayerPartner?: (standaloneLayerId: string, partnerId: string) => Promise<void>;
   onAddDirectPartner?: (standaloneLayerId: string, partner: { id: string; name: string; phone?: string }) => Promise<void>;
+  onAddSpaceCalendarGuest?: (spaceId: string, partner: { id: string; name: string; phone?: string }) => Promise<void>;
+  onRemoveSpaceCalendarGuest?: (spaceId: string, guestId: string) => Promise<void>;
+  onEnsureSpaceCalendarInvite?: (spaceId: string) => Promise<string>;
   knownContacts?: Array<{ id: string; name: string; phone?: string }>;
   onDeleteStandaloneLayer?: (standaloneLayerId: string) => Promise<void>;
   onOpenLayerSettings?: (layerId: string) => void;
@@ -60,6 +68,9 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   onCreateStandaloneLayer,
   onRemoveLayerPartner,
   onAddDirectPartner,
+  onAddSpaceCalendarGuest,
+  onRemoveSpaceCalendarGuest,
+  onEnsureSpaceCalendarInvite,
   knownContacts = [],
   onDeleteStandaloneLayer,
   onOpenLayerSettings,
@@ -101,6 +112,38 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   const buildLayerInviteUrl = (inviteCode: string) => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
     return `${origin}/calendar?joinLayer=${encodeURIComponent(inviteCode)}`;
+  };
+
+  const buildSpaceCalInviteUrl = (inviteCode: string) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
+    return `${origin}/calendar?joinSpaceCal=${encodeURIComponent(inviteCode)}`;
+  };
+
+  const handleCopySpaceCalInvite = async (layer: CalendarLayerDescriptor) => {
+    let code = layer.inviteCode;
+    if (!code && onEnsureSpaceCalendarInvite) {
+      code = await onEnsureSpaceCalendarInvite(layer.id);
+    }
+    if (!code) return;
+    const url = buildSpaceCalInviteUrl(code);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLayerId(layer.id);
+      setTimeout(() => setCopiedLayerId((cur) => (cur === layer.id ? null : cur)), 2500);
+    } catch {
+      window.prompt('העתק קישור הצטרפות ליומן בלבד:', url);
+    }
+  };
+
+  const handleWhatsAppSpaceCalInvite = async (layer: CalendarLayerDescriptor) => {
+    let code = layer.inviteCode;
+    if (!code && onEnsureSpaceCalendarInvite) {
+      code = await onEnsureSpaceCalendarInvite(layer.id);
+    }
+    if (!code) return;
+    const url = buildSpaceCalInviteUrl(code);
+    const msg = `היי! הזמנתי אותך לצפות ולהשתתף ביומן "${layer.icon} ${layer.title}" באפליקציית MySpace (גישה ליומן בלבד).\nלחץ כאן להצטרפות ישירה:\n${url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopyInvite = async (layer: CalendarLayerDescriptor) => {
@@ -500,49 +543,228 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
                         >
                           {layer.isStandalone
                             ? (externalPartners.length > 0 ? `👥 שותפים (${externalPartners.length})` : '👥 הזמן שותף')
-                            : (layer.partnerNames.length > 0 ? `👥 שותפים (${layer.partnerNames.length})` : '👥 שותפים')}
+                            : layer.isCalendarGuestOnly
+                              ? '📅 אורח ביומן'
+                              : (() => {
+                                  const totalP = layer.partnerNames.length + (layer.calendarGuests?.length || 0);
+                                  return totalP > 0 ? `👥 שותפים (${totalP})` : '👥 שותפים';
+                                })()}
                         </button>
                       )}
                     </div>
                   </div>
                 </div>
 
-                {/* Inline Per-Calendar Partners Manager (Space-linked calendar info + link) */}
+                {/* Inline Per-Calendar Partners Manager (Space-linked calendar: Space Members + Calendar-Only External Guests!) */}
                 {!layer.isStandalone && !layer.isPersonal && isPartnersOpen && (
                   <div
                     style={{
-                      padding: '0.6rem 0.82rem 0.72rem',
+                      padding: '0.65rem 0.82rem 0.78rem',
                       borderTop: '1px dashed #cbd5e1',
                       background: '#f8fafc',
                       borderRadius: '0 0 12px 12px',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.45rem',
+                      gap: '0.55rem',
                     }}
                   >
-                    <div style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 700 }}>
-                      {layer.partnerNames.length > 0
-                        ? `👥 שותפי המרחב: ${layer.partnerNames.join(', ')}`
-                        : 'יומן זה משויך למרחב — השותפים שלו מנוהלים בהגדרות המרחב.'}
-                    </div>
-                    <a
-                      href={`/space/${layer.id}/settings`}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '0.35rem',
-                        padding: '0.45rem 0.7rem',
-                        borderRadius: '9px',
-                        background: '#4f46e5',
-                        color: '#ffffff',
-                        fontSize: '0.74rem',
-                        fontWeight: 800,
-                        textDecoration: 'none',
-                      }}
-                    >
-                      👥 נהל / הזמן שותפים במרחב ↗
-                    </a>
+                    {layer.isCalendarGuestOnly ? (
+                      <>
+                        <div style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 700 }}>
+                          📅 אתה משותף ליומן זה כ<strong>שותף חיצוני ליומן בלבד</strong> (רואה לו״ז בלבד, ללא גישה למרחב או לכספים).
+                        </div>
+                        {currentUserId && onRemoveSpaceCalendarGuest && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`לעזוב את היומן "${layer.title}"?`)) {
+                                void onRemoveSpaceCalendarGuest(layer.id, currentUserId);
+                              }
+                            }}
+                            style={{
+                              alignSelf: 'flex-start',
+                              border: 'none',
+                              background: '#fef2f2',
+                              color: '#dc2626',
+                              borderRadius: '8px',
+                              padding: '0.38rem 0.75rem',
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            🚪 עזוב יומן
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {/* Level 1: Full Space Members */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem', paddingBottom: '0.45rem', borderBottom: '1px solid #e2e8f0' }}>
+                          <div style={{ fontSize: '0.73rem', color: '#1e293b', fontWeight: 800 }}>
+                            🏠 שותפי המרחב (רואים מרחב + יומן + הוצאות):
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 600 }}>
+                            {layer.partnerNames.length > 0
+                              ? layer.partnerNames.join(', ')
+                              : 'אין שותפים נוספים במרחב כרגע.'}
+                          </div>
+                          <a
+                            href={`/space/${layer.id}/settings`}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.35rem',
+                              padding: '0.4rem 0.65rem',
+                              borderRadius: '8px',
+                              background: '#eef2ff',
+                              border: '1px solid #c7d2fe',
+                              color: '#3730a3',
+                              fontSize: '0.73rem',
+                              fontWeight: 800,
+                              textDecoration: 'none',
+                              alignSelf: 'flex-start',
+                            }}
+                          >
+                            👥 נהל שותפי מרחב ↗
+                          </a>
+                        </div>
+
+                        {/* Level 2: External Calendar-Only Guests (Zero Space/Finance Access!) */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.42rem' }}>
+                          <div>
+                            <div style={{ fontSize: '0.74rem', color: '#0f172a', fontWeight: 900 }}>
+                              📅 שותפים חיצוניים ליומן בלבד:
+                            </div>
+                            <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>
+                              רואים רק את הלו״ז — <strong>ללא גישה למרחב, תיקיות או הוצאות/קבלות</strong>.
+                            </div>
+                          </div>
+
+                          {/* 1-Tap Direct Add from Known Contacts */}
+                          {onAddSpaceCalendarGuest && (() => {
+                            const existingSpaceIds = new Set(layer.spaceMemberIds || []);
+                            const existingGuestIds = new Set((layer.calendarGuests || []).map((g) => g.id));
+                            const addable = knownContacts.filter(
+                              (c) => c.id && c.id !== currentUserId && !existingSpaceIds.has(c.id) && !existingGuestIds.has(c.id)
+                            );
+                            if (addable.length === 0) return null;
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.26rem' }}>
+                                <div style={{ fontSize: '0.69rem', fontWeight: 800, color: '#334155' }}>
+                                  ⚡ הוסף ישירות מאנשי הקשר שלי (ליומן בלבד):
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                                  {addable.slice(0, 8).map((c) => (
+                                    <button
+                                      key={c.id}
+                                      type="button"
+                                      onClick={() => void onAddSpaceCalendarGuest(layer.id, c)}
+                                      style={{
+                                        border: '1px solid #a7f3d0',
+                                        background: '#ecfdf5',
+                                        color: '#047857',
+                                        borderRadius: '999px',
+                                        padding: '3px 9px',
+                                        fontSize: '0.71rem',
+                                        fontWeight: 800,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      ➕ {c.name}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          {/* WhatsApp / Copy Invite Link (Calendar-Only) */}
+                          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => void handleWhatsAppSpaceCalInvite(layer)}
+                              style={{
+                                flex: 1,
+                                minWidth: '120px',
+                                border: 'none',
+                                borderRadius: '9px',
+                                padding: '0.42rem 0.6rem',
+                                background: '#16a34a',
+                                color: '#ffffff',
+                                fontSize: '0.73rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              💬 הזמן ליומן בוואטסאפ
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopySpaceCalInvite(layer)}
+                              style={{
+                                flex: 1,
+                                minWidth: '110px',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: '9px',
+                                padding: '0.42rem 0.6rem',
+                                background: '#ffffff',
+                                color: '#334155',
+                                fontSize: '0.73rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {copiedLayerId === layer.id ? '✓ הקישור הועתק!' : '📋 העתק קישור ליומן'}
+                            </button>
+                          </div>
+
+                          {/* Current External Calendar-Only Guests List */}
+                          {layer.calendarGuests && layer.calendarGuests.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.26rem' }}>
+                              {layer.calendarGuests.map((g) => (
+                                <div
+                                  key={g.id}
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    background: '#ffffff',
+                                    border: '1px solid #e2e8f0',
+                                    borderRadius: '8px',
+                                    padding: '0.3rem 0.55rem',
+                                    fontSize: '0.73rem',
+                                  }}
+                                >
+                                  <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                                    📅 {g.name} <span style={{ color: '#64748b', fontWeight: 600 }}>(יומן בלבד)</span>
+                                  </span>
+                                  {onRemoveSpaceCalendarGuest && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void onRemoveSpaceCalendarGuest(layer.id, g.id)}
+                                      style={{
+                                        border: 'none',
+                                        background: '#fef2f2',
+                                        color: '#dc2626',
+                                        borderRadius: '6px',
+                                        padding: '2px 6px',
+                                        fontSize: '0.68rem',
+                                        fontWeight: 800,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      הסר
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
 

@@ -50,6 +50,7 @@ export async function logFinanceEventToSpaceCalendar(input: FinanceCalendarLogIn
       linkedEntityType: 'invoice',
       linkedEntityId: input.invoiceId,
       linkedReceiptUrl: input.receiptUrl || undefined,
+      spaceMembersOnly: true,
     });
   } catch (err) {
     // Non-blocking: never interfere with primary invoice persistence

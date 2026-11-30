@@ -93,6 +93,8 @@ export interface SpecialPeriodItem {
   linkedEntityType?: 'invoice' | 'settlement';
   linkedEntityId?: string;
   linkedReceiptUrl?: string;
+  /** If true, hidden from external Calendar-Only Guests (only visible to full Space Members!) */
+  spaceMembersOnly?: boolean;
 }
 
 export type SwapRequestType = 'one_time' | 'two_way' | 'shift_forward';
@@ -167,6 +169,8 @@ export interface CalendarEventItem {
   linkedEntityType?: 'invoice' | 'settlement';
   linkedEntityId?: string;
   linkedReceiptUrl?: string;
+  /** If true, hidden from external Calendar-Only Guests (only visible to full Space Members!) */
+  spaceMembersOnly?: boolean;
 }
 
 export type ActivityPaymentArrangement =

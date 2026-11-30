@@ -1138,7 +1138,49 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         {ev.createdAt ? ` • ${new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : ''}
                       </div>
                     )}
-                    {ev.linkedReceiptUrl && (
+                    {(ev.spaceMembersOnly || ev.linkedEntityType === 'invoice') && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '4px' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                            padding: '2px 7px',
+                            borderRadius: '8px',
+                            background: '#fef3c7',
+                            border: '1px solid #fde68a',
+                            color: '#92400e',
+                            fontSize: '0.67rem',
+                            fontWeight: 800,
+                          }}
+                        >
+                          🔒 לשותפי המרחב בלבד
+                        </span>
+                        {ev.linkedReceiptUrl && (
+                          <a
+                            href={ev.linkedReceiptUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem',
+                              padding: '2px 8px',
+                              borderRadius: '8px',
+                              background: '#ecfdf5',
+                              border: '1px solid #a7f3d0',
+                              color: '#047857',
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              textDecoration: 'none',
+                            }}
+                          >
+                            🧾 צפה בחשבונית / קבלה ↗
+                          </a>
+                        )}
+                      </div>
+                    )}
+                    {!ev.spaceMembersOnly && ev.linkedEntityType !== 'invoice' && ev.linkedReceiptUrl && (
                       <a
                         href={ev.linkedReceiptUrl}
                         target="_blank"

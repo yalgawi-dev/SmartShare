@@ -53,6 +53,15 @@ import {
   updateLayerCalendarEvent,
   updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
+import {
+  addDirectSpaceCalendarGuest,
+  ensureSpaceCalendarInviteCode,
+  joinSpaceCalendarByInviteCode,
+  removeSpaceCalendarGuest,
+  SpaceCalendarGuestDoc,
+  subscribeGuestSpaceCalendars,
+  subscribeSpaceCalendarGuestDoc,
+} from '@/services/spaceCalendarGuestService';
 import { CalendarMonthGrid } from './CalendarMonthGrid';
 import { CalendarWeekView } from './CalendarWeekView';
 import { CalendarDayDrawer } from './CalendarDayDrawer';
@@ -248,6 +257,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   // Standalone Independent Calendar Layers (First-class entities independent of Spaces — ADR-017!)
   const [standaloneLayers, setStandaloneLayers] = useState<StandaloneCalendarLayer[]>([]);
   const [eventsByStandaloneLayerId, setEventsByStandaloneLayerId] = useState<Record<string, CalendarEventItem[]>>({});
+  // Space Calendar-Only External Guests (Zero access to Space/Vault/Finance!)
+  const [guestSpaceCalendars, setGuestSpaceCalendars] = useState<SpaceCalendarGuestDoc[]>([]);
+  const [guestDocsBySpaceId, setGuestDocsBySpaceId] = useState<Record<string, SpaceCalendarGuestDoc | null>>({});
 
   // Explicit parenting host override (ONLY set when user actively opens a parenting modal for a specific parenting layer)
   const [manualHostId, setManualHostId] = useState<string | null>(null);
@@ -273,26 +285,81 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     });
   }, [user?.id, space?.id]);
 
-  // Handle direct layer invite link (`/calendar?joinLayer=<inviteCode>`)
+  // Subscribe to Space Calendars where current user is an external Calendar-Only Guest
+  useEffect(() => {
+    if (!user?.id) {
+      setGuestSpaceCalendars([]);
+      return;
+    }
+    return subscribeGuestSpaceCalendars(user.id, (list) => {
+      setGuestSpaceCalendars(list);
+      if (!space?.id && !hasSavedLayerPrefRef.current && list.length > 0) {
+        setSelectedLayerIds((prev) => {
+          const next = new Set(prev);
+          list.forEach((g) => next.add(g.spaceId));
+          return Array.from(next);
+        });
+      }
+    });
+  }, [user?.id, space?.id]);
+
+  // Subscribe to external Calendar-Only Guest docs for spaces the user belongs to
+  const memberSpaceIdsKey = useMemo(() => calendarSpaces.map((s) => s.id).join(','), [calendarSpaces]);
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    calendarSpaces.forEach((sp) => {
+      const unsub = subscribeSpaceCalendarGuestDoc(sp.id, (docData) => {
+        setGuestDocsBySpaceId((prev) => ({ ...prev, [sp.id]: docData }));
+      });
+      unsubs.push(unsub);
+    });
+    return () => unsubs.forEach((fn) => fn());
+  }, [memberSpaceIdsKey]);
+
+  // Only expose guest space calendars that the user is NOT already a full Space member of
+  const guestSpaceCalendarsOnly = useMemo(() => {
+    const memberSet = new Set(calendarSpaces.map((s) => s.id));
+    return guestSpaceCalendars.filter((g) => g.spaceId && !memberSet.has(g.spaceId));
+  }, [guestSpaceCalendars, calendarSpaces]);
+
+  // Handle direct layer invite link (`/calendar?joinLayer=<inviteCode>`) OR space calendar guest link (`/calendar?joinSpaceCal=<code>`)
   useEffect(() => {
     if (typeof window === 'undefined' || !user?.id) return;
     const params = new URLSearchParams(window.location.search);
     const joinCode = params.get('joinLayer');
-    if (!joinCode) return;
-    joinCalendarLayerByInviteCode(joinCode, {
-      id: user.id,
-      name: user.realName || user.email || 'שותף',
-      phone: user.phone,
-    }).then((res) => {
-      if (res.joined && res.layerId) {
-        setSelectedLayerIds((prev) => (prev.includes(`layer:${res.layerId}`) ? prev : [...prev, `layer:${res.layerId}`]));
-        showToast(`✅ הצטרפת לשכבת היומן "${res.layerTitle || 'חדשה'}"!`);
-      }
-      // Clean URL query param after joining
-      const url = new URL(window.location.href);
-      url.searchParams.delete('joinLayer');
-      window.history.replaceState({}, '', url.toString());
-    });
+    const joinSpaceCalCode = params.get('joinSpaceCal');
+
+    if (joinCode) {
+      joinCalendarLayerByInviteCode(joinCode, {
+        id: user.id,
+        name: user.realName || user.email || 'שותף',
+        phone: user.phone,
+      }).then((res) => {
+        if (res.joined && res.layerId) {
+          setSelectedLayerIds((prev) => (prev.includes(`layer:${res.layerId}`) ? prev : [...prev, `layer:${res.layerId}`]));
+          showToast(`✅ הצטרפת ליומן "${res.layerTitle || 'חדש'}"!`);
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.delete('joinLayer');
+        window.history.replaceState({}, '', url.toString());
+      });
+    }
+
+    if (joinSpaceCalCode) {
+      joinSpaceCalendarByInviteCode(joinSpaceCalCode, {
+        id: user.id,
+        name: user.realName || user.email || 'שותף יומן',
+        phone: user.phone,
+      }).then((res) => {
+        if (res.joined && res.spaceId) {
+          setSelectedLayerIds((prev) => (prev.includes(res.spaceId!) ? prev : [...prev, res.spaceId!]));
+          showToast(`📅 הצטרפת ליומן "${res.spaceTitle || 'מרחב'}" (גישה ליומן בלבד)!`);
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.delete('joinSpaceCal');
+        window.history.replaceState({}, '', url.toString());
+      });
+    }
   }, [user?.id]);
 
   // Active space layer driving custody coloring / swaps / settings (works identically from `/calendar` AND `/space/[id]`!)
@@ -575,6 +642,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         .filter((m: any) => m && m.userId !== user?.id && m.isActive !== false && m.status !== 'removed')
         .map((m: any) => m.name || m.realName)
         .filter(Boolean);
+      const memberIds = (sp.members || [])
+        .filter((m: any) => m && m.userId && m.isActive !== false && m.status !== 'removed')
+        .map((m: any) => String(m.userId));
+      const guestDoc = guestDocsBySpaceId[sp.id];
       list.push({
         id: sp.id,
         title: sp.title || 'מרחב',
@@ -582,11 +653,29 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         icon: sp.icon || '📅',
         isCurrentSpace: sp.id === space?.id,
         partnerNames: partners,
+        spaceMemberIds: memberIds,
+        calendarGuests: guestDoc?.guests || [],
+        inviteCode: guestDoc?.inviteCode,
         eventCount: (eventsBySpaceId[sp.id] || []).length,
       });
     });
+    // External Calendar-Only Guest Spaces (NEVER exposed in Spaces list; finance events stripped!)
+    guestSpaceCalendarsOnly.forEach((g, idx) => {
+      const visibleEvs = (eventsBySpaceId[g.spaceId] || []).filter(
+        (ev) => !ev.spaceMembersOnly && ev.linkedEntityType !== 'invoice'
+      );
+      list.push({
+        id: g.spaceId,
+        title: g.spaceTitle || 'יומן משותף',
+        color: LAYER_COLORS[(calendarSpaces.length + idx) % LAYER_COLORS.length],
+        icon: g.spaceIcon || '📅',
+        isCalendarGuestOnly: true,
+        partnerNames: [],
+        eventCount: visibleEvs.length,
+      });
+    });
     return list;
-  }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, eventsBySpaceId, personalEvents.length, space?.id, user?.id]);
+  }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, guestDocsBySpaceId, guestSpaceCalendarsOnly, eventsBySpaceId, personalEvents.length, space?.id, user?.id]);
 
   // Quick lookup of layer color/icon/title for colored dots on Month Grid & badges in Day Drawer
   const layerMetaMap = useMemo(() => {
@@ -613,12 +702,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       const layEvents = eventsByStandaloneLayerId[layId] || [];
       merged.push(...layEvents);
     });
+    const guestOnlySet = new Set(guestSpaceCalendarsOnly.map((g) => g.spaceId));
     activeSpaceLayerIds.forEach((spId) => {
       const spEvents = eventsBySpaceId[spId] || [];
-      merged.push(...spEvents);
+      if (guestOnlySet.has(spId)) {
+        // Strict privacy guard: External Calendar-Only Guests NEVER see partner expenses/receipts!
+        merged.push(...spEvents.filter((ev) => !ev.spaceMembersOnly && ev.linkedEntityType !== 'invoice'));
+      } else {
+        merged.push(...spEvents);
+      }
     });
     return merged.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-  }, [selectedLayerIds, personalEvents, activeStandaloneLayerIds, eventsByStandaloneLayerId, activeSpaceLayerIds, eventsBySpaceId]);
+  }, [selectedLayerIds, personalEvents, activeStandaloneLayerIds, eventsByStandaloneLayerId, activeSpaceLayerIds, eventsBySpaceId, guestSpaceCalendarsOnly]);
 
   const pendingSwapsCount = swaps.filter((s) => s.status === 'pending').length;
 
@@ -902,6 +997,44 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     if (!target) return;
     await addDirectPartnerToCalendarLayer(target, partner);
     showToast(`✅ ${partner.name} צורף ישירות ליומן "${target.title}"!`);
+  };
+
+  const handleAddSpaceCalendarGuest = async (
+    spaceId: string,
+    partner: { id: string; name: string; phone?: string }
+  ) => {
+    if (!user?.id) return;
+    const sp = calendarSpaces.find((s) => s.id === spaceId);
+    if (!sp) return;
+    await addDirectSpaceCalendarGuest(
+      { id: sp.id, title: sp.title, icon: sp.icon, creatorId: (sp as any).creatorId },
+      user.id,
+      partner
+    );
+    showToast(`📅 ${partner.name} צורף כשותף חיצוני ליומן "${sp.title}" בלבד (ללא גישה למרחב ולכספים)!`);
+  };
+
+  const handleRemoveSpaceCalendarGuest = async (spaceId: string, guestId: string) => {
+    await removeSpaceCalendarGuest(spaceId, guestId);
+    if (guestId === user?.id) {
+      updateSelectedLayers((prev) => {
+        const next = prev.filter((id) => id !== spaceId);
+        return next.length > 0 ? next : ['personal'];
+      });
+      showToast('🚪 עזבת את היומן.');
+    } else {
+      showToast('👤 השותף החיצוני הוסר מהיומן.');
+    }
+  };
+
+  const handleEnsureSpaceCalendarInvite = async (spaceId: string): Promise<string> => {
+    if (!user?.id) return '';
+    const sp = calendarSpaces.find((s) => s.id === spaceId);
+    if (!sp) return '';
+    return ensureSpaceCalendarInviteCode(
+      { id: sp.id, title: sp.title, icon: sp.icon, creatorId: (sp as any).creatorId },
+      user.id
+    );
   };
 
   const handleDeleteStandaloneLayer = async (standaloneLayerId: string) => {
@@ -1359,6 +1492,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onCreateStandaloneLayer={handleCreateStandaloneLayer}
           onRemoveLayerPartner={handleRemoveLayerPartner}
           onAddDirectPartner={handleAddDirectPartner}
+          onAddSpaceCalendarGuest={handleAddSpaceCalendarGuest}
+          onRemoveSpaceCalendarGuest={handleRemoveSpaceCalendarGuest}
+          onEnsureSpaceCalendarInvite={handleEnsureSpaceCalendarInvite}
           knownContacts={knownContacts}
           onDeleteStandaloneLayer={handleDeleteStandaloneLayer}
           onOpenLayerSettings={(layerId) => {
