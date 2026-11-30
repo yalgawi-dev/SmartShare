@@ -5,7 +5,7 @@ import { useSpeechToText } from '@/hooks/useSpeechToText';
 import { useRouter } from 'next/navigation';
 import { useAssistant } from './AssistantContext';
 import { AssistantPersonaPicker } from './AssistantPersonaPicker';
-import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { useHardwareBack, clearHardwareBackBeforeNavigation } from '@/hooks/useHardwareBack';
 import { useAuth } from '@/app/context/AuthContext';
 import { APP_VERSION } from '@/constants/version';
 import { useActiveGuestShareSession, extractGuestFirstName } from '@/utils/guestSessionContext';
@@ -1974,6 +1974,7 @@ export const GlobalAssistantDrawer: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
+                          clearHardwareBackBeforeNavigation();
                           router.push(m.actionResult!.proofUrl!);
                           setIsOpen(false);
                         }}

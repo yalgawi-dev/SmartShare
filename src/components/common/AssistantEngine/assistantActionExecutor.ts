@@ -7,6 +7,7 @@ import { executeLiveDomElementAction, executeLiveDomBatch } from './assistantDom
 import { createSecurityEnvelope, canCallerAccessSpace, resolveCallerSpaceRole } from './assistantFirewall';
 import { registerHostAdapter } from './agentHostBridge';
 import { getSmartShareHostManifest, registerSmartShareUniversalPrimitives } from './smartShareHostAdapter';
+import { clearHardwareBackBeforeNavigation } from '@/hooks/useHardwareBack';
 
 export interface HostActionRuntimeContext {
   user: any;
@@ -123,7 +124,19 @@ export function ensureDefaultAgentActionsRegistered(): void {
       if (params.tab) qp.set('tab', String(params.tab));
       if (params.folderId) qp.set('folderId', String(params.folderId));
       const url = `/space/${space.id}${qp.toString() ? `?${qp.toString()}` : ''}`;
+      clearHardwareBackBeforeNavigation();
+      if (typeof window !== 'undefined' && params.tab) {
+        window.dispatchEvent(new CustomEvent('smartshare:open_tab', { detail: { spaceId: space.id, tab: String(params.tab) } }));
+      }
       router.push(url);
+      if (typeof window !== 'undefined') {
+        const expectedPath = `/space/${space.id}`;
+        window.setTimeout(() => {
+          if (window.location.pathname !== expectedPath) {
+            window.location.assign(url);
+          }
+        }, 450);
+      }
       return {
         success: true,
         message: `המסך הועבר למרחב "${space.title}".`,

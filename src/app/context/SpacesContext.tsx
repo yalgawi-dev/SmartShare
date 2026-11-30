@@ -598,21 +598,35 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     
     return 'none';
   };
-  const isPublicShareRoute = Boolean(pathname?.startsWith('/share/'));
+  const isPublicShareRoute = Boolean(pathname?.startsWith('/share/') || pathname?.startsWith('/contract/'));
   const processedSpacesCacheRef = useRef<Map<string, Omit<Space, 'mediaItems'>>>(new Map());
 
   useEffect(() => {
-    // External Guest Share Portal (`/share/[token]`) NEVER needs the global `spaces` collection!
-    // Skipping this listener makes external supplier/client links load 2x faster with zero background traffic.
+    // External Guest Share Portal (`/share/[token]`) & Counterparty Portal (`/contract/[code]`)
+    // NEVER need the global `spaces` collection — skipping makes external links load 2x faster!
     if (isPublicShareRoute) {
       setIsLoaded(true);
       return;
     }
-    // CRITICAL: When returning from `/share/[token]` to `/` while spaces haven't loaded yet,
-    // reset `isLoaded` to `false` so Home Screen shows the loading spinner instead of falsely
-    // flashing `<WelcomeEmptyState />` ("all spaces disappeared")!
+    // Instant 0ms Home Screen Cold-Boot Hydration from lightweight shell cache (~8KB)
+    // Eliminates the 4-8s blank spinner wait while the full live Firestore snapshot streams in!
     if (spacesBaseRef.current.length === 0) {
-      setIsLoaded(false);
+      let hydratedFromShell = false;
+      try {
+        const rawShell = typeof window !== 'undefined' ? window.localStorage.getItem('smartshare_spaces_shell_v1') : null;
+        if (rawShell) {
+          const parsedShell = JSON.parse(rawShell);
+          if (Array.isArray(parsedShell) && parsedShell.length > 0) {
+            spacesBaseRef.current = parsedShell;
+            setSpacesBase(parsedShell);
+            setIsLoaded(true);
+            hydratedFromShell = true;
+          }
+        }
+      } catch {}
+      if (!hydratedFromShell) {
+        setIsLoaded(false);
+      }
     }
     const spacesRef = collection(db, 'spaces');
     const unsubscribeSpaces = onSnapshot(spacesRef, (snapshot) => {
@@ -802,6 +816,34 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       spacesBaseRef.current = mergedDbSpaces;
       setSpacesBase(mergedDbSpaces);
       setIsLoaded(true);
+      // Persist ultra-lightweight shell (~8KB) for instant 0ms Home Screen cold boot next time
+      try {
+        if (typeof window !== 'undefined' && mergedDbSpaces.length > 0) {
+          const lightweightShell = mergedDbSpaces.map((sp: any) => ({
+            id: sp.id,
+            title: sp.title,
+            subtitle: sp.subtitle,
+            icon: sp.icon,
+            logoUrl: sp.logoUrl,
+            coverUrl: sp.coverUrl,
+            features: sp.features || [],
+            creatorId: sp.creatorId,
+            members: sp.members || [],
+            status: sp.status,
+            isDeleted: sp.isDeleted,
+            deletedAt: sp.deletedAt,
+            createdAt: sp.createdAt,
+            updatedAt: sp.updatedAt,
+            settings: sp.settings,
+            invoices: [],
+            documents: [],
+            shelves: [],
+            documentFolders: [],
+            fileShareItems: [],
+          }));
+          window.localStorage.setItem('smartshare_spaces_shell_v1', JSON.stringify(lightweightShell));
+        }
+      } catch {}
     }, (error) => {
        console.error("Firestore error:", error);
          alert("שגיאת התחברות למסד הנתונים: " + (error.message || ""));

@@ -69,6 +69,16 @@ function removeStackEntry(id: string): void {
 }
 
 /**
+ * Clears all tracked hardware-back entries WITHOUT calling `window.history.back()`.
+ * MUST be called before programmatic route navigation (`router.push`) from inside an open
+ * modal/drawer (such as Dana's `navigate_to_space`), otherwise closing/unmounting the drawer
+ * calls `window.history.back()` and cancels the navigation!
+ */
+export function clearHardwareBackBeforeNavigation(): void {
+  hardwareBackStack.length = 0;
+}
+
+/**
  * Boolean overlay hook: pushes 1 step onto the global LIFO Hardware Back stack
  * when `isOpen` becomes true, and pops cleanly on Galaxy/Android Back or UI close.
  */
