@@ -58,10 +58,10 @@ export function getIsraeliHoliday(ymd: string): IsraeliHolidayInfo | null {
     else if (hDay === 15) result = { name: 'סוכות', icon: '🌿' };
     else if (hDay === 22) result = { name: 'שמחת תורה', icon: '📜' };
   } else if (hMonth.includes('kislev')) {
-    if (hDay === 25) result = { name: 'חנוכה', icon: '🕎' };
-    else if (hDay >= 26 && hDay <= 30) result = { name: 'חנוכה', icon: '🕎' };
+    if (hDay >= 25 && hDay <= 30) result = { name: 'חנוכה', icon: '🕎' };
   } else if (hMonth.includes('tevet')) {
-    if (hDay <= 2) result = { name: 'חנוכה', icon: '🕎' };
+    // Covers both 30-day Kislev (ends Tevet 2) and 29-day Kislev years like 2026 (ends Tevet 3)
+    if (hDay <= 3) result = { name: 'חנוכה', icon: '🕎' };
   } else if (hMonth.includes('shevat')) {
     if (hDay === 15) result = { name: 'ט״ו בשבט', icon: '🌳' };
   } else if (hMonth.includes('adar')) {

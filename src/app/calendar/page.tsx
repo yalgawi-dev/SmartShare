@@ -178,7 +178,7 @@ export default function StandaloneCalendarPage() {
           ) : (
             <button
               type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_toggle_search'))}
+              onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_go_today'))}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -192,8 +192,8 @@ export default function StandaloneCalendarPage() {
                 color: '#0284c7',
               }}
             >
-              <span style={{ fontSize: '1.2rem' }}>🔍</span>
-              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>חיפוש</span>
+              <span style={{ fontSize: '1.2rem' }}>📅</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>היום</span>
             </button>
           )}
 

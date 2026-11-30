@@ -405,11 +405,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   // Broadcast active mode to the decoupled Bottom Floating Bar (show 🔄 החלף יום ONLY in parenting mode!)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    window.dispatchEvent(
-      new CustomEvent('smartshare:calendar_mode_change', {
-        detail: { isParenting: effectiveConfig.mode === 'parenting' },
-      })
-    );
+    const isParenting = effectiveConfig.mode === 'parenting';
+    const fire = () =>
+      window.dispatchEvent(
+        new CustomEvent('smartshare:calendar_mode_change', {
+          detail: { isParenting },
+        })
+      );
+    fire();
+    const t = window.setTimeout(fire, 60);
+    return () => window.clearTimeout(t);
   }, [effectiveConfig.mode]);
 
   // Subscribe to active host (standalone layer OR space) config + swaps
@@ -1298,9 +1303,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onUpdateEvent={handleUpdateCalendarEvent}
                 onDeleteEvent={handleDeleteCalendarEvent}
                 onToggleComplete={handleToggleEventCompleted}
-                onOpenSwapModal={(from) => {
+                onOpenSwapModal={() => {
+                  // Launch instant 2-tap Visual Swap Mode with this day pre-selected as Day #1!
+                  // (Complex date-range modal remains 1 tap away on the visual swap banner)
                   setShowDaySheet(false);
-                  setSwapModalState({ fromParent: from, initialDate: selectedDate });
+                  setResolution('month');
+                  setVisualSwapMode(true);
+                  setSwapFirstDate(selectedDate);
+                  setSwapSecondDate(null);
+                  showToast('🔄 יום 1 סומן! כעת לחץ בלוח על יום היעד להחלפה.');
                 }}
                 onNavigateDay={(delta) => shiftSelectedDateBy(delta)}
                 onQuickCustodyOverride={async (date, toParent) => {

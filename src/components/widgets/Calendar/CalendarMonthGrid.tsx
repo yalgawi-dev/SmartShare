@@ -274,10 +274,10 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 {hasActivity && <span style={{ fontSize: '0.58rem' }} title="חוג">🏅</span>}
               </div>
 
-              {/* Automatic Israeli / Jewish Holiday Pill */}
-              {israeliHoliday && (
+              {/* Automatic Israeli Holiday OR School Break Name Pill (never an unlabeled 🏖️ icon!) */}
+              {(israeliHoliday || resolutionDay?.activeSchoolBreak) && (
                 <div
-                  title={israeliHoliday.name}
+                  title={israeliHoliday ? israeliHoliday.name : resolutionDay?.activeSchoolBreak?.title}
                   style={{
                     width: '100%',
                     boxSizing: 'border-box',
@@ -295,7 +295,9 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                     textAlign: 'right',
                   }}
                 >
-                  {israeliHoliday.icon} {israeliHoliday.name}
+                  {israeliHoliday
+                    ? `${israeliHoliday.icon} ${israeliHoliday.name}`
+                    : `🏖️ ${resolutionDay?.activeSchoolBreak?.title}`}
                 </div>
               )}
 
