@@ -1,0 +1,115 @@
+/**
+ * Unified Contract Ledger Types (Phase B — ADR-018 / ADR-020).
+ * Single Source of Truth supporting:
+ * - 'vendor' (קבלן / ספק — expense)
+ * - 'client' (לקוח / מזמין — income)
+ * - 'rental' (שכירות דירה / נכס — bidirectional: Landlord = income, Tenant = expense)
+ */
+
+export type ContractLedgerProfile = 'vendor' | 'client' | 'rental';
+export type ContractLedgerDirection = 'expense' | 'income';
+export type ContractPaymentMethod = 'transfer' | 'cash' | 'check' | 'bit' | 'credit';
+export type UtilityBillType = 'arnona' | 'electricity' | 'water' | 'vaad' | 'gas' | 'other';
+
+export interface ContractAttachmentItem {
+  id: string;
+  kind: 'contract' | 'entry_video' | 'check' | 'utility' | 'other';
+  title: string;
+  url: string;
+  thumbnailUrl?: string;
+  mimeType?: string;
+  fileSize?: number;
+  utilityType?: UtilityBillType;
+  periodLabel?: string; // e.g., "ינואר–פברואר 2026"
+  amount?: number;
+  uploadedBy: string;
+  uploadedByName: string;
+  uploadedAt: string;
+}
+
+export interface ContractMilestone {
+  id: string;
+  title: string;
+  percent?: number;
+  amount: number;
+  dueDate?: string; // YYYY-MM-DD (connects to Calendar & Phase C Gantt!)
+  paidAmount: number;
+  status: 'pending' | 'partial' | 'paid';
+  reminderLoggedToCalendar?: boolean;
+  notes?: string;
+}
+
+/**
+ * Invoice / Payment Request submitted by Vendor (or Manager).
+ * NEVER counted in the main Partner Settlement until actually paid by a Space Partner!
+ */
+export interface ContractInvoiceClaim {
+  id: string;
+  title: string;
+  amount: number;
+  paidAmount: number;
+  date: string; // YYYY-MM-DD
+  attachmentUrl?: string;
+  invoiceNumber?: string;
+  milestoneId?: string;
+  status: 'open' | 'partial' | 'paid';
+  submittedBy: string;
+  submittedByName: string;
+  notes?: string;
+  createdAt: string;
+}
+
+/**
+ * Actual Payment executed by a Space Partner (or received from Client/Tenant).
+ * Rolls up automatically to the main Partner Settlement (if syncToMainFinance is true)
+ * and logs to the Space Calendar. Carries independent Counterparty Receipt Confirmation.
+ */
+export interface ContractPaymentRecord {
+  id: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  method: ContractPaymentMethod;
+  payerId: string;
+  payerName: string;
+  attachmentUrl?: string;
+  claimId?: string;
+  milestoneId?: string;
+  note?: string;
+  /** Independent confirmation by the external counterparty (protects cash/advances!) */
+  counterpartyConfirmedAt?: string;
+  counterpartyConfirmedByName?: string;
+  /** Idempotent link to the rolled-up Invoice in Space's main Finance ledger */
+  rolledUpInvoiceId?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ContractLedger {
+  id: string;
+  spaceId: string;
+  title: string;
+  counterpartyName: string;
+  counterpartyPhone?: string;
+  profile: ContractLedgerProfile;
+  direction: ContractLedgerDirection;
+  /** Agreed base contract total (₪) */
+  contractAmount: number;
+  /** Approved extras / variations (₪) */
+  extrasAmount: number;
+  /** Whether actual payments automatically roll up into the Space's main Finance ledger */
+  syncToMainFinance: boolean;
+  /** Signed contract PDF/image URL (visible to both sides) */
+  contractUrl?: string;
+  /** Move-in / inspection video URL (compressed via Firebase FFmpeg!) */
+  entryVideoUrl?: string;
+  entryVideoThumbUrl?: string;
+  attachments: ContractAttachmentItem[];
+  milestones: ContractMilestone[];
+  claims: ContractInvoiceClaim[];
+  payments: ContractPaymentRecord[];
+  /** Dedicated invite code for isolated Counterparty View (Phase B.2) */
+  inviteCode: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt?: string;
+}

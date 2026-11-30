@@ -65,6 +65,9 @@ export interface Invoice {
     documentType?: string;
   invoiceNumber?: string;
   sharesSnapshot?: Record<string, number>;
+  /** Idempotent rollup link back to a Contract Sub-Ledger payment (ADR-020) */
+  linkedContractLedgerId?: string;
+  linkedContractPaymentId?: string;
   /** All pages of a multi-page attachment (attachmentUrl is always the first page). */
   attachmentPages?: string[];
   /** Optional raw original PDF URL (preserved for digitally signed or vector original invoices) */
@@ -255,6 +258,8 @@ export interface SpaceSettings {
   sharedExpensesOnly?: boolean;
   disableSettlements?: boolean;
   monthlyRollingDefault?: boolean;
+  /** Enables the decoupled Vendors, Clients & Rental Sub-Ledgers tab inside Finance (OFF by default) */
+  enableContractLedgers?: boolean;
   announcementText?: string;
   announcementEnabled?: boolean;
   announcementId?: string;

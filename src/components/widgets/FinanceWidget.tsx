@@ -18,6 +18,7 @@ import { parseFormattedAmount } from '../../utils/numberFormat';
 import { FinanceTransactions } from './Finance/FinanceTransactions';
 import { FinanceAddExpenseForm } from './Finance/FinanceAddExpenseForm';
 import { FinanceTransferModal } from './Finance/FinanceTransferModal';
+import { ContractLedgersHub } from './Finance/Contracts/ContractLedgersHub';
 import { isCashboxEnabled, createVirtualTreasury } from './Cashbox/CashboxEngine';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { shareDocument } from '@/utils/documentUtils';
@@ -96,6 +97,8 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
   }));
 
   const [filter, setFilter] = useState<'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt'>('all');
+  const [financeViewMode, setFinanceViewMode] = useState<'partners' | 'contracts'>('partners');
+  const isContractLedgersEnabled = Boolean(space.settings?.enableContractLedgers);
   const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(null);
   
   const [retroInvoiceToEdit, setRetroInvoiceToEdit] = useState<any>(null);
@@ -894,7 +897,96 @@ const [isMounted, setIsMounted] = useState(false);
       
         {/* TABS - Handled by Bottom Nav Bar */}
         <div style={{ padding: '1.5rem', paddingTop: '0' }}>
-        
+          {isContractLedgersEnabled && (
+            <div
+              dir="rtl"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '0.35rem',
+                background: '#f1f5f9',
+                padding: '4px',
+                borderRadius: '13px',
+                border: '1px solid #e2e8f0',
+                marginBottom: '0.9rem',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setFinanceViewMode('partners')}
+                style={{
+                  border: 'none',
+                  borderRadius: '10px',
+                  padding: '0.5rem 0.4rem',
+                  background: financeViewMode === 'partners' ? '#ffffff' : 'transparent',
+                  color: financeViewMode === 'partners' ? '#0f172a' : '#64748b',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  boxShadow: financeViewMode === 'partners' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                🤝 התחשבנות שותפים
+              </button>
+              <button
+                type="button"
+                onClick={() => setFinanceViewMode('contracts')}
+                style={{
+                  border: 'none',
+                  borderRadius: '10px',
+                  padding: '0.5rem 0.4rem',
+                  background: financeViewMode === 'contracts' ? '#4f46e5' : 'transparent',
+                  color: financeViewMode === 'contracts' ? '#ffffff' : '#475569',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  boxShadow: financeViewMode === 'contracts' ? '0 2px 8px rgba(79,70,229,0.28)' : 'none',
+                }}
+              >
+                👷 ספקים, לקוחות ושכירות
+              </button>
+            </div>
+          )}
+
+          {isContractLedgersEnabled && financeViewMode === 'contracts' ? (
+            <ContractLedgersHub
+              space={space}
+              currentUser={user}
+              onRollupToMainFinance={async (payload) => {
+                // Idempotent guard: never roll up the same contract payment twice!
+                const alreadyRolled = (space.invoices || []).find(
+                  (inv: any) => inv?.linkedContractPaymentId === payload.linkedContractPaymentId
+                );
+                if (alreadyRolled) return alreadyRolled.id;
+
+                const sharesSnapshot = calculateCurrentSharesSnapshot(space);
+                const newInv: any = {
+                  amount: payload.amount,
+                  supplier: payload.supplier,
+                  payerId: payload.payerId,
+                  payerName: payload.payerName,
+                  date: payload.date,
+                  status: 'approved',
+                  note: payload.note,
+                  approvalsNeeded: 0,
+                  approvalsReceived: 1,
+                  approvedBy: [user?.id || payload.payerId],
+                  vatRate: space.settings?.defaultVatRate ?? 18,
+                  category: payload.category,
+                  hasAttachment: Boolean(payload.attachmentUrl),
+                  ...(payload.attachmentUrl ? { attachmentUrl: payload.attachmentUrl } : {}),
+                  sharesSnapshot,
+                  type: payload.type,
+                  linkedContractLedgerId: payload.linkedContractLedgerId,
+                  linkedContractPaymentId: payload.linkedContractPaymentId,
+                };
+                addInvoice(space.id, newInv);
+                recordTelemetryAction('invoiceCreate');
+                return payload.linkedContractPaymentId;
+              }}
+            />
+          ) : (
+          <>
           {activeTab === 'inbox' && (
             <FinanceInbox
               space={space}
@@ -954,6 +1046,8 @@ const [isMounted, setIsMounted] = useState(false);
             setPreviewImage={setPreviewImage}
           />
         )}
+          </>
+          )}
       </div>
 
       

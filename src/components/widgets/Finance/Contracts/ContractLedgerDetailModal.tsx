@@ -1,0 +1,1255 @@
+'use client';
+
+import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
+import { compressImage } from '@/utils/imageOptimizer';
+import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
+import UniversalViewerModal from '@/components/common/ViewerEngine/UniversalViewerModal';
+import {
+  addContractAttachment,
+  addContractClaim,
+  computeLedgerTotals,
+  confirmContractPaymentByCounterparty,
+  deleteContractLedger,
+  findCrossLedgerDuplicate,
+  logMilestoneRemindersToCalendar,
+  recordContractPayment,
+  updateContractLedger,
+} from '@/services/contractLedgerService';
+import type {
+  ContractLedger,
+  ContractMilestone,
+  ContractPaymentMethod,
+  UtilityBillType,
+} from '@/types/contractLedger';
+
+interface ContractLedgerDetailModalProps {
+  space: any;
+  ledger: ContractLedger;
+  allLedgers: ContractLedger[];
+  currentUser: any;
+  onRollupToMainFinance: (payload: {
+    amount: number;
+    supplier: string;
+    payerId: string;
+    payerName: string;
+    date: string;
+    category: string;
+    note: string;
+    attachmentUrl?: string;
+    type: 'expense' | 'income';
+    linkedContractLedgerId: string;
+    linkedContractPaymentId: string;
+  }) => Promise<string | void> | string | void;
+  onClose: () => void;
+}
+
+const METHOD_LABELS: Record<ContractPaymentMethod, string> = {
+  transfer: '🏦 העברה בנקאית',
+  cash: '💵 מזומן',
+  check: '🧾 צ׳ק',
+  bit: '📱 ביט / פייבוקס',
+  credit: '💳 אשראי',
+};
+
+const UTILITY_LABELS: Record<UtilityBillType, string> = {
+  arnona: '🏛️ ארנונה',
+  electricity: '⚡ חשמל',
+  water: '💧 מים',
+  vaad: '🏢 ועד בית',
+  gas: '🔥 גז',
+  other: '📄 אחר',
+};
+
+export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps> = ({
+  space,
+  ledger,
+  allLedgers,
+  currentUser,
+  onRollupToMainFinance,
+  onClose,
+}) => {
+  const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>('payments');
+  const [viewerDoc, setViewerDoc] = useState<{ url: string; title: string; type?: string; thumbnailUrl?: string } | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Add Claim (Invoice Request — NEVER rolls up until paid!)
+  const [showAddClaim, setShowAddClaim] = useState(false);
+  const [claimTitle, setClaimTitle] = useState('');
+  const [claimAmount, setClaimAmount] = useState('');
+  const [claimDate, setClaimDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [claimFile, setClaimFile] = useState<File | null>(null);
+  const [savingClaim, setSavingClaim] = useState(false);
+
+  // Record Actual Payment (rolls up to Main Finance + Calendar!)
+  const [showAddPayment, setShowAddPayment] = useState(false);
+  const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [payMethod, setPayMethod] = useState<ContractPaymentMethod>('transfer');
+  const [payPayerId, setPayPayerId] = useState<string>(currentUser?.id || 'me');
+  const [payNote, setPayNote] = useState('');
+  const [payClaimId, setPayClaimId] = useState<string | undefined>(undefined);
+  const [payMilestoneId, setPayMilestoneId] = useState<string | undefined>(undefined);
+  const [payFile, setPayFile] = useState<File | null>(null);
+  const [savingPay, setSavingPay] = useState(false);
+
+  // Add Milestone
+  const [showAddMilestone, setShowAddMilestone] = useState(false);
+  const [msTitle, setMsTitle] = useState('');
+  const [msAmount, setMsAmount] = useState('');
+  const [msDueDate, setMsDueDate] = useState('');
+
+  // Upload states (Docs / Video / Utility)
+  const [uploadStage, setUploadStage] = useState<string | null>(null);
+  const [uploadPercent, setUploadPercent] = useState<number>(0);
+  const [utilityType, setUtilityType] = useState<UtilityBillType>('arnona');
+  const [utilityPeriod, setUtilityPeriod] = useState('');
+  const [utilityAmount, setUtilityAmount] = useState('');
+
+  const contractInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const checkInputRef = useRef<HTMLInputElement>(null);
+  const utilityInputRef = useRef<HTMLInputElement>(null);
+
+  const totals = useMemo(() => computeLedgerTotals(ledger), [ledger]);
+  const actorName = currentUser?.realName || currentUser?.nickname || 'שותף';
+
+  const activeMembers = useMemo(() => {
+    const raw = (space?.members || []).filter(
+      (m: any) => m && m.userId && m.isActive !== false && m.status !== 'removed'
+    );
+    if (raw.length === 0 && currentUser?.id) {
+      return [{ userId: currentUser.id, name: actorName }];
+    }
+    return raw.map((m: any) => ({
+      userId: String(m.userId),
+      name: m.name || m.realName || 'שותף',
+    }));
+  }, [space?.members, currentUser?.id, actorName]);
+
+  // Live Cross-Ledger Duplicate Warning (Parent Main Finance <-> All Sub-Ledgers!)
+  const duplicateHit = useMemo(() => {
+    const amt = Number(payAmount);
+    if (!showAddPayment || !amt || amt <= 0) return null;
+    return findCrossLedgerDuplicate({
+      amount: amt,
+      date: payDate,
+      counterpartyName: ledger.counterpartyName,
+      mainInvoices: space?.invoices || [],
+      allLedgers,
+    });
+  }, [showAddPayment, payAmount, payDate, ledger.counterpartyName, space?.invoices, allLedgers]);
+
+  if (typeof document === 'undefined') return null;
+
+  const flash = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg((cur) => (cur === msg ? null : cur)), 3500);
+  };
+
+  const uploadBinaryAttachment = async (file: File, folderPrefix: string): Promise<{ url: string; thumbnailUrl?: string; size: number }> => {
+    if (isVideoFile(file)) {
+      const vid = await uploadAndCompressVideo(file, {
+        targetFolder: 'vault',
+        spaceId: space.id,
+        fileName: file.name,
+        onStage: (s) => setUploadStage(s),
+        onProgress: (p) => setUploadPercent(p),
+      });
+      return { url: vid.url, thumbnailUrl: vid.thumbnailUrl, size: vid.compressedBytes };
+    }
+    if (file.type.startsWith('image/')) {
+      setUploadStage('☁️ מכווץ ומעלה תמונה לענן...');
+      setUploadPercent(45);
+      const webp = await compressImage(file, 1600, 1600, 0.84);
+      const url = await uploadImageToStorage(webp, `${folderPrefix}/${Date.now()}.webp`, (p) => setUploadPercent(p));
+      return { url, thumbnailUrl: url, size: Math.round((webp.length * 3) / 4) };
+    }
+    setUploadStage('☁️ מעלה קובץ לענן...');
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'pdf';
+    const url = await uploadBlobToStorage(file, `${folderPrefix}/${Date.now()}.${ext}`, (p) => setUploadPercent(p), file.name);
+    return { url, size: file.size };
+  };
+
+  const handleSaveClaim = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimTitle.trim() || !(Number(claimAmount) > 0)) return;
+    setSavingClaim(true);
+    try {
+      let attachmentUrl: string | undefined = undefined;
+      if (claimFile) {
+        const up = await uploadBinaryAttachment(claimFile, `vault/${space.id}/contracts/${ledger.id}`);
+        attachmentUrl = up.url;
+      }
+      await addContractClaim(space.id, ledger, {
+        title: claimTitle.trim(),
+        amount: Number(claimAmount),
+        date: claimDate,
+        ...(attachmentUrl ? { attachmentUrl } : {}),
+        submittedBy: currentUser?.id || 'me',
+        submittedByName: actorName,
+      });
+      setClaimTitle('');
+      setClaimAmount('');
+      setClaimFile(null);
+      setShowAddClaim(false);
+      flash('⏳ דרישת התשלום נשמרה כפתוחה (לא נכנסה לראשי עד לתשלום בפועל)');
+    } finally {
+      setSavingClaim(false);
+      setUploadStage(null);
+      setUploadPercent(0);
+    }
+  };
+
+  const handleSavePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(payAmount);
+    if (!(amt > 0)) return;
+    if (duplicateHit) {
+      const ok = window.confirm(
+        `⚠️ אזהרת כפילות!\nנמצאה תנועה דומה בסך ${duplicateHit.amount.toLocaleString('he-IL')} ₪ (${duplicateHit.label}, תאריך ${duplicateHit.date}).\nלהמשיך ולרשום בכל זאת?`
+      );
+      if (!ok) return;
+    }
+
+    setSavingPay(true);
+    try {
+      let attachmentUrl: string | undefined = undefined;
+      if (payFile) {
+        const up = await uploadBinaryAttachment(payFile, `vault/${space.id}/contracts/${ledger.id}`);
+        attachmentUrl = up.url;
+      }
+      const chosenPayer = activeMembers.find((m: any) => m.userId === payPayerId);
+      await recordContractPayment({
+        spaceId: space.id,
+        ledger,
+        amount: amt,
+        date: payDate,
+        method: payMethod,
+        payerId: chosenPayer?.userId || currentUser?.id || 'me',
+        payerName: chosenPayer?.name || actorName,
+        actorId: currentUser?.id || 'me',
+        attachmentUrl,
+        claimId: payClaimId,
+        milestoneId: payMilestoneId,
+        note: payNote,
+        onRollupToMainFinance,
+      });
+      setPayAmount('');
+      setPayNote('');
+      setPayFile(null);
+      setPayClaimId(undefined);
+      setPayMilestoneId(undefined);
+      setShowAddPayment(false);
+      flash(
+        ledger.syncToMainFinance
+          ? '✅ התשלום תועד, ירד מהיתרה וגולגל אוטומטית להתחשבנות הראשית וליומן!'
+          : '✅ התשלום תועד וירד מהיתרה!'
+      );
+    } finally {
+      setSavingPay(false);
+      setUploadStage(null);
+      setUploadPercent(0);
+    }
+  };
+
+  const handleQuickPayClaim = (claimId: string, remainingAmt: number, title: string) => {
+    setPayClaimId(claimId);
+    setPayMilestoneId(undefined);
+    setPayAmount(String(remainingAmt));
+    setPayNote(`תשלום עבור: ${title}`);
+    setShowAddClaim(false);
+    setShowAddPayment(true);
+  };
+
+  const handleQuickPayMilestone = (ms: ContractMilestone) => {
+    const rem = Math.max(0, Number(ms.amount) - (Number(ms.paidAmount) || 0));
+    setPayMilestoneId(ms.id);
+    setPayClaimId(undefined);
+    setPayAmount(String(rem || ms.amount));
+    setPayNote(`שלב: ${ms.title}`);
+    setInnerTab('payments');
+    setShowAddPayment(true);
+  };
+
+  const handleAddMilestoneSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!msTitle.trim() || !(Number(msAmount) > 0)) return;
+    const nextMs: ContractMilestone = {
+      id: `ms_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      title: msTitle.trim(),
+      amount: Number(msAmount),
+      dueDate: msDueDate || undefined,
+      paidAmount: 0,
+      status: 'pending',
+    };
+    await updateContractLedger(space.id, ledger.id, {
+      milestones: [...(ledger.milestones || []), nextMs],
+    });
+    setMsTitle('');
+    setMsAmount('');
+    setMsDueDate('');
+    setShowAddMilestone(false);
+    flash('🏁 שלב התשלום נוסף בהצלחה!');
+  };
+
+  const handleSyncReminders = async () => {
+    const count = await logMilestoneRemindersToCalendar({
+      spaceId: space.id,
+      ledger,
+      actorId: currentUser?.id || 'me',
+      actorName,
+    });
+    if (count > 0) {
+      flash(`🔔 נוספו ${count} תזכורות (יום לפני כל מועד תשלום) ליומן המרחב!`);
+    } else {
+      flash('ℹ️ לכל השלבים עם תאריך כבר קיימת תזכורת ביומן (או שכולם שולמו).');
+    }
+  };
+
+  const handleDirectUpload = async (
+    file: File | undefined,
+    kind: 'contract' | 'entry_video' | 'check' | 'utility'
+  ) => {
+    if (!file) return;
+    try {
+      const up = await uploadBinaryAttachment(file, `vault/${space.id}/contracts/${ledger.id}`);
+      const defaultTitle =
+        kind === 'contract'
+          ? 'הסכם חתום'
+          : kind === 'entry_video'
+            ? 'סרטון מצב הנכס בכניסה'
+            : kind === 'check'
+              ? `צילום צ׳ק / ביטחון (${file.name})`
+              : `${UTILITY_LABELS[utilityType]}${utilityPeriod ? ` — ${utilityPeriod}` : ''}`;
+
+      await addContractAttachment(space.id, ledger, {
+        kind,
+        title: defaultTitle,
+        url: up.url,
+        thumbnailUrl: up.thumbnailUrl,
+        mimeType: file.type,
+        fileSize: up.size,
+        ...(kind === 'utility' ? { utilityType, periodLabel: utilityPeriod || undefined, amount: Number(utilityAmount) || undefined } : {}),
+        uploadedBy: currentUser?.id || 'me',
+        uploadedByName: actorName,
+      });
+
+      if (kind === 'utility') {
+        setUtilityPeriod('');
+        setUtilityAmount('');
+      }
+      flash(`✅ "${defaultTitle}" נשמר בהצלחה בענן!`);
+    } catch (err: any) {
+      alert(err?.message || 'שגיאה בהעלאת הקובץ');
+    } finally {
+      setTimeout(() => {
+        setUploadStage(null);
+        setUploadPercent(0);
+      }, 900);
+    }
+  };
+
+  const handleEditExtras = async () => {
+    const val = window.prompt(
+      'הזן סכום תוספות / חריגים מאושרים (₪) מעבר להסכם המקורי:',
+      String(ledger.extrasAmount || 0)
+    );
+    if (val === null) return;
+    const num = Number(val);
+    if (Number.isNaN(num) || num < 0) return;
+    await updateContractLedger(space.id, ledger.id, { extrasAmount: num });
+    flash('✅ סכום החריגים עודכן.');
+  };
+
+  const regularAttachments = (ledger.attachments || []).filter((a) => a.kind !== 'utility');
+  const utilityAttachments = (ledger.attachments || []).filter((a) => a.kind === 'utility');
+
+  return createPortal(
+    <>
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 999998,
+          background: 'rgba(15, 23, 42, 0.62)',
+          backdropFilter: 'blur(3px)',
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'center',
+          padding: '0.5rem',
+        }}
+        onClick={onClose}
+      >
+        <div
+          dir="rtl"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            width: '100%',
+            maxWidth: '560px',
+            maxHeight: '92dvh',
+            background: '#ffffff',
+            borderRadius: '22px',
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 24px 60px rgba(15, 23, 42, 0.36)',
+          }}
+        >
+          {/* Top Header & Financial Balance Summary */}
+          <div
+            style={{
+              padding: '0.9rem 1.05rem',
+              background:
+                ledger.direction === 'income'
+                  ? 'linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%)'
+                  : 'linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%)',
+              borderBottom: '1px solid #e2e8f0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.6rem',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0f172a' }}>
+                    {ledger.profile === 'rental' ? '🏠' : ledger.profile === 'client' ? '💼' : '👷'} {ledger.title}
+                  </h3>
+                  <span
+                    style={{
+                      fontSize: '0.67rem',
+                      fontWeight: 800,
+                      padding: '2px 7px',
+                      borderRadius: '999px',
+                      background: ledger.direction === 'income' ? '#dcfce7' : '#dbeafe',
+                      color: ledger.direction === 'income' ? '#065f46' : '#1e40af',
+                    }}
+                  >
+                    {ledger.direction === 'income' ? '💰 כסף נכנס' : '💸 כסף יוצא'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#475569', fontWeight: 700, marginTop: '2px' }}>
+                  {ledger.counterpartyName}
+                  {ledger.counterpartyPhone ? ` • 📞 ${ledger.counterpartyPhone}` : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                style={{
+                  border: 'none',
+                  background: '#ffffff',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  cursor: 'pointer',
+                  fontWeight: 900,
+                  color: '#475569',
+                  boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Balance Strip */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
+              <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>סה״כ הסכם</div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>
+                  {totals.totalContract.toLocaleString('he-IL')} ₪
+                </div>
+                <button
+                  type="button"
+                  onClick={handleEditExtras}
+                  style={{ border: 'none', background: 'transparent', padding: 0, fontSize: '0.64rem', color: '#4f46e5', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {ledger.extrasAmount > 0 ? `+ חריגים: ${ledger.extrasAmount.toLocaleString('he-IL')} ₪ ✏️` : '+ הוסף חריגים'}
+                </button>
+              </div>
+              <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>
+                  {ledger.direction === 'income' ? 'התקבל בפועל' : 'שולם בפועל'}
+                </div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#059669' }}>
+                  {totals.totalPaid.toLocaleString('he-IL')} ₪
+                </div>
+                <div style={{ fontSize: '0.64rem', color: '#64748b', fontWeight: 700 }}>{totals.percentPaid}% מההסכם</div>
+              </div>
+              <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>יתרה פתוחה</div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: totals.overBudget > 0 ? '#dc2626' : '#1e293b' }}>
+                  {totals.overBudget > 0
+                    ? `חריגה ${totals.overBudget.toLocaleString('he-IL')} ₪`
+                    : `${totals.remaining.toLocaleString('he-IL')} ₪`}
+                </div>
+                {totals.openClaimsCount > 0 && (
+                  <div style={{ fontSize: '0.64rem', color: '#d97706', fontWeight: 800 }}>
+                    ⏳ {totals.openClaimsCount} דרישות פתוחות
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Progress Bar + Quick View Pills for Signed Contract & Move-In Video */}
+            <div style={{ height: '8px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${totals.percentPaid}%`,
+                  height: '100%',
+                  background: totals.overBudget > 0 ? '#dc2626' : 'linear-gradient(90deg, #10b981, #059669)',
+                  transition: 'width 0.3s ease',
+                }}
+              />
+            </div>
+
+            {(ledger.contractUrl || ledger.entryVideoUrl) && (
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {ledger.contractUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setViewerDoc({ url: ledger.contractUrl!, title: `הסכם — ${ledger.title}` })}
+                    style={{
+                      border: '1px solid #c7d2fe',
+                      background: '#ffffff',
+                      color: '#3730a3',
+                      borderRadius: '8px',
+                      padding: '3px 9px',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    📄 צפה בהסכם החתום
+                  </button>
+                )}
+                {ledger.entryVideoUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setViewerDoc({
+                        url: ledger.entryVideoUrl!,
+                        title: `סרטון כניסה — ${ledger.title}`,
+                        type: 'video',
+                        thumbnailUrl: ledger.entryVideoThumbUrl,
+                      })
+                    }
+                    style={{
+                      border: '1px solid #f0abfc',
+                      background: '#fae8ff',
+                      color: '#86198f',
+                      borderRadius: '8px',
+                      padding: '3px 9px',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🎬 צפה בסרטון כניסה
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Inner 4 Tabs */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: ledger.profile === 'rental' ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
+              gap: '4px',
+              padding: '0.45rem 0.7rem',
+              background: '#f8fafc',
+              borderBottom: '1px solid #e2e8f0',
+            }}
+          >
+            {[
+              { id: 'payments' as const, label: `💳 תשלומים (${ledger.payments.length})` },
+              { id: 'milestones' as const, label: `🏁 שלבים (${ledger.milestones.length})` },
+              { id: 'docs' as const, label: `📄 הסכם/וידאו (${regularAttachments.length})` },
+              ...(ledger.profile === 'rental'
+                ? [{ id: 'utilities' as const, label: `⚡ חשבונות (${utilityAttachments.length})` }]
+                : []),
+            ].map((t) => {
+              const active = innerTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setInnerTab(t.id)}
+                  style={{
+                    border: 'none',
+                    borderRadius: '9px',
+                    padding: '0.45rem 0.25rem',
+                    background: active ? '#4f46e5' : 'transparent',
+                    color: active ? '#ffffff' : '#475569',
+                    fontSize: '0.71rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Upload / Status Banner */}
+          {uploadStage && (
+            <div style={{ padding: '0.55rem 0.9rem', background: '#eef2ff', borderBottom: '1px solid #c7d2fe' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: '#3730a3' }}>
+                <span>{uploadStage}</span>
+                <span>{uploadPercent}%</span>
+              </div>
+              <div style={{ height: '5px', background: '#dbeafe', borderRadius: '999px', marginTop: '4px', overflow: 'hidden' }}>
+                <div style={{ width: `${uploadPercent}%`, height: '100%', background: '#4f46e5', transition: 'width 0.25s' }} />
+              </div>
+            </div>
+          )}
+
+          {statusMsg && (
+            <div style={{ padding: '0.5rem 0.9rem', background: '#ecfdf5', color: '#065f46', fontSize: '0.77rem', fontWeight: 800, borderBottom: '1px solid #a7f3d0' }}>
+              {statusMsg}
+            </div>
+          )}
+
+          {/* Scrollable Tab Body */}
+          <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {/* TAB 1: CLAIMS & PAYMENTS */}
+            {innerTab === 'payments' && (
+              <>
+                {/* Action Buttons */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddPayment((v) => !v);
+                      setShowAddClaim(false);
+                      setPayClaimId(undefined);
+                      setPayMilestoneId(undefined);
+                    }}
+                    style={{
+                      padding: '0.55rem',
+                      borderRadius: '11px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #059669, #10b981)',
+                      color: '#ffffff',
+                      fontSize: '0.79rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {ledger.direction === 'income' ? '💰 + תעד קבלת תשלום' : '✅ + תעד תשלום בפועל'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddClaim((v) => !v);
+                      setShowAddPayment(false);
+                    }}
+                    style={{
+                      padding: '0.55rem',
+                      borderRadius: '11px',
+                      border: '1.5px solid #f59e0b',
+                      background: '#fffbeb',
+                      color: '#92400e',
+                      fontSize: '0.79rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ⏳ + דרישת תשלום / חשבונית
+                  </button>
+                </div>
+
+                {/* Inline Add Claim Form */}
+                {showAddClaim && (
+                  <form
+                    onSubmit={handleSaveClaim}
+                    style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                  >
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#92400e' }}>
+                      ⏳ העלאת חשבונית / דרישת תשלום (לא נכנס לראשי עד שתשולם בפועל!)
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      placeholder="תיאור (למשל: חשבון חלקי #2, יציקת תקרה)..."
+                      value={claimTitle}
+                      onChange={(e) => setClaimTitle(e.target.value)}
+                      style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.82rem' }}
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        placeholder="סכום (₪)"
+                        value={claimAmount}
+                        onChange={(e) => setClaimAmount(e.target.value)}
+                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.82rem' }}
+                      />
+                      <input
+                        type="date"
+                        value={claimDate}
+                        onChange={(e) => setClaimDate(e.target.value)}
+                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.8rem' }}
+                      />
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf,.pdf"
+                      onChange={(e) => setClaimFile(e.target.files?.[0] || null)}
+                      style={{ fontSize: '0.75rem' }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingClaim}
+                      style={{ padding: '0.5rem', borderRadius: '9px', border: 'none', background: '#d97706', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      {savingClaim ? 'שומר...' : 'שמור כחשבונית פתוחה'}
+                    </button>
+                  </form>
+                )}
+
+                {/* Inline Record Actual Payment Form */}
+                {showAddPayment && (
+                  <form
+                    onSubmit={handleSavePayment}
+                    style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                  >
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#065f46' }}>
+                      {payClaimId
+                        ? '✅ תשלום עבור דרישה פתוחה (מלא או חלקי — יגלגל לראשי וליומן)'
+                        : '✅ תיעוד תשלום בפועל (יורד מהיתרה ומגלגל לראשי וליומן)'}
+                    </div>
+
+                    {duplicateHit && (
+                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '0.45rem 0.6rem', fontSize: '0.73rem', color: '#991b1b', fontWeight: 800 }}>
+                        ⚠️ אזהרת כפילות: נמצא תשלום זהה של {duplicateHit.amount.toLocaleString('he-IL')} ₪ ב-{duplicateHit.label} ({duplicateHit.date})!
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        placeholder="סכום ששולם בפועל (₪)"
+                        value={payAmount}
+                        onChange={(e) => setPayAmount(e.target.value)}
+                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.84rem', fontWeight: 800 }}
+                      />
+                      <input
+                        type="date"
+                        value={payDate}
+                        onChange={(e) => setPayDate(e.target.value)}
+                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.8rem' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                      <select
+                        value={payMethod}
+                        onChange={(e) => setPayMethod(e.target.value as ContractPaymentMethod)}
+                        style={{ padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff' }}
+                      >
+                        {(Object.keys(METHOD_LABELS) as ContractPaymentMethod[]).map((m) => (
+                          <option key={m} value={m}>
+                            {METHOD_LABELS[m]}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={payPayerId}
+                        onChange={(e) => setPayPayerId(e.target.value)}
+                        style={{ padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff' }}
+                      >
+                        {activeMembers.map((m: any) => (
+                          <option key={m.userId} value={m.userId}>
+                            {ledger.direction === 'income' ? `קיבל: ${m.name}` : `שילם: ${m.name}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      placeholder="הערה / מספר צ׳ק / אסמכתא..."
+                      value={payNote}
+                      onChange={(e) => setPayNote(e.target.value)}
+                      style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.8rem' }}
+                    />
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf,.pdf"
+                      onChange={(e) => setPayFile(e.target.files?.[0] || null)}
+                      style={{ fontSize: '0.74rem' }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingPay}
+                      style={{ padding: '0.55rem', borderRadius: '9px', border: 'none', background: '#059669', color: '#fff', fontWeight: 900, cursor: 'pointer' }}
+                    >
+                      {savingPay ? 'מתעד ומסנכרן...' : '✓ אשר ושמור תשלום בפועל'}
+                    </button>
+                  </form>
+                )}
+
+                {/* Open Claims Section */}
+                {(ledger.claims || []).filter((c) => c.status !== 'paid').length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#92400e' }}>
+                      ⏳ חשבוניות ודרישות פתוחות לתשלום (עדיין לא שולמו ולא בראשי):
+                    </div>
+                    {(ledger.claims || [])
+                      .filter((c) => c.status !== 'paid')
+                      .map((c) => {
+                        const rem = Math.max(0, Number(c.amount) - (Number(c.paidAmount) || 0));
+                        return (
+                          <div
+                            key={c.id}
+                            style={{
+                              background: '#fffbeb',
+                              border: '1px solid #fde68a',
+                              borderRadius: '11px',
+                              padding: '0.6rem 0.75rem',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '0.5rem',
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>{c.title}</div>
+                              <div style={{ fontSize: '0.72rem', color: '#92400e', fontWeight: 700 }}>
+                                {c.status === 'partial'
+                                  ? `🟠 שולם ${c.paidAmount.toLocaleString('he-IL')} ₪ מתוך ${c.amount.toLocaleString('he-IL')} ₪ (נותר ${rem.toLocaleString('he-IL')} ₪)`
+                                  : `סכום: ${c.amount.toLocaleString('he-IL')} ₪ • ${c.date}`}
+                              </div>
+                              {c.attachmentUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setViewerDoc({ url: c.attachmentUrl!, title: c.title })}
+                                  style={{ border: 'none', background: 'transparent', padding: 0, marginTop: '2px', fontSize: '0.7rem', color: '#2563eb', fontWeight: 800, cursor: 'pointer' }}
+                                >
+                                  🧾 צפה בחשבונית
+                                </button>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleQuickPayClaim(c.id, rem, c.title)}
+                              style={{
+                                border: 'none',
+                                borderRadius: '9px',
+                                padding: '0.4rem 0.65rem',
+                                background: '#059669',
+                                color: '#fff',
+                                fontSize: '0.73rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              ✅ שלם ({rem.toLocaleString('he-IL')} ₪)
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+
+                {/* Executed Payments History */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#1e293b' }}>
+                    📋 היסטוריית תשלומים בפועל ({ledger.payments.length}):
+                  </div>
+                  {ledger.payments.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '1.2rem', color: '#94a3b8', fontSize: '0.8rem', background: '#f8fafc', borderRadius: '12px' }}>
+                      עדיין לא נרשמו תשלומים בפועל בכרטיסייה זו.
+                    </div>
+                  ) : (
+                    ledger.payments.map((p) => (
+                      <div
+                        key={p.id}
+                        style={{
+                          background: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '11px',
+                          padding: '0.6rem 0.75rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.3rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#059669' }}>
+                            {Number(p.amount).toLocaleString('he-IL')} ₪
+                          </span>
+                          <span style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700 }}>
+                            {p.date} • {METHOD_LABELS[p.method]}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: '#334155', fontWeight: 600 }}>
+                          {ledger.direction === 'income' ? 'קיבל' : 'שילם'}: <strong>{p.payerName}</strong>
+                          {p.note ? ` • ${p.note}` : ''}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', marginTop: '2px' }}>
+                          {p.counterpartyConfirmedAt ? (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#047857', background: '#ecfdf5', padding: '2px 7px', borderRadius: '999px' }}>
+                              ✅ אושר קבלה ע״י {p.counterpartyConfirmedByName || ledger.counterpartyName}
+                            </span>
+                          ) : (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                              <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#92400e', background: '#fef3c7', padding: '2px 7px', borderRadius: '999px' }}>
+                                🟡 ממתין לאישור קבלה מ-{ledger.counterpartyName}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void confirmContractPaymentByCounterparty(space.id, ledger, p.id, ledger.counterpartyName)}
+                                style={{ border: '1px solid #cbd5e1', background: '#fff', borderRadius: '6px', padding: '1px 6px', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer', color: '#334155' }}
+                              >
+                                ✓ סמן שאושר
+                              </button>
+                            </div>
+                          )}
+                          {p.attachmentUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setViewerDoc({ url: p.attachmentUrl!, title: `אסמכתא — ${p.amount} ₪` })}
+                              style={{ border: 'none', background: 'transparent', padding: 0, fontSize: '0.7rem', color: '#2563eb', fontWeight: 800, cursor: 'pointer' }}
+                            >
+                              🧾 צפה בקבלה
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* TAB 2: MILESTONES & PAYMENT SCHEDULE */}
+            {innerTab === 'milestones' && (
+              <>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddMilestone((v) => !v)}
+                    style={{
+                      flex: 1,
+                      padding: '0.52rem',
+                      borderRadius: '10px',
+                      border: '1.5px dashed #4f46e5',
+                      background: '#eef2ff',
+                      color: '#3730a3',
+                      fontSize: '0.78rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ➕ הוסף שלב תשלום
+                  </button>
+                  {(ledger.milestones || []).some((m) => m.dueDate && m.status !== 'paid' && !m.reminderLoggedToCalendar) && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSyncReminders()}
+                      style={{
+                        flex: 1,
+                        padding: '0.52rem',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: '#0f172a',
+                        color: '#ffffff',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🔔 שלח תזכורות יום לפני ליומן
+                    </button>
+                  )}
+                </div>
+
+                {showAddMilestone && (
+                  <form
+                    onSubmit={handleAddMilestoneSubmit}
+                    style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
+                  >
+                    <input
+                      type="text"
+                      required
+                      placeholder="שם השלב (למשל: סיום שלד, מקדמה בחתימה, שכ״ד חודש 1)..."
+                      value={msTitle}
+                      onChange={(e) => setMsTitle(e.target.value)}
+                      style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        placeholder="סכום (₪)"
+                        value={msAmount}
+                        onChange={(e) => setMsAmount(e.target.value)}
+                        style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                      />
+                      <input
+                        type="date"
+                        value={msDueDate}
+                        onChange={(e) => setMsDueDate(e.target.value)}
+                        style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                      />
+                    </div>
+                    <button type="submit" style={{ padding: '0.48rem', borderRadius: '8px', border: 'none', background: '#4f46e5', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
+                      ✓ שמור שלב
+                    </button>
+                  </form>
+                )}
+
+                {ledger.milestones.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '1.25rem', color: '#94a3b8', fontSize: '0.8rem', background: '#f8fafc', borderRadius: '12px' }}>
+                    לא הוגדרו שלבי תשלום עדיין — הוסף שלבים לפי ההסכם כדי לעקוב אחרי כל אבן דרך.
+                  </div>
+                ) : (
+                  ledger.milestones.map((ms) => {
+                    const pct = ms.amount > 0 ? Math.min(100, Math.round(((ms.paidAmount || 0) / ms.amount) * 100)) : 0;
+                    return (
+                      <div
+                        key={ms.id}
+                        style={{
+                          background: ms.status === 'paid' ? '#f0fdf4' : '#ffffff',
+                          border: ms.status === 'paid' ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                          borderRadius: '11px',
+                          padding: '0.6rem 0.75rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.32rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                          <div>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>
+                              {ms.status === 'paid' ? '✅' : ms.status === 'partial' ? '🟠' : '⬜'} {ms.title}
+                            </div>
+                            <div style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700 }}>
+                              {Number(ms.paidAmount || 0).toLocaleString('he-IL')} / {Number(ms.amount).toLocaleString('he-IL')} ₪
+                              {ms.dueDate ? ` • יעד: ${ms.dueDate.split('-').reverse().join('.')}` : ''}
+                              {ms.reminderLoggedToCalendar ? ' • 🔔 ביומן' : ''}
+                            </div>
+                          </div>
+                          {ms.status !== 'paid' && (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickPayMilestone(ms)}
+                              style={{ border: 'none', borderRadius: '8px', padding: '0.35rem 0.6rem', background: '#059669', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                            >
+                              💳 שלם
+                            </button>
+                          )}
+                        </div>
+                        <div style={{ height: '5px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                          <div style={{ width: `${pct}%`, height: '100%', background: '#10b981' }} />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </>
+            )}
+
+            {/* TAB 3: CONTRACT PDF, MOVE-IN VIDEO (Firebase FFmpeg!), CHECKS */}
+            {innerTab === 'docs' && (
+              <>
+                <input ref={contractInputRef} type="file" accept="application/pdf,.pdf,image/*" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'contract'); e.target.value = ''; }} />
+                <input ref={videoInputRef} type="file" accept="video/*,.mp4,.mov,.webm,.m4v" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'entry_video'); e.target.value = ''; }} />
+                <input ref={checkInputRef} type="file" accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'check'); e.target.value = ''; }} />
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => contractInputRef.current?.click()}
+                    style={{ padding: '0.6rem 0.35rem', borderRadius: '11px', border: '1.5px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    📄 העלה הסכם חתום
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    style={{ padding: '0.6rem 0.35rem', borderRadius: '11px', border: '1.5px solid #f0abfc', background: '#fae8ff', color: '#86198f', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    🎬 סרטון כניסה (HD דחוס)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => checkInputRef.current?.click()}
+                    style={{ padding: '0.6rem 0.35rem', borderRadius: '11px', border: '1.5px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    🧾 צילום צ׳קים / מסמך
+                  </button>
+                </div>
+
+                {regularAttachments.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '1.25rem', color: '#94a3b8', fontSize: '0.8rem', background: '#f8fafc', borderRadius: '12px' }}>
+                    העלה כאן את ההסכם החתום, סרטון מצב הנכס בכניסה (נדחס אוטומטית בענן Firebase) וצילומי צ׳קים וביטחונות.
+                  </div>
+                ) : (
+                  regularAttachments.map((att) => (
+                    <div
+                      key={att.id}
+                      onClick={() =>
+                        setViewerDoc({
+                          url: att.url,
+                          title: att.title,
+                          type: att.kind === 'entry_video' ? 'video' : undefined,
+                          thumbnailUrl: att.thumbnailUrl,
+                        })
+                      }
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '11px',
+                        border: '1px solid #e2e8f0',
+                        background: '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                        <span style={{ fontSize: '1.25rem' }}>
+                          {att.kind === 'entry_video' ? '🎬' : att.kind === 'contract' ? '📄' : '🧾'}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>{att.title}</div>
+                          <div style={{ fontSize: '0.69rem', color: '#64748b' }}>
+                            הועלה ע״י {att.uploadedByName} • {new Date(att.uploadedAt).toLocaleDateString('he-IL')}
+                          </div>
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#4f46e5' }}>צפה ↗</span>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+
+            {/* TAB 4: RENTAL UTILITY BILLS (Arnona, Electricity, Water, Vaad Bayit) */}
+            {innerTab === 'utilities' && (
+              <>
+                <input ref={utilityInputRef} type="file" accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'utility'); e.target.value = ''; }} />
+                <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
+                    ⚡ צרף אישור תשלום חשבון שוטף (מעקב היעדר חובות)
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem' }}>
+                    <select
+                      value={utilityType}
+                      onChange={(e) => setUtilityType(e.target.value as UtilityBillType)}
+                      style={{ padding: '0.45rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.76rem', background: '#fff' }}
+                    >
+                      {(Object.keys(UTILITY_LABELS) as UtilityBillType[]).map((u) => (
+                        <option key={u} value={u}>
+                          {UTILITY_LABELS[u]}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="תקופה (למשל ינו-פבר)"
+                      value={utilityPeriod}
+                      onChange={(e) => setUtilityPeriod(e.target.value)}
+                      style={{ padding: '0.45rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.76rem' }}
+                    />
+                    <input
+                      type="number"
+                      placeholder="סכום (₪)"
+                      value={utilityAmount}
+                      onChange={(e) => setUtilityAmount(e.target.value)}
+                      style={{ padding: '0.45rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.76rem' }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => utilityInputRef.current?.click()}
+                    style={{ padding: '0.5rem', borderRadius: '9px', border: 'none', background: '#2563eb', color: '#fff', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    📎 העלה קבלת תשלום
+                  </button>
+                </div>
+
+                {utilityAttachments.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '1.1rem', color: '#94a3b8', fontSize: '0.8rem', background: '#f8fafc', borderRadius: '12px' }}>
+                    עדיין לא הועלו קבלות ארנונה, חשמל, מים או ועד בית.
+                  </div>
+                ) : (
+                  utilityAttachments.map((att) => (
+                    <div
+                      key={att.id}
+                      onClick={() => setViewerDoc({ url: att.url, title: att.title })}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '10px',
+                        border: '1px solid #e2e8f0',
+                        background: '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>{att.title}</div>
+                        <div style={{ fontSize: '0.69rem', color: '#64748b' }}>
+                          {att.amount ? `${att.amount.toLocaleString('he-IL')} ₪ • ` : ''}
+                          {new Date(att.uploadedAt).toLocaleDateString('he-IL')}
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>✅ שולם ↗</span>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div style={{ padding: '0.6rem 1rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={async () => {
+                if (window.confirm(`למחוק את הכרטיסייה "${ledger.title}"? (הוצאות שכבר גולגלו לראשי לא יימחקו אוטומטית)`)) {
+                  await deleteContractLedger(space.id, ledger.id);
+                  onClose();
+                }
+              }}
+              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+            >
+              🗑️ מחק כרטיסייה
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{ border: 'none', borderRadius: '10px', padding: '0.45rem 1.1rem', background: '#0f172a', color: '#fff', fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer' }}
+            >
+              סגור
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {viewerDoc && (
+        <UniversalViewerModal
+          docs={[viewerDoc]}
+          initialIndex={0}
+          onClose={() => setViewerDoc(null)}
+        />
+      )}
+    </>,
+    document.body
+  );
+};
