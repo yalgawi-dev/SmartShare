@@ -1252,6 +1252,8 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
 
   return (
     <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: '#000', zIndex: 100000, display: 'flex', flexDirection: 'column', color: 'white' }}>
+      {/* Hide floating assistant orb cleanly while fullscreen Scanner studio is open */}
+      <style>{`[data-assistant-drawer="true"] { display: none !important; }`}</style>
       {/* Hidden File Picker mounted unconditionally for fast trigger: supports all documents & files (Downloads, Drive, Gallery) */}
       <input ref={galleryInputRef} type="file" accept="*/*,image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.dwf,.dwfx" multiple onChange={handleGalleryImport} style={{ display: 'none' }} />
 
