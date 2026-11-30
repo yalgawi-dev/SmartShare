@@ -59,7 +59,7 @@ export interface FileShareItem {
   url?: string;
   thumbnailUrl?: string;
   pages?: string[];        // for multi-page documents
-  fileType?: 'pdf' | 'image' | 'doc' | 'sheet' | 'other';
+  fileType?: 'pdf' | 'image' | 'doc' | 'sheet' | 'video' | 'other';
   rawPdfUrl?: string;
   size?: number;           // bytes
   createdAt: number;       // timestamp in ms

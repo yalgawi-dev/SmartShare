@@ -200,3 +200,5 @@ exports.renderBlueprint = onRequest(
     });
   }
 );
+
+exports.compressVideo = require("./compressVideo").compressVideo;

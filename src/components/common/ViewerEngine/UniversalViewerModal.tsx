@@ -126,7 +126,14 @@ export default function UniversalViewerModal({
   const currentDoc = docs[currentIndex] || docs[0];
   if (!currentDoc) return null;
 
-  const isCadDoc = Boolean(
+  const isVideoDoc = Boolean(
+    currentDoc.type === 'video' ||
+    /\.(mp4|mov|webm|m4v|3gp|mkv)($|\?)/i.test(currentDoc.url || '') ||
+    /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(currentDoc.title || currentDoc.name || '') ||
+    currentDoc.url?.startsWith('data:video/')
+  );
+
+  const isCadDoc = !isVideoDoc && Boolean(
     /\.(dwg|dxf|dwf|dwfx)($|\?)/i.test(currentDoc.url || '') ||
     /\.(dwg|dxf|dwf|dwfx)$/i.test(currentDoc.title || '') ||
     currentDoc.type === 'cad' ||
@@ -136,7 +143,7 @@ export default function UniversalViewerModal({
     currentDoc.type === 'dwfx'
   );
 
-  const isDocPdf = !isCadDoc && Boolean(
+  const isDocPdf = !isVideoDoc && !isCadDoc && Boolean(
     currentDoc.type === 'pdf' ||
     (currentDoc.url && currentDoc.url.toLowerCase().includes('.pdf')) ||
     currentDoc.url?.startsWith('data:application/pdf') ||
@@ -531,6 +538,41 @@ export default function UniversalViewerModal({
         }}
       >
         {(() => {
+          // ── Case -1: Native Compressed Cloud Video (.mp4, .mov, .webm) ───────────
+          if (isVideoDoc) {
+            return (
+              <div
+                onTouchStart={(e) => e.stopPropagation()}
+                onTouchMove={(e) => e.stopPropagation()}
+                onTouchEnd={(e) => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0.75rem',
+                }}
+              >
+                <video
+                  key={currentDoc.url}
+                  src={currentDoc.url}
+                  poster={currentDoc.thumbnailUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '100%',
+                    borderRadius: '14px',
+                    background: '#000',
+                    boxShadow: '0 20px 50px rgba(0,0,0,0.55)',
+                  }}
+                />
+              </div>
+            );
+          }
+
           // ── Case 0: CAD Architecture / Engineering Drawings (.dwg, .dxf, .dwf, .dwfx) ───────────
           if (isCadDoc) {
             return (

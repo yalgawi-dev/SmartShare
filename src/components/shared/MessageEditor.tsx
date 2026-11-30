@@ -49,6 +49,7 @@ const FONT_OPTIONS = [
 ];
 
 import { uploadImageToStorage } from '@/lib/firebase';
+import { uploadAndCompressVideo, MAX_RAW_VIDEO_BYTES } from '@/services/videoUploadService';
 
 const BG_COLORS = [
   { name: 'לבן', value: 'white' },
@@ -102,13 +103,15 @@ export default function MessageEditor({ initialData, onSave, onCancel, onChange,
     }
   };
 
+  const selectedVideoFileRef = useRef<File | null>(null);
   const handleVideoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 50 * 1024 * 1024) {
-        alert('הסרטון גדול מדי. הגבלה לעד 50MB.');
+      if (file.size > MAX_RAW_VIDEO_BYTES) {
+        alert('הסרטון גדול מ-250MB. אנא בחר סרטון קצר יותר.');
         return;
       }
+      selectedVideoFileRef.current = file;
       setVideoPreview(URL.createObjectURL(file)); 
     }
   };
@@ -146,7 +149,7 @@ export default function MessageEditor({ initialData, onSave, onCancel, onChange,
         isUnderline,
         attachedPhotoUrl: finalPhotoUrl || undefined,
         signatureUrl: finalSignatureUrl || undefined,
-        videoUrl: videoPreview || undefined
+        videoUrl: (selectedVideoFileRef.current && videoPreview?.startsWith('blob:') ? (await uploadAndCompressVideo(selectedVideoFileRef.current, { targetFolder: 'spaces/media', fileName: selectedVideoFileRef.current.name })).url : videoPreview) || undefined
       } as any);
     } catch (err) {
       console.error("Upload failed", err);

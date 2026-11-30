@@ -193,3 +193,15 @@
      * שימוש חוזר באותו מנוע התחשבנות בתתי-אוספים ייעודיים (`spaces/{spaceId}/vendorLedgers` — מניעת חריגה ממגבלת 1MB למסמך Firestore), כך שתשלום לספק מעדכן אוטומטית 3 מקומות: כרטיסיית הספק, הוצאות הפרויקט בהתחשבנות-העל של השותפים, ויומן הפרויקט/הספק — תוך בידוד הרשאות מוחלט בין ספקים.
   3. **שלב ג' — תצוגת `📊 גאנט (Gantt)` על גבי אותו מנוע יומן:**
      * הוספת תצוגה רביעית ביומן (`חודשי | שבועי | יומי | גאנט`) עם `endDate`, `assignedTo`, `status` ותלויות בין שלבים והתראות עיכוב אוטומטיות.
+
+
+---
+
+## ADR-019: מנוע דחיסת וידאו בענן Firebase (FFmpeg Cloud Function v2 — v3.5.419)
+
+* **החלטה (Zero Base64 — חוק 21, DRY — חוק 4, Android & iOS Unified):**
+  * נוצרה פונקציית ענן ייעודית `compressVideo` (`functions/compressVideo.js`, Cloud Functions v2, Node 22, 2GiB RAM, 2 CPU, `ffmpeg-static`) הפרוסה ב-`https://us-central1-myspace-da215.cloudfunctions.net/compressVideo`.
+  * נוצר שירות לקוח יחיד (`src/services/videoUploadService.ts` — `uploadAndCompressVideo`) המשותף לכל מנועי האפליקציה (גלריה, כספת/מסמכים, שיתוף קבצים והודעות):
+    1. הקובץ הבינארי מועלה ישירות ל-`videos/raw/` באמצעות `uploadBytesResumable` עם חיווי אחוזים אמיתי (ללא Base64).
+    2. הפונקציה דוחסת את הסרטון ל-`H.264` (`-crf 24`, מקסימום `1280px`, `AAC 96k`, `-movflags +faststart` לסטרימינג מיידי), מפיקה תמונת שער קלה (`thumbnailUrl`), ומוחקת מיידית את הקובץ הכבד מ-`videos/raw/` — חיסכון של ~70%–85% בנפח ללא פגיעה נראית לעין ובלי להעמיס על הסוללה/זיכרון של הטלפון (במיוחד ב-iOS).
+    3. הצפייה בכל האפליקציה מתבצעת בצורה מרוכזת דרך `UniversalViewerModal` (`<video controls playsInline preload="metadata" poster={thumbnailUrl} />`).

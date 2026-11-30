@@ -559,6 +559,24 @@ export function getDocumentFormatInfo(doc: { url?: string; rawPdfUrl?: string; t
   const type = (doc.type || '').toLowerCase();
   const thumb = (doc.thumbnailUrl || '').toLowerCase();
 
+  const isVideo =
+    type === 'video' ||
+    /\.(mp4|mov|webm|m4v|3gp|mkv)($|\?)/i.test(url) ||
+    /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(title) ||
+    url.startsWith('data:video/');
+
+  if (isVideo) {
+    return {
+      category: 'video' as const,
+      tag: 'VIDEO',
+      badgeText: '🎬 וידאו',
+      badgeBg: '#fae8ff',
+      badgeColor: '#86198f',
+      badgeBorder: '#f0abfc',
+      overlayBg: 'rgba(134, 25, 143, 0.92)'
+    };
+  }
+
   const isCad = /\.(dwg|dxf|dwf|dwfx)($|\?)/i.test(url) ||
     /\.(dwg|dxf|dwf|dwfx)$/i.test(title) ||
     ['cad', 'dwg', 'dxf', 'dwf', 'dwfx'].includes(type);

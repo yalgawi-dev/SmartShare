@@ -173,7 +173,7 @@ export function FloatingActionBar({
       
       <input 
         type="file" 
-        accept="*/*,image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.dwf,.dwfx" 
+        accept="*/*,image/*,video/*,.mp4,.mov,.webm,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.dwf,.dwfx" 
         style={{ display: 'none' }} 
         ref={fileInputRef}
         onChange={onFileUpload}

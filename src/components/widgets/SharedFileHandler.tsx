@@ -6,6 +6,7 @@ import { useSpaces } from '../../app/context/SpacesContext';
 import { useAuth } from '../../app/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { uploadImageToStorage, uploadBlobToStorage } from '../../lib/firebase';
+import { isVideoFile, uploadAndCompressVideo } from '../../services/videoUploadService';
 import { downscaleBase64, extractPdfPages, analyzePdfStructure, isTrueOriginalPdf, dataUrlBytes, generatePdfFirstPageThumbnail, setCachedPdfBytes } from '../../utils/imageOptimizer';
 import { saveLocalDeviceFile } from '../../utils/localDeviceStorage';
 import InvoiceAttachMatchModal, { ScannedReceiptInput } from './Finance/InvoiceAttachMatchModal';
@@ -674,10 +675,11 @@ export default function SharedFileHandler() {
           const correspondingBlob = sharedBlobs[currentIdx - 1];
           const rawFileName = correspondingBlob?.name || correspondingBlob?.blob?.name || '';
           const lowerName = rawFileName.toLowerCase();
-          const isCad = /\.(dwg|dwfx|dwf|dxf)$/i.test(lowerName) || cleanUri.includes('dwfx') || cleanUri.includes('dwg');
-          const isOffice = /\.(docx?|xlsx?|pptx?|csv|txt)$/i.test(lowerName);
+          const isVideo = isVideoFile(correspondingBlob?.blob || rawFileName || cleanUri, correspondingBlob?.type);
+          const isCad = !isVideo && (/\.(dwg|dwfx|dwf|dxf)$/i.test(lowerName) || cleanUri.includes('dwfx') || cleanUri.includes('dwg'));
+          const isOffice = !isVideo && /\.(docx?|xlsx?|pptx?|csv|txt)$/i.test(lowerName);
 
-          const isPdf = !isCad && !isOffice && Boolean(
+          const isPdf = !isVideo && !isCad && !isOffice && Boolean(
             (correspondingBlob?.blob && (correspondingBlob.blob.type === 'application/pdf' || correspondingBlob.blob.name?.toLowerCase().endsWith('.pdf'))) ||
             correspondingBlob?.type === 'application/pdf' ||
             correspondingBlob?.name?.toLowerCase().endsWith('.pdf') ||
@@ -688,7 +690,32 @@ export default function SharedFileHandler() {
           const spaceOverride = user?.storageConfig?.spaceOverrides?.[selectedSpaceId];
           const effectiveTarget = spaceOverride || user?.storageConfig?.defaultTarget || 'cloud';
 
-          if (isCad || isOffice) {
+          if (isVideo) {
+            const blobToUpload = (correspondingBlob?.blob instanceof Blob)
+              ? correspondingBlob.blob
+              : await fetch(cleanUri).then(r => r.blob());
+
+            const cleanTitle = rawFileName ? rawFileName.replace(/\.[^/.]+$/, '') : 'סרטון וידאו';
+            const vidRes = await uploadAndCompressVideo(blobToUpload, {
+              targetFolder: 'vault',
+              spaceId: selectedSpaceId,
+              fileName: rawFileName || 'video.mp4',
+              onStage: (stage) => setUploadStage(stage),
+              onProgress: (pct) => setUploadPercent(pct),
+            });
+
+            addDocument(selectedSpaceId, {
+              shelfId: targetShelfId,
+              folderId: effectiveFolderId || undefined,
+              url: vidRes.url,
+              ...(vidRes.thumbnailUrl ? { thumbnailUrl: vidRes.thumbnailUrl } : {}),
+              title: cleanTitle,
+              type: 'video',
+              addedBy: user?.id || 'me',
+              storageTarget: effectiveTarget as 'cloud' | 'local' | 'gdrive',
+              fileSize: vidRes.compressedBytes,
+            });
+          } else if (isCad || isOffice) {
             // High-speed direct bypass for CAD & Office files (Rule 21 & ADR):
             // Upload binary blob directly to cloud storage without converting to webp or extracting pages!
             const blobToUpload = (correspondingBlob?.blob instanceof Blob)
@@ -941,9 +968,30 @@ export default function SharedFileHandler() {
           let pagesArr: string[] | undefined = undefined;
           let calculatedSize = 0;
           let savedAsRawPdf = false;
-          let assignedFileType: 'pdf' | 'image' | 'doc' | 'sheet' | 'other' = 'image';
+          let assignedFileType: 'pdf' | 'image' | 'doc' | 'sheet' | 'video' | 'other' = 'image';
+          const isVideoFs = isVideoFile(correspondingBlob?.blob || rawName || cleanUri, correspondingBlob?.type);
 
-          if (isCad || isOffice) {
+          if (isVideoFs) {
+            const blobToUpload = (correspondingBlob?.blob instanceof Blob)
+              ? correspondingBlob.blob
+              : await fetch(cleanUri).then(r => r.blob()).catch(() => null);
+
+            if (blobToUpload) {
+              const vidRes = await uploadAndCompressVideo(blobToUpload, {
+                targetFolder: 'fileshare',
+                spaceId: selectedSpaceId,
+                fileName: rawName || 'video.mp4',
+                onStage: (stage) => setUploadStage(stage),
+                onProgress: (pct) => setUploadPercent(pct),
+              });
+              fileUrl = vidRes.url;
+              thumbUrl = vidRes.thumbnailUrl;
+              calculatedSize = vidRes.compressedBytes;
+            } else {
+              fileUrl = cleanUri;
+            }
+            assignedFileType = 'video';
+          } else if (isCad || isOffice) {
             // Direct native binary upload for CAD and Office into FileShare
             const blobToUpload = (correspondingBlob?.blob instanceof Blob)
               ? correspondingBlob.blob
@@ -1387,7 +1435,7 @@ export default function SharedFileHandler() {
                 <input
                   type="file"
                   multiple
-                  accept="*/*,image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.dwf,.dwfx"
+                  accept="*/*,image/*,video/*,.mp4,.mov,.webm,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.dwf,.dwfx"
                   style={{ display: 'none' }}
                   onChange={async (e) => {
                     const fl = e.target.files;

@@ -98,6 +98,7 @@ export interface MediaItem {
   id: string;
   type: 'photo' | 'video' | 'message';
   url?: string;
+  thumbnailUrl?: string;
   avatarUrl?: string; 
   authorStatus?: string; 
   content?: string;
@@ -182,7 +183,7 @@ export interface SpaceDocument {
   partitionName?: string;
   url: string;
   title: string;
-  type: 'document' | 'image' | 'pdf';
+  type: 'document' | 'image' | 'pdf' | 'video';
   addedBy: string;
   addedByName?: string;
   createdAt: string;

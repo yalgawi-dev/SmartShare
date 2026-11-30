@@ -5,6 +5,7 @@ import { useSpaces } from '../../app/context/SpacesContext';
 import { useAuth } from '../../app/context/AuthContext';
 import { compressImage } from '../../utils/imageOptimizer';
 import { uploadImageToStorage } from '@/lib/firebase';
+import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
 import ProfileModal from './ProfileModal';
 import CommentsModal from './CommentsModal';
 
@@ -32,6 +33,8 @@ export default function GalleryWidget({ space, onRemove, isGuestMode }: { space:
   
   // Comments Modal
   const [openedMediaId, setOpenedMediaId] = useState<string | null>(null);
+  const [uploadStage, setUploadStage] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
   
   const allMedia = space.mediaItems || [];
   const photos = allMedia.filter((m: any) => m.type === 'photo');
@@ -43,33 +46,44 @@ export default function GalleryWidget({ space, onRemove, isGuestMode }: { space:
     if (file) {
       try {
         let finalUrl = '';
+        let thumbnailUrl: string | undefined = undefined;
+        const isVideo = isVideoFile(file);
         
-        // Handle Video (Check duration limit ~ 2 mins)
-        if (file.type.startsWith('video/')) {
-          if (file.size > 50 * 1024 * 1024) { // Arbitrary 50MB size limit for safety
-             alert('הסרטון גדול מדי. אנא העלה סרטון קצר יותר (עד 50MB).');
-             return;
-          }
-          // Note: Full duration checking requires loading video metadata. For now we use size as a proxy and allow video tags.
-          // TO-DO: Video should also go to Storage eventually, but for now we skip or just upload
-          finalUrl = URL.createObjectURL(file);
+        if (isVideo) {
+          const result = await uploadAndCompressVideo(file, {
+            targetFolder: 'spaces/gallery',
+            spaceId: space.id,
+            fileName: file.name,
+            onStage: (stage) => setUploadStage(stage),
+            onProgress: (pct) => setUploadProgress(pct),
+          });
+          finalUrl = result.url;
+          thumbnailUrl = result.thumbnailUrl;
+          setActiveTab('video');
         } else {
-          // Handle Image with compression
+          setUploadStage('☁️ מעלה תמונה לענן...');
+          setUploadProgress(30);
           const compressed = await compressImage(file, 1200, 1200, 0.8);
           const path = `spaces/gallery/${space.id}_${Date.now()}.webp`;
-          finalUrl = await uploadImageToStorage(compressed, path);
+          finalUrl = await uploadImageToStorage(compressed, path, (pct) => setUploadProgress(pct));
         }
 
         addMediaItem(space.id, {
-          type: file.type.startsWith('video/') ? 'video' : 'photo',
+          type: isVideo ? 'video' : 'photo',
           url: finalUrl,
+          ...(thumbnailUrl ? { thumbnailUrl } : {}),
           authorName: displayName,
           avatarUrl: displayAvatar,
           authorStatus: user?.status || undefined,
         });
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to process media', err);
-        alert('שגיאה בעיבוד הקובץ');
+        alert(err?.message || 'שגיאה בעיבוד הקובץ');
+      } finally {
+        setTimeout(() => {
+          setUploadStage(null);
+          setUploadProgress(0);
+        }, 1200);
       }
       
       if (fileInputRef.current) {
@@ -130,12 +144,23 @@ export default function GalleryWidget({ space, onRemove, isGuestMode }: { space:
       {/* Hidden file input for camera/gallery */}
       <input 
         type="file" 
-        accept="image/*,video/mp4,video/quicktime" 
-        capture="environment" 
+        accept="image/*,video/*,.mp4,.mov,.webm" 
         ref={fileInputRef}
         onChange={handleFileChange}
         style={{ display: 'none' }} 
       />
+
+      {uploadStage && (
+        <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: '12px', background: '#eef2ff', border: '1px solid #c7d2fe' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem', fontWeight: 800, color: '#3730a3', marginBottom: '0.4rem' }}>
+            <span>{uploadStage}</span>
+            <span>{uploadProgress}%</span>
+          </div>
+          <div style={{ height: '6px', borderRadius: '999px', background: '#dbeafe', overflow: 'hidden' }}>
+            <div style={{ width: `${uploadProgress}%`, height: '100%', background: 'linear-gradient(90deg, #4f46e5, #2563eb)', transition: 'width 0.25s ease' }} />
+          </div>
+        </div>
+      )}
 
       {/* Header and Controls */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-light)', paddingBottom: '1rem' }}>
@@ -236,6 +261,9 @@ export default function GalleryWidget({ space, onRemove, isGuestMode }: { space:
               {photo.type === 'video' ? (
                 <video 
                   src={photo.url} 
+                  poster={photo.thumbnailUrl}
+                  preload="metadata"
+                  playsInline
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                   controls
                 />
