@@ -487,8 +487,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       });
     };
     const onOpenSettings = () => {
-      // Open Settings on the clean Layer Directory (if 2+ layers) — never guess!
-      setSettingsLayerId(null);
+      // Context-Aware Settings: if user is viewing a single configurable calendar (e.g. Divorce or Kids),
+      // jump straight into THAT calendar's settings (with a "→ כל היומנים" back button!).
+      const singleSelected = selectedLayerIds.length === 1 ? selectedLayerIds[0] : null;
+      const isConfigurable = singleSelected && singleSelected !== 'personal';
+      setSettingsLayerId(isConfigurable ? singleSelected : null);
       setShowSettingsSheet(true);
     };
     const onGoToday = () => {
@@ -510,7 +513,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       window.removeEventListener('smartshare:calendar_open_settings', onOpenSettings);
       window.removeEventListener('smartshare:calendar_go_today', onGoToday);
     };
-  }, [resolution]);
+  }, [resolution, selectedLayerIds]);
 
   // Build Layer Descriptors for CalendarLayersDrawer
   const layerDescriptors: CalendarLayerDescriptor[] = useMemo(() => {
@@ -1174,6 +1177,23 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               onOpenSwapModal={(from) =>
                 setSwapModalState({ fromParent: from, initialDate: selectedDate })
               }
+              onNavigateDay={(delta) => shiftSelectedDateBy(delta)}
+              onQuickCustodyOverride={async (date, toParent) => {
+                if (!activeHostId) return;
+                const fromParent: ParentRole = toParent === 'parent_a' ? 'parent_b' : 'parent_a';
+                await requestCustodySwap(activeHostId, {
+                  type: 'one_time',
+                  targetDate: date,
+                  endDate: date,
+                  fromParent,
+                  toParent,
+                  childIds: 'all',
+                  status: effectiveConfig.isSoloMode ? 'recorded_solo' : 'approved',
+                  requestedBy: user?.id || 'me',
+                  requestedByName: user?.realName || 'הורה',
+                });
+                showToast(`🏠 היום הועבר אל ${effectiveConfig.parents[toParent].name}!`);
+              }}
               onToggleBagItem={handleToggleBagItem}
               onAddBagItem={handleAddBagItem}
               onRemoveBagItem={handleRemoveBagItem}
@@ -1248,6 +1268,23 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onOpenSwapModal={(from) => {
                   setShowDaySheet(false);
                   setSwapModalState({ fromParent: from, initialDate: selectedDate });
+                }}
+                onNavigateDay={(delta) => shiftSelectedDateBy(delta)}
+                onQuickCustodyOverride={async (date, toParent) => {
+                  if (!activeHostId) return;
+                  const fromParent: ParentRole = toParent === 'parent_a' ? 'parent_b' : 'parent_a';
+                  await requestCustodySwap(activeHostId, {
+                    type: 'one_time',
+                    targetDate: date,
+                    endDate: date,
+                    fromParent,
+                    toParent,
+                    childIds: 'all',
+                    status: effectiveConfig.isSoloMode ? 'recorded_solo' : 'approved',
+                    requestedBy: user?.id || 'me',
+                    requestedByName: user?.realName || 'הורה',
+                  });
+                  showToast(`🏠 היום הועבר אל ${effectiveConfig.parents[toParent].name}!`);
                 }}
                 onToggleBagItem={handleToggleBagItem}
                 onAddBagItem={handleAddBagItem}

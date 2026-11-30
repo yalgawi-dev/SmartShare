@@ -23,6 +23,7 @@ import {
   SPECIAL_PERIOD_META,
 } from '@/utils/calendarCustodyEngine';
 import { HebrewTimeSelect } from './HebrewTimeSelect';
+import { getIsraeliHoliday } from '@/utils/israeliHolidays';
 
 interface CalendarDayDrawerProps {
   selectedDate: string;
@@ -40,6 +41,8 @@ interface CalendarDayDrawerProps {
   onDeleteEvent: (ev: CalendarEventItem) => Promise<void>;
   onToggleComplete?: (ev: CalendarEventItem, completed: boolean) => Promise<void>;
   onOpenSwapModal: (defaultFrom: ParentRole) => void;
+  onNavigateDay?: (delta: number) => void;
+  onQuickCustodyOverride?: (date: string, toParent: ParentRole) => Promise<void>;
   onToggleBagItem: (bagId: string) => Promise<void>;
   onAddBagItem?: (label: string) => Promise<void>;
   onRemoveBagItem?: (bagId: string) => Promise<void>;
@@ -86,6 +89,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onDeleteEvent,
   onToggleComplete,
   onOpenSwapModal,
+  onNavigateDay,
+  onQuickCustodyOverride,
   onToggleBagItem,
   onAddBagItem,
   onRemoveBagItem,
@@ -277,6 +282,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  const [overridingCustody, setOverridingCustody] = useState(false);
+  const [loggingHandoff, setLoggingHandoff] = useState(false);
+  const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
+  const israeliHoliday = getIsraeliHoliday(selectedDate);
+
   const cubeColor = !resolution
     ? '#4f46e5'
     : resolution.overallParent === 'parent_a'
@@ -285,8 +295,51 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         ? pB.color
         : '#7c3aed';
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!onNavigateDay || showAddForm || e.touches.length !== 1) return;
+    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!onNavigateDay || showAddForm || !touchStartRef.current || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+    if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      // RTL natural swipe: swipe right -> next day (+1), swipe left -> previous day (-1)
+      onNavigateDay(dx > 0 ? 1 : -1);
+    }
+  };
+
+  const handleQuickLogHandoff = async (kind: 'pickup' | 'dropoff') => {
+    setLoggingHandoff(true);
+    try {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const label = kind === 'pickup' ? `🚗 נאסף (${hh}:${mm})` : `🏠 הוחזר (${hh}:${mm})`;
+      await onAddEvent(
+        {
+          title: label,
+          date: selectedDate,
+          time: `${hh}:${mm}`,
+          category: 'note',
+          visibility: 'shared',
+          childIds: 'all',
+          completed: true,
+          createdBy: currentUserId,
+        },
+        defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id
+      );
+    } finally {
+      setLoggingHandoff(false);
+    }
+  };
+
   return (
     <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       style={{
         background: '#ffffff',
         borderRadius: '18px',
@@ -302,9 +355,66 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.65rem' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
           <div>
-            <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#0f172a' }}>
-              יום {dayName}, {dayNum} ב{monthName}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              {onNavigateDay && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateDay(-1)}
+                  title="יום קודם"
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '7px',
+                    border: '1px solid #e2e8f0',
+                    background: '#f8fafc',
+                    color: '#334155',
+                    fontWeight: 900,
+                    fontSize: '0.72rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  ▶
+                </button>
+              )}
+              <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a' }}>
+                יום {dayName}, {dayNum} ב{monthName}
+              </div>
+              {onNavigateDay && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateDay(1)}
+                  title="יום הבא"
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '7px',
+                    border: '1px solid #e2e8f0',
+                    background: '#f8fafc',
+                    color: '#334155',
+                    fontWeight: 900,
+                    fontSize: '0.72rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  ◀
+                </button>
+              )}
             </div>
+            {israeliHoliday && (
+              <div style={{ marginTop: '4px' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 900, background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '2px 8px', borderRadius: '999px' }}>
+                  {israeliHoliday.icon} {israeliHoliday.name}
+                </span>
+              </div>
+            )}
             {resolution && (
               <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                 {resolution.overallParent === 'split' ? (
@@ -353,26 +463,72 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               </button>
             )}
             {config.mode === 'parenting' && resolution && (
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenSwapModal(
-                    resolution.overallParent === 'parent_b' ? 'parent_b' : 'parent_a'
-                  )
-                }
-                style={{
-                  padding: '0.38rem 0.65rem',
-                  borderRadius: '10px',
-                  border: `1px solid ${cubeColor}44`,
-                  background: `${cubeColor}12`,
-                  color: cubeColor,
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                🔄 {config.isSoloMode ? 'החלף יום' : 'בקש החלפה'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenSwapModal(
+                      resolution.overallParent === 'parent_b' ? 'parent_b' : 'parent_a'
+                    )
+                  }
+                  style={{
+                    padding: '0.38rem 0.65rem',
+                    borderRadius: '10px',
+                    border: `1px solid ${cubeColor}44`,
+                    background: `${cubeColor}12`,
+                    color: cubeColor,
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🔄 {config.isSoloMode ? 'החלף יום' : 'בקש החלפה'}
+                </button>
+                {onQuickCustodyOverride && resolution.overallParent !== 'split' && (
+                  <button
+                    type="button"
+                    disabled={overridingCustody}
+                    onClick={async () => {
+                      const nextParent: ParentRole = resolution.overallParent === 'parent_a' ? 'parent_b' : 'parent_a';
+                      setOverridingCustody(true);
+                      try {
+                        await onQuickCustodyOverride(selectedDate, nextParent);
+                      } finally {
+                        setOverridingCustody(false);
+                      }
+                    }}
+                    style={{
+                      padding: '0.38rem 0.62rem',
+                      borderRadius: '10px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#334155',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: overridingCustody ? 'wait' : 'pointer',
+                    }}
+                  >
+                    🏠 העבר ל{config.parents[resolution.overallParent === 'parent_a' ? 'parent_b' : 'parent_a'].name}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={loggingHandoff}
+                  onClick={() => handleQuickLogHandoff('pickup')}
+                  style={{
+                    padding: '0.38rem 0.62rem',
+                    borderRadius: '10px',
+                    border: '1px solid #a7f3d0',
+                    background: '#ecfdf5',
+                    color: '#047857',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    cursor: loggingHandoff ? 'wait' : 'pointer',
+                  }}
+                >
+                  🚗 תעד איסוף
+                </button>
+              </>
             )}
           </div>
         </div>

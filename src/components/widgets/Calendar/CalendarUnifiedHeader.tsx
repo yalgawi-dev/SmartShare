@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { APP_VERSION } from '@/constants/version';
 
 interface CalendarUnifiedHeaderProps {
   resolution: 'month' | 'week' | 'day';
@@ -129,19 +130,33 @@ export const CalendarUnifiedHeader: React.FC<CalendarUnifiedHeaderProps> = ({
           ▶
         </button>
 
-        <h3
-          style={{
-            margin: 0,
-            fontSize: '0.96rem',
-            fontWeight: 900,
-            color: '#0f172a',
-            textAlign: 'center',
-            flex: 1,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {title}
-        </h3>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', minWidth: 0 }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: '0.96rem',
+              fontWeight: 900,
+              color: '#0f172a',
+              textAlign: 'center',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {title}
+          </h3>
+          <span
+            style={{
+              fontSize: '0.58rem',
+              background: '#eef2ff',
+              color: '#4338ca',
+              borderRadius: '5px',
+              padding: '1px 5px',
+              fontWeight: 800,
+              flexShrink: 0,
+            }}
+          >
+            {APP_VERSION}
+          </span>
+        </div>
 
         <button
           type="button"

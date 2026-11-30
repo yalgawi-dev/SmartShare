@@ -17,6 +17,7 @@ import {
   toYMD,
 } from '@/utils/calendarCustodyEngine';
 import { CalendarUnifiedHeader } from './CalendarUnifiedHeader';
+import { getIsraeliHoliday } from '@/utils/israeliHolidays';
 
 interface CalendarMonthGridProps {
   year: number;
@@ -150,6 +151,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
           const hasConflict = detectDayTimeConflicts(dayEvents).size > 0;
           const birthdays = getBirthdaysForDate(cell.ymd, config);
           const hasActivity = (config.activities || []).some((a) => a.daysOfWeek.includes(cell.dow));
+          const israeliHoliday = getIsraeliHoliday(cell.ymd);
 
           // Vivid, alive parent color fills (zero cut-off text!)
           let bg = '#ffffff';
@@ -270,6 +272,31 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 {birthdays.length > 0 && <span style={{ fontSize: '0.58rem' }} title="יום הולדת">🎂</span>}
                 {hasActivity && <span style={{ fontSize: '0.58rem' }} title="חוג">🏅</span>}
               </div>
+
+              {/* Automatic Israeli / Jewish Holiday Pill */}
+              {israeliHoliday && (
+                <div
+                  title={israeliHoliday.name}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    background: '#fef3c7',
+                    borderRight: '2px solid #d97706',
+                    borderRadius: '3px',
+                    padding: '0.5px 2px',
+                    fontSize: '0.54rem',
+                    fontWeight: 900,
+                    color: '#92400e',
+                    lineHeight: 1.12,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'right',
+                  }}
+                >
+                  {israeliHoliday.icon} {israeliHoliday.name}
+                </div>
+              )}
 
               {/* Inline Glanceable Event Title Pills (Up to 2 written directly inside the day cell + "+N" overflow!) */}
               {dayEvents.length > 0 && (

@@ -43,46 +43,15 @@ export default function StandaloneCalendarPage() {
       style={{
         minHeight: '100dvh',
         background: '#f8fafc',
-        padding: '0.55rem 0.55rem 7.2rem',
+        padding: '0.45rem 0.55rem 7.2rem',
         maxWidth: '640px',
         margin: '0 auto',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.45rem',
+        gap: '0.4rem',
       }}
     >
-      {/* Clean Compact Top Header (no duplicate Home button — already in bottom bar!) */}
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.5rem',
-          padding: '0.2rem 0.2rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-          <span style={{ fontSize: '1.3rem' }}>📅</span>
-          <h1 style={{ margin: 0, fontSize: '1.06rem', fontWeight: 900, color: '#0f172a' }}>
-            היומן שלי
-          </h1>
-          <span
-            style={{
-              fontSize: '0.66rem',
-              background: '#eef2ff',
-              color: '#4338ca',
-              border: '1px solid #c7d2fe',
-              borderRadius: '6px',
-              padding: '1px 6px',
-              fontWeight: 800,
-            }}
-          >
-            {APP_VERSION}
-          </span>
-        </div>
-      </header>
-
-      {/* Single Source of Truth Calendar Engine (Zero Duplication!) */}
+      {/* Single Source of Truth Calendar Engine (Zero Duplication, Maximum Vertical Space!) */}
       <SmartCalendarWidget allCalendarSpaces={allCalendarSpaces} />
 
       {/* Standalone Calendar Floating Bottom Bar */}
