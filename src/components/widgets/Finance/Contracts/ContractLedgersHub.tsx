@@ -22,15 +22,20 @@ interface ContractLedgersHubProps {
     note: string;
     attachmentUrl?: string;
     type: 'expense' | 'income';
+    isNoVat?: boolean;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
   }) => Promise<string | void> | string | void;
+  onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
+  onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
 }
 
 export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   space,
   currentUser,
   onRollupToMainFinance,
+  onSyncContractInvoice,
+  onDeleteContractInvoices,
 }) => {
   const [ledgers, setLedgers] = useState<ContractLedger[]>([]);
   const [profileFilter, setProfileFilter] = useState<'all' | ContractLedgerProfile>('all');
@@ -296,6 +301,8 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
           allLedgers={ledgers}
           currentUser={currentUser}
           onRollupToMainFinance={onRollupToMainFinance}
+          onSyncContractInvoice={onSyncContractInvoice}
+          onDeleteContractInvoices={onDeleteContractInvoices}
           onClose={() => setActiveLedgerId(null)}
         />
       )}

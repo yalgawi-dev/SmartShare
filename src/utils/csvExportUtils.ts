@@ -71,8 +71,8 @@ export function generateInvoicesCSV(invoices: any[], spaceTitle: string, rangeTi
     return str;
   };
 
-  // Columns: ספק, סכום כולל, סכום לפני מע"מ, סכום מע"מ, סטטוס מע"מ, משלם, תאריך, קטגוריה, מסמך מצורף, סטטוס
-  const headers = ['ספק', 'סכום כולל', 'סכום לפני מע"מ', 'סכום מע"מ', 'סטטוס מע"מ', 'משלם', 'תאריך', 'קטגוריה', 'מסמך מצורף', 'סטטוס'];
+  // Columns: סוג תנועה, ספק / מקור, סכום כולל, סכום לפני מע"מ, סכום מע"מ, סטטוס מע"מ, משלם / מקבל, תאריך, קטגוריה, מסמך מצורף, סטטוס
+  const headers = ['סוג', 'ספק / מקור', 'סכום כולל', 'סכום לפני מע"מ', 'סכום מע"מ', 'סטטוס מע"מ', 'משלם / מקבל', 'תאריך', 'קטגוריה', 'מסמך מצורף', 'סטטוס'];
 
   const formatStatus = (status: string) => {
     if (status === 'approved') return 'מאושר';
@@ -87,23 +87,36 @@ export function generateInvoicesCSV(invoices: any[], spaceTitle: string, rangeTi
     return dateStr;
   };
 
-  let totalGross = 0;
-  let totalNet = 0;
-  let totalVat = 0;
+  let totalExpenseGross = 0;
+  let totalExpenseNet = 0;
+  let totalExpenseVat = 0;
+  let totalIncome = 0;
+  let expenseCount = 0;
+  let incomeCount = 0;
 
   const rows = (invoices || []).map(inv => {
     const rawAmt = Number(inv.amount || 0);
-    const vatCalc = calculateExpenseVat(rawAmt, Boolean(inv.isNoVat), inv.vatRate || 18);
-    totalGross += vatCalc.totalAmount;
-    totalNet += vatCalc.beforeVatAmount;
-    totalVat += vatCalc.vatAmount;
+    const isIncome = inv.type === 'income';
+    const isExempt = Boolean(inv.isNoVat) || isIncome || Number(inv.vatRate) === 0;
+    const vatCalc = calculateExpenseVat(rawAmt, isExempt, inv.vatRate ?? 18);
+
+    if (isIncome) {
+      totalIncome += rawAmt;
+      incomeCount++;
+    } else if (inv.type !== 'transfer') {
+      totalExpenseGross += vatCalc.totalAmount;
+      totalExpenseNet += vatCalc.beforeVatAmount;
+      totalExpenseVat += vatCalc.vatAmount;
+      expenseCount++;
+    }
 
     return [
+      isIncome ? 'הכנסה' : (inv.type === 'transfer' ? 'העברה' : 'הוצאה'),
       inv.supplier || '',
       vatCalc.totalAmount,
       vatCalc.beforeVatAmount,
       vatCalc.vatAmount,
-      inv.isNoVat ? 'ללא מע״מ (פטור)' : `כולל מע״מ (${vatCalc.vatRate}%)`,
+      isExempt ? 'ללא מע״מ (פטור)' : `כולל מע״מ (${vatCalc.vatRate}%)`,
       inv.payerName || '',
       formatDate(inv.date),
       inv.category || 'כללי',
@@ -112,37 +125,61 @@ export function generateInvoicesCSV(invoices: any[], spaceTitle: string, rangeTi
     ];
   });
 
-  totalGross = Number(totalGross.toFixed(2));
-  totalNet = Number(totalNet.toFixed(2));
-  totalVat = Number(totalVat.toFixed(2));
+  totalExpenseGross = Number(totalExpenseGross.toFixed(2));
+  totalExpenseNet = Number(totalExpenseNet.toFixed(2));
+  totalExpenseVat = Number(totalExpenseVat.toFixed(2));
+  totalIncome = Number(totalIncome.toFixed(2));
 
   // Empty separator row
-  rows.push(['', '', '', '', '', '', '', '', '', '']);
+  rows.push(['', '', '', '', '', '', '', '', '', '', '']);
 
-  // Distinct visual framing line (simulating border / highlight in spreadsheets)
-  const borderLine = ['════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════'];
+  // Distinct visual framing line
+  const borderLine = ['════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════', '════════════════'];
   rows.push(borderLine);
 
-  // Prominent bold summary row:
-  // - Column 1 (ספק): 'סה"כ כולל:'
-  // - Column 2 (סכום כולל): totalGross
-  // - Column 3 (סכום לפני מע"מ): totalNet
-  // - Column 4 (סכום מע"מ): totalVat
-  // - Column 5 (סטטוס מע"מ): 'סיכום מע"מ'
-  // - Column 6 (משלם): Formatted currency display
-  // - Column 7 (תאריך): Expense count
   rows.push([
-    'סה"כ כולל:',
-    totalGross,
-    totalNet,
-    totalVat,
-    'סיכום מע"מ',
-    `₪${totalGross.toLocaleString('he-IL')}`,
-    `סה"כ הוצאות: ${invoices.length}`,
+    'סיכום',
+    'סה״כ הוצאות מוכרות:',
+    totalExpenseGross,
+    totalExpenseNet,
+    totalExpenseVat,
+    'סיכום מע״מ הוצאות',
+    `₪${totalExpenseGross.toLocaleString('he-IL')}`,
+    `הוצאות: ${expenseCount}`,
     '',
     '',
     ''
   ]);
+
+  if (incomeCount > 0) {
+    const netProfit = Number((totalIncome - totalExpenseGross).toFixed(2));
+    rows.push([
+      'סיכום',
+      'סה״כ הכנסות:',
+      totalIncome,
+      totalIncome,
+      0,
+      'פטור / ללא מע״מ',
+      `₪${totalIncome.toLocaleString('he-IL')}`,
+      `הכנסות: ${incomeCount}`,
+      '',
+      '',
+      ''
+    ]);
+    rows.push([
+      'מאזן',
+      'רווח נטו (הכנסות פחות הוצאות):',
+      netProfit,
+      '',
+      '',
+      'לצורך מס הכנסה / רו״ח',
+      `₪${netProfit.toLocaleString('he-IL')}`,
+      '',
+      '',
+      '',
+      ''
+    ]);
+  }
 
   // Bottom framing line
   rows.push(borderLine);

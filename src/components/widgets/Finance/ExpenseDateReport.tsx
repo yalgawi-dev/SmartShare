@@ -169,27 +169,42 @@ export function ExpenseDateReport({ invoices, spaceTitle, spaceId, onPreviewImag
     let net = 0;
     let vat = 0;
     let noVatExpensesCount = 0;
+    let totalIncome = 0;
+    let incomeCount = 0;
+    let expenseCount = 0;
 
     filteredInvoices.forEach(inv => {
       const amt = Number(inv.amount) || 0;
-      const v = calculateExpenseVat(amt, Boolean(inv.isNoVat), inv.vatRate || 18);
+      if (inv.type === 'income') {
+        totalIncome += amt;
+        incomeCount++;
+        return;
+      }
+      if (inv.type === 'transfer') return;
+      const isExempt = Boolean(inv.isNoVat) || Number(inv.vatRate) === 0;
+      const v = calculateExpenseVat(amt, isExempt, inv.vatRate ?? 18);
       gross += v.totalAmount;
       net += v.beforeVatAmount;
       vat += v.vatAmount;
-      if (inv.isNoVat) noVatExpensesCount++;
+      if (isExempt) noVatExpensesCount++;
+      expenseCount++;
     });
 
     return {
       gross: Number(gross.toFixed(2)),
       net: Number(net.toFixed(2)),
       vat: Number(vat.toFixed(2)),
-      noVatExpensesCount
+      noVatExpensesCount,
+      totalIncome: Number(totalIncome.toFixed(2)),
+      incomeCount,
+      expenseCount,
+      netProfit: Number((totalIncome - gross).toFixed(2)),
     };
   }, [filteredInvoices]);
 
   const totalAmount = vatSummary.gross;
 
-  const invoicesCount = filteredInvoices.length;
+  const invoicesCount = vatSummary.expenseCount;
   const avgAmount = invoicesCount > 0 ? Math.round(totalAmount / invoicesCount) : 0;
   const filesCount = filteredInvoices.filter(i => i.hasAttachment && i.attachmentUrl).length;
 
@@ -342,37 +357,68 @@ export function ExpenseDateReport({ invoices, spaceTitle, spaceId, onPreviewImag
         gap: '0.75rem',
         boxShadow: 'var(--shadow-sm)'
       }}>
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>
-              סך ההוצאות בטווח ({currentPresetLabel})
-            </span>
-            {searchQuery && (
-              <span style={{ fontSize: '0.75rem', background: 'rgba(99,102,241,0.15)', color: 'var(--primary)', padding: '0.1rem 0.45rem', borderRadius: '8px', fontWeight: 'bold' }}>
-                "{searchQuery}"
-              </span>
-            )}
-          </div>
-          <div style={{ fontSize: '2rem', fontWeight: '900', color: 'var(--primary)', lineHeight: '1.2', marginTop: '0.2rem' }}>
-            ₪{totalAmount.toLocaleString()}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.35rem', flexWrap: 'wrap', fontSize: '0.78rem' }}>
-            <span style={{ color: 'var(--text-secondary)' }}>
-              סכום נטו (לפני מע״מ): <strong style={{ color: 'var(--text-primary)' }}>₪{vatSummary.net.toLocaleString()}</strong>
-            </span>
-            <span style={{ color: '#94a3b8' }}>•</span>
-            <span style={{ color: 'var(--text-secondary)' }}>
-              סך מע״מ: <strong style={{ color: '#3b82f6' }}>₪{vatSummary.vat.toLocaleString()}</strong>
-            </span>
-            {vatSummary.noVatExpensesCount > 0 && (
-              <>
-                <span style={{ color: '#94a3b8' }}>•</span>
-                <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 7px', borderRadius: '8px', fontWeight: 800 }}>
-                  🛡️ {vatSummary.noVatExpensesCount} הוצאות ללא מע״מ
+        <div style={{ display: 'flex', flexDirection: 'column', width: vatSummary.incomeCount > 0 ? '100%' : 'auto' }}>
+          {vatSummary.incomeCount > 0 ? (
+            <>
+              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1e1b4b', marginBottom: '0.5rem' }}>
+                📊 ריכוז הכנסות והוצאות מוכרות למס הכנסה ({currentPresetLabel})
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.45rem', width: '100%' }}>
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.55rem 0.65rem' }}>
+                  <div style={{ fontSize: '0.68rem', color: '#065f46', fontWeight: 800 }}>💰 הכנסות ({vatSummary.incomeCount})</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#059669' }}>₪{vatSummary.totalIncome.toLocaleString()}</div>
+                  <div style={{ fontSize: '0.64rem', color: '#047857' }}>שכ״ד / לקוחות (פטור)</div>
+                </div>
+                <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '12px', padding: '0.55rem 0.65rem' }}>
+                  <div style={{ fontSize: '0.68rem', color: '#1e40af', fontWeight: 800 }}>🧾 הוצאות מוכרות ({vatSummary.expenseCount})</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#2563eb' }}>₪{totalAmount.toLocaleString()}</div>
+                  <div style={{ fontSize: '0.64rem', color: '#1d4ed8' }}>
+                    {vatSummary.vat > 0 ? `מע״מ: ₪${vatSummary.vat.toLocaleString()}` : 'תחזוקה / ספקים'}
+                  </div>
+                </div>
+                <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '0.55rem 0.65rem' }}>
+                  <div style={{ fontSize: '0.68rem', color: '#475569', fontWeight: 800 }}>📈 רווח נטו</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 900, color: vatSummary.netProfit >= 0 ? '#0f172a' : '#dc2626' }}>
+                    ₪{vatSummary.netProfit.toLocaleString()}
+                  </div>
+                  <div style={{ fontSize: '0.64rem', color: '#64748b' }}>הכנסות פחות הוצאות</div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>
+                  סך ההוצאות בטווח ({currentPresetLabel})
                 </span>
-              </>
-            )}
-          </div>
+                {searchQuery && (
+                  <span style={{ fontSize: '0.75rem', background: 'rgba(99,102,241,0.15)', color: 'var(--primary)', padding: '0.1rem 0.45rem', borderRadius: '8px', fontWeight: 'bold' }}>
+                    "{searchQuery}"
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: '2rem', fontWeight: '900', color: 'var(--primary)', lineHeight: '1.2', marginTop: '0.2rem' }}>
+                ₪{totalAmount.toLocaleString()}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.35rem', flexWrap: 'wrap', fontSize: '0.78rem' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  סכום נטו (לפני מע״מ): <strong style={{ color: 'var(--text-primary)' }}>₪{vatSummary.net.toLocaleString()}</strong>
+                </span>
+                <span style={{ color: '#94a3b8' }}>•</span>
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  סך מע״מ: <strong style={{ color: '#3b82f6' }}>₪{vatSummary.vat.toLocaleString()}</strong>
+                </span>
+                {vatSummary.noVatExpensesCount > 0 && (
+                  <>
+                    <span style={{ color: '#94a3b8' }}>•</span>
+                    <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 7px', borderRadius: '8px', fontWeight: 800 }}>
+                      🛡️ {vatSummary.noVatExpensesCount} הוצאות ללא מע״מ
+                    </span>
+                  </>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>

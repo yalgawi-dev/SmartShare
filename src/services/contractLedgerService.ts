@@ -492,6 +492,7 @@ export async function recordContractPayment(params: {
     note: string;
     attachmentUrl?: string;
     type: 'expense' | 'income';
+    isNoVat?: boolean;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
   }) => Promise<string | void> | string | void;
@@ -561,6 +562,7 @@ export async function recordContractPayment(params: {
       note: noteParts.join(' • '),
       attachmentUrl: effectiveAttachment,
       type: ledger.direction,
+      isNoVat: ledger.profile === 'rental',
       linkedContractLedgerId: ledger.id,
       linkedContractPaymentId: paymentId,
     });
@@ -610,4 +612,63 @@ export async function confirmContractPaymentByCounterparty(
       : p
   );
   await updateContractLedger(spaceId, ledger.id, { payments: nextPayments });
+}
+
+function recomputeClaimsAndMilestones(ledger: ContractLedger, payments: ContractPaymentRecord[]) {
+  const nextClaims = (ledger.claims || []).map((c) => {
+    const paid = payments
+      .filter((p) => p.claimId === c.id)
+      .reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+    const status: ContractInvoiceClaim['status'] =
+      paid >= Number(c.amount) ? 'paid' : paid > 0 ? 'partial' : 'open';
+    return { ...c, paidAmount: paid, status };
+  });
+
+  const nextMilestones = (ledger.milestones || []).map((m) => {
+    const paid = payments
+      .filter((p) => p.milestoneId === m.id)
+      .reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+    const status: ContractMilestone['status'] =
+      paid >= Number(m.amount) ? 'paid' : paid > 0 ? 'partial' : 'pending';
+    return { ...m, paidAmount: paid, status };
+  });
+
+  return { nextClaims, nextMilestones };
+}
+
+/**
+ * Updates an executed payment's amount/date/note and recalculates linked claims & milestones.
+ */
+export async function updateContractPayment(
+  spaceId: string,
+  ledger: ContractLedger,
+  paymentId: string,
+  patch: Partial<Pick<ContractPaymentRecord, 'amount' | 'date' | 'note' | 'method'>>
+): Promise<void> {
+  const nextPayments = (ledger.payments || []).map((p) =>
+    p.id === paymentId ? { ...p, ...patch } : p
+  );
+  const { nextClaims, nextMilestones } = recomputeClaimsAndMilestones(ledger, nextPayments);
+  await updateContractLedger(spaceId, ledger.id, {
+    payments: nextPayments,
+    claims: nextClaims,
+    milestones: nextMilestones,
+  });
+}
+
+/**
+ * Deletes an executed payment from the ledger and recalculates linked claims & milestones.
+ */
+export async function deleteContractPayment(
+  spaceId: string,
+  ledger: ContractLedger,
+  paymentId: string
+): Promise<void> {
+  const nextPayments = (ledger.payments || []).filter((p) => p.id !== paymentId);
+  const { nextClaims, nextMilestones } = recomputeClaimsAndMilestones(ledger, nextPayments);
+  await updateContractLedger(spaceId, ledger.id, {
+    payments: nextPayments,
+    claims: nextClaims,
+    milestones: nextMilestones,
+  });
 }

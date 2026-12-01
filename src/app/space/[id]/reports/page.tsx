@@ -73,15 +73,15 @@ export default function SpaceReportsPage({ params }: { params: Promise<{ id: str
           >
             🏠
           </Link>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <h1 style={{ margin: 0, fontSize: 'clamp(1.1rem, 3.5vw, 1.4rem)', color: 'var(--text-primary)', fontWeight: 800 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <h1 style={{ margin: 0, fontSize: 'clamp(1rem, 3.6vw, 1.3rem)', color: 'var(--text-primary)', fontWeight: 800, lineHeight: 1.25 }}>
                 דוחות: {space.title}
               </h1>
               <VersionBadge />
             </div>
-            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-              פילוח הוצאות, התחשבנות וגרפים
+            <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+              הכנסות, הוצאות מוכרות למס הכנסה והתחשבנות
             </p>
           </div>
         </div>

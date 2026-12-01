@@ -11,11 +11,13 @@ import {
   addContractClaim,
   computeLedgerTotals,
   deleteContractLedger,
+  deleteContractPayment,
   ensureContractInviteRecord,
   findCrossLedgerDuplicate,
   logMilestoneRemindersToCalendar,
   recordContractPayment,
   updateContractLedger,
+  updateContractPayment,
 } from '@/services/contractLedgerService';
 import type {
   ContractLedger,
@@ -39,9 +41,12 @@ interface ContractLedgerDetailModalProps {
     note: string;
     attachmentUrl?: string;
     type: 'expense' | 'income';
+    isNoVat?: boolean;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
   }) => Promise<string | void> | string | void;
+  onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
+  onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
   onClose: () => void;
 }
 
@@ -68,6 +73,8 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   allLedgers,
   currentUser,
   onRollupToMainFinance,
+  onSyncContractInvoice,
+  onDeleteContractInvoices,
   onClose,
 }) => {
   const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>('payments');
@@ -800,7 +807,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       cursor: 'pointer',
                     }}
                   >
-                    ⏳ + דרישת תשלום / חשבונית
+                    {ledger.profile === 'rental' ? '➕ חיוב נוסף / תיקון' : '⏳ + דרישת תשלום / חשבונית'}
                   </button>
                 </div>
 
@@ -1130,13 +1137,44 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                           gap: '0.3rem',
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
                           <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#059669' }}>
                             {Number(p.amount).toLocaleString('he-IL')} ₪
                           </span>
-                          <span style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700 }}>
-                            {p.date} • {METHOD_LABELS[p.method]}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            <span style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700 }}>
+                              {p.date} • {METHOD_LABELS[p.method]}
+                            </span>
+                            <button
+                              type="button"
+                              title="ערוך סכום תשלום"
+                              onClick={async () => {
+                                const raw = window.prompt('ערוך סכום התשלום (₪):', String(p.amount));
+                                if (raw === null) return;
+                                const nextAmt = Number(raw);
+                                if (!(nextAmt > 0)) return;
+                                await updateContractPayment(space.id, ledger, p.id, { amount: nextAmt });
+                                onSyncContractInvoice?.(p.id, { amount: nextAmt });
+                                flash('✅ סכום התשלום עודכן וסונכרן גם בראשי ובדוחות!');
+                              }}
+                              style={{ border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', borderRadius: '6px', padding: '1px 5px', fontSize: '0.68rem', cursor: 'pointer' }}
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              type="button"
+                              title="מחק תשלום (כולל מהראשי והדוחות)"
+                              onClick={async () => {
+                                if (!window.confirm(`למחוק תשלום זה בסך ${Number(p.amount).toLocaleString('he-IL')} ₪? (יימחק גם מההתחשבנות הראשית והדוחות)`)) return;
+                                await deleteContractPayment(space.id, ledger, p.id);
+                                onDeleteContractInvoices?.({ paymentId: p.id });
+                                flash('🗑️ התשלום נמחק וסונכרן גם בראשי ובדוחות!');
+                              }}
+                              style={{ border: 'none', background: '#fef2f2', color: '#dc2626', borderRadius: '6px', padding: '1px 5px', fontSize: '0.68rem', cursor: 'pointer' }}
+                            >
+                              🗑️
+                            </button>
+                          </div>
                         </div>
                         <div style={{ fontSize: '0.74rem', color: '#334155', fontWeight: 600 }}>
                           {ledger.direction === 'income' ? 'קיבל' : 'שילם'}: <strong>{p.payerName}</strong>
@@ -1476,7 +1514,8 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             <button
               type="button"
               onClick={async () => {
-                if (window.confirm(`למחוק את הכרטיסייה "${ledger.title}"? (הוצאות שכבר גולגלו לראשי לא יימחקו אוטומטית)`)) {
+                if (window.confirm(`למחוק את הכרטיסייה "${ledger.title}"? (יימחקו גם התשלומים שגולגלו ממנה לראשי ולדוחות כדי שלא יישארו שאריות)`)) {
+                  onDeleteContractInvoices?.({ ledgerId: ledger.id });
                   await deleteContractLedger(space.id, ledger.id);
                   onClose();
                 }

@@ -989,7 +989,8 @@ const [isMounted, setIsMounted] = useState(false);
                   approvalsNeeded: 0,
                   approvalsReceived: 1,
                   approvedBy: [user?.id || payload.payerId],
-                  vatRate: space.settings?.defaultVatRate ?? 18,
+                  isNoVat: Boolean(payload.isNoVat) || payload.type === 'income',
+                  vatRate: Boolean(payload.isNoVat) || payload.type === 'income' ? 0 : (space.settings?.defaultVatRate ?? 18),
                   category: payload.category,
                   hasAttachment: Boolean(payload.attachmentUrl),
                   ...(payload.attachmentUrl ? { attachmentUrl: payload.attachmentUrl } : {}),
@@ -1001,6 +1002,22 @@ const [isMounted, setIsMounted] = useState(false);
                 addInvoice(space.id, newInv);
                 recordTelemetryAction('invoiceCreate');
                 return payload.linkedContractPaymentId;
+              }}
+              onSyncContractInvoice={(paymentId, patch) => {
+                const matched = (space.invoices || []).find((inv: any) => inv?.linkedContractPaymentId === paymentId);
+                if (matched) {
+                  updateInvoice(space.id, matched.id, patch);
+                }
+              }}
+              onDeleteContractInvoices={(filter) => {
+                const toDisable = (space.invoices || []).filter((inv: any) => {
+                  if (filter.paymentId && inv?.linkedContractPaymentId === filter.paymentId) return true;
+                  if (filter.ledgerId && inv?.linkedContractLedgerId === filter.ledgerId) return true;
+                  return false;
+                });
+                toDisable.forEach((inv: any) => {
+                  updateInvoice(space.id, inv.id, { isActive: false });
+                });
               }}
             />
           ) : (
