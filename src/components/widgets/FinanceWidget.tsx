@@ -100,6 +100,22 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
   const [filter, setFilter] = useState<'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt'>('all');
   const [financeViewMode, setFinanceViewMode] = useState<'partners' | 'contracts'>('partners');
   const isContractLedgersEnabled = Boolean(space.settings?.enableContractLedgers);
+
+  // Broadcast active finance mode to FloatingActionBar so the bottom dock adapts cleanly (Rule 16)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mode = isContractLedgersEnabled ? financeViewMode : 'partners';
+    window.dispatchEvent(new CustomEvent('smartshare:finance_mode_change', { detail: { mode } }));
+    const onSwitchPartners = () => setFinanceViewMode('partners');
+    const onOpenReports = () => router.push(`/space/${space.id}/reports`);
+    window.addEventListener('smartshare:finance_switch_partners', onSwitchPartners);
+    window.addEventListener('smartshare:open_reports', onOpenReports);
+    return () => {
+      window.removeEventListener('smartshare:finance_switch_partners', onSwitchPartners);
+      window.removeEventListener('smartshare:open_reports', onOpenReports);
+      window.dispatchEvent(new CustomEvent('smartshare:finance_mode_change', { detail: { mode: 'partners' } }));
+    };
+  }, [isContractLedgersEnabled, financeViewMode, router, space.id]);
   const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(null);
   
   const [retroInvoiceToEdit, setRetroInvoiceToEdit] = useState<any>(null);
@@ -836,12 +852,12 @@ const [isMounted, setIsMounted] = useState(false);
       )}
 
       
-      {/* Header and Controls */}
-      <div style={{ padding: '1.25rem 1.5rem 0.75rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      {/* Header and Controls (hidden in Contracts mode to save ~115px and avoid partner-transfer confusion!) */}
+      {!(isContractLedgersEnabled && financeViewMode === 'contracts') && (
+      <div style={{ padding: '1.15rem 1.5rem 0.7rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontSize: '1.25rem', margin: 0, color: 'var(--text-primary)', fontWeight: '800', letterSpacing: '-0.02em', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+          <h2 style={{ fontSize: '1.18rem', margin: 0, color: 'var(--text-primary)', fontWeight: '800', letterSpacing: '-0.02em', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
             <span>ניהול הוצאות</span>
-            <VersionBadge />
           </h2>
           {onRemove && (
             <button 
@@ -894,10 +910,11 @@ const [isMounted, setIsMounted] = useState(false);
           </button>
         </div>
       </div>
+      )}
 
       
         {/* TABS - Handled by Bottom Nav Bar */}
-        <div style={{ padding: '1.5rem', paddingTop: '0' }}>
+        <div style={{ padding: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem 1rem 0' : '1.5rem', paddingTop: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem' : '0' }}>
           {isContractLedgersEnabled && (
             <div
               dir="rtl"

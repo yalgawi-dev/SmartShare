@@ -48,6 +48,17 @@ export function FloatingActionBar({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [isInShelf, setIsInShelf] = useState(false);
+  const [isContractsMode, setIsContractsMode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onFinanceMode = (e: Event) => {
+      const mode = (e as CustomEvent)?.detail?.mode;
+      setIsContractsMode(mode === 'contracts');
+    };
+    window.addEventListener('smartshare:finance_mode_change', onFinanceMode);
+    return () => window.removeEventListener('smartshare:finance_mode_change', onFinanceMode);
+  }, []);
   const [isFileShareSubfolder, setIsFileShareSubfolder] = useState(false);
   const [isFileshareIncoming, setIsFileshareIncoming] = useState(false);
   const [activeShelfId, setActiveShelfId] = useState<string | null>(null);
@@ -150,6 +161,101 @@ export function FloatingActionBar({
   const isDocsActive = isInShelf ? shelfSubTab === 'vault' : effectiveTab === 'documents';
   const isSummaryActive = !isInShelf && hasFinance && (effectiveTab === 'summary' || !effectiveTab);
   const isCalendarActive = effectiveTab === 'smart_calendar';
+  const isFinanceTab = effectiveTab === 'summary' || effectiveTab === 'transactions' || effectiveTab === 'inbox' || !effectiveTab;
+
+  // Context-Aware Clean 5-Item Floating Dock when inside Vendors/Clients/Rental Contracts mode!
+  if (isContractsMode && !isInShelf && hasFinance && isFinanceTab) {
+    return createPortal(
+      <div
+        dir="rtl"
+        style={{
+          position: 'fixed',
+          bottom: '1.25rem',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          width: '94%',
+          maxWidth: '400px',
+          background: '#ffffff',
+          border: '1px solid rgba(0,0,0,0.08)',
+          borderRadius: '24px',
+          padding: '0.45rem 0.6rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-around',
+          boxShadow: '0 20px 40px rgba(0,0,0,0.15), 0 1px 3px rgba(0,0,0,0.1)',
+          zIndex: 99999,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            window.dispatchEvent(new CustomEvent('smartshare:finance_switch_partners'));
+            setActiveTab?.('summary');
+          }}
+          style={{ border: 'none', background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', cursor: 'pointer', color: '#475569', minWidth: '52px' }}
+        >
+          <span style={{ fontSize: '1.2rem' }}>🤝</span>
+          <span style={{ fontSize: '0.66rem', fontWeight: 700 }}>התחשבנות</span>
+        </button>
+
+        {hasVault && (
+          <button
+            type="button"
+            onClick={() => setActiveTab?.('shelves')}
+            style={{ border: 'none', background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', cursor: 'pointer', color: '#475569', minWidth: '52px' }}
+          >
+            <span style={{ fontSize: '1.2rem' }}>📁</span>
+            <span style={{ fontSize: '0.66rem', fontWeight: 700 }}>מסמכים</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('smartshare:contracts_quick_add'))}
+          title="כרטיסייה חדשה"
+          style={{
+            width: '54px',
+            height: '54px',
+            borderRadius: '50%',
+            border: 'none',
+            background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+            color: '#ffffff',
+            fontSize: '1.65rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            marginTop: '-22px',
+            boxShadow: '0 8px 20px rgba(79, 70, 229, 0.42)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          +
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('smartshare:open_reports'))}
+          style={{ border: 'none', background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', cursor: 'pointer', color: '#475569', minWidth: '52px' }}
+        >
+          <span style={{ fontSize: '1.2rem' }}>📊</span>
+          <span style={{ fontSize: '0.66rem', fontWeight: 700 }}>דוחות</span>
+        </button>
+
+        {hasPartners && onOpenPartners && (
+          <button
+            type="button"
+            onClick={() => onOpenPartners()}
+            style={{ border: 'none', background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', cursor: 'pointer', color: '#475569', minWidth: '52px' }}
+          >
+            <span style={{ fontSize: '1.2rem' }}>👥</span>
+            <span style={{ fontSize: '0.66rem', fontWeight: 700 }}>שותפים</span>
+          </button>
+        )}
+      </div>,
+      document.body
+    );
+  }
 
   return createPortal(
     <div style={{

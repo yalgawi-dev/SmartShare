@@ -42,6 +42,14 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
     return subscribeSpaceContractLedgers(space.id, setLedgers);
   }, [space?.id]);
 
+  // Listen for central FAB quick-add trigger from Context-Aware FloatingActionBar
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onQuickAdd = () => setShowCreateModal(true);
+    window.addEventListener('smartshare:contracts_quick_add', onQuickAdd);
+    return () => window.removeEventListener('smartshare:contracts_quick_add', onQuickAdd);
+  }, []);
+
   const activeLedger = useMemo(
     () => ledgers.find((l) => l.id === activeLedgerId) || null,
     [ledgers, activeLedgerId]
@@ -66,69 +74,54 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   }, [ledgers]);
 
   return (
-    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      {/* Top Action + Summary Strip */}
+    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingBottom: '6.5rem' }}>
+      {/* Sleek Single-Row Summary + Quick Add Bar (zero wasted vertical space!) */}
       <div
         style={{
-          background: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)',
-          border: '1px solid #c7d2fe',
-          borderRadius: '16px',
-          padding: '0.85rem 0.95rem',
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: '13px',
+          padding: '0.5rem 0.65rem',
           display: 'flex',
-          flexDirection: 'column',
-          gap: '0.65rem',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.45rem',
+          flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#1e1b4b' }}>
-              👷 ספקים, קבלנים, לקוחות ושכירות
-            </div>
-            <div style={{ fontSize: '0.73rem', color: '#475569', fontWeight: 600 }}>
-              כל תשלום בפועל יורד מהסכם הכרטיסייה ומתעדכן בהתחשבנות הראשית וביומן
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            style={{
-              border: 'none',
-              borderRadius: '11px',
-              padding: '0.5rem 0.85rem',
-              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-              color: '#ffffff',
-              fontSize: '0.78rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)',
-            }}
-          >
-            ➕ כרטיסייה חדשה
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap', fontSize: '0.74rem', fontWeight: 800 }}>
+          {macroSummary.totalExpensesPaid > 0 && (
+            <span style={{ color: '#1e40af' }}>💸 {macroSummary.totalExpensesPaid.toLocaleString('he-IL')} ₪</span>
+          )}
+          {macroSummary.totalIncomeReceived > 0 && (
+            <span style={{ color: '#059669' }}>💰 {macroSummary.totalIncomeReceived.toLocaleString('he-IL')} ₪</span>
+          )}
+          {macroSummary.totalExpensesPaid === 0 && macroSummary.totalIncomeReceived === 0 && (
+            <span style={{ color: '#475569' }}>📋 {ledgers.length} כרטיסיות</span>
+          )}
+          {macroSummary.totalOpenClaims > 0 && (
+            <span style={{ color: '#d97706', background: '#fef3c7', padding: '1px 7px', borderRadius: '999px', fontSize: '0.7rem' }}>
+              ⏳ {macroSummary.totalOpenClaims} פתוחות
+            </span>
+          )}
         </div>
-
-        {ledgers.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
-            <div style={{ background: '#fff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>💸 שולם לספקים/שכ״ד</div>
-              <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#1e40af' }}>
-                {macroSummary.totalExpensesPaid.toLocaleString('he-IL')} ₪
-              </div>
-            </div>
-            <div style={{ background: '#fff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>💰 התקבל מלקוחות/שוכר</div>
-              <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#059669' }}>
-                {macroSummary.totalIncomeReceived.toLocaleString('he-IL')} ₪
-              </div>
-            </div>
-            <div style={{ background: '#fff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>⏳ דרישות פתוחות</div>
-              <div style={{ fontSize: '0.9rem', fontWeight: 900, color: macroSummary.totalOpenClaims > 0 ? '#d97706' : '#475569' }}>
-                {macroSummary.totalOpenClaims}
-              </div>
-            </div>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowCreateModal(true)}
+          style={{
+            border: 'none',
+            borderRadius: '9px',
+            padding: '0.38rem 0.72rem',
+            background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+            color: '#ffffff',
+            fontSize: '0.75rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          ➕ כרטיסייה חדשה
+        </button>
       </div>
 
       {/* Filter Pills */}
