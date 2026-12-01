@@ -379,39 +379,59 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
     }
   };
 
-  const handleDirectUpload = async (
-    file: File | undefined,
+  const handleDirectUploadMany = async (
+    fileList: FileList | null,
     kind: 'contract' | 'entry_video' | 'check' | 'utility'
   ) => {
-    if (!file) return;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     try {
-      const up = await uploadBinaryAttachment(file, `vault/${space.id}/contracts/${ledger.id}`);
-      const defaultTitle =
-        kind === 'contract'
-          ? 'הסכם חתום'
-          : kind === 'entry_video'
-            ? 'סרטון מצב הנכס בכניסה'
-            : kind === 'check'
-              ? `צילום צ׳ק / ביטחון (${file.name})`
-              : `${UTILITY_LABELS[utilityType]}${utilityPeriod ? ` — ${utilityPeriod}` : ''}`;
+      let currentLedger = ledger;
+      const existingKindCount = (ledger.attachments || []).filter((a) => a.kind === kind).length;
 
-      await addContractAttachment(space.id, ledger, {
-        kind,
-        title: defaultTitle,
-        url: up.url,
-        thumbnailUrl: up.thumbnailUrl,
-        mimeType: file.type,
-        fileSize: up.size,
-        ...(kind === 'utility' ? { utilityType, periodLabel: utilityPeriod || undefined, amount: Number(utilityAmount) || undefined } : {}),
-        uploadedBy: currentUser?.id || 'me',
-        uploadedByName: actorName,
-      });
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const idxNum = existingKindCount + i + 1;
+        if (files.length > 1) {
+          setUploadStage(`☁️ מעלה קובץ ${i + 1} מתוך ${files.length}...`);
+        }
+        const up = await uploadBinaryAttachment(file, `vault/${space.id}/contracts/${ledger.id}`);
+        const cleanBase = file.name.replace(/\.[^/.]+$/, '').trim();
+        const defaultTitle =
+          kind === 'contract'
+            ? idxNum === 1 ? 'הסכם חתום' : `נספח / הסכם #${idxNum}${cleanBase ? ` (${cleanBase})` : ''}`
+            : kind === 'entry_video'
+              ? `סרטון מצב הנכס #${idxNum}${cleanBase ? ` (${cleanBase})` : ''}`
+              : kind === 'check'
+                ? `צ׳ק / מסמך #${idxNum}${cleanBase ? ` (${cleanBase})` : ''}`
+                : `${UTILITY_LABELS[utilityType]}${utilityPeriod ? ` — ${utilityPeriod}` : ''}`;
+
+        const createdAtt = await addContractAttachment(space.id, currentLedger, {
+          kind,
+          title: defaultTitle,
+          url: up.url,
+          thumbnailUrl: up.thumbnailUrl,
+          mimeType: file.type,
+          fileSize: up.size,
+          ...(kind === 'utility' ? { utilityType, periodLabel: utilityPeriod || undefined, amount: Number(utilityAmount) || undefined } : {}),
+          uploadedBy: currentUser?.id || 'me',
+          uploadedByName: actorName,
+        });
+        currentLedger = {
+          ...currentLedger,
+          attachments: [createdAtt, ...(currentLedger.attachments || [])],
+        };
+      }
 
       if (kind === 'utility') {
         setUtilityPeriod('');
         setUtilityAmount('');
       }
-      flash(`✅ "${defaultTitle}" נשמר בהצלחה בענן!`);
+      flash(
+        files.length > 1
+          ? `✅ הועלו ${files.length} קבצים בהצלחה לענן!`
+          : `✅ הקובץ נשמר בהצלחה בענן!`
+      );
     } catch (err: any) {
       alert(err?.message || 'שגיאה בהעלאת הקובץ');
     } finally {
@@ -420,6 +440,20 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
         setUploadPercent(0);
       }, 900);
     }
+  };
+
+  const handleDeleteAttachment = async (attId: string, title: string) => {
+    if (!window.confirm(`למחוק את "${title}"?`)) return;
+    const nextAttachments = (ledger.attachments || []).filter((a) => a.id !== attId);
+    const nextContract = nextAttachments.find((a) => a.kind === 'contract');
+    const nextVideo = nextAttachments.find((a) => a.kind === 'entry_video');
+    await updateContractLedger(space.id, ledger.id, {
+      attachments: nextAttachments,
+      contractUrl: nextContract?.url || '',
+      entryVideoUrl: nextVideo?.url || '',
+      entryVideoThumbUrl: nextVideo?.thumbnailUrl || '',
+    });
+    flash('🗑️ הקובץ הוסר.');
   };
 
   const handleEditExtras = async () => {
@@ -774,20 +808,43 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 {showAddClaim && (
                   <form
                     onSubmit={handleSaveClaim}
-                    style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                    style={{ background: '#fffbeb', border: '1.5px solid #fcd34d', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
                   >
-                    <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#92400e' }}>
-                      ⏳ העלאת חשבונית / דרישת תשלום (לא נכנס לראשי עד שתשולם בפועל!)
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#92400e' }}>
+                        ⏳ דרישת תשלום / חשבונית פתוחה (לא נכנסת לראשי עד שתשולם)
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddClaim(false)}
+                        style={{
+                          border: '1px solid #fcd34d',
+                          background: '#ffffff',
+                          color: '#92400e',
+                          borderRadius: '8px',
+                          padding: '2px 8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        ✕ סגור
+                      </button>
                     </div>
                     <input
                       type="text"
                       required
-                      placeholder="תיאור (למשל: חשבון חלקי #2, יציקת תקרה)..."
+                      placeholder={
+                        ledger.profile === 'rental'
+                          ? 'תיאור (למשל: דרישת שכ״ד, תיקון, חשבון)...'
+                          : 'תיאור (למשל: חשבון חלקי #2, יציקת תקרה)...'
+                      }
                       value={claimTitle}
                       onChange={(e) => setClaimTitle(e.target.value)}
-                      style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.82rem' }}
+                      style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.82rem' }}
                     />
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0.4rem' }}>
                       <input
                         type="number"
                         required
@@ -795,27 +852,27 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                         placeholder="סכום (₪)"
                         value={claimAmount}
                         onChange={(e) => setClaimAmount(e.target.value)}
-                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.82rem' }}
+                        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.82rem' }}
                       />
                       <input
                         type="date"
                         value={claimDate}
                         onChange={(e) => setClaimDate(e.target.value)}
-                        style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.8rem' }}
+                        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.5rem 0.55rem', borderRadius: '8px', border: '1px solid #fcd34d', fontSize: '0.78rem' }}
                       />
                     </div>
                     <input
                       type="file"
                       accept="image/*,application/pdf,.pdf"
                       onChange={(e) => setClaimFile(e.target.files?.[0] || null)}
-                      style={{ fontSize: '0.75rem' }}
+                      style={{ fontSize: '0.75rem', width: '100%', boxSizing: 'border-box' }}
                     />
                     <button
                       type="submit"
                       disabled={savingClaim}
-                      style={{ padding: '0.5rem', borderRadius: '9px', border: 'none', background: '#d97706', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                      style={{ padding: '0.52rem', borderRadius: '9px', border: 'none', background: '#d97706', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
                     >
-                      {savingClaim ? 'שומר...' : 'שמור כחשבונית פתוחה'}
+                      {savingClaim ? 'שומר...' : 'שמור כדרישה פתוחה'}
                     </button>
                   </form>
                 )}
@@ -824,12 +881,31 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 {showAddPayment && (
                   <form
                     onSubmit={handleSavePayment}
-                    style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                    style={{ background: '#ecfdf5', border: '1.5px solid #6ee7b7', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
                   >
-                    <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#065f46' }}>
-                      {payClaimId
-                        ? '✅ תשלום עבור דרישה פתוחה (מלא או חלקי — יגלגל לראשי וליומן)'
-                        : '✅ תיעוד תשלום בפועל (יורד מהיתרה ומגלגל לראשי וליומן)'}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#065f46' }}>
+                        {payClaimId
+                          ? '✅ תשלום עבור דרישה פתוחה (יגלגל לראשי וליומן)'
+                          : '✅ תיעוד תשלום בפועל (יורד מהיתרה ומגלגל לראשי)'}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddPayment(false)}
+                        style={{
+                          border: '1px solid #6ee7b7',
+                          background: '#ffffff',
+                          color: '#065f46',
+                          borderRadius: '8px',
+                          padding: '2px 8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        ✕ סגור
+                      </button>
                     </div>
 
                     {duplicateHit && (
@@ -1226,40 +1302,40 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
               </>
             )}
 
-            {/* TAB 3: CONTRACT PDF, MOVE-IN VIDEO (Firebase FFmpeg!), CHECKS */}
+            {/* TAB 3: CONTRACT PDF, MOVE-IN VIDEOS (Firebase FFmpeg!), CHECKS — MULTI-FILE SUPPORT */}
             {innerTab === 'docs' && (
               <>
-                <input ref={contractInputRef} type="file" accept="application/pdf,.pdf,image/*" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'contract'); e.target.value = ''; }} />
-                <input ref={videoInputRef} type="file" accept="video/*,.mp4,.mov,.webm,.m4v" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'entry_video'); e.target.value = ''; }} />
-                <input ref={checkInputRef} type="file" accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'check'); e.target.value = ''; }} />
+                <input ref={contractInputRef} type="file" multiple accept="application/pdf,.pdf,image/*" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'contract'); e.target.value = ''; }} />
+                <input ref={videoInputRef} type="file" multiple accept="video/*,.mp4,.mov,.webm,.m4v" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'entry_video'); e.target.value = ''; }} />
+                <input ref={checkInputRef} type="file" multiple accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'check'); e.target.value = ''; }} />
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.45rem' }}>
                   <button
                     type="button"
                     onClick={() => contractInputRef.current?.click()}
-                    style={{ padding: '0.6rem 0.35rem', borderRadius: '11px', border: '1.5px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+                    style={{ padding: '0.6rem 0.3rem', borderRadius: '11px', border: '1.5px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
                   >
-                    📄 העלה הסכם חתום
+                    📄 הסכם / נספחים (אפשר כמה)
                   </button>
                   <button
                     type="button"
                     onClick={() => videoInputRef.current?.click()}
-                    style={{ padding: '0.6rem 0.35rem', borderRadius: '11px', border: '1.5px solid #f0abfc', background: '#fae8ff', color: '#86198f', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+                    style={{ padding: '0.6rem 0.3rem', borderRadius: '11px', border: '1.5px solid #f0abfc', background: '#fae8ff', color: '#86198f', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
                   >
-                    🎬 סרטון כניסה (HD דחוס)
+                    🎬 סרטונים (אפשר כמה • HD)
                   </button>
                   <button
                     type="button"
                     onClick={() => checkInputRef.current?.click()}
-                    style={{ padding: '0.6rem 0.35rem', borderRadius: '11px', border: '1.5px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+                    style={{ padding: '0.6rem 0.3rem', borderRadius: '11px', border: '1.5px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
                   >
-                    🧾 צילום צ׳קים / מסמך
+                    🧾 צ׳קים / מסמכים (אפשר כמה)
                   </button>
                 </div>
 
                 {regularAttachments.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '1.25rem', color: '#94a3b8', fontSize: '0.8rem', background: '#f8fafc', borderRadius: '12px' }}>
-                    העלה כאן את ההסכם החתום, סרטון מצב הנכס בכניסה (נדחס אוטומטית בענן Firebase) וצילומי צ׳קים וביטחונות.
+                    ניתן להעלות ללא הגבלה: הסכם ונספחים, כמה סרטוני כניסה/חדרים (נדחסים אוטומטית בענן Firebase), וצילומי צ׳קים וביטחונות.
                   </div>
                 ) : (
                   regularAttachments.map((att) => (
@@ -1282,20 +1358,34 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                         border: '1px solid #e2e8f0',
                         background: '#ffffff',
                         cursor: 'pointer',
+                        gap: '0.5rem',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                        <span style={{ fontSize: '1.25rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+                        <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>
                           {att.kind === 'entry_video' ? '🎬' : att.kind === 'contract' ? '📄' : '🧾'}
                         </span>
-                        <div>
-                          <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>{att.title}</div>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{att.title}</div>
                           <div style={{ fontSize: '0.69rem', color: '#64748b' }}>
                             הועלה ע״י {att.uploadedByName} • {new Date(att.uploadedAt).toLocaleDateString('he-IL')}
                           </div>
                         </div>
                       </div>
-                      <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#4f46e5' }}>צפה ↗</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#4f46e5' }}>צפה ↗</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteAttachment(att.id, att.title);
+                          }}
+                          style={{ border: 'none', background: '#fef2f2', color: '#dc2626', borderRadius: '6px', padding: '2px 6px', fontSize: '0.72rem', cursor: 'pointer' }}
+                          title="מחק קובץ"
+                        >
+                          🗑️
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -1305,16 +1395,16 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             {/* TAB 4: RENTAL UTILITY BILLS (Arnona, Electricity, Water, Vaad Bayit) */}
             {innerTab === 'utilities' && (
               <>
-                <input ref={utilityInputRef} type="file" accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUpload(e.target.files?.[0], 'utility'); e.target.value = ''; }} />
+                <input ref={utilityInputRef} type="file" multiple accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'utility'); e.target.value = ''; }} />
                 <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                   <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
                     ⚡ צרף אישור תשלום חשבון שוטף (מעקב היעדר חובות)
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0.4rem' }}>
                     <select
                       value={utilityType}
                       onChange={(e) => setUtilityType(e.target.value as UtilityBillType)}
-                      style={{ padding: '0.45rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.76rem', background: '#fff' }}
+                      style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.78rem', background: '#fff' }}
                     >
                       {(Object.keys(UTILITY_LABELS) as UtilityBillType[]).map((u) => (
                         <option key={u} value={u}>
@@ -1323,20 +1413,20 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       ))}
                     </select>
                     <input
-                      type="text"
-                      placeholder="תקופה (למשל ינו-פבר)"
-                      value={utilityPeriod}
-                      onChange={(e) => setUtilityPeriod(e.target.value)}
-                      style={{ padding: '0.45rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.76rem' }}
-                    />
-                    <input
                       type="number"
                       placeholder="סכום (₪)"
                       value={utilityAmount}
                       onChange={(e) => setUtilityAmount(e.target.value)}
-                      style={{ padding: '0.45rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.76rem' }}
+                      style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.78rem' }}
                     />
                   </div>
+                  <input
+                    type="text"
+                    placeholder="תקופה (למשל: ינואר–פברואר 2026)"
+                    value={utilityPeriod}
+                    onChange={(e) => setUtilityPeriod(e.target.value)}
+                    style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem 0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.78rem' }}
+                  />
                   <button
                     type="button"
                     onClick={() => utilityInputRef.current?.click()}

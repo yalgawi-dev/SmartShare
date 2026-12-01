@@ -8,7 +8,7 @@ import { PartnersInviteModal } from './Partners/PartnersInviteModal';
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useSpaces } from '../../app/context/SpacesContext';
 import { useAuth } from '../../app/context/AuthContext';
 import { FinanceSummary } from './Finance/FinanceSummary';
@@ -27,6 +27,7 @@ import VersionBadge from '@/components/common/VersionBadge';
 const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddingExpense, setIsAddingExpense, onRestrictedAction, activeTab, setActiveTab, onOpenPartnersModal }: { space: any, activePartnersCount: number, onRemove?: () => void, isAddingExpense?: boolean, setIsAddingExpense?: (v: boolean) => void, onRestrictedAction?: (action: () => void) => void, activeTab: 'summary'|'transactions'|'inbox', setActiveTab: (tab: 'summary'|'transactions'|'inbox') => void, onOpenPartnersModal?: () => void }, ref) => {
   const { user } = useAuth();
   const { spaces } = useSpaces();
+  const router = useRouter();
 
   // Keep fresh references to avoid any stale closure bugs when called via imperative handles
   const spaceRef = useRef(space);
@@ -884,7 +885,7 @@ const [isMounted, setIsMounted] = useState(false);
             </button>
           )}
           <button 
-            onClick={() => handleRestrictedAction(() => window.location.href = `/space/${space.id}/reports`)}
+            onClick={() => handleRestrictedAction(() => router.push(`/space/${space.id}/reports`))}
             style={{ flex: 1, background: 'var(--bg-main)', border: '1px solid var(--border-light)', borderRadius: '12px', padding: '0.45rem 0.6rem', fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--text-primary)', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.15rem', boxShadow: 'var(--shadow-sm)', minWidth: '4.5rem' }}
             title="מחולל דוחות מתקדם"
           >
