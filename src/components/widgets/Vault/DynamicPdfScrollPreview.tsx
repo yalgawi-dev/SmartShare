@@ -701,20 +701,17 @@ export default function DynamicPdfScrollPreview({ url, title, thumbnailUrl, onPa
                       {pages.length > 1 && (
                         <div
                           style={{
-                            position: 'absolute',
-                            bottom: '8px',
-                            right: '10px',
-                            background: 'rgba(15, 23, 42, 0.65)',
-                            backdropFilter: 'blur(4px)',
-                            color: '#f8fafc',
-                            padding: '2px 8px',
-                            borderRadius: '10px',
-                            fontSize: '0.66rem',
+                            marginTop: '6px',
+                            background: 'rgba(15, 23, 42, 0.72)',
+                            color: '#e2e8f0',
+                            padding: '2px 10px',
+                            borderRadius: '999px',
+                            fontSize: '0.64rem',
                             fontWeight: 700,
                             border: '1px solid rgba(255, 255, 255, 0.12)',
-                            boxShadow: '0 2px 4px rgba(0,0,0,0.25)',
                             pointerEvents: 'none',
-                            zIndex: 10
+                            opacity: pdfScale > 1.35 ? 0 : 0.92,
+                            transition: 'opacity 0.18s ease',
                           }}
                         >
                           עמוד {pageIdx + 1} מתוך {Math.max(pages.length, totalPageCount)}
