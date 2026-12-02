@@ -4,7 +4,7 @@
   "short_name": "יומן",
   "description": "גישה ישירה בלחיצה אחת ליומן המרכזי שלך (אישי, משמורת, ילדים ופרויקטים).",
   "start_url": "/calendar",
-  "scope": "/calendar",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#4f46e5",
