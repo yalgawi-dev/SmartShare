@@ -5,6 +5,7 @@ import NotificationCenterWidget from '../components/widgets/NotificationCenterWi
 
 import styles from './page.module.css';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useSpaces } from './context/SpacesContext';
 import { resolveUserSpaceIdentity } from '../utils/partnerUtils';
 import { getUnreadAlertsCount } from '../utils/spaceAlerts';
@@ -31,7 +32,25 @@ import { SpaceQuickMenuSheet } from '../components/dashboard/SpaceQuickMenuSheet
 
 
 export default function Dashboard() {
+  const router = useRouter();
   const { spaces, deleteSpace, updateSpaceTitle, updateSpaceLogo, getRoleForSpace, isLoaded: isSpacesLoaded, finalizeGuestJoin, declinePendingInvite, removeMember, globalAnnouncement } = useSpaces();
+
+  // Optional 1-Tap Startup Preference: launch directly into /calendar unless user explicitly tapped 🏠 ראשי
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const startInCal = localStorage.getItem('smartshare_start_in_calendar') === '1';
+      const bypass = sessionStorage.getItem('smartshare_bypass_calendar_home') === '1';
+      if (bypass) {
+        sessionStorage.removeItem('smartshare_bypass_calendar_home');
+        return;
+      }
+      const hasQueryIntent = window.location.search.length > 1;
+      if (startInCal && !hasQueryIntent) {
+        router.replace('/calendar');
+      }
+    } catch {}
+  }, [router]);
   const { user, allUsers, isLoaded: isAuthLoaded, logout } = useAuth();
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isGlobalAnnouncementEditorOpen, setIsGlobalAnnouncementEditorOpen] = useState(false);
