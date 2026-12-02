@@ -700,9 +700,89 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
       return;
     }
 
-    // For documents & folders, we must have a destination shelf
+    // For documents & folders: if at Shelves Root (`!resolvedDestShelfId`) and pasting a folder,
+    // PROMOTE the cut/copied folder (with its entire descendant subtree & documents!) into a new top-level Topic (Shelf)!
     const resolvedDestShelfId = destShelfId || activeShelfId;
     if (!resolvedDestShelfId) {
+      if (clipboard.sourceEngine === 'vault' && clipboard.itemType === 'folder' && clipboard.itemIds.length > 0) {
+        const isCrossSpace = Boolean(clipboard.sourceSpaceId && clipboard.sourceSpaceId !== space.id);
+        const srcSpace = isCrossSpace
+          ? (Array.isArray(spaces) ? spaces.find((s: any) => s.id === clipboard.sourceSpaceId) : null)
+          : space;
+        const srcFolders: any[] = srcSpace?.documentFolders || [];
+        const srcDocs: any[] = srcSpace?.documents || [];
+        const actionType: 'copy' | 'move' = clipboard.mode === 'copy' ? 'copy' : 'move';
+
+        let promotedCount = 0;
+        for (const rootFolderId of clipboard.itemIds) {
+          const origFolder = srcFolders.find((f: any) => String(f.id) === String(rootFolderId));
+          if (!origFolder) continue;
+
+          const newShelfId = addShelf(space.id, {
+            name: origFolder.name || 'נושא חדש',
+            allowedPartners: origFolder.allowedPartners || [],
+          });
+          if (!newShelfId) continue;
+
+          if (isCrossSpace && exportDocumentFolderToSpace) {
+            await exportDocumentFolderToSpace(
+              clipboard.sourceSpaceId,
+              origFolder.id,
+              space.id,
+              newShelfId,
+              null,
+              actionType
+            );
+          } else {
+            // Collect entire descendant subtree of origFolder inside this space
+            const descendantIds = new Set<string>();
+            const queue = [String(origFolder.id)];
+            while (queue.length > 0) {
+              const cur = queue.shift()!;
+              srcFolders.forEach((f: any) => {
+                if (!f.deletedAt && String(f.parentId || '') === cur && !descendantIds.has(String(f.id))) {
+                  descendantIds.add(String(f.id));
+                  queue.push(String(f.id));
+                }
+              });
+            }
+
+            // Re-parent direct children to root of new Shelf, and move all deeper descendants to new Shelf
+            srcFolders.forEach((f: any) => {
+              if (f.deletedAt) return;
+              if (String(f.parentId || '') === String(origFolder.id)) {
+                updateDocumentFolder(space.id, f.id, { shelfId: newShelfId, parentId: undefined });
+              } else if (descendantIds.has(String(f.id))) {
+                updateDocumentFolder(space.id, f.id, { shelfId: newShelfId });
+              }
+            });
+
+            // Move documents directly inside origFolder to root of new Shelf, and subtree docs to new Shelf
+            srcDocs.forEach((d: any) => {
+              if (d.deletedAt) return;
+              if (String(d.folderId || '') === String(origFolder.id)) {
+                updateDocument(space.id, d.id, { shelfId: newShelfId, folderId: null });
+              } else if (d.folderId && descendantIds.has(String(d.folderId))) {
+                updateDocument(space.id, d.id, { shelfId: newShelfId });
+              }
+            });
+
+            if (actionType === 'move') {
+              removeDocumentFolder(space.id, origFolder.id);
+            }
+          }
+          promotedCount++;
+        }
+
+        clearClipboard();
+        showFeedbackToast(
+          promotedCount > 0
+            ? `✅ התיקייה "${clipboard.label}" (כולל כל תתי-התיקיות והמסמכים) הועברה כנושא ראשי כאן!`
+            : 'לא נמצאה תיקייה להדבקה.'
+        );
+        return;
+      }
+
       showFeedbackToast('היכנס קודם לנושא היעד (או לחץ על "📥 הדבק לכאן" בכרטיס הנושא) כדי להדביק.');
       return;
     }
@@ -5957,12 +6037,12 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           <VaultTransferClipboardBar
             clipboard={clipboard}
             currentLocationLabel={
-              clipboard.itemType === 'shelf'
-                ? `מרחב "${space.title}" — לחץ "הדבק כאן" להוספת הנושא למרחב זה`
+              clipboard.itemType === 'shelf' || clipboard.itemType === 'folder'
+                ? `רשימת הנושאים (${space.title}) — לחץ "הדבק כאן" (או לחיצה ארוכה על השטח הלבן) להדבקה כנושא ראשי`
                 : `רשימת הנושאים (${space.title}) — בחר "הדבק לכאן" על נושא היעד או היכנס אליו`
             }
             onPasteHere={() => {
-              if (clipboard.itemType === 'shelf') {
+              if (clipboard.itemType === 'shelf' || clipboard.itemType === 'folder') {
                 handlePasteClipboardInto(null, null);
               } else {
                 showFeedbackToast('לחץ "📥 הדבק לכאן" על נושא היעד או היכנס לתוכו כדי להדביק!');
@@ -6153,7 +6233,39 @@ const handleDeleteDocument = (docId: string, title?: string) => {
       )}
 
       {viewMode === 'grid' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '1rem', padding: '0 1rem' }}>
+        <div
+          onContextMenu={(e) => {
+            if (clipboard && (clipboard.itemType === 'shelf' || clipboard.itemType === 'folder') && e.target === e.currentTarget) {
+              e.preventDefault();
+              if (window.confirm(`להדביק כאן את "${clipboard.label}" כנושא ראשי?`)) {
+                void handlePasteClipboardInto(null, null);
+              }
+            }
+          }}
+          onTouchStart={(e) => {
+            if (clipboard && (clipboard.itemType === 'shelf' || clipboard.itemType === 'folder') && e.target === e.currentTarget) {
+              const t = window.setTimeout(() => {
+                if (window.confirm(`📥 להדביק כאן את "${clipboard.label}" כנושא ראשי?`)) {
+                  void handlePasteClipboardInto(null, null);
+                }
+              }, 520);
+              (e.currentTarget as any).__bgPasteTimer = t;
+            }
+          }}
+          onTouchMove={(e) => {
+            if ((e.currentTarget as any).__bgPasteTimer) {
+              window.clearTimeout((e.currentTarget as any).__bgPasteTimer);
+              (e.currentTarget as any).__bgPasteTimer = null;
+            }
+          }}
+          onTouchEnd={(e) => {
+            if ((e.currentTarget as any).__bgPasteTimer) {
+              window.clearTimeout((e.currentTarget as any).__bgPasteTimer);
+              (e.currentTarget as any).__bgPasteTimer = null;
+            }
+          }}
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '1rem', padding: '0 1rem', minHeight: clipboard ? '38vh' : undefined, alignContent: 'start' }}
+        >
           {filteredShelves.map(shelf => {
             const shelfDocs = activeDocuments.filter(d => d.shelfId === shelf.id);
             const hasNewRemoteDoc = shelfDocs.some(d => isDocUnread(d));
@@ -6195,41 +6307,60 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                 <div onClick={() => { if (!shouldIgnorePostLongPressClick()) setActiveShelfId(shelf.id); }} style={{ height: '100px', background: '#e2e8f0', backgroundImage: shelf.coverImage ? 'url(' + shelf.coverImage + ')' : 'none', backgroundSize: 'cover', backgroundPosition: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
                   {!shelf.coverImage && (shelf.icon || '🗂️')}
                 </div>
-                <div style={{ padding: '0.75rem', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', position: 'relative' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem', marginBottom: '0.35rem' }}>
-                    <div onClick={() => { if (!shouldIgnorePostLongPressClick()) setActiveShelfId(shelf.id); }} style={{ fontWeight: 'bold', color: '#1e293b', fontSize: '0.95rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{shelf.name}</div>
-                    {clipboard && clipboard.itemType !== 'shelf' && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePasteClipboardInto(shelf.id, null);
-                          setActiveShelfId(shelf.id);
-                        }}
-                        style={{
-                          background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                          color: '#ffffff',
-                          border: 'none',
-                          borderRadius: '8px',
-                          padding: '3px 8px',
-                          fontSize: '0.7rem',
-                          fontWeight: 900,
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                        }}
-                        title={`הדבק ישירות לתוך "${shelf.name}"`}
-                      >
-                        📥 הדבק לכאן
-                      </button>
-                    )}
+                <div style={{ padding: '0.7rem 0.75rem', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', position: 'relative' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.25rem', marginBottom: '0.35rem' }}>
+                    <div
+                      onClick={() => { if (!shouldIgnorePostLongPressClick()) setActiveShelfId(shelf.id); }}
+                      style={{
+                        fontWeight: 800,
+                        color: '#1e293b',
+                        fontSize: '0.9rem',
+                        lineHeight: 1.28,
+                        flex: 1,
+                        minWidth: 0,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        wordBreak: 'break-word',
+                        whiteSpace: 'normal',
+                      }}
+                    >
+                      {shelf.name}
+                    </div>
                     <button 
                       onClick={(e) => { e.stopPropagation(); handleRenameShelf(shelf.id, shelf.name); }} 
-                      style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '2px', fontSize: '0.8rem', color: '#64748b', opacity: 0.7 }}
+                      style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '2px', fontSize: '0.8rem', color: '#64748b', opacity: 0.7, flexShrink: 0 }}
                       title="עריכת שם מדף"
                     >
                       ✏️
                     </button>
                   </div>
+                  {clipboard && clipboard.itemType !== 'shelf' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePasteClipboardInto(shelf.id, null);
+                        setActiveShelfId(shelf.id);
+                      }}
+                      style={{
+                        width: '100%',
+                        marginBottom: '0.45rem',
+                        background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: '8px',
+                        padding: '5px 8px',
+                        fontSize: '0.72rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                      title={`הדבק ישירות לתוך "${shelf.name}"`}
+                    >
+                      📥 הדבק לתוך נושא זה
+                    </button>
+                  )}
                   <div onClick={() => { if (!shouldIgnorePostLongPressClick()) setActiveShelfId(shelf.id); }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#64748b', fontSize: '0.75rem', marginBottom: '0.5rem' }}>
                     <span style={{ fontWeight: 600 }}>{shelfDocs.length} מסמכים</span>
                     <span style={{ color: '#94a3b8', fontSize: '0.65rem' }}>{new Date(shelf.createdAt).toLocaleDateString('he-IL')}</span>
