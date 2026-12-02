@@ -18,7 +18,7 @@ export interface GlobalTransferClipboardState {
 
 const STORAGE_KEY = 'smartshare_global_transfer_clipboard_v1';
 const EVENT_NAME = 'smartshare:global_clipboard_changed';
-const MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes auto-expiry
+const MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes auto-expiry so stale cut states never linger
 
 export function readGlobalTransferClipboard(): GlobalTransferClipboardState | null {
   if (typeof window === 'undefined') return null;

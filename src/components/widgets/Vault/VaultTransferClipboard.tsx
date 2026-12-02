@@ -32,34 +32,72 @@ export const VaultTransferClipboardBar: React.FC<VaultTransferClipboardBarProps>
   onPasteHere,
   onCancel,
 }) => {
-  if (!clipboard) return null;
+  // Windows Explorer UX: Escape key immediately cancels Cut/Copy state
+  React.useEffect(() => {
+    if (!clipboard) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [clipboard, onCancel]);
+
+  if (!clipboard || typeof document === 'undefined') return null;
 
   const isCut = clipboard.mode === 'cut';
 
-  return (
+  return createPortal(
     <div
       dir="rtl"
       style={{
+        position: 'fixed',
+        bottom: 'calc(5.65rem + env(safe-area-inset-bottom, 0px))',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: 'min(94vw, 560px)',
+        zIndex: 95,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '0.5rem',
         flexWrap: 'wrap',
         padding: '0.6rem 0.85rem',
-        borderRadius: '14px',
+        borderRadius: '16px',
         background: isCut
-          ? 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)'
-          : 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)',
-        border: isCut ? '1.5px solid #818cf8' : '1.5px solid #34d399',
-        boxShadow: '0 6px 18px rgba(15, 23, 42, 0.08)',
+          ? 'linear-gradient(135deg, rgba(238,242,255,0.97) 0%, rgba(224,231,255,0.97) 100%)'
+          : 'linear-gradient(135deg, rgba(236,253,245,0.97) 0%, rgba(209,250,229,0.97) 100%)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        border: isCut ? '1.5px solid #6366f1' : '1.5px solid #10b981',
+        boxShadow: '0 12px 30px rgba(15, 23, 42, 0.2)',
       }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: '0.82rem', fontWeight: 900, color: isCut ? '#312e81' : '#065f46' }}>
+        <div
+          style={{
+            fontSize: '0.82rem',
+            fontWeight: 900,
+            color: isCut ? '#312e81' : '#065f46',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
           {isCut ? '✂️ נגזר להעברה:' : '📋 הועתק להדבקה:'} {clipboard.label}
         </div>
-        <div style={{ fontSize: '0.71rem', color: isCut ? '#4338ca' : '#047857', fontWeight: 600 }}>
-          נווט לתיקיית היעד (או לחץ לחיצה ארוכה על תיקייה) ולחץ הדבק. מיקום נוכחי: <strong>{currentLocationLabel}</strong>
+        <div
+          style={{
+            fontSize: '0.7rem',
+            color: isCut ? '#4338ca' : '#047857',
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          מיקום: <strong>{currentLocationLabel}</strong>
         </div>
       </div>
 
@@ -88,21 +126,23 @@ export const VaultTransferClipboardBar: React.FC<VaultTransferClipboardBarProps>
           type="button"
           onClick={onCancel}
           style={{
-            padding: '0.45rem 0.65rem',
+            padding: '0.45rem 0.7rem',
             borderRadius: '10px',
-            border: '1px solid #cbd5e1',
+            border: '1px solid #fecaca',
             background: '#ffffff',
-            color: '#475569',
+            color: '#dc2626',
             fontWeight: 800,
             fontSize: '0.78rem',
             cursor: 'pointer',
+            whiteSpace: 'nowrap',
           }}
-          title="ביטול"
+          title="בטל גזירה / העתקה"
         >
-          ✕
+          ✕ בטל
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

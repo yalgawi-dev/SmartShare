@@ -509,6 +509,26 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
 
   // Windows / Google Drive Style Global Cut-Copy-Paste Clipboard & Long-Press Context Menu (Single Source of Truth — works across ALL spaces, shelves, folders & views!)
   const { clipboard, setClipboard, clearClipboard } = useGlobalTransferClipboard();
+  // Auto-clear stale clipboard if all staged items from this space were already moved/deleted
+  useEffect(() => {
+    if (!clipboard || clipboard.sourceEngine !== 'vault' || clipboard.sourceSpaceId !== space.id) return;
+    if (clipboard.itemType === 'folder') {
+      const alive = (space.documentFolders || []).some(
+        (f) => !f.deletedAt && clipboard.itemIds.includes(f.id)
+      );
+      if (!alive) clearClipboard();
+    } else if (clipboard.itemType === 'shelf') {
+      const alive = (space.shelves || []).some(
+        (s) => !s.deletedAt && clipboard.itemIds.includes(s.id)
+      );
+      if (!alive) clearClipboard();
+    } else if (clipboard.itemType === 'document') {
+      const alive = (space.documents || []).some(
+        (d) => !d.deletedAt && clipboard.itemIds.includes(d.id)
+      );
+      if (!alive) clearClipboard();
+    }
+  }, [clipboard, space.id, space.documentFolders, space.shelves, space.documents, clearClipboard]);
   const [contextMenu, setContextMenu] = useState<VaultContextMenuState | null>(null);
   const vaultHistory = useActionHistory({
     maxDepth: 20,
@@ -2657,7 +2677,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                 : activeShelf.name
             }
             onPasteHere={() => handlePasteClipboardInto(activeShelf.id, currentFolderId || null)}
-            onCancel={() => setClipboard(null)}
+            onCancel={() => clearClipboard()}
           />
           {(showTimeline || shelfDocs.length > 0 || currentFolderId) && (
             <div style={{
@@ -3500,6 +3520,29 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                       <span style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                         {folder.name}
                                       </span>
+                                      {isFolderCut(folder.id) && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            clearClipboard();
+                                          }}
+                                          style={{
+                                            background: '#eef2ff',
+                                            color: '#4338ca',
+                                            border: '1px solid #818cf8',
+                                            borderRadius: '999px',
+                                            padding: '2px 8px',
+                                            fontSize: '0.68rem',
+                                            fontWeight: 900,
+                                            cursor: 'pointer',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          title="לחץ לביטול הגזירה"
+                                        >
+                                          ✂️ נגזר • בטל ✕
+                                        </button>
+                                      )}
                                       {(() => {
                                         const folderPrivacy = getPrivacyInfo(folder.allowedPartners);
                                         return (
@@ -4114,6 +4157,35 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                   >
                                     {selectedFolderIds.includes(folder.id) ? '✓' : ''}
                                   </div>
+                                )}
+                                {isFolderCut(folder.id) && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      clearClipboard();
+                                    }}
+                                    style={{
+                                      position: 'absolute',
+                                      top: '6px',
+                                      left: '50%',
+                                      transform: 'translateX(-50%)',
+                                      background: '#4f46e5',
+                                      color: '#ffffff',
+                                      border: 'none',
+                                      borderRadius: '999px',
+                                      padding: '2px 8px',
+                                      fontSize: '0.66rem',
+                                      fontWeight: 900,
+                                      cursor: 'pointer',
+                                      whiteSpace: 'nowrap',
+                                      zIndex: 12,
+                                      boxShadow: '0 2px 8px rgba(79,70,229,0.35)',
+                                    }}
+                                    title="לחץ לביטול הגזירה"
+                                  >
+                                    ✂️ בטל גזירה ✕
+                                  </button>
                                 )}
                                 {/* Folder Icon with item count badge (Windows / Mac Style) */}
                                 <div style={{ position: 'relative' }}>
