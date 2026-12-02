@@ -2631,7 +2631,6 @@ const handleDeleteDocument = (docId: string, title?: string) => {
               : activeShelf.name
           }
           onTouchStart={(e) => {
-            if (!clipboard) return;
             const targetEl = e.target as HTMLElement | null;
             if (targetEl?.closest('button, a, input, select, [data-doc-id], [data-folder-id]')) return;
             const locName = currentFolderId
@@ -2642,7 +2641,6 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           onTouchMove={handleContextTouchMove}
           onTouchEnd={cancelContextLongPress}
           onContextMenu={(e) => {
-            if (!clipboard) return;
             const targetEl = e.target as HTMLElement | null;
             if (targetEl?.closest('button, a, input, select, [data-doc-id], [data-folder-id]')) return;
             e.preventDefault();
@@ -5419,6 +5417,8 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           }
         }}
         onCancelClipboard={() => clearClipboard()}
+        onCreateNewFolder={() => window.dispatchEvent(new CustomEvent('smartshare:add_folder'))}
+        createNewFolderLabel="תיקייה חדשה"
         onSelectMultiple={
           contextMenu && contextMenu.itemType !== 'canvas'
             ? () => {
@@ -6150,7 +6150,22 @@ const handleDeleteDocument = (docId: string, title?: string) => {
       )}
 
       {viewMode === 'feed' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+        <div
+          onContextMenu={(e) => {
+            const targetEl = e.target as HTMLElement | null;
+            if (targetEl?.closest('button, a, input, select, [data-shelf-id]')) return;
+            e.preventDefault();
+            setContextMenu({ itemType: 'canvas', id: 'root', title: space.title, x: e.clientX, y: e.clientY });
+          }}
+          onTouchStart={(e) => {
+            const targetEl = e.target as HTMLElement | null;
+            if (targetEl?.closest('button, a, input, select, [data-shelf-id]')) return;
+            startContextLongPress(e, 'canvas', 'root', space.title);
+          }}
+          onTouchMove={handleContextTouchMove}
+          onTouchEnd={cancelContextLongPress}
+          style={{ display: 'flex', flexDirection: 'column', gap: '2rem', minHeight: '55vh' }}
+        >
           {filteredShelves.map(shelf => {
             const shelfDocs = activeDocuments.filter(d => d.shelfId === shelf.id);
             const isPrivate = (shelf.allowedPartners || []).filter(pid => pid && pid.trim() !== '' && pid !== space.creatorId).length > 0;
@@ -6161,6 +6176,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
             return (
               <div
                 key={shelf.id}
+                data-shelf-id={shelf.id}
                 onTouchStart={(e) => startContextLongPress(e, 'shelf', shelf.id, shelf.name)}
                 onTouchMove={handleContextTouchMove}
                 onTouchEnd={cancelContextLongPress}
@@ -6307,36 +6323,19 @@ const handleDeleteDocument = (docId: string, title?: string) => {
       {viewMode === 'grid' && (
         <div
           onContextMenu={(e) => {
-            if (clipboard && (clipboard.itemType === 'shelf' || clipboard.itemType === 'folder') && e.target === e.currentTarget) {
-              e.preventDefault();
-              if (window.confirm(`להדביק כאן את "${clipboard.label}" כנושא ראשי?`)) {
-                void handlePasteClipboardInto(null, null);
-              }
-            }
+            const targetEl = e.target as HTMLElement | null;
+            if (targetEl?.closest('button, a, input, select, [data-shelf-id]')) return;
+            e.preventDefault();
+            setContextMenu({ itemType: 'canvas', id: 'root', title: space.title, x: e.clientX, y: e.clientY });
           }}
           onTouchStart={(e) => {
-            if (clipboard && (clipboard.itemType === 'shelf' || clipboard.itemType === 'folder') && e.target === e.currentTarget) {
-              const t = window.setTimeout(() => {
-                if (window.confirm(`📥 להדביק כאן את "${clipboard.label}" כנושא ראשי?`)) {
-                  void handlePasteClipboardInto(null, null);
-                }
-              }, 520);
-              (e.currentTarget as any).__bgPasteTimer = t;
-            }
+            const targetEl = e.target as HTMLElement | null;
+            if (targetEl?.closest('button, a, input, select, [data-shelf-id]')) return;
+            startContextLongPress(e, 'canvas', 'root', space.title);
           }}
-          onTouchMove={(e) => {
-            if ((e.currentTarget as any).__bgPasteTimer) {
-              window.clearTimeout((e.currentTarget as any).__bgPasteTimer);
-              (e.currentTarget as any).__bgPasteTimer = null;
-            }
-          }}
-          onTouchEnd={(e) => {
-            if ((e.currentTarget as any).__bgPasteTimer) {
-              window.clearTimeout((e.currentTarget as any).__bgPasteTimer);
-              (e.currentTarget as any).__bgPasteTimer = null;
-            }
-          }}
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '1rem', padding: '0 1rem', minHeight: clipboard ? '38vh' : undefined, alignContent: 'start' }}
+          onTouchMove={handleContextTouchMove}
+          onTouchEnd={cancelContextLongPress}
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '1rem', padding: '0 1rem', minHeight: '55vh', alignContent: 'start' }}
         >
           {filteredShelves.map(shelf => {
             const shelfDocs = activeDocuments.filter(d => d.shelfId === shelf.id);
@@ -6347,6 +6346,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
             return (
               <div
                 key={shelf.id}
+                data-shelf-id={shelf.id}
                 onTouchStart={(e) => startContextLongPress(e, 'shelf', shelf.id, shelf.name)}
                 onTouchMove={handleContextTouchMove}
                 onTouchEnd={cancelContextLongPress}
@@ -6831,20 +6831,29 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           if (!contextMenu || contextMenu.itemType === 'canvas') return;
           handleStageClipboard('copy', contextMenu.itemType, [contextMenu.id], contextMenu.title);
         }}
-        onPasteIntoTarget={() => {
-          if (!contextMenu) return;
-          if (contextMenu.itemType === 'shelf') {
-            if (clipboard?.itemType === 'shelf') {
-              handlePasteClipboardInto(null, null);
-            } else {
-              handlePasteClipboardInto(contextMenu.id, null);
-              setActiveShelfId(contextMenu.id);
-            }
-          } else if (contextMenu.itemType === 'canvas') {
-            handlePasteClipboardInto(null, null);
-          }
-        }}
+        onPasteIntoTarget={
+          contextMenu?.itemType === 'canvas' &&
+          clipboard &&
+          clipboard.itemType !== 'shelf' &&
+          clipboard.itemType !== 'folder'
+            ? undefined
+            : () => {
+                if (!contextMenu) return;
+                if (contextMenu.itemType === 'shelf') {
+                  if (clipboard?.itemType === 'shelf') {
+                    handlePasteClipboardInto(null, null);
+                  } else {
+                    handlePasteClipboardInto(contextMenu.id, null);
+                    setActiveShelfId(contextMenu.id);
+                  }
+                } else if (contextMenu.itemType === 'canvas') {
+                  handlePasteClipboardInto(null, null);
+                }
+              }
+        }
         onCancelClipboard={() => clearClipboard()}
+        onCreateNewFolder={() => window.dispatchEvent(new CustomEvent('smartshare:add_shelf'))}
+        createNewFolderLabel="נושא / תיקייה חדשה"
         onDelete={() => {
           if (!contextMenu || contextMenu.itemType !== 'shelf') return;
           const docCount = activeDocuments.filter(d => d.shelfId === contextMenu.id).length;

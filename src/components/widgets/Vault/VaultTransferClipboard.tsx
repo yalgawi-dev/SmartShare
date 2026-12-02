@@ -154,6 +154,8 @@ interface VaultContextMenuPopoverProps {
   onCopy: () => void;
   onPasteIntoTarget?: () => void;
   onCancelClipboard?: () => void;
+  onCreateNewFolder?: () => void;
+  createNewFolderLabel?: string;
   onSelectMultiple?: () => void;
   onDelete: () => void;
 }
@@ -169,6 +171,8 @@ export const VaultContextMenuPopover: React.FC<VaultContextMenuPopoverProps> = (
   onCopy,
   onPasteIntoTarget,
   onCancelClipboard,
+  onCreateNewFolder,
+  createNewFolderLabel,
   onSelectMultiple,
   onDelete,
 }) => {
@@ -251,6 +255,33 @@ export const VaultContextMenuPopover: React.FC<VaultContextMenuPopoverProps> = (
           {isCanvasPasteMenu ? '📂' : menu.itemType === 'shelf' ? '🗂️' : menu.itemType === 'folder' ? '📁' : '📄'} {menu.title}
         </div>
 
+        {isCanvasPasteMenu && onCreateNewFolder && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onCreateNewFolder();
+            }}
+            style={{
+              padding: '0.55rem 0.65rem',
+              borderRadius: '9px',
+              border: 'none',
+              background: '#f0fdf4',
+              color: '#15803d',
+              fontWeight: 900,
+              fontSize: '0.84rem',
+              textAlign: 'right',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <span>📁+</span>
+            <span>{createNewFolderLabel || 'תיקייה חדשה'}</span>
+          </button>
+        )}
+
         {canPasteHere && (
           <button
             type="button"
@@ -278,7 +309,7 @@ export const VaultContextMenuPopover: React.FC<VaultContextMenuPopoverProps> = (
           </button>
         )}
 
-        {isCanvasPasteMenu && onCancelClipboard && (
+        {isCanvasPasteMenu && Boolean(clipboard) && onCancelClipboard && (
           <button
             type="button"
             onClick={() => {
