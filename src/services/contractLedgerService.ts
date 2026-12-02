@@ -16,7 +16,9 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { db, uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
+import { compressImage } from '@/utils/imageOptimizer';
+import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
 import { createCalendarEvent } from '@/services/calendarService';
 import type {
   ContractAttachmentItem,
@@ -670,5 +672,75 @@ export async function deleteContractPayment(
     payments: nextPayments,
     claims: nextClaims,
     milestones: nextMilestones,
+  });
+}
+
+/**
+ * DRY Single Source of Truth helper: uploads a binary File/Blob (Video via Cloud FFmpeg,
+ * Image via WebP optimizer, or raw PDF/Document via native Blob upload — Zero Base64)
+ * and attaches it to a ContractLedger's `הסכם/וידאו` tab.
+ */
+export async function uploadAndAttachFileToContractLedger(params: {
+  spaceId: string;
+  ledger: ContractLedger;
+  file: File;
+  kind: 'contract' | 'entry_video' | 'check';
+  uploadedBy: string;
+  uploadedByName: string;
+  onStage?: (stage: string) => void;
+  onProgress?: (pct: number) => void;
+}): Promise<ContractAttachmentItem> {
+  const { spaceId, ledger, file, kind, uploadedBy, uploadedByName, onStage, onProgress } = params;
+  const folderPrefix = `vault/${spaceId}/contracts/${ledger.id}`;
+
+  let url = '';
+  let thumbnailUrl: string | undefined;
+  let fileSize = file.size;
+
+  if (isVideoFile(file)) {
+    const vid = await uploadAndCompressVideo(file, {
+      targetFolder: 'vault',
+      spaceId,
+      fileName: file.name,
+      onStage,
+      onProgress,
+    });
+    url = vid.url;
+    thumbnailUrl = vid.thumbnailUrl;
+    fileSize = vid.compressedBytes;
+  } else if (file.type.startsWith('image/')) {
+    onStage?.('☁️ מכווץ ומעלה תמונה לענן...');
+    onProgress?.(45);
+    const webp = await compressImage(file, 1600, 1600, 0.84);
+    url = await uploadImageToStorage(webp, `${folderPrefix}/${Date.now()}.webp`, (p) => onProgress?.(p));
+    thumbnailUrl = url;
+    fileSize = Math.round((webp.length * 3) / 4);
+  } else {
+    onStage?.('☁️ מעלה קובץ לענן...');
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'pdf';
+    url = await uploadBlobToStorage(file, `${folderPrefix}/${Date.now()}.${ext}`, (p) => onProgress?.(p), file.name);
+  }
+
+  const existingKindCount = (ledger.attachments || []).filter((a) => a.kind === kind).length;
+  const idxNum = existingKindCount + 1;
+  const cleanBase = file.name.replace(/\.[^/.]+$/, '').trim();
+  const title =
+    kind === 'contract'
+      ? idxNum === 1
+        ? `הסכם חתום${cleanBase ? ` (${cleanBase})` : ''}`
+        : `נספח / הסכם #${idxNum}${cleanBase ? ` (${cleanBase})` : ''}`
+      : kind === 'entry_video'
+        ? `סרטון מצב הנכס #${idxNum}${cleanBase ? ` (${cleanBase})` : ''}`
+        : `צ׳ק / מסמך #${idxNum}${cleanBase ? ` (${cleanBase})` : ''}`;
+
+  return addContractAttachment(spaceId, ledger, {
+    kind,
+    title,
+    url,
+    thumbnailUrl,
+    mimeType: file.type,
+    fileSize,
+    uploadedBy,
+    uploadedByName,
   });
 }

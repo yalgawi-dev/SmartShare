@@ -47,6 +47,7 @@ interface ContractLedgerDetailModalProps {
   }) => Promise<string | void> | string | void;
   onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
   onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
+  initialTab?: 'payments' | 'milestones' | 'docs' | 'utilities';
   onClose: () => void;
 }
 
@@ -75,9 +76,10 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   onRollupToMainFinance,
   onSyncContractInvoice,
   onDeleteContractInvoices,
+  initialTab,
   onClose,
 }) => {
-  const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>('payments');
+  const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>(initialTab || 'payments');
   const [viewerDoc, setViewerDoc] = useState<{ url: string; title: string; type?: string; thumbnailUrl?: string } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 

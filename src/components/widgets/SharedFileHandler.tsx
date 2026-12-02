@@ -14,6 +14,11 @@ import DynamicPdfScrollPreview from './Vault/DynamicPdfScrollPreview';
 import { FileShareItem } from '../../utils/fileShareUtils';
 import { APP_VERSION } from '../../constants/version';
 import { FolderTreeExplorerModal, FolderTreeNode } from '../common/FolderTreeExplorerModal';
+import {
+  subscribeSpaceContractLedgers,
+  uploadAndAttachFileToContractLedger,
+} from '../../services/contractLedgerService';
+import type { ContractLedger } from '../../types/contractLedger';
 
 export default function SharedFileHandler() {
   const { spaces, addInboxItems, addToPersonalInbox, setPersonalInbox, addDocument, addShelf, addDocumentFolder, updateFileShareItems } = useSpaces();
@@ -93,7 +98,7 @@ export default function SharedFileHandler() {
     }
   }, [isProcessing]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [routeDestination, setRouteDestination] = useState<'direct' | 'direct_manual' | 'inbox' | 'personal' | 'vault' | 'fileshare' | 'attach_existing'>(() => {
+  const [routeDestination, setRouteDestination] = useState<'direct' | 'direct_manual' | 'inbox' | 'personal' | 'vault' | 'fileshare' | 'attach_existing' | 'contract_ledger'>(() => {
     if (typeof window !== 'undefined') {
       try {
         const saved = JSON.parse(localStorage.getItem('smartshare_last_share_target') || '{}');
@@ -102,6 +107,9 @@ export default function SharedFileHandler() {
     }
     return 'personal';
   });
+  const [spaceContractLedgers, setSpaceContractLedgers] = useState<ContractLedger[]>([]);
+  const [selectedContractLedgerId, setSelectedContractLedgerId] = useState<string>('');
+  const [contractAttachmentKind, setContractAttachmentKind] = useState<'contract' | 'entry_video' | 'check'>('contract');
   const [attachQueueState, setAttachQueueState] = useState<{ spaceId: string; queue: ScannedReceiptInput[] } | null>(null);
   const [zoomedIndex, setZoomedIndex] = useState<number | null>(null);
   const [touchStartX, setTouchStartX] = useState(0);
@@ -440,6 +448,38 @@ export default function SharedFileHandler() {
     return (currentSelectedSpace?.features || []).includes('finance');
   }, [currentSelectedSpace]);
 
+  const spaceHasContracts = React.useMemo(() => {
+    return spaceHasFinance && Boolean((currentSelectedSpace as any)?.settings?.enableContractLedgers);
+  }, [currentSelectedSpace, spaceHasFinance]);
+
+  // Subscribe to Space Contract Ledgers ONLY when the share modal is open on a Contracts-enabled space
+  useEffect(() => {
+    if (!isModalOpen || !selectedSpaceId || !spaceHasContracts) {
+      setSpaceContractLedgers([]);
+      return;
+    }
+    return subscribeSpaceContractLedgers(selectedSpaceId, (list) => {
+      setSpaceContractLedgers(list);
+      setSelectedContractLedgerId((prev) => {
+        if (prev && list.some((l) => l.id === prev)) return prev;
+        return list[0]?.id || '';
+      });
+    });
+  }, [isModalOpen, selectedSpaceId, spaceHasContracts]);
+
+  // Smart auto-default slot for Contract Ledger share: videos -> entry_video, otherwise contract
+  useEffect(() => {
+    if (!isModalOpen || sharedFiles.length === 0) return;
+    const hasVideo = sharedFiles.some((uri, idx) => {
+      const b = sharedBlobs[idx];
+      const name = b?.name || b?.blob?.name || '';
+      return isVideoFile(b?.blob || name || uri, b?.type);
+    });
+    if (hasVideo) {
+      setContractAttachmentKind('entry_video');
+    }
+  }, [isModalOpen, sharedFiles, sharedBlobs]);
+
   const spaceHasVault = React.useMemo(() => {
     const f = currentSelectedSpace?.features || [];
     return f.includes('vault') || f.includes('documents');
@@ -469,6 +509,11 @@ export default function SharedFileHandler() {
   // Automatically tune destination based on the space capabilities
   useEffect(() => {
     if (routeDestination === 'personal') return;
+    if (routeDestination === 'contract_ledger' && !spaceHasContracts) {
+      setRouteDestination(spaceHasFinance ? (sharedFiles.length > 1 ? 'inbox' : 'direct') : spaceHasVault ? 'vault' : 'fileshare');
+      return;
+    }
+    if (routeDestination === 'contract_ledger' && spaceHasContracts) return;
     if (spaceHasFileShare && !spaceHasVault && !spaceHasFinance) {
       setRouteDestination('fileshare');
     } else if (spaceHasFinance && !spaceHasVault && !spaceHasFileShare) {
@@ -478,7 +523,7 @@ export default function SharedFileHandler() {
     } else if (spaceHasFileShare && routeDestination !== 'fileshare' && routeDestination !== 'vault' && routeDestination !== 'direct' && routeDestination !== 'direct_manual' && routeDestination !== 'inbox' && routeDestination !== 'attach_existing') {
       setRouteDestination('fileshare');
     }
-  }, [selectedSpaceId, spaceHasFinance, spaceHasVault, spaceHasFileShare, routeDestination, sharedFiles.length]);
+  }, [selectedSpaceId, spaceHasFinance, spaceHasContracts, spaceHasVault, spaceHasFileShare, routeDestination, sharedFiles.length]);
 
   useEffect(() => {
     if (selectedSpaceId) {
@@ -951,6 +996,83 @@ export default function SharedFileHandler() {
         clearAllShareStores();
         const targetUrl = `/space/${selectedSpaceId}?tab=documents${targetShelfId && targetShelfId !== '__new__' ? `&shelfId=${targetShelfId}` : ''}${effectiveFolderId ? `&folderId=${effectiveFolderId}` : ''}`;
         router.push(targetUrl);
+        return;
+      } else if (routeDestination === 'contract_ledger') {
+        const targetLedger = spaceContractLedgers.find((l) => l.id === selectedContractLedgerId);
+        if (!targetLedger) {
+          setIsProcessing(false);
+          alert('יש לבחור כרטיסיית הסכם / שכירות לפני השמירה.');
+          return;
+        }
+
+        setUploadProgress({ current: 0, total: sharedFiles.length });
+        let runningLedger: ContractLedger = {
+          ...targetLedger,
+          attachments: [...(targetLedger.attachments || [])],
+        };
+        const actorName = (user as any)?.name || (user as any)?.displayName || 'מנהל המרחב';
+
+        for (let i = 0; i < sharedFiles.length; i++) {
+          if (isCancelledRef.current) break;
+          setUploadProgress({ current: i + 1, total: sharedFiles.length });
+          const cleanUri = sharedFiles[i].replace(/^"|"$/g, '');
+          const correspondingBlob = sharedBlobs[i];
+          const rawName = correspondingBlob?.name || correspondingBlob?.blob?.name || `shared_${Date.now()}_${i + 1}`;
+
+          let fileObj: File;
+          if (correspondingBlob?.blob instanceof File) {
+            fileObj = correspondingBlob.blob;
+          } else if (correspondingBlob?.blob instanceof Blob) {
+            fileObj = new File([correspondingBlob.blob], rawName, {
+              type: correspondingBlob.type || correspondingBlob.blob.type || 'application/octet-stream',
+            });
+          } else {
+            const fetchedBlob = await fetch(cleanUri).then((r) => r.blob());
+            const inferredExt = fetchedBlob.type.includes('pdf')
+              ? 'pdf'
+              : fetchedBlob.type.includes('video')
+                ? 'mp4'
+                : fetchedBlob.type.includes('image')
+                  ? 'jpg'
+                  : 'bin';
+            const fallbackName = rawName.includes('.') ? rawName : `${rawName}.${inferredExt}`;
+            fileObj = new File([fetchedBlob], fallbackName, {
+              type: fetchedBlob.type || 'application/octet-stream',
+            });
+          }
+
+          const createdAtt = await uploadAndAttachFileToContractLedger({
+            spaceId: selectedSpaceId,
+            ledger: runningLedger,
+            file: fileObj,
+            kind: contractAttachmentKind,
+            uploadedBy: user?.id || 'me',
+            uploadedByName: actorName,
+            onStage: (stage) => setUploadStage(stage),
+            onProgress: (pct) => setUploadPercent(pct),
+          });
+          runningLedger = {
+            ...runningLedger,
+            attachments: [createdAtt, ...(runningLedger.attachments || [])],
+          };
+        }
+
+        try {
+          const request = indexedDB.open('MySpaceDB', 1);
+          request.onsuccess = (e: any) => {
+            const db = e.target.result;
+            const tx = db.transaction('sharedFiles', 'readwrite');
+            tx.objectStore('sharedFiles').delete('latest_shared');
+          };
+        } catch {}
+
+        setIsProcessing(false);
+        setIsModalOpen(false);
+        setSharedFiles([]);
+        clearAllShareStores();
+        router.push(
+          `/space/${selectedSpaceId}?tab=finance&mode=contracts&ledgerId=${encodeURIComponent(targetLedger.id)}&contractTab=docs`
+        );
         return;
       } else if (routeDestination === 'fileshare') {
         const currentSpace = activeSpaces.find((s: any) => s.id === selectedSpaceId);
@@ -1762,7 +1884,7 @@ export default function SharedFileHandler() {
                         : '🔗 מצליב מול הוצאה שכבר הוזנה ידנית בלי להוסיף כפילות.';
 
                 const topCategories: Array<{
-                  id: 'fileshare' | 'vault' | 'finance';
+                  id: 'fileshare' | 'vault' | 'finance' | 'contract_ledger';
                   icon: string;
                   label: string;
                   active: boolean;
@@ -1798,6 +1920,15 @@ export default function SharedFileHandler() {
                         setRouteDestination(sharedFiles.length > 1 ? 'inbox' : 'direct');
                       }
                     },
+                  });
+                }
+                if (spaceHasContracts) {
+                  topCategories.push({
+                    id: 'contract_ledger',
+                    icon: '📋',
+                    label: 'כרטיסיית הסכם',
+                    active: routeDestination === 'contract_ledger',
+                    onClick: () => setRouteDestination('contract_ledger'),
                   });
                 }
 
@@ -1851,6 +1982,112 @@ export default function SharedFileHandler() {
                     {routeDestination === 'vault' && (
                       <div style={{ fontSize: '0.74rem', color: '#475569', background: '#f8fafc', padding: '0.45rem 0.65rem', borderRadius: '9px', border: '1px solid #e2e8f0' }}>
                         📁 שומר מסמך / תוכנית / חוזה בתוך <strong>מדפי המסמכים</strong> של המרחב (ללא OCR).
+                      </div>
+                    )}
+
+                    {/* Level 2: Contract Ledger & Slot Picker ONLY when Contract Ledger is selected */}
+                    {spaceHasContracts && routeDestination === 'contract_ledger' && (
+                      <div
+                        style={{
+                          background: '#f8fafc',
+                          border: '1.5px solid #c7d2fe',
+                          borderRadius: '14px',
+                          padding: '0.65rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.55rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#312e81' }}>
+                            1. בחר כרטיסיית הסכם / שכירות:
+                          </label>
+                          {spaceContractLedgers.length === 0 ? (
+                            <div style={{ fontSize: '0.76rem', color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '0.5rem 0.65rem', fontWeight: 700 }}>
+                              אין עדיין כרטיסיות הסכם במרחב זה. פתח כרטיסייה ראשונה בטאב ״הוצאות ← ספקים, לקוחות ושכירות״.
+                            </div>
+                          ) : (
+                            <select
+                              value={selectedContractLedgerId}
+                              onChange={(e) => setSelectedContractLedgerId(e.target.value)}
+                              style={{
+                                width: '100%',
+                                padding: '0.55rem 0.65rem',
+                                borderRadius: '10px',
+                                border: '1.5px solid #818cf8',
+                                background: '#ffffff',
+                                color: '#0f172a',
+                                fontWeight: 800,
+                                fontSize: '0.84rem',
+                              }}
+                            >
+                              {spaceContractLedgers.map((l) => (
+                                <option key={l.id} value={l.id}>
+                                  {l.profile === 'rental' ? '🏠' : l.profile === 'client' ? '💼' : '👷'} {l.title} — {l.counterpartyName}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#312e81' }}>
+                            2. לאיזו משבצת בטאב ״הסכם/וידאו״ לשמור?
+                          </label>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.38rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => setContractAttachmentKind('contract')}
+                              style={{
+                                padding: '0.55rem 0.3rem',
+                                borderRadius: '10px',
+                                border: contractAttachmentKind === 'contract' ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                                background: contractAttachmentKind === 'contract' ? '#eef2ff' : '#ffffff',
+                                color: contractAttachmentKind === 'contract' ? '#3730a3' : '#334155',
+                                fontWeight: 800,
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              📄 הסכם / נספחים
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setContractAttachmentKind('entry_video')}
+                              style={{
+                                padding: '0.55rem 0.3rem',
+                                borderRadius: '10px',
+                                border: contractAttachmentKind === 'entry_video' ? '2px solid #db2777' : '1px solid #cbd5e1',
+                                background: contractAttachmentKind === 'entry_video' ? '#fdf2f8' : '#ffffff',
+                                color: contractAttachmentKind === 'entry_video' ? '#9d174d' : '#334155',
+                                fontWeight: 800,
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              🎬 סרטונים (HD)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setContractAttachmentKind('check')}
+                              style={{
+                                padding: '0.55rem 0.3rem',
+                                borderRadius: '10px',
+                                border: contractAttachmentKind === 'check' ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                                background: contractAttachmentKind === 'check' ? '#f0f9ff' : '#ffffff',
+                                color: contractAttachmentKind === 'check' ? '#0369a1' : '#334155',
+                                fontWeight: 800,
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              🧾 צ׳קים / מסמכים
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     )}
 
@@ -2652,13 +2889,22 @@ export default function SharedFileHandler() {
             <button 
               type="button"
               onClick={handleProcess}
-              disabled={(routeDestination !== 'personal' && !selectedSpaceId) || isProcessing}
+              disabled={
+                (routeDestination !== 'personal' && !selectedSpaceId) ||
+                (routeDestination === 'contract_ledger' && !selectedContractLedgerId) ||
+                isProcessing
+              }
               style={{ 
                 flex: 2, padding: '0.8rem', borderRadius: '12px', border: 'none', 
                 background: 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)', 
                 color: '#fff', fontWeight: '800', fontSize: '0.9rem', 
                 cursor: isProcessing ? 'not-allowed' : 'pointer', 
-                opacity: (routeDestination !== 'personal' && !selectedSpaceId) || isProcessing ? 0.6 : 1,
+                opacity:
+                  (routeDestination !== 'personal' && !selectedSpaceId) ||
+                  (routeDestination === 'contract_ledger' && !selectedContractLedgerId) ||
+                  isProcessing
+                    ? 0.6
+                    : 1,
                 boxShadow: '0 4px 12px rgba(79, 70, 229, 0.35)'
               }}
             >
@@ -2666,7 +2912,9 @@ export default function SharedFileHandler() {
                 ? 'מעביר נתונים...' 
                 : routeDestination === 'personal'
                   ? '📥 שמור במחסן האישי'
-                  : routeDestination === 'vault'
+                  : routeDestination === 'contract_ledger'
+                    ? '📋 שמור בכרטיסיית ההסכם'
+                    : routeDestination === 'vault'
                     ? '🗂️ שמור במדף המסמכים'
                     : routeDestination === 'fileshare'
                       ? '📁 שמור במרחב השיתוף'

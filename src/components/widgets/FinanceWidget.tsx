@@ -98,8 +98,22 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
   }));
 
   const [filter, setFilter] = useState<'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt'>('all');
-  const [financeViewMode, setFinanceViewMode] = useState<'partners' | 'contracts'>('partners');
   const isContractLedgersEnabled = Boolean(space.settings?.enableContractLedgers);
+  const [financeViewMode, setFinanceViewMode] = useState<'partners' | 'contracts'>(() => {
+    if (typeof window !== 'undefined') {
+      const mode = new URLSearchParams(window.location.search).get('mode');
+      if (mode === 'contracts') return 'contracts';
+    }
+    return 'partners';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isContractLedgersEnabled) return;
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    if (mode === 'contracts') {
+      setFinanceViewMode('contracts');
+    }
+  }, [isContractLedgersEnabled]);
 
   // Broadcast active finance mode to FloatingActionBar so the bottom dock adapts cleanly (Rule 16)
   useEffect(() => {

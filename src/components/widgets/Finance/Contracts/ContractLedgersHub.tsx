@@ -41,11 +41,26 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   const [profileFilter, setProfileFilter] = useState<'all' | ContractLedgerProfile>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [activeLedgerId, setActiveLedgerId] = useState<string | null>(null);
+  const [deepLinkTab, setDeepLinkTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities' | undefined>(undefined);
+  const deepLinkConsumedRef = React.useRef(false);
 
   useEffect(() => {
     if (!space?.id) return;
     return subscribeSpaceContractLedgers(space.id, setLedgers);
   }, [space?.id]);
+
+  // Auto-open target Contract Ledger & inner tab when routed from external Share Target (?ledgerId=...&contractTab=docs)
+  useEffect(() => {
+    if (typeof window === 'undefined' || deepLinkConsumedRef.current || ledgers.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const targetLedgerId = params.get('ledgerId');
+    const targetTab = params.get('contractTab') as 'payments' | 'milestones' | 'docs' | 'utilities' | null;
+    if (targetLedgerId && ledgers.some((l) => l.id === targetLedgerId)) {
+      deepLinkConsumedRef.current = true;
+      setDeepLinkTab(targetTab || 'docs');
+      setActiveLedgerId(targetLedgerId);
+    }
+  }, [ledgers]);
 
   // Listen for central FAB quick-add trigger from Context-Aware FloatingActionBar
   useEffect(() => {
@@ -303,7 +318,11 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
           onRollupToMainFinance={onRollupToMainFinance}
           onSyncContractInvoice={onSyncContractInvoice}
           onDeleteContractInvoices={onDeleteContractInvoices}
-          onClose={() => setActiveLedgerId(null)}
+          initialTab={deepLinkTab}
+          onClose={() => {
+            setActiveLedgerId(null);
+            setDeepLinkTab(undefined);
+          }}
         />
       )}
     </div>
