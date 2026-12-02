@@ -29,6 +29,7 @@ export default function GlobalPWAPrompt() {
   const coachAudioRef = useRef<HTMLAudioElement | null>(null);
   const [menuOpened, setMenuOpened] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showCalendarInstallOffer, setShowCalendarInstallOffer] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -87,7 +88,14 @@ export default function GlobalPWAPrompt() {
           promptEvent.userChoice.then(({ outcome }: any) => {
             setDeferredPrompt(null);
             if (typeof window !== 'undefined') (window as any).deferredPWAInstallPrompt = null;
-            if (outcome === 'accepted') dismiss();
+            if (outcome === 'accepted') {
+              dismiss();
+              if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/calendar')) {
+                setShowCalendarInstallOffer(true);
+              } else if (typeof window !== 'undefined' && window.location.pathname.startsWith('/calendar')) {
+                try { localStorage.setItem('smartshare_calendar_icon_installed', '1'); } catch {}
+              }
+            }
           });
         } catch (err) {
           console.error("Direct trigger install failed", err);
@@ -159,7 +167,14 @@ export default function GlobalPWAPrompt() {
         setDeferredPrompt(null);
         if (typeof window !== 'undefined') (window as any).deferredPWAInstallPrompt = null;
         setInstalling(false);
-        if (outcome === 'accepted') dismiss();
+        if (outcome === 'accepted') {
+          dismiss();
+          if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/calendar')) {
+            setShowCalendarInstallOffer(true);
+          } else if (typeof window !== 'undefined' && window.location.pathname.startsWith('/calendar')) {
+            try { localStorage.setItem('smartshare_calendar_icon_installed', '1'); } catch {}
+          }
+        }
       } catch (err) {
         console.error("Install prompt failed", err);
         setInstalling(false);
@@ -182,6 +197,51 @@ export default function GlobalPWAPrompt() {
       }
     }
   };
+
+  // ── Step 2 Seamless Post-Install Offer: Separate 1-Tap Calendar Icon on Home Screen ──
+  if (showCalendarInstallOffer) {
+    return (
+      <Sheet>
+        <div dir="rtl" style={{ textAlign: 'center', marginBottom: '1.15rem' }}>
+          <img
+            src="/icons/calendar-192x192.png"
+            alt="יומן MySpace"
+            style={{
+              width: '72px',
+              height: '72px',
+              borderRadius: '18px',
+              margin: '0 auto 0.75rem',
+              display: 'block',
+              boxShadow: '0 8px 22px rgba(79, 70, 229, 0.28)',
+            }}
+          />
+          <h3 style={titleStyle}>🎉 MySpace הותקן! רוצה גם אייקון ליומן?</h3>
+          <p style={subStyle}>
+            הוסף אייקון 📅 נפרד ליומן על מסך הבית לכניסה בלחיצה אחת פשוטה
+            (היומן נשאר זמין גם בתוך התפריט הראשי).
+          </p>
+        </div>
+        <button
+          type="button"
+          className="pulse-btn-v1"
+          onClick={() => {
+            setShowCalendarInstallOffer(false);
+            window.location.href = '/calendar?install=1';
+          }}
+          style={primaryBtnStyle}
+        >
+          📅 כן, הוסף אייקון יומן למסך הבית
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowCalendarInstallOffer(false)}
+          style={{ ...dismissBtnStyle, width: '100%' }}
+        >
+          לא עכשיו
+        </button>
+      </Sheet>
+    );
+  }
 
   if (!platform) return null;
 
