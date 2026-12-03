@@ -103,6 +103,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   }, [user, allSpacesForContacts]);
   const [resolution, setResolution] = useState<CalendarResolution>('month');
   const [config, setConfig] = useState<SmartCalendarConfig | null>(null);
+  const [configsBySpaceId, setConfigsBySpaceId] = useState<Record<string, SmartCalendarConfig | null>>({});
   const [eventsBySpaceId, setEventsBySpaceId] = useState<Record<string, CalendarEventItem[]>>({});
   const [personalEvents, setPersonalEvents] = useState<CalendarEventItem[]>([]);
   const [swaps, setSwaps] = useState<SwapRequestItem[]>([]);
@@ -376,12 +377,32 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     [selectedLayerIds]
   );
 
+  // Subscribe to calendar config for EVERY checked Space layer so multi-layer selection
+  // ALWAYS detects & preserves any checked Parenting/Custody Space (e.g. גירושים + איתי והילי)!
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    activeSpaceLayerIds.forEach((spId) => {
+      const unsub = subscribeCalendarConfig(spId, (cfg) => {
+        setConfigsBySpaceId((prev) => ({ ...prev, [spId]: cfg }));
+      });
+      unsubs.push(unsub);
+    });
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [activeSpaceLayerIds.join(',')]);
+
+  const activeParentingSpaceId = useMemo(
+    () => activeSpaceLayerIds.find((spId) => configsBySpaceId[spId]?.mode === 'parenting') || null,
+    [activeSpaceLayerIds, configsBySpaceId]
+  );
+
   const activeHostSpace = useMemo(() => {
     if (space?.id && activeSpaceLayerIds.includes(space.id)) return space;
-    const firstCheckedId = activeSpaceLayerIds[0];
-    if (!firstCheckedId) return null;
-    return calendarSpaces.find((s) => s.id === firstCheckedId) || null;
-  }, [space, activeSpaceLayerIds, calendarSpaces]);
+    const preferredId = activeParentingSpaceId || activeSpaceLayerIds[0];
+    if (!preferredId) return null;
+    return calendarSpaces.find((s) => s.id === preferredId) || null;
+  }, [space, activeSpaceLayerIds, activeParentingSpaceId, calendarSpaces]);
 
   // Standalone layer driving custody settings / swaps when operating in the Central Calendar (ZERO Space dependency!)
   const activeHostStandaloneLayer = useMemo(() => {
@@ -392,6 +413,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   }, [standaloneLayers, activeStandaloneLayerIds]);
 
   // Unified host ID: supports explicit manual selection, standalone layers ('layer:<id>'), AND Spaces ('<spaceId>')!
+  // Multi-layer rule: if ANY checked layer (standalone OR space) is in 'parenting' custody mode,
+  // it drives the day custody coloring & swaps while ALL checked layers' events merge on top!
   const activeHostId = useMemo(() => {
     // 1. Respect explicit user selection (from Settings picker or ⚙️ on a layer card) if still valid/checked
     if (manualHostId && selectedLayerIds.includes(manualHostId)) {
@@ -404,10 +427,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
     // 2. Inside a specific Space with that Space checked -> host is that Space
     if (space?.id && activeSpaceLayerIds.includes(space.id)) return space.id;
-    // 3. In Central Calendar -> standalone layers are first-class hosts (no Space required!)
+    // 3. Prefer ANY checked standalone Parenting/Custody layer
+    if (activeHostStandaloneLayer?.mode === 'parenting') return `layer:${activeHostStandaloneLayer.id}`;
+    // 4. Prefer ANY checked Space Parenting/Custody layer (so General standalone + Parenting Space preserves custody!)
+    if (activeParentingSpaceId) return activeParentingSpaceId;
+    // 5. Fallback to first checked standalone layer or space layer
     if (activeHostStandaloneLayer) return `layer:${activeHostStandaloneLayer.id}`;
     return activeHostSpace?.id || null;
-  }, [manualHostId, selectedLayerIds, standaloneLayers, calendarSpaces, space?.id, activeSpaceLayerIds, activeHostStandaloneLayer, activeHostSpace?.id]);
+  }, [manualHostId, selectedLayerIds, standaloneLayers, calendarSpaces, space?.id, activeSpaceLayerIds, activeHostStandaloneLayer, activeParentingSpaceId, activeHostSpace?.id]);
 
   // Active standalone layer matching activeHostId (handles manual selection too!)
   const resolvedHostStandaloneLayer = useMemo(() => {
