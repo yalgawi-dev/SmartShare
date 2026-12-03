@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CalendarEventItem } from '@/types/calendar';
 import type { CalendarLayerDescriptor } from './CalendarLayersDrawer';
 import { HEBREW_MONTHS, parseYMD } from '@/utils/calendarCustodyEngine';
@@ -12,6 +12,7 @@ interface CalendarQuickToolbarProps {
   events: CalendarEventItem[];
   layerMetaMap: Record<string, { title: string; color: string; icon: string }>;
   onSelectSingleLayer: (layerId: string) => void;
+  onToggleLayer: (layerId: string) => void;
   onSelectAllLayers: () => void;
   onJumpToDate: (ymd: string) => void;
 }
@@ -29,11 +30,44 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
   events,
   layerMetaMap,
   onSelectSingleLayer,
+  onToggleLayer,
   onSelectAllLayers,
   onJumpToDate,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const longPressTimerRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredAtRef = useRef<number>(0);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    touchStartRef.current = null;
+  };
+
+  const startPillLongPress = (e: React.TouchEvent, layerId: string) => {
+    cancelLongPress();
+    const t = e.touches[0];
+    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressFiredAtRef.current = Date.now();
+      try { navigator.vibrate?.(18); } catch {}
+      onToggleLayer(layerId);
+    }, 420);
+  };
+
+  const handlePillTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || longPressTimerRef.current === null) return;
+    const t = e.touches[0];
+    if (!t) return;
+    if (Math.hypot(t.clientX - touchStartRef.current.x, t.clientY - touchStartRef.current.y) > 10) {
+      cancelLongPress();
+    }
+  };
 
   useEffect(() => {
     const onToggleSearch = () => {
@@ -120,7 +154,23 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
               <button
                 key={layer.id}
                 type="button"
-                onClick={() => onSelectSingleLayer(layer.id)}
+                onTouchStart={(e) => startPillLongPress(e, layer.id)}
+                onTouchMove={handlePillTouchMove}
+                onTouchEnd={cancelLongPress}
+                onTouchCancel={cancelLongPress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  onToggleLayer(layer.id);
+                }}
+                onClick={(e) => {
+                  if (Date.now() - longPressFiredAtRef.current < 500) return;
+                  if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                    onToggleLayer(layer.id);
+                    return;
+                  }
+                  onSelectSingleLayer(layer.id);
+                }}
+                title="לחיצה רגילה: הצג שכבה זו בלבד • לחיצה ארוכה (או קליק ימני): הוסף/הסר שכבה לתצוגה משולבת"
                 style={{
                   flexShrink: 0,
                   display: 'inline-flex',
@@ -131,12 +181,12 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                   border: isSoloActive
                     ? `1.5px solid ${layer.color}`
                     : isMultiActive
-                    ? `1.5px solid ${layer.color}88`
+                    ? `1.5px solid ${layer.color}`
                     : '1px solid #e2e8f0',
                   background: isSoloActive
                     ? layer.color
                     : isMultiActive
-                    ? `${layer.color}16`
+                    ? `${layer.color}20`
                     : '#ffffff',
                   color: isSoloActive ? '#ffffff' : '#1e293b',
                   fontSize: '0.74rem',
@@ -144,8 +194,11 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                   cursor: 'pointer',
                   boxShadow: isSoloActive ? `0 3px 10px ${layer.color}40` : 'none',
                   whiteSpace: 'nowrap',
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
                 }}
               >
+                {isMultiActive && <span style={{ color: layer.color, fontWeight: 900, fontSize: '0.72rem' }}>✓</span>}
                 <span>{layer.icon}</span>
                 <span>{layer.isPersonal ? 'אישי' : layer.title}</span>
                 {isDefault && <span style={{ fontSize: '0.68rem' }}>⭐</span>}

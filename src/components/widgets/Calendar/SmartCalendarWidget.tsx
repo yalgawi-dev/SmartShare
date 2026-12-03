@@ -1253,6 +1253,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         events={events}
         layerMetaMap={layerMetaMap}
         onSelectSingleLayer={(layerId) => updateSelectedLayers([layerId])}
+        onToggleLayer={(layerId) =>
+          updateSelectedLayers((prev) =>
+            prev.includes(layerId)
+              ? prev.length > 1
+                ? prev.filter((id) => id !== layerId)
+                : prev
+              : [...prev, layerId]
+          )
+        }
         onSelectAllLayers={() => updateSelectedLayers(layerDescriptors.map((l) => l.id))}
         onJumpToDate={(ymd) => {
           const dt = parseYMD(ymd);
