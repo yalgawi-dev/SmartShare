@@ -19,8 +19,11 @@ export default function StandaloneCalendarPage() {
   const [startInCalendar, setStartInCalendar] = useState(false);
   const [isCalendarOrigin, setIsCalendarOrigin] = useState(false);
   const [isStandaloneMode, setIsStandaloneMode] = useState(true);
+  const [isSetupIntent, setIsSetupIntent] = useState(false);
+  const [deviceOs, setDeviceOs] = useState<'android' | 'ios' | 'desktop'>('desktop');
   const [calInstallPrompt, setCalInstallPrompt] = useState<any>(null);
-  const [showCustomTabHint, setShowCustomTabHint] = useState(false);
+  const [promptWaitElapsed, setPromptWaitElapsed] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   useEffect(() => {
     const onModeChange = (e: Event) => {
@@ -33,18 +36,34 @@ export default function StandaloneCalendarPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const ua = navigator.userAgent;
+    const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
+    const isAndroid = /Android/.test(ua);
+    setDeviceOs(isIOS ? 'ios' : isAndroid ? 'android' : 'desktop');
+
     const host = window.location.hostname.toLowerCase();
     const onCalHost = host.startsWith('cal.') || host.includes('calendar');
     setIsCalendarOrigin(onCalHost);
+
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true;
     setIsStandaloneMode(standalone);
+
+    const url = new URL(window.location.href);
+    const hasSetup = url.searchParams.get('setup') === '1' || sessionStorage.getItem('smartshare_cal_setup') === '1';
+    if (url.searchParams.get('setup') === '1') {
+      try { sessionStorage.setItem('smartshare_cal_setup', '1'); } catch {}
+      url.searchParams.delete('setup');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+    setIsSetupIntent(hasSetup);
+
     try {
       setStartInCalendar(localStorage.getItem('smartshare_start_in_calendar') === '1');
     } catch {}
 
-    if (onCalHost && !standalone) {
+    if (onCalHost) {
       if ((window as any).deferredPWAInstallPrompt) {
         setCalInstallPrompt((window as any).deferredPWAInstallPrompt);
       }
@@ -52,15 +71,22 @@ export default function StandaloneCalendarPage() {
         e.preventDefault();
         (window as any).deferredPWAInstallPrompt = e;
         setCalInstallPrompt(e);
-        setShowCustomTabHint(false);
       };
       const onInstalled = () => {
         setIsStandaloneMode(true);
+        setIsSetupIntent(false);
         setCalInstallPrompt(null);
+        try { sessionStorage.removeItem('smartshare_cal_setup'); } catch {}
       };
       window.addEventListener('beforeinstallprompt', onPrompt);
       window.addEventListener('appinstalled', onInstalled);
+
+      // Give Chrome 900ms to fire beforeinstallprompt; if it doesn't (e.g. Android Custom Tab),
+      // immediately surface the 1-line visual guide pointing to ⋮ -> Add to Home Screen!
+      const waitTimer = window.setTimeout(() => setPromptWaitElapsed(true), 900);
+
       return () => {
+        window.clearTimeout(waitTimer);
         window.removeEventListener('beforeinstallprompt', onPrompt);
         window.removeEventListener('appinstalled', onInstalled);
       };
@@ -69,9 +95,7 @@ export default function StandaloneCalendarPage() {
 
   const handleInstallOnCalendarOrigin = async () => {
     if (typeof window === 'undefined') return;
-    const ua = navigator.userAgent;
-    const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
-    if (isIOS) {
+    if (deviceOs === 'ios') {
       window.dispatchEvent(new CustomEvent('trigger-pwa-install'));
       return;
     }
@@ -84,11 +108,13 @@ export default function StandaloneCalendarPage() {
         (window as any).deferredPWAInstallPrompt = null;
         if (outcome === 'accepted') {
           setIsStandaloneMode(true);
+          setIsSetupIntent(false);
+          try { sessionStorage.removeItem('smartshare_cal_setup'); } catch {}
         }
         return;
       } catch {}
     }
-    setShowCustomTabHint(true);
+    setPromptWaitElapsed(true);
   };
 
   const handleOpenDedicatedCalendarInstall = () => {
@@ -133,14 +159,14 @@ export default function StandaloneCalendarPage() {
         gap: '0.4rem',
       }}
     >
-      {/* Dedicated Calendar Origin Install Banner (shown ONLY when opened in browser/Custom Tab, hidden once installed!) */}
-      {isCalendarOrigin && !isStandaloneMode && (
+      {/* Dedicated Calendar Origin Install Banner (Android 1-Tap / Custom Tab Guide & Apple iOS Guided — Rule 19) */}
+      {isCalendarOrigin && !bannerDismissed && (!isStandaloneMode || isSetupIntent) && (
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.45rem',
-            padding: '0.65rem 0.8rem',
+            gap: '0.5rem',
+            padding: '0.7rem 0.85rem',
             borderRadius: '14px',
             background: 'linear-gradient(135deg, #eef2ff 0%, #dbeafe 100%)',
             border: '2px solid #4f46e5',
@@ -148,54 +174,131 @@ export default function StandaloneCalendarPage() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
               <img
                 src="/icons/calendar-192x192.png"
                 alt="יומן MySpace"
-                style={{ width: '34px', height: '34px', borderRadius: '9px', flexShrink: 0 }}
+                style={{ width: '36px', height: '36px', borderRadius: '9px', flexShrink: 0 }}
               />
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1e1b4b' }}>
-                  התקנת אייקון ״יומן MySpace״
+                <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#1e1b4b' }}>
+                  התקנת אייקון ״יומן MySpace״ במסך הבית
                 </div>
-                <div style={{ fontSize: '0.7rem', color: '#4338ca', fontWeight: 700 }}>
-                  אתה כבר מחובר! לחץ להתקנת האייקון למסך הבית
+                <div style={{ fontSize: '0.71rem', color: '#4338ca', fontWeight: 700 }}>
+                  ✅ התחברת אוטומטית בלי SMS!
                 </div>
               </div>
             </div>
             <button
               type="button"
-              onClick={handleInstallOnCalendarOrigin}
-              style={{
-                padding: '0.48rem 0.85rem',
-                borderRadius: '10px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                boxShadow: '0 3px 10px rgba(79,70,229,0.32)',
+              onClick={() => {
+                setBannerDismissed(true);
+                setIsSetupIntent(false);
+                try { sessionStorage.removeItem('smartshare_cal_setup'); } catch {}
               }}
+              style={{
+                width: '26px',
+                height: '26px',
+                borderRadius: '8px',
+                border: '1px solid #c7d2fe',
+                background: '#ffffff',
+                color: '#475569',
+                fontWeight: 800,
+                fontSize: '0.75rem',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+              title="סגור"
             >
-              ⬇️ התקן עכשיו
+              ✕
             </button>
           </div>
-          {showCustomTabHint && (
+
+          {/* Case 1: Native 1-Tap Prompt Ready (Android Chrome Full / Desktop Chrome) */}
+          {deviceOs !== 'ios' && Boolean(calInstallPrompt) && (
+            <button
+              type="button"
+              onClick={handleInstallOnCalendarOrigin}
+              style={{
+                width: '100%',
+                padding: '0.62rem 0.9rem',
+                borderRadius: '11px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #16a34a, #059669)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.86rem',
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(22,163,74,0.32)',
+              }}
+            >
+              ⬇️ התקן עכשיו בקליק אחד
+            </button>
+          )}
+
+          {/* Case 2: Android Chrome Custom Tab (opened from inside installed MySpace PWA — Chrome requires ⋮ menu) */}
+          {deviceOs === 'android' && !calInstallPrompt && promptWaitElapsed && (
             <div
               style={{
-                fontSize: '0.74rem',
+                fontSize: '0.77rem',
                 fontWeight: 800,
                 color: '#92400e',
                 background: '#fffbeb',
-                border: '1px solid #fcd34d',
-                borderRadius: '10px',
-                padding: '0.45rem 0.65rem',
-                lineHeight: 1.4,
+                border: '1.5px solid #f59e0b',
+                borderRadius: '11px',
+                padding: '0.55rem 0.7rem',
+                lineHeight: 1.45,
               }}
             >
-              👆 לחץ על <strong>3 הנקודות (⋮)</strong> למעלה משמאל ← בחר <strong>״הוסף למסך הבית״</strong> (או <strong>״פתח ב-Chrome״</strong> ואז התקן).
+              ↖️ <strong>צעד אחרון להוספת האייקון בגלקסי/אנדרואיד:</strong>
+              <br />
+              1. לחץ על <strong>3 הנקודות (⋮)</strong> למעלה משמאל.
+              <br />
+              2. בחר <strong>״הוסף למסך הבית״</strong> ← <strong>״התקן״</strong> (או <strong>״פתח ב-Chrome״</strong> ואז לחץ התקן).
+            </div>
+          )}
+
+          {/* Case 3: Apple iOS (iPhone / iPad — Rule 19 Dedicated Guided UI) */}
+          {deviceOs === 'ios' && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+                fontSize: '0.77rem',
+                fontWeight: 700,
+                color: '#1e3a8a',
+                background: '#ffffff',
+                border: '1.5px solid #93c5fd',
+                borderRadius: '11px',
+                padding: '0.6rem 0.75rem',
+                lineHeight: 1.45,
+              }}
+            >
+              <div>
+                🧭 <strong>התקנת אייקון היומן באייפון:</strong>
+                <br />
+                1. אם מופיע למטה סמל מצפן <strong>🧭 (פתח ב-Safari)</strong> — לחץ עליו קודם.
+                <br />
+                2. ב-Safari לחץ בתחתית המסך על סמל השיתוף <strong>⬆️</strong> ← גלול ובחר <strong>״הוסף למסך הבית״</strong> ← <strong>״הוסף״</strong>.
+              </div>
+              <button
+                type="button"
+                onClick={handleInstallOnCalendarOrigin}
+                style={{
+                  alignSelf: 'flex-start',
+                  padding: '0.4rem 0.75rem',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🧭 פתח הדרכה ויזואלית לאייפון
+              </button>
             </div>
           )}
         </div>
