@@ -24,6 +24,7 @@ export default function StandaloneCalendarPage() {
   const [calInstallPrompt, setCalInstallPrompt] = useState<any>(null);
   const [promptWaitElapsed, setPromptWaitElapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [stripDismissed, setStripDismissed] = useState(false);
 
   useEffect(() => {
     const onModeChange = (e: Event) => {
@@ -61,6 +62,7 @@ export default function StandaloneCalendarPage() {
 
     try {
       setStartInCalendar(localStorage.getItem('smartshare_start_in_calendar') === '1');
+      setStripDismissed(localStorage.getItem('smartshare_cal_strip_dismissed') === '1');
     } catch {}
 
     if (onCalHost) {
@@ -354,14 +356,14 @@ export default function StandaloneCalendarPage() {
         </div>
       )}
 
-      {/* Quick Access Strip (hidden when already running on dedicated Calendar Origin) */}
-      {!isCalendarOrigin && (
+      {/* Quick Access Strip (hidden when already running on dedicated Calendar Origin or dismissed by user) */}
+      {!isCalendarOrigin && !stripDismissed && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '0.45rem',
+            gap: '0.4rem',
             flexWrap: 'wrap',
             padding: '0.42rem 0.65rem',
             borderRadius: '12px',
@@ -426,6 +428,28 @@ export default function StandaloneCalendarPage() {
                   transition: 'left 0.18s ease',
                 }}
               />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStripDismissed(true);
+                try { localStorage.setItem('smartshare_cal_strip_dismissed', '1'); } catch {}
+              }}
+              style={{
+                width: '24px',
+                height: '24px',
+                borderRadius: '7px',
+                border: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                color: '#64748b',
+                fontWeight: 800,
+                fontSize: '0.7rem',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+              title="הסתר שורה זו (זמין תמיד בהגדרות)"
+            >
+              ✕
             </button>
           </div>
         </div>
