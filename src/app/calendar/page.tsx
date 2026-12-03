@@ -159,8 +159,8 @@ export default function StandaloneCalendarPage() {
         gap: '0.4rem',
       }}
     >
-      {/* Dedicated Calendar Origin Install Banner (Android 1-Tap / Custom Tab Guide & Apple iOS Guided — Rule 19) */}
-      {isCalendarOrigin && !bannerDismissed && (!isStandaloneMode || isSetupIntent) && (
+      {/* Dedicated Calendar Origin Install Banner — NEVER shown when already running as installed standalone app! */}
+      {isCalendarOrigin && !bannerDismissed && !isStandaloneMode && (
         <div
           style={{
             display: 'flex',
