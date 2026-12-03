@@ -350,7 +350,8 @@ export function inspectLiveScreenDOM(options?: { assignIds?: boolean }): LiveScr
         combined = 'סגור חלון (×)';
       }
     }
-    if (!combined || combined.length < 2) return;
+    // Allow single-character meaningful buttons on ANY app (e.g. calendar days 1..9, +, -, ◀, ▶, page numbers)!
+    if (!combined) return;
 
     const agentId = `ui_${counter++}`;
     if (assignIds) el.setAttribute('data-agent-action-id', agentId);
@@ -377,7 +378,7 @@ export function inspectLiveScreenDOM(options?: { assignIds?: boolean }): LiveScr
   });
 
   // Priority order: 1. Open Modals -> 2. Fixed/Sticky Navigation & Action Bars -> 3. Main Page Content
-  const interactiveElements = [...modalElements, ...navElements, ...pageElements].slice(0, 60);
+  const interactiveElements = [...modalElements, ...navElements, ...pageElements].slice(0, 95);
 
   // 3. Open Modals or Dialogs (ARIA dialogs + universal CSS-fixed full-screen modal overlays!)
   const modalSet = new Set<string>();

@@ -2,6 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { SmartCalendarWidget } from '@/components/widgets/Calendar/SmartCalendarWidget';
 import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
@@ -14,7 +17,9 @@ import { openCalendarAppWithSso } from '@/services/calendarSsoHandoff';
  * with ALL standalone Calendar Layers & Space calendars.
  */
 export default function StandaloneCalendarPage() {
+  const { user } = useAuth() as any;
   const { spaces } = useSpaces() as any;
+  const hasInstalledCalendarIcon = Boolean(user?.calendarIconInstalled);
   const [isParentingMode, setIsParentingMode] = useState(false);
   const [startInCalendar, setStartInCalendar] = useState(false);
   const [isCalendarOrigin, setIsCalendarOrigin] = useState(false);
@@ -94,6 +99,13 @@ export default function StandaloneCalendarPage() {
       };
     }
   }, []);
+
+  // Cross-origin truth sync: when opened directly from the installed `יומן MySpace` Home-Screen icon
+  // (NOT from ?setup=1 Custom Tab!), stamp `calendarIconInstalled: true` on Firestore `users/{uid}`!
+  useEffect(() => {
+    if (!isCalendarOrigin || !isStandaloneMode || isSetupIntent || !user?.id || user?.calendarIconInstalled) return;
+    setDoc(doc(db, 'users', user.id), { calendarIconInstalled: true }, { merge: true }).catch(() => {});
+  }, [isCalendarOrigin, isStandaloneMode, isSetupIntent, user?.id, user?.calendarIconInstalled]);
 
   const handleInstallOnCalendarOrigin = async () => {
     if (typeof window === 'undefined') return;
@@ -325,28 +337,30 @@ export default function StandaloneCalendarPage() {
             border: startInCalendar ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
           }}
         >
-          <button
-            type="button"
-            onClick={handleOpenDedicatedCalendarInstall}
-            style={{
-              padding: '0.35rem 0.65rem',
-              borderRadius: '9px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-              color: '#ffffff',
-              fontWeight: 900,
-              fontSize: '0.73rem',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.3rem',
-              boxShadow: '0 2px 8px rgba(79,70,229,0.25)',
-            }}
-          >
-            <span>📲</span>
-            <span>התקן אייקון יומן נפרד</span>
-          </button>
+          {!hasInstalledCalendarIcon && (
+            <button
+              type="button"
+              onClick={handleOpenDedicatedCalendarInstall}
+              style={{
+                padding: '0.35rem 0.65rem',
+                borderRadius: '9px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.73rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                boxShadow: '0 2px 8px rgba(79,70,229,0.25)',
+              }}
+            >
+              <span>📲</span>
+              <span>התקן אייקון יומן נפרד</span>
+            </button>
+          )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <span style={{ fontSize: '0.71rem', fontWeight: 800, color: startInCalendar ? '#312e81' : '#475569' }}>
