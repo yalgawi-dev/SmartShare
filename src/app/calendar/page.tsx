@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { SmartCalendarWidget } from '@/components/widgets/Calendar/SmartCalendarWidget';
-import { APP_VERSION, CALENDAR_APP_ORIGIN, MAIN_APP_ORIGIN } from '@/constants/version';
+import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
+import { openCalendarAppWithSso } from '@/services/calendarSsoHandoff';
 
 /**
  * Standalone Master Calendar Page (`/calendar`)
@@ -37,17 +38,7 @@ export default function StandaloneCalendarPage() {
   }, []);
 
   const handleOpenDedicatedCalendarInstall = () => {
-    if (typeof window === 'undefined') return;
-    const isAndroid = /Android/.test(navigator.userAgent);
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as any).standalone === true;
-    if (isAndroid && isStandalone) {
-      const bareHost = CALENDAR_APP_ORIGIN.replace(/^https?:\/\//, '');
-      window.location.href = `intent://${bareHost}#Intent;scheme=https;package=com.android.chrome;end`;
-      return;
-    }
-    window.open(CALENDAR_APP_ORIGIN, '_blank', 'noopener,noreferrer');
+    void openCalendarAppWithSso();
   };
 
   const toggleStartInCalendar = () => {

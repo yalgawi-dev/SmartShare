@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { CALENDAR_APP_ORIGIN } from '../constants/version';
+import { openCalendarAppWithSso } from '../services/calendarSsoHandoff';
 
 /**
  * GlobalPWAPrompt v4
@@ -224,7 +224,7 @@ export default function GlobalPWAPrompt() {
           className="pulse-btn-v1"
           onClick={() => {
             setShowCalendarInstallOffer(false);
-            window.location.href = CALENDAR_APP_ORIGIN;
+            void openCalendarAppWithSso({ sameTab: true });
           }}
           style={primaryBtnStyle}
         >

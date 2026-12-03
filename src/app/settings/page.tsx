@@ -5,7 +5,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { requestNotificationPermission } from '../../utils/notifications';
-import { CALENDAR_APP_ORIGIN } from '@/constants/version';
+import { openCalendarAppWithSso } from '@/services/calendarSsoHandoff';
 import { useSpaces } from '../context/SpacesContext';
 import Link from 'next/link';
 import { sortSpacesByUsagePriority } from '../../utils/spaceSorting';
@@ -680,13 +680,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const isAndroid = /Android/.test(navigator.userAgent);
-                  if (isAndroid && isStandalone) {
-                    const bareHost = CALENDAR_APP_ORIGIN.replace(/^https?:\/\//, '');
-                    window.location.href = `intent://${bareHost}#Intent;scheme=https;package=com.android.chrome;end`;
-                    return;
-                  }
-                  window.open(CALENDAR_APP_ORIGIN, '_blank', 'noopener,noreferrer');
+                  void openCalendarAppWithSso({ isStandalone });
                 }}
                 style={{
                   background: 'linear-gradient(135deg, #4f46e5, #2563eb)',

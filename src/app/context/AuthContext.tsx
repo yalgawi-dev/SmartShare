@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { setupForegroundFCM, requestNotificationPermission } from '@/utils/notifications';
 import { signInWithPhoneNumber,  GoogleAuthProvider  } from 'firebase/auth';
-import { signInWithRedirect, linkWithRedirect, getRedirectResult, onAuthStateChanged, signInWithPopup, linkWithPopup, FacebookAuthProvider, OAuthProvider, signOut, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, EmailAuthProvider, updateProfile as updateFirebaseProfile, linkWithCredential, deleteUser } from 'firebase/auth';
+import { signInWithRedirect, linkWithRedirect, getRedirectResult, onAuthStateChanged, signInWithPopup, linkWithPopup, FacebookAuthProvider, OAuthProvider, signOut, signInWithCredential, signInWithCustomToken, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, EmailAuthProvider, updateProfile as updateFirebaseProfile, linkWithCredential, deleteUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, collection, getDocs, deleteDoc, onSnapshot } from 'firebase/firestore';
 import { shouldSyncTelemetry, prepareSyncPayload, UserTelemetryPayload } from '@/utils/telemetryTracker';
 
@@ -203,6 +203,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     if (typeof window !== 'undefined') window.addEventListener('smartshare_new_key', handleNewKey);
 
+    // Seamless Cross-Domain SSO Handoff (MySpace -> myspace-calendar.vercel.app) — Zero re-verification!
+    let ssoRedeemInFlight = false;
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      const ssoCode = url.searchParams.get('sso');
+      if (ssoCode && ssoCode.startsWith('ho_')) {
+        ssoRedeemInFlight = true;
+        // Immediately strip single-use code from URL bar & browser history
+        url.searchParams.delete('sso');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        fetch(`/api/auth/handoff?code=${encodeURIComponent(ssoCode)}`, { cache: 'no-store' })
+          .then((res) => (res.ok ? res.json() : null))
+          .then(async (data) => {
+            if (data?.customToken) {
+              await signInWithCustomToken(auth, data.customToken);
+            }
+          })
+          .catch((err) => console.warn('[AuthContext SSO handoff] failed:', err))
+          .finally(() => {
+            ssoRedeemInFlight = false;
+            if (!auth.currentUser) {
+              setIsLoaded(true);
+            }
+          });
+      }
+    }
+
     setupForegroundFCM();
     getRedirectResult(auth).then(res => { if (res && res.user) { console.log('Redirect result:', res.user); syncProviderData(res.user); } }).catch(err => console.error('Redirect Error:', err));
 
@@ -225,6 +252,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
+        if (ssoRedeemInFlight) return;
         authSettled = true;
         clearTimeout(bootWatchdog);
         try {
