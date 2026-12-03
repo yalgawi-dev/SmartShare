@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { SmartCalendarWidget } from '@/components/widgets/Calendar/SmartCalendarWidget';
-import { APP_VERSION } from '@/constants/version';
+import { APP_VERSION, CALENDAR_APP_ORIGIN, MAIN_APP_ORIGIN } from '@/constants/version';
 
 /**
  * Standalone Master Calendar Page (`/calendar`)
@@ -16,6 +16,7 @@ export default function StandaloneCalendarPage() {
   const { spaces } = useSpaces() as any;
   const [isParentingMode, setIsParentingMode] = useState(false);
   const [startInCalendar, setStartInCalendar] = useState(false);
+  const [isCalendarOrigin, setIsCalendarOrigin] = useState(false);
 
   useEffect(() => {
     const onModeChange = (e: Event) => {
@@ -28,10 +29,26 @@ export default function StandaloneCalendarPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const host = window.location.hostname.toLowerCase();
+    setIsCalendarOrigin(host.startsWith('cal.') || host.includes('calendar'));
     try {
       setStartInCalendar(localStorage.getItem('smartshare_start_in_calendar') === '1');
     } catch {}
   }, []);
+
+  const handleOpenDedicatedCalendarInstall = () => {
+    if (typeof window === 'undefined') return;
+    const isAndroid = /Android/.test(navigator.userAgent);
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true;
+    if (isAndroid && isStandalone) {
+      const bareHost = CALENDAR_APP_ORIGIN.replace(/^https?:\/\//, '');
+      window.location.href = `intent://${bareHost}#Intent;scheme=https;package=com.android.chrome;end`;
+      return;
+    }
+    window.open(CALENDAR_APP_ORIGIN, '_blank', 'noopener,noreferrer');
+  };
 
   const toggleStartInCalendar = () => {
     const next = !startInCalendar;
@@ -71,57 +88,82 @@ export default function StandaloneCalendarPage() {
         gap: '0.4rem',
       }}
     >
-      {/* 1-Tap Startup Preference: Launch MySpace straight into Calendar (zero extra installs!) */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.5rem',
-          padding: '0.42rem 0.7rem',
-          borderRadius: '12px',
-          background: startInCalendar ? '#eef2ff' : '#ffffff',
-          border: startInCalendar ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
-          <span style={{ fontSize: '1rem' }}>🚀</span>
-          <span style={{ fontSize: '0.76rem', fontWeight: 800, color: startInCalendar ? '#312e81' : '#334155' }}>
-            פתח ישר ביומן בכניסה ל-MySpace
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={toggleStartInCalendar}
-          role="switch"
-          aria-checked={startInCalendar}
+      {/* Quick Access Strip (hidden when already running on dedicated Calendar Origin) */}
+      {!isCalendarOrigin && (
+        <div
           style={{
-            width: '42px',
-            height: '24px',
-            borderRadius: '999px',
-            border: 'none',
-            background: startInCalendar ? '#4f46e5' : '#cbd5e1',
-            position: 'relative',
-            cursor: 'pointer',
-            transition: 'background 0.18s ease',
-            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.45rem',
+            flexWrap: 'wrap',
+            padding: '0.42rem 0.65rem',
+            borderRadius: '12px',
+            background: startInCalendar ? '#eef2ff' : '#ffffff',
+            border: startInCalendar ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
           }}
         >
-          <span
+          <button
+            type="button"
+            onClick={handleOpenDedicatedCalendarInstall}
             style={{
-              position: 'absolute',
-              top: '3px',
-              left: startInCalendar ? '21px' : '3px',
-              width: '18px',
-              height: '18px',
-              borderRadius: '50%',
-              background: '#ffffff',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.22)',
-              transition: 'left 0.18s ease',
+              padding: '0.35rem 0.65rem',
+              borderRadius: '9px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+              color: '#ffffff',
+              fontWeight: 900,
+              fontSize: '0.73rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              boxShadow: '0 2px 8px rgba(79,70,229,0.25)',
             }}
-          />
-        </button>
-      </div>
+          >
+            <span>📲</span>
+            <span>התקן אייקון יומן נפרד</span>
+          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <span style={{ fontSize: '0.71rem', fontWeight: 800, color: startInCalendar ? '#312e81' : '#475569' }}>
+              🚀 פתח ישר ביומן
+            </span>
+            <button
+              type="button"
+              onClick={toggleStartInCalendar}
+              role="switch"
+              aria-checked={startInCalendar}
+              style={{
+                width: '38px',
+                height: '22px',
+                borderRadius: '999px',
+                border: 'none',
+                background: startInCalendar ? '#4f46e5' : '#cbd5e1',
+                position: 'relative',
+                cursor: 'pointer',
+                transition: 'background 0.18s ease',
+                flexShrink: 0,
+              }}
+            >
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '2px',
+                  left: startInCalendar ? '18px' : '2px',
+                  width: '18px',
+                  height: '18px',
+                  borderRadius: '50%',
+                  background: '#ffffff',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.22)',
+                  transition: 'left 0.18s ease',
+                }}
+              />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Single Source of Truth Calendar Engine (Zero Duplication, Maximum Vertical Space!) */}
       <SmartCalendarWidget allCalendarSpaces={allCalendarSpaces} />
@@ -147,27 +189,46 @@ export default function StandaloneCalendarPage() {
         }}
       >
         <div style={{ display: 'flex', flex: 1, justifyContent: 'space-evenly', alignItems: 'center' }}>
-          <Link
-            href="/"
-            onClick={() => {
-              try {
-                sessionStorage.setItem('smartshare_bypass_calendar_home', '1');
-              } catch {}
-            }}
-            style={{
-              textDecoration: 'none',
-              padding: '0.4rem 0.25rem',
-              borderRadius: '14px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '0.15rem',
-              color: '#475569',
-            }}
-          >
-            <span style={{ fontSize: '1.2rem' }}>🏠</span>
-            <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>ראשי</span>
-          </Link>
+          {isCalendarOrigin ? (
+            <a
+              href={MAIN_APP_ORIGIN}
+              style={{
+                textDecoration: 'none',
+                padding: '0.4rem 0.25rem',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.15rem',
+                color: '#475569',
+              }}
+            >
+              <span style={{ fontSize: '1.2rem' }}>🏠</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>MySpace</span>
+            </a>
+          ) : (
+            <Link
+              href="/"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('smartshare_bypass_calendar_home', '1');
+                } catch {}
+              }}
+              style={{
+                textDecoration: 'none',
+                padding: '0.4rem 0.25rem',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.15rem',
+                color: '#475569',
+              }}
+            >
+              <span style={{ fontSize: '1.2rem' }}>🏠</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>ראשי</span>
+            </Link>
+          )}
 
           <button
             type="button"

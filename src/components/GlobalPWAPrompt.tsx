@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { CALENDAR_APP_ORIGIN } from '../constants/version';
 
 /**
  * GlobalPWAPrompt v4
@@ -29,6 +30,10 @@ export default function GlobalPWAPrompt() {
   const coachAudioRef = useRef<HTMLAudioElement | null>(null);
   const [menuOpened, setMenuOpened] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showCalendarInstallOffer, setShowCalendarInstallOffer] = useState(false);
+  const isCalendarHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname.startsWith('cal.') || window.location.hostname.includes('calendar'));
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -87,7 +92,10 @@ export default function GlobalPWAPrompt() {
           promptEvent.userChoice.then(({ outcome }: any) => {
             setDeferredPrompt(null);
             if (typeof window !== 'undefined') (window as any).deferredPWAInstallPrompt = null;
-            if (outcome === 'accepted') dismiss();
+            if (outcome === 'accepted') {
+              dismiss();
+              if (!isCalendarHost) setShowCalendarInstallOffer(true);
+            }
           });
         } catch (err) {
           console.error("Direct trigger install failed", err);
@@ -159,7 +167,10 @@ export default function GlobalPWAPrompt() {
         setDeferredPrompt(null);
         if (typeof window !== 'undefined') (window as any).deferredPWAInstallPrompt = null;
         setInstalling(false);
-        if (outcome === 'accepted') dismiss();
+        if (outcome === 'accepted') {
+          dismiss();
+          if (!isCalendarHost) setShowCalendarInstallOffer(true);
+        }
       } catch (err) {
         console.error("Install prompt failed", err);
         setInstalling(false);
@@ -182,6 +193,50 @@ export default function GlobalPWAPrompt() {
       }
     }
   };
+
+  // ── Step 2 Seamless Post-Install Offer: Separate Independent Calendar App Icon ──
+  if (showCalendarInstallOffer) {
+    return (
+      <Sheet>
+        <div dir="rtl" style={{ textAlign: 'center', marginBottom: '1.15rem' }}>
+          <img
+            src="/icons/calendar-192x192.png"
+            alt="יומן MySpace"
+            style={{
+              width: '72px',
+              height: '72px',
+              borderRadius: '18px',
+              margin: '0 auto 0.75rem',
+              display: 'block',
+              boxShadow: '0 8px 22px rgba(79, 70, 229, 0.28)',
+            }}
+          />
+          <h3 style={titleStyle}>🎉 MySpace הותקן! רוצה גם אייקון 📅 ליומן?</h3>
+          <p style={subStyle}>
+            התקן גם אייקון עצמאי ליומן על מסך הבית לכניסה בלחיצה אחת — מסונכרן בזמן אמת עם כל המרחבים שלך.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="pulse-btn-v1"
+          onClick={() => {
+            setShowCalendarInstallOffer(false);
+            window.location.href = CALENDAR_APP_ORIGIN;
+          }}
+          style={primaryBtnStyle}
+        >
+          📅 כן, התקן גם את אייקון היומן
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowCalendarInstallOffer(false)}
+          style={{ ...dismissBtnStyle, width: '100%' }}
+        >
+          לא עכשיו
+        </button>
+      </Sheet>
+    );
+  }
 
   if (!platform) return null;
 
@@ -852,14 +907,20 @@ export default function GlobalPWAPrompt() {
     <Sheet>
       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.25rem' }}>
         <img
-          src="/icons/icon-192x192.png"
-          alt="MySpace"
+          src={isCalendarHost ? '/icons/calendar-192x192.png' : '/icons/icon-192x192.png'}
+          alt={isCalendarHost ? 'יומן MySpace' : 'MySpace'}
           style={{ width: '58px', height: '58px', borderRadius: '14px', boxShadow: '0 4px 14px rgba(0,0,0,0.14)', flexShrink: 0 }}
         />
         <div>
-          <div style={{ fontWeight: '800', fontSize: '1.1rem', color: '#0f172a' }}>MySpace</div>
+          <div style={{ fontWeight: '800', fontSize: '1.1rem', color: '#0f172a' }}>
+            {isCalendarHost ? 'יומן MySpace' : 'MySpace'}
+          </div>
           <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '3px', lineHeight: 1.3 }}>
-            {canOneTap ? 'לחיצה אחת והאפליקציה בטלפון!' : 'הוסף למסך הבית'}
+            {canOneTap
+              ? isCalendarHost
+                ? 'לחיצה אחת ואייקון היומן על מסך הבית!'
+                : 'לחיצה אחת והאפליקציה בטלפון!'
+              : 'הוסף למסך הבית'}
           </div>
         </div>
       </div>
