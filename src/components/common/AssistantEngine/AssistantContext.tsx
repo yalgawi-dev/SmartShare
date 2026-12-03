@@ -2,6 +2,8 @@
 
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { ScreenContext, getContextSuggestions } from './assistantKnowledge';
 import { sanitizeAssistantQuery, filterAssistantResponse } from './assistantSecurity';
 import { queryAIAssistant, AIProviderConfig } from './assistantProviderBridge';
@@ -220,9 +222,14 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     const rawName = user?.realName || user?.nickname || (user as any)?.displayName;
-    if (!rawName || personalizedWelcomeRef.current === `user:${rawName}`) return;
-    personalizedWelcomeRef.current = `user:${rawName}`;
-    const isFirstTime = !hasMetAssistantBefore();
+    const metInCloud = Boolean((user as any)?.assistantMet);
+    if (metInCloud) {
+      markAssistantMet();
+    }
+    const sig = `user:${rawName || ''}:met:${metInCloud || hasMetAssistantBefore() ? '1' : '0'}`;
+    if (!rawName || personalizedWelcomeRef.current === sig) return;
+    personalizedWelcomeRef.current = sig;
+    const isFirstTime = !metInCloud && !hasMetAssistantBefore();
     const greeting = buildHumanGreeting(activePersona, rawName, isFirstTime);
     setMessages((prev) =>
       prev.length === 1 && prev[0].id === 'welcome'
@@ -308,6 +315,9 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const next = !prev;
       if (next) {
         markAssistantMet();
+        if (user?.id && !(user as any)?.assistantMet) {
+          setDoc(doc(db, 'users', user.id), { assistantMet: true }, { merge: true }).catch(() => {});
+        }
         if (!hasGreetedRef.current && autoSpeak) {
           hasGreetedRef.current = true;
           const firstWelcome = messages.find((m) => m.id === 'welcome' && m.sender === 'assistant');
@@ -316,10 +326,20 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             void speakText(firstWelcome.text);
           }
         }
+      } else {
+        // After closing the first-time intro, immediately swap welcome text to short returning greeting
+        // so reopening Dana NEVER shows the "נעים להכיר" first-impression text a second time!
+        const rawName = user?.realName || user?.nickname || (user as any)?.displayName;
+        const shortGreeting = buildHumanGreeting(activePersona, rawName, false);
+        setMessages((cur) =>
+          cur.length === 1 && cur[0].id === 'welcome' && cur[0].text !== shortGreeting
+            ? [{ ...cur[0], text: shortGreeting }]
+            : cur
+        );
       }
       return next;
     });
-  }, [autoSpeak, messages]);
+  }, [autoSpeak, messages, user, activePersona]);
 
   const clearChat = useCallback(() => {
     setMessages([

@@ -127,6 +127,10 @@ export const GlobalAssistantDrawer: React.FC = () => {
         : null;
     if (!targetKey) return;
     if (localStorage.getItem(targetKey) === '1') return;
+    if (!isGuestShare && Boolean((user as any)?.assistantMet)) {
+      try { localStorage.setItem(targetKey, '1'); } catch {}
+      return;
+    }
 
     const firstName = isGuestShare ? guestFirst : userFirst;
     const msg = isGuestShare
