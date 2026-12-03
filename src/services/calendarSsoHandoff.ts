@@ -45,7 +45,7 @@ export async function openCalendarAppWithSso(options?: {
 
   if (isAndroid && standalone) {
     const bareUrl = targetUrl.replace(/^https?:\/\//, '');
-    window.location.href = `intent://${bareUrl}#Intent;scheme=https;package=com.android.chrome;end`;
+    window.location.href = `intent://${bareUrl}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.android.chrome;end`;
     return;
   }
 

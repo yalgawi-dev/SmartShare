@@ -18,6 +18,9 @@ export default function StandaloneCalendarPage() {
   const [isParentingMode, setIsParentingMode] = useState(false);
   const [startInCalendar, setStartInCalendar] = useState(false);
   const [isCalendarOrigin, setIsCalendarOrigin] = useState(false);
+  const [isStandaloneMode, setIsStandaloneMode] = useState(true);
+  const [calInstallPrompt, setCalInstallPrompt] = useState<any>(null);
+  const [showCustomTabHint, setShowCustomTabHint] = useState(false);
 
   useEffect(() => {
     const onModeChange = (e: Event) => {
@@ -31,11 +34,62 @@ export default function StandaloneCalendarPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const host = window.location.hostname.toLowerCase();
-    setIsCalendarOrigin(host.startsWith('cal.') || host.includes('calendar'));
+    const onCalHost = host.startsWith('cal.') || host.includes('calendar');
+    setIsCalendarOrigin(onCalHost);
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true;
+    setIsStandaloneMode(standalone);
     try {
       setStartInCalendar(localStorage.getItem('smartshare_start_in_calendar') === '1');
     } catch {}
+
+    if (onCalHost && !standalone) {
+      if ((window as any).deferredPWAInstallPrompt) {
+        setCalInstallPrompt((window as any).deferredPWAInstallPrompt);
+      }
+      const onPrompt = (e: any) => {
+        e.preventDefault();
+        (window as any).deferredPWAInstallPrompt = e;
+        setCalInstallPrompt(e);
+        setShowCustomTabHint(false);
+      };
+      const onInstalled = () => {
+        setIsStandaloneMode(true);
+        setCalInstallPrompt(null);
+      };
+      window.addEventListener('beforeinstallprompt', onPrompt);
+      window.addEventListener('appinstalled', onInstalled);
+      return () => {
+        window.removeEventListener('beforeinstallprompt', onPrompt);
+        window.removeEventListener('appinstalled', onInstalled);
+      };
+    }
   }, []);
+
+  const handleInstallOnCalendarOrigin = async () => {
+    if (typeof window === 'undefined') return;
+    const ua = navigator.userAgent;
+    const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
+    if (isIOS) {
+      window.dispatchEvent(new CustomEvent('trigger-pwa-install'));
+      return;
+    }
+    const promptEvent = calInstallPrompt || (window as any).deferredPWAInstallPrompt;
+    if (promptEvent) {
+      try {
+        promptEvent.prompt();
+        const { outcome } = await promptEvent.userChoice;
+        setCalInstallPrompt(null);
+        (window as any).deferredPWAInstallPrompt = null;
+        if (outcome === 'accepted') {
+          setIsStandaloneMode(true);
+        }
+        return;
+      } catch {}
+    }
+    setShowCustomTabHint(true);
+  };
 
   const handleOpenDedicatedCalendarInstall = () => {
     void openCalendarAppWithSso();
@@ -79,6 +133,74 @@ export default function StandaloneCalendarPage() {
         gap: '0.4rem',
       }}
     >
+      {/* Dedicated Calendar Origin Install Banner (shown ONLY when opened in browser/Custom Tab, hidden once installed!) */}
+      {isCalendarOrigin && !isStandaloneMode && (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.45rem',
+            padding: '0.65rem 0.8rem',
+            borderRadius: '14px',
+            background: 'linear-gradient(135deg, #eef2ff 0%, #dbeafe 100%)',
+            border: '2px solid #4f46e5',
+            boxShadow: '0 6px 18px rgba(79,70,229,0.2)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+              <img
+                src="/icons/calendar-192x192.png"
+                alt="יומן MySpace"
+                style={{ width: '34px', height: '34px', borderRadius: '9px', flexShrink: 0 }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1e1b4b' }}>
+                  התקנת אייקון ״יומן MySpace״
+                </div>
+                <div style={{ fontSize: '0.7rem', color: '#4338ca', fontWeight: 700 }}>
+                  אתה כבר מחובר! לחץ להתקנת האייקון למסך הבית
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleInstallOnCalendarOrigin}
+              style={{
+                padding: '0.48rem 0.85rem',
+                borderRadius: '10px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.78rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 3px 10px rgba(79,70,229,0.32)',
+              }}
+            >
+              ⬇️ התקן עכשיו
+            </button>
+          </div>
+          {showCustomTabHint && (
+            <div
+              style={{
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                color: '#92400e',
+                background: '#fffbeb',
+                border: '1px solid #fcd34d',
+                borderRadius: '10px',
+                padding: '0.45rem 0.65rem',
+                lineHeight: 1.4,
+              }}
+            >
+              👆 לחץ על <strong>3 הנקודות (⋮)</strong> למעלה משמאל ← בחר <strong>״הוסף למסך הבית״</strong> (או <strong>״פתח ב-Chrome״</strong> ואז התקן).
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Quick Access Strip (hidden when already running on dedicated Calendar Origin) */}
       {!isCalendarOrigin && (
         <div
