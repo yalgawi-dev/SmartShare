@@ -1045,6 +1045,8 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Autonomous Multi-Step Closed-Loop OODA Execution + Self-Healing Recovery Supervisor
     const MAX_SELF_HEAL_RETRIES = 2;
     let selfHealRetries = 0;
+    const initialIntentType: 'read_only' | 'action_mutation' = aiResult.intentType || 'read_only';
+    let hasExecutedBatchOrFill = false;
 
     for (let stepNum = 1; stepNum <= MAX_AUTONOMOUS_STEPS; stepNum++) {
       if (!proposal || proposal.requiresConfirmation) break;
@@ -1129,6 +1131,7 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             undefined,
             {
               stepNumber: stepNum + 1,
+              initialIntentType,
               completedSteps,
               liveScreenDOM: { ...recoveredDom, visibleButtonsAndActions: [] },
               availableActionTools: liveData.availableActionTools,
@@ -1180,6 +1183,9 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Stop if action failed or we reached step cap.
       // OPTION A (100% Universal, Zero Regex): Always verify physically after any UI action that changes the screen/modal!
       const isUiAction = proposal.tool === 'ui_click_element' || proposal.tool === 'ui_execute_batch';
+      if (execRes.success && proposal.tool === 'ui_execute_batch') {
+        hasExecutedBatchOrFill = true;
+      }
       if (!execRes.success || stepNum >= MAX_AUTONOMOUS_STEPS || (!aiResult.continueExploring && !isUiAction)) {
         break;
       }
@@ -1236,6 +1242,7 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         undefined,
         {
           stepNumber: stepNum + 1,
+          initialIntentType,
           completedSteps,
           liveScreenDOM: { ...afterDom, visibleButtonsAndActions: [] },
           availableActionTools: liveData.availableActionTools
@@ -1262,8 +1269,16 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
     }
 
-    // Auto-Compile multi-step UI click chain into a 0-Token Learned UI Macro for future instant replay!
-    if (executedClickLabels.length >= 2) {
+    // Smart Auto-Collapse ONLY when autonomous UI actions truly finished!
+    // NEVER collapse if Dana stopped to ask the user a clarifying question (?) OR an empty modal form still awaits input!
+    const isAskingUserQuestion = Boolean(finalAnswer && finalAnswer.includes('?'));
+    const hasEmptyOpenModalForm = currentDom.interactiveElements.some(
+      (e) => e.inModal && (e.tag === 'input' || e.tag === 'textarea') && !e.currentValue
+    );
+
+    // Auto-Compile multi-step UI click chain into a 0-Token Learned UI Macro ONLY when the flow genuinely succeeded!
+    const mutationSatisfied = initialIntentType !== 'action_mutation' || hasExecutedBatchOrFill;
+    if (executedClickLabels.length >= 2 && !isAskingUserQuestion && !hasEmptyOpenModalForm && mutationSatisfied) {
       recordAiMacroSuccess({
         startRoute: loopStartRoute,
         steps: executedClickLabels.slice(0, 3),
@@ -1271,13 +1286,6 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         userQuery: sanitizedText,
       });
     }
-
-    // Smart Auto-Collapse ONLY when autonomous UI actions truly finished!
-    // NEVER collapse if Dana stopped to ask the user a clarifying question (?) OR an empty modal form still awaits input!
-    const isAskingUserQuestion = Boolean(finalAnswer && finalAnswer.includes('?'));
-    const hasEmptyOpenModalForm = currentDom.interactiveElements.some(
-      (e) => e.inModal && (e.tag === 'input' || e.tag === 'textarea') && !e.currentValue
-    );
     if (
       completedSteps.length > 0 &&
       (!proposal || !proposal.requiresConfirmation) &&

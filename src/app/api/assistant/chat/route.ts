@@ -249,12 +249,20 @@ ${appMapSummary}
 היסטוריית השיחה האחרונה (להבנת הקשר ושאלות המשך):
 ${formattedHistory}`;
 
-    // Benchmarked sub-second models (723ms / 833ms) with strict JSON structured output
-    const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+    // Tiered Intelligence Routing (Rule 9 — Quality Over Speed):
+    // - Initial fast turn: gemini-3.5-flash-lite (630ms sub-second!)
+    // - Multi-step autonomous followUp & enforcement passes: gemini-3.5-flash (full reasoning accuracy, zero lazy hallucinations!)
+    const fastModels = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+    const reasoningModels = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
     let lastStatus = 0;
 
-    const callGemini = async (promptText: string, maxTokens: number): Promise<any | null> => {
-      for (const model of models) {
+    const callGemini = async (
+      promptText: string,
+      maxTokens: number,
+      useFullReasoning = false
+    ): Promise<any | null> => {
+      const modelList = useFullReasoning ? reasoningModels : fastModels;
+      for (const model of modelList) {
         const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         const geminiRes = await fetch(geminiUrl, {
           method: 'POST',
@@ -280,7 +288,7 @@ ${formattedHistory}`;
     };
 
     const fullUserPrompt = `${systemPrompt}\n\nשאלת המשתמש: ${securityCheck.sanitizedText}`;
-    let geminiData = await callGemini(fullUserPrompt, 2048);
+    let geminiData = await callGemini(fullUserPrompt, 2048, Boolean(followUp));
 
     if (!geminiData) {
       // Explicit transparent notification when shared API quota (429) is temporarily exhausted
@@ -302,6 +310,8 @@ ${formattedHistory}`;
     }
 
     let parsedAnswer = '';
+    let parsedIntentType: 'read_only' | 'action_mutation' =
+      followUp?.initialIntentType === 'action_mutation' ? 'action_mutation' : 'read_only';
     let proposedAction: any = null;
     let proposedPlan: any = null;
     let continueExploring = false;
@@ -354,6 +364,9 @@ ${formattedHistory}`;
       }
       if (typeof parsed?.answer === 'string' && parsed.answer.trim()) {
         parsedAnswer = parsed.answer.trim();
+      }
+      if (parsed?.intentType === 'action_mutation' || parsed?.intentType === 'read_only') {
+        parsedIntentType = parsed.intentType;
       }
       continueExploring = Boolean(parsed?.continueExploring);
       if (parsed?.proposedPlan && Array.isArray(parsed.proposedPlan.steps) && parsed.proposedPlan.steps.length > 0) {
@@ -439,8 +452,10 @@ ${formattedHistory}`;
         ? followUp.liveScreenDOM.interactiveElements.filter((e: any) => e?.inModal)
         : [];
       const answerIsQuestion = parsedAnswer.includes('?');
+      // Strictly scoped to `action_mutation` intent so READ-ONLY modal inspections finish cleanly!
       const prematureFollowUpStop =
         Boolean(followUp) &&
+        followUp.initialIntentType === 'action_mutation' &&
         !proposedAction &&
         !proposedPlan &&
         !hasAnyFillOrBatchStep &&
@@ -459,7 +474,7 @@ ${formattedHistory}`;
           uiToolsOnly.map((t: any) => t.name)
         )}) על האלמנטים האמיתיים ב-liveScreenDOM.interactiveElements עם "continueExploring": true, או אם חסר מידע מהמשתמש — שאל שאלת הבהרה קצרה עם סימן שאלה (?) מבלי לטעון שהפעולה בוצעה. החזר JSON תקני בלבד.`;
 
-        const enforcedData = await callGemini(enforcementPrompt, 1024);
+        const enforcedData = await callGemini(enforcementPrompt, 1024, true);
         const enforcedText = enforcedData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
         const enforcedParsed = enforcedText ? tryParseModelJson(enforcedText) : null;
 
@@ -489,9 +504,12 @@ ${formattedHistory}`;
           }
         }
 
-        // Hard safety fallback: NEVER return a hallucinated "done" claim if still zero real tools exist!
-        if (!proposedAction && !proposedPlan && inventedUnknownTool) {
-          parsedAnswer = 'לא מצאתי על המסך כלי או כפתור פעיל לביצוע ישיר של הפעולה הזו כרגע — אנא פתח את הטופס הרלוונטי או נסה לנסח שוב.';
+        // Hard safety invariant (Rule 9 — Zero Fake Success!):
+        // If STILL zero real tools were emitted for a mutation and the model did NOT ask a clarifying question ('?'),
+        // NEVER return a hallucinated "done/added" claim to the user!
+        if (!proposedAction && !proposedPlan && !parsedAnswer.includes('?')) {
+          parsedAnswer =
+            'לא הצלחתי להשלים את הפעולה אוטומטית על המסך הנוכחי (לא בוצעה שמירה בפועל). נסה לנסח בקצרה שוב או ללחוץ על כפתור ההוספה בטופס.';
           continueExploring = false;
         }
       }
@@ -516,6 +534,7 @@ ${formattedHistory}`;
 
     return NextResponse.json({
       answer,
+      intentType: parsedIntentType,
       proposedAction,
       proposedPlan,
       continueExploring,

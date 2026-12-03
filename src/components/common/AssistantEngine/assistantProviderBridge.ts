@@ -21,6 +21,7 @@ export interface AIProviderConfig {
  */
 export interface AIQueryResponse {
   text: string;
+  intentType?: 'read_only' | 'action_mutation';
   proposedAction?: AgentActionProposal | null;
   proposedPlan?: AgentActionPlan | null;
   continueExploring?: boolean;
@@ -35,6 +36,7 @@ export interface AIQueryResponse {
 
 export interface AutonomousFollowUpPayload {
   stepNumber: number;
+  initialIntentType?: 'read_only' | 'action_mutation';
   completedSteps: string[];
   liveScreenDOM: LiveAssistantToolPayload['liveScreenDOM'];
   availableActionTools: LiveAssistantToolPayload['availableActionTools'];
@@ -103,6 +105,7 @@ export async function queryAIAssistant(
           if (data.answer) {
             return {
               text: data.answer,
+              intentType: data.intentType === 'action_mutation' ? 'action_mutation' : 'read_only',
               proposedAction: data.proposedAction || null,
               proposedPlan: data.proposedPlan || null,
               continueExploring: Boolean(data.continueExploring),

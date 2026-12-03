@@ -400,7 +400,16 @@ export function inspectLiveScreenDOM(options?: { assignIds?: boolean }): LiveScr
         const r = el.getBoundingClientRect();
         if (r.width >= window.innerWidth * 0.7 && r.height >= window.innerHeight * 0.5) {
           const heading = el.querySelector('h1, h2, h3, h4, strong');
-          const txt = cleanLabel(heading?.textContent) || 'חלון קופץ פתוח';
+          let txt = cleanLabel(heading?.textContent);
+          if (!txt) {
+            // Universal fallback for modern React/Tailwind modals that style headers with <span>/<div>
+            const firstHeaderSpan = Array.from(el.querySelectorAll('span, div, p')).find((node) => {
+              if (node.closest('button') || node.children.length > 2) return false;
+              const t = cleanLabel(node.textContent);
+              return t.length >= 3 && t.length <= 50;
+            });
+            txt = cleanLabel(firstHeaderSpan?.textContent) || 'חלון קופץ פתוח';
+          }
           modalSet.add(txt);
           break;
         }
