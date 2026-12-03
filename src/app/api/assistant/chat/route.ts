@@ -189,7 +189,9 @@ ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').starts
    - חוקי דיוק, מיקוד מסך ודיבור חד (קריטי!):
      א. שלוף תמיד id / agentId אמיתי מהנתונים החיים (והיעזר ב-contextHint כדי להבחין בין כפתורים זהים בכרטיסים שונים). לעולם אל תמציא מזהים!
      ב. מיקוד המסך הנוכחי (Layer 2.5): כאשר המשתמש אומר "פה", "בדף הזה", "במסך הזה" או "הקובץ שאת רואה" — הסתמך **קודם כל ורק** על liveScreenDOM.activeScope ועל liveScreenDOM.visibleEntities! לעולם אל תשלוף קובץ מתיקייה אחרת כשהמשתמש דיבר על הדף הנוכחי!
-     ג. חוק עמימות: אם יש 2 פריטים או יותר על המסך והמשתמש לא ציין שם מדויק — **אל תנחש!** שאל שאלה קצרה עם שמות הפריטים והשאר proposedAction כ-null.
+     ג. חוק עמימות ודיוק ערכים (אוניברסלי לכל מערכת):
+        * ערך מפורש שציין המשתמש (כגון מספר יום/תאריך מפורש, סכום או שם) תמיד קודם! אם יש סתירה בין תיאור מילולי למה שמופיע במסך — אל תנחש ערך אחר, בחר בערך המפורש של המשתמש או שאל שאלת הבהרה קצרה אחת לפני ביצוע.
+        * אם יש 2 פריטים או יותר על המסך והמשתמש לא ציין שם מדויק — **אל תנחש!** שאל שאלה קצרה עם שמות הפריטים והשאר proposedAction כ-null.
      ד. פירוט חובה לפני אישור (Explicit Diff): בכל פעולת העברה, גזירה, העתקה או מחיקה — חובה לציין ב-answer וב-details בדיוק: **סוג הפעולה + שם הפריט המדויק + מיקום מקור + מיקום יעד** (למשל: "מעביר את «היתר 1» מתיקיית «גרמושקא» אל «היתר 20260135». לאשר?"). לעולם אל תכתוב משפט עמום כמו "זיהיתי את המסמך ואני מעביר אותו"!
      ה. אופטימיזציית דיבור (חד, קצר ומדויק): ענה ב-1–2 משפטים קצרים וישירים בלבד, בלי מילות פתיחה/מילוי מיותרות ("בשמחה", "זיהיתי עבורך", "בדקתי במערכת"). מסר חד וברור.
      ו. לפעולות הרסניות (מחיקה/חסימה/תשלום) לעולם אל תגדיר continueExploring: true.
@@ -198,6 +200,7 @@ ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').starts
 
 פורמט פלט מחייב (JSON תקני בלבד, ללא markdown):
 {
+  "intentType": "read_only" | "action_mutation",
   "answer": "תשובה ברורה בעברית נקייה (ללא כוכביות)",
   "continueExploring": false,
   "proposedAction": null | {
@@ -396,6 +399,67 @@ ${formattedHistory}`;
             riskLevel: matchedSchema.riskLevel || 'medium',
             requiresConfirmation: matchedSchema.requiresConfirmation !== false
           };
+        }
+      }
+
+      // Universal Zero-Regex Anti-Hallucination & Tool-Enforcement Pass (App-Agnostic!):
+      // If the model invented a non-existent tool name OR classified the request as `action_mutation`
+      // without returning ANY real validated tool (and no prior followUp steps already ran),
+      // force a 1-shot self-correction using the REAL liveScreenDOM interactiveElements!
+      const inventedUnknownTool = Boolean(
+        parsed?.proposedAction?.tool && !proposedAction && !proposedPlan
+      );
+      const completedStepsCount = Array.isArray(followUp?.completedSteps) ? followUp.completedSteps.length : 0;
+      const unclaimedMutation =
+        parsed?.intentType === 'action_mutation' &&
+        !proposedAction &&
+        !proposedPlan &&
+        completedStepsCount === 0;
+
+      if (inventedUnknownTool || unclaimedMutation) {
+        const uiToolsOnly = activeToolsList.filter((t: any) => String(t?.name || '').startsWith('ui_'));
+        const enforcementPrompt = `${fullUserPrompt}\n\n[בקרת אמת מערכתית — אפס הזיות!]:\n${
+          inventedUnknownTool
+            ? `ניסית להפעיל כלי לא קיים ("${parsed.proposedAction.tool}").`
+            : 'סיווגת את הבקשה כפעולת שינוי/הוספה (action_mutation) אך החזרת proposedAction: null!'
+        }\nאסור לך לטעון שהפעולה בוצעה אם לא החזרת כלי אמיתי מתוך availableActionTools!\nהשתמש מיד בכלי ה-DOM האוניברסליים (${JSON.stringify(
+          uiToolsOnly.map((t: any) => t.name)
+        )}) על האלמנטים האמיתיים ב-liveScreenDOM.interactiveElements (למשל לחיצה על כפתור הוספה/תאריך/טופס עם "continueExploring": true), או אם חסר מידע מהמשתמש — שאל שאלת הבהרה קצרה מבלי לטעון שהפעולה בוצעה. החזר JSON תקני בלבד.`;
+
+        const enforcedData = await callGemini(enforcementPrompt, 1024);
+        const enforcedText = enforcedData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+        const enforcedParsed = enforcedText ? tryParseModelJson(enforcedText) : null;
+
+        if (enforcedParsed) {
+          if (typeof enforcedParsed.answer === 'string' && enforcedParsed.answer.trim()) {
+            parsedAnswer = enforcedParsed.answer.trim();
+          }
+          continueExploring = Boolean(enforcedParsed.continueExploring);
+          if (enforcedParsed.proposedAction?.tool) {
+            const matchedRetry = activeToolsList.find(
+              (t: any) => t?.name === enforcedParsed.proposedAction.tool
+            );
+            if (matchedRetry) {
+              proposedAction = {
+                id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                tool: String(enforcedParsed.proposedAction.tool),
+                title: String(enforcedParsed.proposedAction.title || matchedRetry.name),
+                summary: String(enforcedParsed.proposedAction.summary || ''),
+                details: Array.isArray(enforcedParsed.proposedAction.details)
+                  ? enforcedParsed.proposedAction.details.map(String).slice(0, 5)
+                  : [],
+                params: enforcedParsed.proposedAction.params || {},
+                riskLevel: matchedRetry.riskLevel || 'medium',
+                requiresConfirmation: matchedRetry.requiresConfirmation !== false
+              };
+            }
+          }
+        }
+
+        // Hard safety fallback: NEVER return a hallucinated "done" claim if still zero real tools exist!
+        if (!proposedAction && !proposedPlan && inventedUnknownTool) {
+          parsedAnswer = 'לא מצאתי על המסך כלי או כפתור פעיל לביצוע ישיר של הפעולה הזו כרגע — אנא פתח את הטופס הרלוונטי או נסה לנסח שוב.';
+          continueExploring = false;
         }
       }
     } catch {

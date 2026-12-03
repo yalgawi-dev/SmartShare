@@ -229,10 +229,10 @@ export function inspectLiveScreenDOM(options?: { assignIds?: boolean }): LiveScr
     const tagName = el.tagName.toLowerCase();
     const inModal = isInsideOpenModal(el);
     const inNavBar = !inModal && isInsideNavOrFixedBar(el);
-    // Cap each structural bucket separately so modals AND bottom/top fixed nav bars are NEVER cut off by long lists!
-    if (inModal && modalElements.length >= 35) return;
+    // Cap each structural bucket separately so modals, fixed nav bars, AND dense grids/tables/calendars are NEVER cut off!
+    if (inModal && modalElements.length >= 40) return;
     if (inNavBar && navElements.length >= 20) return;
-    if (!inModal && !inNavBar && pageElements.length >= 40) return;
+    if (!inModal && !inNavBar && pageElements.length >= 75) return;
     const targetBucket = inModal ? modalElements : inNavBar ? navElements : pageElements;
 
     if (tagName === 'input') {
