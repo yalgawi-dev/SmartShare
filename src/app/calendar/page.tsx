@@ -159,6 +159,56 @@ export default function StandaloneCalendarPage() {
         gap: '0.4rem',
       }}
     >
+      {/* Already-Installed Standalone Confirmation (if user clicked "Install Calendar Icon" while app is already installed in App Drawer!) */}
+      {isCalendarOrigin && !bannerDismissed && isStandaloneMode && isSetupIntent && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            padding: '0.6rem 0.8rem',
+            borderRadius: '14px',
+            background: '#ecfdf5',
+            border: '1.5px solid #34d399',
+            color: '#065f46',
+            fontSize: '0.76rem',
+            fontWeight: 800,
+            lineHeight: 1.4,
+          }}
+        >
+          <div>
+            ✅ <strong>״יומן MySpace״ כבר מותקן כאפליקציה במכשיר שלך!</strong>
+            <br />
+            <span style={{ fontWeight: 600, fontSize: '0.72rem' }}>
+              אם הוא לא על מסך הבית, תמצא אותו במגירת האפליקציות (להתקנה מחדש יש לבחור ״הסר התקנה״).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setBannerDismissed(true);
+              setIsSetupIntent(false);
+              try { sessionStorage.removeItem('smartshare_cal_setup'); } catch {}
+            }}
+            style={{
+              width: '26px',
+              height: '26px',
+              borderRadius: '8px',
+              border: '1px solid #a7f3d0',
+              background: '#ffffff',
+              color: '#047857',
+              fontWeight: 800,
+              fontSize: '0.75rem',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Dedicated Calendar Origin Install Banner — NEVER shown when already running as installed standalone app! */}
       {isCalendarOrigin && !bannerDismissed && !isStandaloneMode && (
         <div
