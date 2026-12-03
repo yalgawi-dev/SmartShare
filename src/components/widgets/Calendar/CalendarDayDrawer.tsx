@@ -97,6 +97,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 }) => {
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [showCustodyTools, setShowCustodyTools] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEventItem | null>(null);
   const [title, setTitle] = useState('');
   const [hasTime, setHasTime] = useState(false);
@@ -353,236 +354,235 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
       }}
     >
-      {/* VISUAL HERO HEADER: Info + Actions on Right, Vivid Apple-Style Calendar Day Cube on Left! */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.65rem' }}>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              {onNavigateDay && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateDay(-1)}
-                  title="יום קודם"
-                  style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '7px',
-                    border: '1px solid #e2e8f0',
-                    background: '#f8fafc',
-                    color: '#334155',
-                    fontWeight: 900,
-                    fontSize: '0.72rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  ▶
-                </button>
-              )}
-              <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a' }}>
-                יום {dayName}, {dayNum} ב{monthName}
-              </div>
-              {onNavigateDay && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateDay(1)}
-                  title="יום הבא"
-                  style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '7px',
-                    border: '1px solid #e2e8f0',
-                    background: '#f8fafc',
-                    color: '#334155',
-                    fontWeight: 900,
-                    fontSize: '0.72rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  ◀
-                </button>
-              )}
-            </div>
-            {israeliHoliday && (
-              <div style={{ marginTop: '4px' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 900, background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '2px 8px', borderRadius: '999px' }}>
-                  {israeliHoliday.icon} {israeliHoliday.name}
-                </span>
-              </div>
-            )}
-            {resolution && (
-              <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                {resolution.overallParent === 'split' ? (
-                  <span style={{ fontSize: '0.74rem', fontWeight: 900, background: '#f5f3ff', color: '#6d28d9', padding: '2px 9px', borderRadius: '999px', border: '1px solid #ddd6fe' }}>
-                    ⚖️ הילדים מפוצלים היום
-                  </span>
-                ) : (
-                  <span
-                    style={{
-                      fontSize: '0.76rem',
-                      fontWeight: 900,
-                      background: `${cubeColor}18`,
-                      color: cubeColor,
-                      border: `1px solid ${cubeColor}44`,
-                      padding: '2px 10px',
-                      borderRadius: '999px',
-                    }}
-                  >
-                    🏠 אצל {config.parents[resolution.overallParent].name}
-                    {resolution.source === 'swap' ? ' • 🔄 החלפה' : ''}
-                    {resolution.source === 'special_period' ? ' • 🛡️ מיוחד' : ''}
-                    {resolution.source === 'school_break' ? ' • 🏖️ חופשה' : ''}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: '0.38rem', flexWrap: 'wrap' }}>
-            {!(initialShowAddForm && showAddForm) && (
+      {/* CLEAN COMPACT DATE HEADER (No duplicate date cube, zero clutter!) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
+            {onNavigateDay && (
               <button
                 type="button"
-                onClick={() => setShowAddForm((prev) => !prev)}
+                onClick={() => onNavigateDay(-1)}
+                title="יום קודם"
                 style={{
-                  padding: '0.38rem 0.72rem',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #0f172a, #1e293b)',
-                  color: '#ffffff',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '8px',
+                  border: '1px solid #e2e8f0',
+                  background: '#f8fafc',
+                  color: '#334155',
+                  fontWeight: 900,
+                  fontSize: '0.72rem',
                   cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
                 }}
               >
-                {showAddForm ? '✕ סגור טופס' : '➕ הוסף ליום'}
+                ▶
               </button>
             )}
-            {config.mode === 'parenting' && resolution && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenSwapModal(
-                      resolution.overallParent === 'parent_b' ? 'parent_b' : 'parent_a'
-                    )
-                  }
-                  style={{
-                    padding: '0.38rem 0.65rem',
-                    borderRadius: '10px',
-                    border: `1px solid ${cubeColor}44`,
-                    background: `${cubeColor}12`,
-                    color: cubeColor,
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  🔄 {config.isSoloMode ? 'החלף יום' : 'בקש החלפה'}
-                </button>
-                {onQuickCustodyOverride && resolution.overallParent !== 'split' && (
-                  <button
-                    type="button"
-                    disabled={overridingCustody}
-                    onClick={async () => {
-                      const nextParent: ParentRole = resolution.overallParent === 'parent_a' ? 'parent_b' : 'parent_a';
-                      setOverridingCustody(true);
-                      try {
-                        await onQuickCustodyOverride(selectedDate, nextParent);
-                      } finally {
-                        setOverridingCustody(false);
-                      }
-                    }}
-                    style={{
-                      padding: '0.38rem 0.62rem',
-                      borderRadius: '10px',
-                      border: '1px solid #cbd5e1',
-                      background: '#f8fafc',
-                      color: '#334155',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      cursor: overridingCustody ? 'wait' : 'pointer',
-                    }}
-                  >
-                    🏠 העבר ל{config.parents[resolution.overallParent === 'parent_a' ? 'parent_b' : 'parent_a'].name}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={loggingHandoff}
-                  onClick={() => handleQuickLogHandoff('pickup')}
-                  style={{
-                    padding: '0.38rem 0.62rem',
-                    borderRadius: '10px',
-                    border: '1px solid #a7f3d0',
-                    background: '#ecfdf5',
-                    color: '#047857',
-                    fontSize: '0.72rem',
-                    fontWeight: 800,
-                    cursor: loggingHandoff ? 'wait' : 'pointer',
-                  }}
-                >
-                  🚗 תעד איסוף
-                </button>
-              </>
+            <div style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>
+              יום {dayName}, {dayNum} ב{monthName}
+            </div>
+            {onNavigateDay && (
+              <button
+                type="button"
+                onClick={() => onNavigateDay(1)}
+                title="יום הבא"
+                style={{
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '8px',
+                  border: '1px solid #e2e8f0',
+                  background: '#f8fafc',
+                  color: '#334155',
+                  fontWeight: 900,
+                  fontSize: '0.72rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                ◀
+              </button>
             )}
           </div>
+
+          {!(initialShowAddForm && showAddForm) && (
+            <button
+              type="button"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              style={{
+                padding: '0.38rem 0.72rem',
+                borderRadius: '10px',
+                border: 'none',
+                background: showAddForm ? '#f1f5f9' : 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: showAddForm ? '#334155' : '#ffffff',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {showAddForm ? '✕ סגור טופס' : '➕ הוסף'}
+            </button>
+          )}
         </div>
 
-        {/* VIVID VISUAL DAY CUBE (Instant visual glance of Day + Date + Layer Color!) */}
-        <div
-          style={{
-            width: '72px',
-            minHeight: '78px',
-            borderRadius: '16px',
-            border: `2px solid ${cubeColor}`,
-            background: '#ffffff',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            boxShadow: `0 6px 16px ${cubeColor}28`,
-            flexShrink: 0,
-          }}
-        >
-          <div
-            style={{
-              width: '100%',
-              background: cubeColor,
-              color: '#ffffff',
-              fontSize: '0.66rem',
-              fontWeight: 900,
-              textAlign: 'center',
-              padding: '3px 2px',
-              letterSpacing: '0.01em',
-            }}
-          >
-            {monthName}
+        {/* Context Row: Holiday Badge + Active Target Layer Indicator when adding + Collapsible Custody Pill (ONLY in Parenting mode & NOT while adding!) */}
+        {(israeliHoliday || showAddForm || (config.mode === 'parenting' && resolution)) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap' }}>
+            {showAddForm && (() => {
+              const activeTarget =
+                visibility === 'private'
+                  ? { icon: '🔒', title: 'היומן האישי שלי', color: '#7c3aed' }
+                  : (() => {
+                      const opt = (sharedSpaceOptions || []).find((o) => o.id === targetSpaceId);
+                      const lm = layerMetaMap[targetSpaceId];
+                      return {
+                        icon: opt?.icon || lm?.icon || '📅',
+                        title: opt?.title || lm?.title || 'יומן משותף',
+                        color: lm?.color || '#2563eb',
+                      };
+                    })();
+              return (
+                <span
+                  style={{
+                    fontSize: '0.74rem',
+                    fontWeight: 900,
+                    background: `${activeTarget.color}16`,
+                    color: activeTarget.color,
+                    border: `1.5px solid ${activeTarget.color}44`,
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                  }}
+                >
+                  ✍️ {editingEvent ? 'עריכה ביומן:' : 'כותב ליומן:'} {activeTarget.icon} {activeTarget.title}
+                </span>
+              );
+            })()}
+
+            {israeliHoliday && (
+              <span style={{ fontSize: '0.72rem', fontWeight: 900, background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '2px 8px', borderRadius: '999px' }}>
+                {israeliHoliday.icon} {israeliHoliday.name}
+              </span>
+            )}
+
+            {!showAddForm && config.mode === 'parenting' && resolution && (
+              <button
+                type="button"
+                onClick={() => setShowCustodyTools((prev) => !prev)}
+                style={{
+                  fontSize: '0.74rem',
+                  fontWeight: 900,
+                  background: `${cubeColor}16`,
+                  color: cubeColor,
+                  border: `1px solid ${cubeColor}44`,
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                }}
+              >
+                <span>
+                  {resolution.overallParent === 'split'
+                    ? '⚖️ מפוצל'
+                    : `🏠 אצל ${config.parents[resolution.overallParent].name}`}
+                  {resolution.source === 'swap' ? ' • 🔄 החלפה' : ''}
+                </span>
+                <span style={{ fontSize: '0.66rem', opacity: 0.85 }}>
+                  • כלי משמורת {showCustodyTools ? '▲' : '▼'}
+                </span>
+              </button>
+            )}
           </div>
+        )}
+
+        {/* Collapsible Custody Actions Panel (ONLY in Parenting mode, NEVER cluttering Add Form or other layers!) */}
+        {!showAddForm && config.mode === 'parenting' && resolution && showCustodyTools && (
           <div
             style={{
-              flex: 1,
               display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '3px 2px 5px',
+              gap: '0.38rem',
+              flexWrap: 'wrap',
+              padding: '0.5rem',
+              borderRadius: '12px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
             }}
           >
-            <span style={{ fontSize: '1.65rem', fontWeight: 900, color: '#0f172a', lineHeight: 1 }}>
-              {dayNum}
-            </span>
-            <span style={{ fontSize: '0.64rem', fontWeight: 800, color: cubeColor, marginTop: '2px' }}>
-              {dayName}
-            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenSwapModal(
+                  resolution.overallParent === 'parent_b' ? 'parent_b' : 'parent_a'
+                )
+              }
+              style={{
+                padding: '0.38rem 0.65rem',
+                borderRadius: '10px',
+                border: `1px solid ${cubeColor}44`,
+                background: `${cubeColor}12`,
+                color: cubeColor,
+                fontSize: '0.73rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              🔄 {config.isSoloMode ? 'החלף יום' : 'בקש החלפה'}
+            </button>
+            {onQuickCustodyOverride && resolution.overallParent !== 'split' && (
+              <button
+                type="button"
+                disabled={overridingCustody}
+                onClick={async () => {
+                  const nextParent: ParentRole = resolution.overallParent === 'parent_a' ? 'parent_b' : 'parent_a';
+                  setOverridingCustody(true);
+                  try {
+                    await onQuickCustodyOverride(selectedDate, nextParent);
+                  } finally {
+                    setOverridingCustody(false);
+                  }
+                }}
+                style={{
+                  padding: '0.38rem 0.62rem',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: overridingCustody ? 'wait' : 'pointer',
+                }}
+              >
+                🏠 העבר ל{config.parents[resolution.overallParent === 'parent_a' ? 'parent_b' : 'parent_a'].name}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={loggingHandoff}
+              onClick={() => handleQuickLogHandoff('pickup')}
+              style={{
+                padding: '0.38rem 0.62rem',
+                borderRadius: '10px',
+                border: '1px solid #a7f3d0',
+                background: '#ecfdf5',
+                color: '#047857',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                cursor: loggingHandoff ? 'wait' : 'pointer',
+              }}
+            >
+              🚗 תעד איסוף
+            </button>
           </div>
-        </div>
+        )}
       </div>
 
       {/* CLEAN, APPLE-STYLE ADD/EDIT FORM: Big Spacious Message Box FIRST -> 1 Compact Controls Row -> Save! */}
@@ -1067,19 +1067,18 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               <div
                 key={ev.id}
                 style={{
-                  padding: '0.55rem 0.7rem',
+                  padding: '0.6rem 0.72rem',
                   borderRadius: '12px',
                   background: hasConflict ? '#fef2f2' : isPrivate ? '#faf5ff' : '#ffffff',
                   border: hasConflict ? '1.5px solid #ef4444' : isPrivate ? '1px solid #d8b4fe' : '1px solid #e2e8f0',
                   borderRight: `4px solid ${accentColor}`,
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '0.5rem',
+                  flexDirection: 'column',
+                  gap: '0.42rem',
                   opacity: ev.completed ? 0.65 : 1,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.48rem', flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.48rem', width: '100%' }}>
                   {isTask && onToggleComplete && (
                     <input
                       type="checkbox"
@@ -1088,42 +1087,29 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       style={{ accentColor: '#059669', width: '17px', height: '17px', marginTop: '2px', cursor: 'pointer', flexShrink: 0 }}
                     />
                   )}
-                  <div style={{ fontSize: '0.82rem', minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: '0.84rem', flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', lineHeight: 1.4, wordBreak: 'break-word' }}>
                       <span>{displayIcon} {ev.title}</span>
-                      {ev.customCategoryLabel && (
-                        <span style={{ fontSize: '0.64rem', fontWeight: 800, background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '999px' }}>
-                          {displayCatLabel}
-                        </span>
-                      )}
-                      {ev.time && (
-                        <span style={{ fontSize: '0.72rem', fontWeight: 900, color: hasConflict ? '#dc2626' : '#4338ca', background: hasConflict ? '#fee2e2' : '#eef2ff', padding: '1px 6px', borderRadius: '6px' }}>
-                          🕒 {ev.time}
-                        </span>
-                      )}
-                      <span
-                        style={{
-                          fontSize: '0.64rem',
-                          fontWeight: 800,
-                          padding: '1px 6px',
-                          borderRadius: '999px',
-                          background: layerMeta ? `${layerMeta.color}18` : isPrivate ? '#ede9fe' : '#e0f2fe',
-                          color: layerMeta ? layerMeta.color : isPrivate ? '#6d28d9' : '#0369a1',
-                          border: layerMeta ? `1px solid ${layerMeta.color}38` : undefined,
-                        }}
-                      >
-                        {isPrivate
-                          ? '🔒 אישי שלי'
-                          : layerMeta
-                            ? `${layerMeta.icon} ${layerMeta.title}`
-                            : '🌐 משותף'}
-                      </span>
-                      {hasConflict && (
-                        <span style={{ fontSize: '0.64rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: '#ef4444', color: '#ffffff' }}>
-                          ⚠️ התנגשות
-                        </span>
-                      )}
                     </div>
+                    {(ev.customCategoryLabel || ev.time || hasConflict) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap', marginTop: '4px' }}>
+                        {ev.customCategoryLabel && (
+                          <span style={{ fontSize: '0.64rem', fontWeight: 800, background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '999px' }}>
+                            {displayCatLabel}
+                          </span>
+                        )}
+                        {ev.time && (
+                          <span style={{ fontSize: '0.72rem', fontWeight: 900, color: hasConflict ? '#dc2626' : '#4338ca', background: hasConflict ? '#fee2e2' : '#eef2ff', padding: '1px 6px', borderRadius: '6px' }}>
+                            🕒 {ev.time}
+                          </span>
+                        )}
+                        {hasConflict && (
+                          <span style={{ fontSize: '0.64rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: '#ef4444', color: '#ffffff' }}>
+                            ⚠️ התנגשות
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {(ev.location || ev.driverParent) && (
                       <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
                         {ev.location ? `📍 ${ev.location} ` : ''}
@@ -1205,24 +1191,43 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     )}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
-                  {onUpdateEvent && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', paddingTop: '0.2rem', borderTop: '1px solid #f1f5f9' }}>
+                  <span
+                    style={{
+                      fontSize: '0.67rem',
+                      fontWeight: 800,
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: layerMeta ? `${layerMeta.color}18` : isPrivate ? '#ede9fe' : '#e0f2fe',
+                      color: layerMeta ? layerMeta.color : isPrivate ? '#6d28d9' : '#0369a1',
+                      border: layerMeta ? `1px solid ${layerMeta.color}38` : undefined,
+                    }}
+                  >
+                    {isPrivate
+                      ? '🔒 אישי שלי'
+                      : layerMeta
+                        ? `${layerMeta.icon} ${layerMeta.title}`
+                        : '🌐 משותף'}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditEvent(ev)}
+                        aria-label={`ערוך ${ev.title}`}
+                        style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.24rem 0.5rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        ✏️ ערוך
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => handleStartEditEvent(ev)}
-                      aria-label={`ערוך ${ev.title}`}
-                      style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.26rem 0.48rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}
+                      onClick={() => onDeleteEvent(ev)}
+                      style={{ border: 'none', background: '#fef2f2', color: '#dc2626', borderRadius: '8px', padding: '0.24rem 0.5rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
                     >
-                      ✏️ ערוך
+                      מחק
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onDeleteEvent(ev)}
-                    style={{ border: 'none', background: '#fef2f2', color: '#dc2626', borderRadius: '8px', padding: '0.26rem 0.48rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}
-                  >
-                    מחק
-                  </button>
+                  </div>
                 </div>
               </div>
             );
@@ -1292,8 +1297,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         </div>
       )}
 
-      {/* Compact Collapsible Bottom Tools: Kids WhatsApp Update + Editable Handover Bag Checklist */}
-      {config.mode === 'parenting' && resolution && (
+      {/* Compact Collapsible Bottom Tools: Kids WhatsApp Update + Editable Handover Bag Checklist (ONLY when Custody Tools expanded & NOT while adding!) */}
+      {!showAddForm && config.mode === 'parenting' && resolution && showCustodyTools && (
         <div style={{ borderTop: '1px dashed #e2e8f0', paddingTop: '0.45rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
             <button

@@ -1445,8 +1445,21 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.15rem 0.35rem' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#475569' }}>
-                  📅 פירוט יום מלא
+                <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  {selectedLayerIds.length === 1
+                    ? (() => {
+                        const lm = layerMetaMap[selectedLayerIds[0]];
+                        return lm ? `${lm.icon} ${lm.title}` : '📅 יומן';
+                      })()
+                    : selectedLayerIds.length === 2
+                      ? selectedLayerIds
+                          .map((id) => {
+                            const lm = layerMetaMap[id];
+                            return lm ? `${lm.icon} ${lm.title}` : '';
+                          })
+                          .filter(Boolean)
+                          .join(' + ')
+                      : `✨ כל היומנים (${selectedLayerIds.length})`}
                 </span>
                 <button
                   type="button"
