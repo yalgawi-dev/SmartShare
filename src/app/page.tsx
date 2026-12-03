@@ -35,18 +35,22 @@ export default function Dashboard() {
   const router = useRouter();
   const { spaces, deleteSpace, updateSpaceTitle, updateSpaceLogo, getRoleForSpace, isLoaded: isSpacesLoaded, finalizeGuestJoin, declinePendingInvite, removeMember, globalAnnouncement } = useSpaces();
 
-  // Optional 1-Tap Startup Preference: launch directly into /calendar unless user explicitly tapped 🏠 ראשי
+  // Optional 1-Tap Startup Preference: launch into /calendar ONCE per app session on cold boot,
+  // so returning to Home (/) from any Space or from /calendar NEVER bounces back to /calendar!
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const startInCal = localStorage.getItem('smartshare_start_in_calendar') === '1';
+      const alreadyBooted = sessionStorage.getItem('smartshare_calendar_boot_done') === '1';
       const bypass = sessionStorage.getItem('smartshare_bypass_calendar_home') === '1';
       if (bypass) {
         sessionStorage.removeItem('smartshare_bypass_calendar_home');
+        sessionStorage.setItem('smartshare_calendar_boot_done', '1');
         return;
       }
       const hasQueryIntent = window.location.search.length > 1;
-      if (startInCal && !hasQueryIntent) {
+      if (startInCal && !alreadyBooted && !hasQueryIntent) {
+        sessionStorage.setItem('smartshare_calendar_boot_done', '1');
         router.replace('/calendar');
       }
     } catch {}

@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { requestNotificationPermission } from '../../utils/notifications';
+import { CALENDAR_APP_ORIGIN } from '@/constants/version';
 import { useSpaces } from '../context/SpacesContext';
 import Link from 'next/link';
 import { sortSpacesByUsagePriority } from '../../utils/spaceSorting';
@@ -646,6 +647,63 @@ export default function SettingsPage() {
                 </button>
               </div>
             )}
+
+            {/* Standalone Calendar Icon Installer Card (accessible anytime for existing users!) */}
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
+                border: '1.5px solid #c7d2fe',
+                borderRadius: '18px',
+                padding: '0.95rem 1.15rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.85rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0, flex: 1 }}>
+                <img
+                  src="/icons/calendar-192x192.png"
+                  alt="יומן MySpace"
+                  style={{ width: '42px', height: '42px', borderRadius: '11px', flexShrink: 0, boxShadow: '0 4px 10px rgba(79,70,229,0.22)' }}
+                />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1e1b4b' }}>
+                    אייקון עצמאי ליומן במסך הבית
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#4338ca', marginTop: '2px' }}>
+                    גישה ליומן, תזכורות ותשלומים בלחיצה אחת ישירה (מסונכרן בזמן אמת עם המרחבים)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const isAndroid = /Android/.test(navigator.userAgent);
+                  if (isAndroid && isStandalone) {
+                    const bareHost = CALENDAR_APP_ORIGIN.replace(/^https?:\/\//, '');
+                    window.location.href = `intent://${bareHost}#Intent;scheme=https;package=com.android.chrome;end`;
+                    return;
+                  }
+                  window.open(CALENDAR_APP_ORIGIN, '_blank', 'noopener,noreferrer');
+                }}
+                style={{
+                  background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                  color: '#ffffff',
+                  border: 'none',
+                  padding: '0.55rem 1rem',
+                  borderRadius: '12px',
+                  fontWeight: 800,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 3px 10px rgba(79,70,229,0.28)',
+                }}
+              >
+                📲 התקן אייקון יומן
+              </button>
+            </div>
 
             {/* Profile Main Card */}
             <section style={{ background: '#ffffff', borderRadius: '20px', padding: '1.5rem', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}>
