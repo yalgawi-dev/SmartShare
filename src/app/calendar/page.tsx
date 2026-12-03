@@ -254,7 +254,7 @@ export default function StandaloneCalendarPage() {
               <br />
               1. לחץ על <strong>3 הנקודות (⋮)</strong> למעלה משמאל.
               <br />
-              2. בחר <strong>״הוסף למסך הבית״</strong> ← <strong>״התקן״</strong> (או <strong>״פתח ב-Chrome״</strong> ואז לחץ התקן).
+              2. בחר <strong>״התקנה ויצירת קיצור דרך״</strong> ← <strong>״התקן״</strong>.
             </div>
           )}
 
