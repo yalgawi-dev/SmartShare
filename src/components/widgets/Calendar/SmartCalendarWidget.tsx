@@ -1432,18 +1432,21 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               onClick={(e) => e.stopPropagation()}
               style={{
                 width: '100%',
-                maxWidth: '520px',
+                maxWidth: '540px',
+                minHeight: '54dvh',
                 maxHeight: '88dvh',
                 overflowY: 'auto',
                 background: '#f8fafc',
-                borderRadius: '22px',
-                padding: '0.65rem',
-                boxShadow: '0 24px 60px rgba(15,23,42,0.38)',
+                borderRadius: '24px 24px 0 0',
+                padding: '0.65rem 0.85rem 1.25rem',
+                boxShadow: '0 -12px 48px rgba(15,23,42,0.32)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.45rem',
+                gap: '0.55rem',
               }}
             >
+              {/* Flagship Apple/Google-style Bottom Sheet Drag Handle */}
+              <div style={{ width: '40px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto 0.15rem' }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.15rem 0.35rem' }}>
                 <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                   {selectedLayerIds.length === 1

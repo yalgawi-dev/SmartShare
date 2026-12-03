@@ -120,6 +120,8 @@ ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').starts
      * בדוק תמיד את מערך options[] בכל שדה select, את כפתורי הבחירה בטופס, ואת learnedDecisionPoints (בקרים שמשתמשים אמיתיים מחליפים בהם בחירות באופן אקטיבי!).
      * בקר נחשב "צומת החלטה מהותי" אם הוא קובע **מי רואה את הפריט** (פרטיות/שיתוף/נמענים), **איפה הפריט נשמר/נשלח** (יעד/מרחב/חשבון/תיקייה/שכבה), השלכה כספית/בלתי-הפיכה, **או** שהוא מופיע ב-learnedDecisionPoints עם 2+ אפשרויות.
      * אם קיים בטופס צומת מהותי עם 2+ אפשרויות אמיתיות והמשתמש **לא ציין בבקשה** מה לבחור — **אל תנחש ואל תשמור עיוור על ברירת המחדל!** עצור לפני לחיצת השמירה (proposedAction: null, continueExploring: false) ושאל שאלה קצרה וישירה עם האפשרויות האמיתיות שראית על המסך. התעלם משדות שמסומנים כ"אופציונלי" או שדות משניים.
+   - **חוק פתיחת טופס מתוך כרטיס/מודאל פתוח (אוניברסלי לכל מערכת!):**
+     אם המשתמש ביקש להוסיף/ליצור/לרשום פריט, וכרגע פתוח מודאל/כרטיס של היעד המבוקש (למשל היום הנכון / כרטיס הלקוח הנכון) **שעדיין אין בו שדות קלט (input/textarea)** אלא רק כפתור הוספה/יצירה (כגון "➕ הוסף", "חדש", "הוסף", "Add") — **לעולם אל תסיים ואל תטען שהפריט כבר קיים!** לחץ מיד על כפתור ההוספה מתוך interactiveElements (עם inModal: true) והחזר "continueExploring": true כדי לפתוח את הטופס ולמלא אותו בשלב הבא!
    - אם נפתח כעת טופס עם שדות קלט (input / textarea / select) וכפתור שמירה/שליחה שמתאים למשימת היצירה/הוספה/כתיבה שהמשתמש ביקש — השתמש מיד ב-ui_execute_batch (עד 5 צעדים: בחירת סוג/אפשרות אם צוין -> op: "fill" בשדה הטקסט -> op: "click" על כפתור השמירה/שליחה) עם "continueExploring": true כדי לאמת בשלב הבא שהפריט אכן נשמר!
    - שים לב לשדות מוסתרים: אם שדה מבוקש (כמו שעה, תאריך או פרט נוסף) מוסתר מאחורי כפתור פתיחה (כמו "הוסף שעה"), קודם מלא את השדות הגלויים ולחץ על כפתור הפתיחה ("continueExploring": true), ורק בשלב הבא כשהשדה החדש מופיע ב-interactiveElements מלא אותו ולחץ על כפתור השמירה ("continueExploring": true לאימות)!
    - אם המשתמש ביקש גם "לראות/לפתוח פרטים" או "להגיד מה יש שם" והמסך הנוכחי הוא עדיין תצוגה כללית/רשימה/לוח שעדיין לא מציגים את הפירוט המבוקש — לחץ על הכפתור/טאב/פריט המתאים מתוך interactiveElements והחזר "continueExploring": true כדי שתוכל לקרוא את הפירוט בשלב הבא!
@@ -416,22 +418,46 @@ ${formattedHistory}`;
       const inventedUnknownTool = Boolean(
         parsed?.proposedAction?.tool && !proposedAction && !proposedPlan
       );
-      const completedStepsCount = Array.isArray(followUp?.completedSteps) ? followUp.completedSteps.length : 0;
+      const completedStepsList: any[] = Array.isArray(followUp?.completedSteps) ? followUp.completedSteps : [];
+      const completedStepsCount = completedStepsList.length;
       const unclaimedMutation =
         parsed?.intentType === 'action_mutation' &&
         !proposedAction &&
         !proposedPlan &&
         completedStepsCount === 0;
 
-      if (inventedUnknownTool || unclaimedMutation) {
+      // Universal Follow-Up Premature-Stop Guard (App-Agnostic, Zero Regex!):
+      // In a multi-step UI flow, if the agent ONLY clicked to open a modal (zero fill/batch steps yet),
+      // an open modal is currently visible with clickable controls (e.g. an "+ Add" button or empty form inputs),
+      // and the model returned proposedAction: null claiming it's done without asking a clarifying question ('?'),
+      // force a 1-shot self-correction so it actually clicks Add / fills the form instead of hallucinating completion!
+      const hasAnyFillOrBatchStep = completedStepsList.some((s: any) => {
+        const str = typeof s === 'string' ? s : JSON.stringify(s || '');
+        return str.includes('ui_execute_batch') || str.includes('fill') || str.includes('מילוי');
+      });
+      const modalInteractiveEls: any[] = Array.isArray(followUp?.liveScreenDOM?.interactiveElements)
+        ? followUp.liveScreenDOM.interactiveElements.filter((e: any) => e?.inModal)
+        : [];
+      const answerIsQuestion = parsedAnswer.includes('?');
+      const prematureFollowUpStop =
+        Boolean(followUp) &&
+        !proposedAction &&
+        !proposedPlan &&
+        !hasAnyFillOrBatchStep &&
+        modalInteractiveEls.length > 0 &&
+        !answerIsQuestion;
+
+      if (inventedUnknownTool || unclaimedMutation || prematureFollowUpStop) {
         const uiToolsOnly = activeToolsList.filter((t: any) => String(t?.name || '').startsWith('ui_'));
         const enforcementPrompt = `${fullUserPrompt}\n\n[בקרת אמת מערכתית — אפס הזיות!]:\n${
           inventedUnknownTool
             ? `ניסית להפעיל כלי לא קיים ("${parsed.proposedAction.tool}").`
-            : 'סיווגת את הבקשה כפעולת שינוי/הוספה (action_mutation) אך החזרת proposedAction: null!'
+            : prematureFollowUpStop
+              ? 'עצרת אחרי פתיחת המודאל בלבד בלי למלא שום טופס ובלי לשמור כלום! אל תמציא שהפריט כבר קיים ב-visibleScreenText אם הוא אינו רשום שם מפורשות. בדוק אילו כפתורים/שדות קיימים כרגע בתוך המודאל (inModal: true): אם יש כפתור הוספה/יצירה — לחץ עליו עכשיו עם ui_click_element ו-"continueExploring": true! אם יש שדות קלט ריקים — מלא אותם ושמור עם ui_execute_batch ו-"continueExploring": true!'
+              : 'סיווגת את הבקשה כפעולת שינוי/הוספה (action_mutation) אך החזרת proposedAction: null!'
         }\nאסור לך לטעון שהפעולה בוצעה אם לא החזרת כלי אמיתי מתוך availableActionTools!\nהשתמש מיד בכלי ה-DOM האוניברסליים (${JSON.stringify(
           uiToolsOnly.map((t: any) => t.name)
-        )}) על האלמנטים האמיתיים ב-liveScreenDOM.interactiveElements (למשל לחיצה על כפתור הוספה/תאריך/טופס עם "continueExploring": true), או אם חסר מידע מהמשתמש — שאל שאלת הבהרה קצרה מבלי לטעון שהפעולה בוצעה. החזר JSON תקני בלבד.`;
+        )}) על האלמנטים האמיתיים ב-liveScreenDOM.interactiveElements עם "continueExploring": true, או אם חסר מידע מהמשתמש — שאל שאלת הבהרה קצרה עם סימן שאלה (?) מבלי לטעון שהפעולה בוצעה. החזר JSON תקני בלבד.`;
 
         const enforcedData = await callGemini(enforcementPrompt, 1024);
         const enforcedText = enforcedData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';

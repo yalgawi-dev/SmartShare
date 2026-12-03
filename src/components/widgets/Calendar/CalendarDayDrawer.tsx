@@ -1118,12 +1118,47 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           : ''}
                       </div>
                     )}
-                    {!isPrivate && ev.createdByName && (
-                      <div style={{ fontSize: '0.66rem', color: '#94a3b8', fontWeight: 700, marginTop: '2px' }}>
-                        ✍️ נוסף ע״י {ev.createdByName}
-                        {ev.createdAt ? ` • ${new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : ''}
-                      </div>
-                    )}
+                    {!isPrivate && ev.createdByName && (() => {
+                      const authorColors = ['#2563eb', '#db2777', '#059669', '#7c3aed', '#d97706', '#0891b2'];
+                      let hash = 0;
+                      for (let i = 0; i < ev.createdByName.length; i++) {
+                        hash = (hash * 31 + ev.createdByName.charCodeAt(i)) | 0;
+                      }
+                      const badgeBg = authorColors[Math.abs(hash) % authorColors.length];
+                      const initial = ev.createdByName.trim().charAt(0) || '?';
+                      const timeStamp = ev.createdAt
+                        ? new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+                        : '';
+                      return (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', marginTop: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '999px', padding: '2px 8px 2px 3px' }}>
+                          <span
+                            style={{
+                              width: '18px',
+                              height: '18px',
+                              borderRadius: '50%',
+                              background: badgeBg,
+                              color: '#ffffff',
+                              fontSize: '0.65rem',
+                              fontWeight: 900,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {initial}
+                          </span>
+                          <span style={{ fontSize: '0.7rem', color: '#334155', fontWeight: 800 }}>
+                            {ev.createdByName}
+                          </span>
+                          {timeStamp && (
+                            <span style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 700 }}>
+                              • {timeStamp}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {(ev.spaceMembersOnly || ev.linkedEntityType === 'invoice') && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '4px' }}>
                         <span
