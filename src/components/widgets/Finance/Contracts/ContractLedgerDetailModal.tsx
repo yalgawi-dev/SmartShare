@@ -691,10 +691,12 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
               </button>
             </div>
 
-            {/* Counterparty / Tenant Profile Strip + 1-Tap Contact + Expandable Edit Card */}
+            {/* Counterparty / Tenant Profile Strip + 1-Tap Contact + Expandable Multi-Tenant/Guarantors Card */}
             <CounterpartyProfileCard
               spaceId={space.id}
               ledger={ledger}
+              actorId={currentUser?.id || 'me'}
+              actorName={actorName}
               onInviteWhatsApp={() => void handleWhatsAppCounterpartyInvite()}
               onCopyInviteLink={() => void handleCopyCounterpartyInvite()}
               copiedInvite={copiedInvite}
@@ -1199,6 +1201,16 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 senderName={actorName}
                 counterpartyLabel={ledger.counterpartyName}
                 onOpenAttachment={(doc) => setViewerDoc(doc)}
+                onLogIssueAsExpense={
+                  ledger.direction === 'income'
+                    ? () => {
+                        setInnerTab('payments');
+                        setShowAddPropertyExpense(true);
+                        setShowAddPayment(false);
+                        setShowAddClaim(false);
+                      }
+                    : undefined
+                }
                 onCountChange={setMessagesCount}
               />
             )}

@@ -1130,6 +1130,66 @@ export async function sendContractMessage(
 }
 
 /**
+ * Updates the handling status of an issue report message (`open` -> `in_progress` -> `resolved`).
+ */
+export async function updateContractMessageStatus(
+  spaceId: string,
+  ledgerId: string,
+  messageId: string,
+  issueStatus: 'open' | 'in_progress' | 'resolved'
+): Promise<void> {
+  await updateDoc(
+    doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId, 'messages', messageId),
+    { issueStatus }
+  );
+}
+
+/**
+ * Schedules a Space Calendar reminder 60 days before `ledger.leaseEndDate` (DRY reuse of `createCalendarEvent`).
+ */
+export async function logLeaseEndReminderToCalendar(params: {
+  spaceId: string;
+  ledger: ContractLedger;
+  leaseEndDate: string;
+  actorId: string;
+  actorName: string;
+}): Promise<string> {
+  const { spaceId, ledger, leaseEndDate, actorId, actorName } = params;
+  const endDt = new Date(`${leaseEndDate}T12:00:00`);
+  const remDt = new Date(endDt.getTime() - 60 * 24 * 60 * 60 * 1000);
+  const today = new Date();
+  const effectiveDt = remDt.getTime() < today.getTime() ? today : remDt;
+
+  const y = effectiveDt.getFullYear();
+  const m = String(effectiveDt.getMonth() + 1).padStart(2, '0');
+  const d = String(effectiveDt.getDate()).padStart(2, '0');
+  const reminderYmd = `${y}-${m}-${d}`;
+
+  await createCalendarEvent(spaceId, {
+    title: `🔔 חידוש / סיום חוזה בעוד 60 יום — ${ledger.title} (${ledger.counterpartyName})`,
+    date: reminderYmd,
+    time: '09:00',
+    category: 'general',
+    customCategoryIcon: '📄',
+    customCategoryLabel: 'סיום חוזה שכירות',
+    visibility: 'shared',
+    childIds: 'all',
+    completed: false,
+    notes: `תאריך סיום חוזה: ${leaseEndDate.split('-').reverse().join('.')} • בדוק מימוש אופציה / חידוש חוזה וביטחונות.`,
+    createdBy: actorId,
+    createdByName: actorName,
+    spaceMembersOnly: true,
+  });
+
+  await updateContractLedger(spaceId, ledger.id, {
+    leaseEndDate,
+    leaseEndReminderLogged: true,
+  });
+
+  return reminderYmd;
+}
+
+/**
  * DRY Single Source of Truth helper: uploads a binary File/Blob (Video via Cloud FFmpeg,
  * Image via WebP optimizer, or raw PDF/Document via native Blob upload — Zero Base64)
  * and attaches it to a ContractLedger's `הסכם/וידאו` tab.

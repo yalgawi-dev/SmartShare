@@ -131,6 +131,17 @@ export interface ContractLedgerDeletionRequest {
   rejectedAt?: string;
 }
 
+export interface ContractCounterpartyContact {
+  id: string;
+  role: 'tenant' | 'guarantor' | 'contact';
+  name: string;
+  phone?: string;
+  idNumber?: string;
+  email?: string;
+}
+
+export type SecurityDepositType = 'security_check' | 'bank_guarantee' | 'cash_deposit' | 'other';
+
 export interface ContractLedger {
   id: string;
   spaceId: string;
@@ -141,9 +152,14 @@ export interface ContractLedger {
   counterpartyPhotoUrl?: string;
   counterpartyIdNumber?: string;
   counterpartySecondaryContact?: string;
+  /** Structured list of additional co-tenants, guarantors, or contacts (each with 1-tap call/WhatsApp) */
+  counterpartyContacts?: ContractCounterpartyContact[];
   counterpartyNotes?: string;
   leaseStartDate?: string; // YYYY-MM-DD
   leaseEndDate?: string; // YYYY-MM-DD
+  leaseEndReminderLogged?: boolean;
+  securityDepositType?: SecurityDepositType;
+  securityDepositAmount?: number;
   profile: ContractLedgerProfile;
   direction: ContractLedgerDirection;
   /** Agreed base contract total (₪) */
@@ -199,7 +215,11 @@ export interface ContractLedgerMessage {
   senderName: string;
   text: string;
   attachmentUrl?: string;
+  attachmentThumbnailUrl?: string;
   attachmentName?: string;
-  attachmentType?: 'image' | 'pdf' | 'file';
+  attachmentType?: 'image' | 'video' | 'pdf' | 'file';
+  /** Marks message as an actionable maintenance / fault report */
+  isIssueReport?: boolean;
+  issueStatus?: 'open' | 'in_progress' | 'resolved';
   createdAt: string;
 }
