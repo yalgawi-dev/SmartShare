@@ -76,6 +76,7 @@ export async function queryAIAssistant(
             followUp
               ? {
                   query,
+                  history: (history || []).slice(-4),
                   followUp,
                   context: {
                     route: context.route,

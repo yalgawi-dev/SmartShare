@@ -1128,7 +1128,7 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             screenContext,
             providerConfig,
             undefined,
-            undefined,
+            recentHistory,
             {
               stepNumber: stepNum + 1,
               initialIntentType,
@@ -1239,7 +1239,7 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         screenContext,
         providerConfig,
         undefined,
-        undefined,
+        recentHistory,
         {
           stepNumber: stepNum + 1,
           initialIntentType,
