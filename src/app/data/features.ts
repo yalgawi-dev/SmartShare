@@ -40,7 +40,7 @@ export const AVAILABLE_FEATURES: Feature[] = [
     requires: ['partners']
   },
   { id: 'finance', name: 'התחשבנות וחשבוניות', desc: 'סריקת חשבוניות וחלוקת הוצאות בין שותפים', icon: '💰', recommends: ['scanner', 'partners', 'cashbox'] },
-  { id: 'income', name: 'הכנסות עסק', desc: 'תיעוד וחלוקת הכנסות ומכירות', icon: '💼', requires: ['finance'] },
+  { id: 'income', name: 'ניהול הכנסות', desc: 'מנוע עצמאי לניהול הכנסות למשק בית, שותפים ועסקים — מעקב גבייה, קבלות ותזרים (ללא תלות בכלים אחרים)', icon: '💵', recommends: ['finance', 'partners', 'smart_calendar'] },
   { id: 'cashbox', name: 'קופת מזומן', desc: 'העברות כספים וקופה קטנה משותפת', icon: '💸' , inDevelopment: true },
   { id: 'vault', name: 'מסמכים', desc: 'אחסון, ניהול ושיתוף חכם של המסמכים החשובים שלכם (חוזים, רשיונות, ביטוחים ועוד).', icon: '📁', inDevelopment: true, recommends: ['scanner', 'partners', 'chat'] },
   { id: 'scanner', name: 'סורק מסמכים', desc: 'סריקת חשבוניות ומסמכים רשמיים בצורה חכמה', icon: '🖨️', recommends: ['finance', 'vault'] },

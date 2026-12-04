@@ -186,14 +186,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const dayEvents = events
     .filter((e) => e.date === selectedDate && !e.deletedAt)
     .sort((a, b) => {
-      // 1. Active items above completed items
-      const compDiff = Number(Boolean(a.completed)) - Number(Boolean(b.completed));
-      if (compDiff !== 0) return compDiff;
-      // 2. Priority: urgent (0) -> high (1) -> normal (2)
+      // Keep items stable in place when toggling completion checkbox (never jump rows out from under the user's finger!)
+      // 1. Priority: urgent (0) -> high (1) -> normal (2)
       const pA = PRIORITY_META[a.priority || 'normal']?.rank ?? 2;
       const pB = PRIORITY_META[b.priority || 'normal']?.rank ?? 2;
       if (pA !== pB) return pA - pB;
-      // 3. Timed items chronologically
+      // 2. Timed items chronologically
       if (a.time && b.time) return a.time.localeCompare(b.time);
       if (a.time) return -1;
       if (b.time) return 1;

@@ -159,7 +159,9 @@ export function FinanceTransactions({
     setRetroScanInvoice(null);
   };
 
-  const showIncome = space?.features?.includes('income');
+  // Income now lives in its own 100% standalone decoupled IncomeEngine (ADR-021, Rule 16).
+  // Keep inv.type !== 'income' guards below only so legacy Firestore records never pollute Expenses.
+  const showIncome = false;
 
   const allUsers = [
     { id: space?.creatorId || 'me', name: space?.createdBy || 'יוצר המרחב' },

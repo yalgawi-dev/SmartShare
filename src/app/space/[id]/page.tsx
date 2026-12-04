@@ -12,6 +12,7 @@ import { getFeatureById, AVAILABLE_FEATURES, FeatureId } from '../../data/featur
 import { DocumentsWidget } from '../../../components/widgets/Vault/DocumentsWidget';
 import { FileShareWidget } from '../../../components/widgets/FileShare/FileShareWidget';
 import { SmartCalendarWidget } from '../../../components/widgets/Calendar/SmartCalendarWidget';
+import { IncomeWidget } from '../../../components/widgets/Income/IncomeWidget';
 import FinanceWidget from '../../../components/widgets/FinanceWidget';
 import AlbumWidget from '../../../components/widgets/AlbumWidget';
 import GalleryWidget from '../../../components/widgets/GalleryWidget';
@@ -107,8 +108,8 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [scannerMode, setScannerMode] = useState<'camera' | 'upload'>('camera');
   const [scannerCategory, setScannerCategory] = useState<'receipt' | 'document' | 'image'>('receipt');
-  const [financeTab, setFinanceTabState] = useState<'summary' | 'transactions' | 'inbox' | 'shelves' | 'documents' | 'fileshare' | 'smart_calendar'>(() => { if (typeof window !== 'undefined') { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'inbox' || t === 'transactions' || t === 'documents' || t === 'shelves' || t === 'fileshare' || t === 'smart_calendar') return t as any; } return 'summary'; });
-  const tabHistoryRef = useRef<Array<'summary' | 'transactions' | 'inbox' | 'shelves' | 'documents' | 'fileshare' | 'smart_calendar'>>([]);
+  const [financeTab, setFinanceTabState] = useState<'summary' | 'transactions' | 'inbox' | 'shelves' | 'documents' | 'fileshare' | 'smart_calendar' | 'income'>(() => { if (typeof window !== 'undefined') { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'inbox' || t === 'transactions' || t === 'documents' || t === 'shelves' || t === 'fileshare' || t === 'smart_calendar' || t === 'income') return t as any; } return 'summary'; });
+  const tabHistoryRef = useRef<Array<'summary' | 'transactions' | 'inbox' | 'shelves' | 'documents' | 'fileshare' | 'smart_calendar' | 'income'>>([]);
   const [tabStepDepth, setTabStepDepth] = useState(0);
   const setFinanceTab = useCallback((next: any, opts?: { replace?: boolean }) => {
     setFinanceTabState((prev) => {
@@ -493,7 +494,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
       const tabParam = params.get('tab');
       if (tabParam === 'partners') {
         setShowPartnersModal(true);
-      } else if (tabParam === 'inbox' || tabParam === 'transactions' || tabParam === 'documents' || tabParam === 'shelves' || tabParam === 'fileshare' || tabParam === 'smart_calendar') {
+      } else if (tabParam === 'inbox' || tabParam === 'transactions' || tabParam === 'documents' || tabParam === 'shelves' || tabParam === 'fileshare' || tabParam === 'smart_calendar' || tabParam === 'income') {
         setFinanceTab(tabParam as any, { replace: true });
       }
     };
@@ -506,7 +507,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
       if (!detail.spaceId || detail.spaceId === id) {
         if (detail.tab === 'partners') {
           setShowPartnersModal(true);
-        } else if (detail.tab === 'inbox' || detail.tab === 'transactions' || detail.tab === 'documents' || detail.tab === 'shelves' || detail.tab === 'fileshare' || detail.tab === 'smart_calendar') {
+        } else if (detail.tab === 'inbox' || detail.tab === 'transactions' || detail.tab === 'documents' || detail.tab === 'shelves' || detail.tab === 'fileshare' || detail.tab === 'smart_calendar' || detail.tab === 'income') {
           setFinanceTab(detail.tab);
         }
       }
@@ -606,12 +607,13 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const spaceFeatures = space.features || [];
 
   const hasFinance = spaceFeatures.includes('finance');
+  const hasIncome = spaceFeatures.includes('income');
   const hasScanner = spaceFeatures.includes('scanner');
   const hasVault = spaceFeatures.includes('vault');
   const hasFileShare = spaceFeatures.includes('fileshare');
   const hasSmartCalendar = spaceFeatures.includes('smart_calendar');
 
-  // If space does not have finance, automatically switch active tab to shelves, fileshare, or smart_calendar without polluting back stack
+  // If space does not have finance, automatically switch active tab to shelves, fileshare, smart_calendar, or income without polluting back stack
   useEffect(() => {
     if (!hasFinance && hasVault && financeTab === 'summary') {
       setFinanceTab('shelves', { replace: true });
@@ -619,8 +621,10 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
       setFinanceTab('fileshare', { replace: true });
     } else if (!hasFinance && !hasVault && !hasFileShare && hasSmartCalendar && financeTab === 'summary') {
       setFinanceTab('smart_calendar', { replace: true });
+    } else if (!hasFinance && !hasVault && !hasFileShare && !hasSmartCalendar && hasIncome && financeTab === 'summary') {
+      setFinanceTab('income', { replace: true });
     }
-  }, [hasFinance, hasVault, hasFileShare, hasSmartCalendar, financeTab, setFinanceTab]);
+  }, [hasFinance, hasVault, hasFileShare, hasSmartCalendar, hasIncome, financeTab, setFinanceTab]);
 
   const hasPartners = spaceFeatures.includes('partners');
   const creatorId = space.creatorId || space.createdBy;
@@ -631,7 +635,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const hasGuestbook = spaceFeatures.includes('guestbook');
   const hasGallery = spaceFeatures.includes('gallery');
   
-  const explicitFeatures = ['finance', 'scanner', 'partners', 'guestbook', 'gallery', 'cashbox', 'vault', 'chat', 'fileshare', 'smart_calendar'];
+  const explicitFeatures = ['finance', 'income', 'scanner', 'partners', 'guestbook', 'gallery', 'cashbox', 'vault', 'chat', 'fileshare', 'smart_calendar'];
   const genericFeatures = spaceFeatures
     .filter(f => !explicitFeatures.includes(f))
     .map(f => getFeatureById(f))
@@ -1239,7 +1243,40 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
                 <VersionBadge style={{ fontSize: '0.54rem', padding: '1px 4px', borderRadius: '5px' }} />
               </div>
 
-              {hasSmartCalendar && (hasFinance || hasVault || hasFileShare) && (
+              {hasIncome && (hasFinance || hasVault || hasFileShare || hasSmartCalendar) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFinanceTab(
+                      financeTab === 'income'
+                        ? (hasFinance ? 'summary' : hasVault ? 'shelves' : hasFileShare ? 'fileshare' : 'smart_calendar')
+                        : 'income'
+                    )
+                  }
+                  style={{
+                    background: financeTab === 'income' ? 'linear-gradient(135deg, #059669, #047857)' : '#ffffff',
+                    color: financeTab === 'income' ? '#ffffff' : '#065f46',
+                    border: financeTab === 'income' ? '1.5px solid #047857' : '1px solid #a7f3d0',
+                    padding: '0.32rem 0.78rem',
+                    borderRadius: '10px',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.32rem',
+                    boxShadow: financeTab === 'income' ? '0 3px 10px rgba(5,150,105,0.28)' : 'var(--shadow-sm)',
+                    transition: 'all 0.15s ease',
+                    flexShrink: 0,
+                  }}
+                  title={financeTab === 'income' ? 'חזור לדף הראשי של המרחב' : 'פתח את מנוע ההכנסות העצמאי'}
+                >
+                  <span>{financeTab === 'income' ? '🏠' : '💵'}</span>
+                  <span>{financeTab === 'income' ? 'דף ראשי' : 'הכנסות'}</span>
+                </button>
+              )}
+
+              {hasSmartCalendar && (hasFinance || hasVault || hasFileShare || hasIncome) && (
                 <button
                   type="button"
                   onClick={() => setFinanceTab(financeTab === 'smart_calendar' ? (hasFinance ? 'summary' : hasVault ? 'shelves' : 'fileshare') : 'smart_calendar')}
@@ -1522,16 +1559,16 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
              );
           })}
 
-          {/* Finance is always at the top if active (hidden when on Vault, Sharing Wall, or SmartCalendar screen) */}
-          <div style={{ display: hasFinance && financeTab !== 'documents' && financeTab !== 'shelves' && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' ? 'block' : 'none' }}>
+          {/* Finance is always at the top if active (hidden when on Vault, Sharing Wall, SmartCalendar, or Income screen) */}
+          <div style={{ display: hasFinance && financeTab !== 'documents' && financeTab !== 'shelves' && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' ? 'block' : 'none' }}>
             {hasFinance && <FinanceWidget ref={financeRef} space={space} activePartnersCount={activePartnersCount} isAddingExpense={isAddingExpense} setIsAddingExpense={setIsAddingExpense} onRestrictedAction={handleRestrictedAction} onOpenPartnersModal={() => setShowPartnersModal(true)} activeTab={financeTab as any} setActiveTab={setFinanceTab as any} />}
           </div>
-          <div style={{ display: hasVault && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && (!hasFinance || financeTab === 'documents' || financeTab === 'shelves') ? 'block' : 'none' }}>
+          <div style={{ display: hasVault && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' && (!hasFinance || financeTab === 'documents' || financeTab === 'shelves') ? 'block' : 'none' }}>
             {hasVault && <DocumentsWidget ref={documentsRef} space={space} activePartnersCount={activePartnersCount} />}
           </div>
 
           {/* Dedicated Sharing Wall Screen (shown either when space is FileShare-only, or when user clicked 'קיר שיתוף') */}
-          {hasFileShare && (financeTab === 'fileshare' || (!hasFinance && !hasVault && financeTab !== 'smart_calendar')) && (
+          {hasFileShare && (financeTab === 'fileshare' || (!hasFinance && !hasVault && financeTab !== 'smart_calendar' && financeTab !== 'income')) && (
             <FileShareWidget
               space={space}
               hasPartners={hasPartners}
@@ -1544,12 +1581,17 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
           )}
 
           {/* Standalone SmartCalendar Add-on */}
-          {hasSmartCalendar && (financeTab === 'smart_calendar' || (!hasFinance && !hasVault && !hasFileShare)) && (
+          {hasSmartCalendar && (financeTab === 'smart_calendar' || (!hasFinance && !hasVault && !hasFileShare && financeTab !== 'income')) && (
             <SmartCalendarWidget
               space={space}
               allCalendarSpaces={(spaces || []).filter((sp: any) => !sp.deletedAt && Array.isArray(sp.features) && sp.features.includes('smart_calendar'))}
               onOpenFinanceTab={hasFinance ? () => setFinanceTab('summary') : undefined}
             />
+          )}
+
+          {/* Standalone Decoupled Income Engine (ADR-021 — 0% dependency on Finance!) */}
+          {hasIncome && (financeTab === 'income' || (!hasFinance && !hasVault && !hasFileShare && !hasSmartCalendar)) && (
+            <IncomeWidget space={space} hasFinanceModule={hasFinance} />
           )}
 
           {/* Other features */}

@@ -12,7 +12,7 @@ export function FinanceTransferModal({
   preselectedAmount,
   spaceId
 }: any) {
-  const [tab, setTab] = useState<'transfer' | 'income'>('transfer');
+  const tab = 'transfer' as const;
 
   const { getTokenForSpace, getRoleForSpace, spaces } = useSpaces();
   const space = spaces.find(s => s.id === spaceId);
@@ -21,7 +21,6 @@ export function FinanceTransferModal({
   const myEffectiveId = user?.id || 'me';
   const [payerId, setPayerId] = useState(myEffectiveId);
   const [targetId, setTargetId] = useState(preselectedTargetId || '');
-  const [incomeHolderId, setIncomeHolderId] = useState(myEffectiveId);
   const [amount, setAmount] = useState(preselectedAmount ? String(preselectedAmount) : '');
   const [note, setNote] = useState('');
   const [proofImage, setProofImage] = useState<string | null>(null);
@@ -67,7 +66,7 @@ export function FinanceTransferModal({
 
       const targetInput = document.createElement('input');
       targetInput.name = 'targetId';
-      targetInput.value = tab === 'income' ? incomeHolderId : targetId;
+      targetInput.value = targetId;
       formElement.appendChild(targetInput);
 
       const noteInput = document.createElement('input');
@@ -80,11 +79,7 @@ export function FinanceTransferModal({
         currentTarget: formElement,
       } as unknown as React.FormEvent<HTMLFormElement>;
 
-      if (tab === 'transfer') {
-        await handleAddExpense(fakeEvent, { overrideCategory: 'העברה/קיזוז', customPayerId: payerId, attachmentUrl });
-      } else {
-        await handleAddExpense(fakeEvent, { overrideCategory: 'הכנסת עסק', customPayerId: 'virtual_treasury_member', attachmentUrl });
-      }
+      await handleAddExpense(fakeEvent, { overrideCategory: 'העברה/קיזוז', customPayerId: payerId, attachmentUrl });
     } finally {
       setIsSubmitting(false);
     }
@@ -97,25 +92,8 @@ export function FinanceTransferModal({
         onClick={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ margin: 0, fontSize: '1.3rem', color: 'var(--text-primary)' }}>רישום תנועה</h2>
+          <h2 style={{ margin: 0, fontSize: '1.3rem', color: 'var(--text-primary)' }}>💸 רישום העברה / קיזוז</h2>
           <button onClick={onClose} style={{ background: 'var(--bg-hover)', border: 'none', width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>✕</button>
-        </div>
-
-        <div style={{ display: 'flex', background: 'rgba(0,0,0,0.05)', borderRadius: '12px', padding: '0.25rem' }}>
-          <button 
-            type="button"
-            onClick={() => setTab('transfer')}
-            style={{ flex: 1, padding: '0.75rem', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', background: tab === 'transfer' ? 'white' : 'transparent', color: tab === 'transfer' ? 'var(--primary)' : 'var(--text-secondary)', boxShadow: tab === 'transfer' ? '0 2px 4px rgba(0,0,0,0.05)' : 'none', transition: 'all 0.2s' }}
-          >
-            💸 העברה / הלוואה
-          </button>
-          <button 
-            type="button"
-            onClick={() => setTab('income')}
-            style={{ flex: 1, padding: '0.75rem', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', background: tab === 'income' ? 'white' : 'transparent', color: tab === 'income' ? '#10b981' : 'var(--text-secondary)', boxShadow: tab === 'income' ? '0 2px 4px rgba(0,0,0,0.05)' : 'none', transition: 'all 0.2s' }}
-          >
-            💰 קבלת הכנסה
-          </button>
         </div>
 
         <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>

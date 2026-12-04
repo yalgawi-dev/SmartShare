@@ -220,3 +220,12 @@
     * רק תשלום בפועל (מלא או חלקי) מוריד מהיתרה הכללית, מתגלגל באופן אידמפוטנטי (`linkedContractPaymentId`) להתחשבנות הראשית + יומן המרחב (כולל קובץ החשבונית), ומלווה בסטטוס אישור קבלה נפרד מהצד השני (הגנה למזומן ומקדמות).
   * **בדיקת כפילויות מוצלבת (אב ⇄ בנים):** `findCrossLedgerDuplicate` בודקת הצלבה מול ההתחשבנות הראשית ומול כל כרטיסיות הבנים.
   * **אינטגרציה מלאה עם מנוע הווידאו והיומן:** העלאת סרטון כניסה לדירה עוברת דרך `uploadAndCompressVideo` (דחיסת FFmpeg בענן Firebase), ומחולל התשלומים החודשיים/רבעוניים מתזמן בלחיצה תזכורות יום לפני כל מועד תשלום ביומן המרחב.
+
+
+## ADR-021: מנוע הכנסות עצמאי ומופרד לחלוטין (`IncomeEngine` — `spaces/{spaceId}/incomes`)
+* **הקשר:** בעבר תוסף `income` היה נעול ב־`requires: ['finance']` וערבב רשומות הכנסה בתוך מערך `space.invoices[]` ובתוך `FinanceTransactions` / `FinanceTransferModal` (הפרה של חוק 16 — הפרדת רשויות).
+* **החלטה:**
+  * ניקוי והסרה מלאה של טאב ההכנסות הישן מתוך `FinanceTransferModal` ו־`FinanceTransactions` (תוך שמירת סינון הגנה `inv.type !== 'income'` במחשבוני ההוצאות כדי שרשומות היסטוריות לא ישבשו מאזנים ישנים, ומבלי לגעת ב־`ContractLedgers`).
+  * הפיכת `income` ב־`src/app/data/features.ts` לתוסף עצמאי ב־100% (`ללא requires`) המתאים הן למשק בית/אישי והן לשותפים/עסקים.
+  * שמירת כל ההכנסות ב־Sub-collection ייעודי נפרד `spaces/{spaceId}/incomes` (`src/services/incomeService.ts`) כדי לא לנפח את מסמך ה־`space` ולא לערבב עם `invoices[]`.
+  * פירוק מודולרי (`IncomeWidget`, `IncomeSummaryCard`, `IncomeFormModal`, `IncomeList`), העלאת אסמכתאות ב־Native Binary Blob בלבד (חוק 21), ואינטגרציית פאזל אופציונלית בלבד: אם `finance` פעיל במרחב, `IncomeSummaryCard` מציג גם תזרים נטו (הכנסות פחות הוצאות) ללא תלות הפוכה.
