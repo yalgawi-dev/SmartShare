@@ -3,7 +3,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   computeLedgerTotals,
+  getDaysRemainingInTrash,
+  isLedgerActive,
+  isLedgerArchived,
+  isLedgerInTrash,
+  permanentlyDeleteContractLedger,
+  restoreContractLedger,
   subscribeSpaceContractLedgers,
+  unarchiveContractLedger,
 } from '@/services/contractLedgerService';
 import type { ContractLedger, ContractLedgerProfile } from '@/types/contractLedger';
 import { CreateContractLedgerModal } from './CreateContractLedgerModal';
@@ -30,6 +37,7 @@ interface ContractLedgersHubProps {
   onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
   onSyncContractLedgerShares?: (ledgerId: string, partnerShares?: Record<string, number>) => void;
   onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
+  onRestoreContractInvoices?: (ledgerId: string) => void;
 }
 
 export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
@@ -39,12 +47,17 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   onSyncContractInvoice,
   onSyncContractLedgerShares,
   onDeleteContractInvoices,
+  onRestoreContractInvoices,
 }) => {
   const [ledgers, setLedgers] = useState<ContractLedger[]>([]);
   const [profileFilter, setProfileFilter] = useState<'all' | ContractLedgerProfile>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [activeLedgerId, setActiveLedgerId] = useState<string | null>(null);
   const [deepLinkTab, setDeepLinkTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities' | undefined>(undefined);
+  const [showArchiveSection, setShowArchiveSection] = useState(false);
+  const [showTrashSection, setShowTrashSection] = useState(false);
+  const [confirmPurgeId, setConfirmPurgeId] = useState<string | null>(null);
+  const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const deepLinkConsumedRef = React.useRef(false);
 
   useEffect(() => {
@@ -78,23 +91,27 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
     [ledgers, activeLedgerId]
   );
 
+  const activeLedgers = useMemo(() => ledgers.filter(isLedgerActive), [ledgers]);
+  const archivedLedgers = useMemo(() => ledgers.filter(isLedgerArchived), [ledgers]);
+  const trashedLedgers = useMemo(() => ledgers.filter(isLedgerInTrash), [ledgers]);
+
   const filteredLedgers = useMemo(
-    () => (profileFilter === 'all' ? ledgers : ledgers.filter((l) => l.profile === profileFilter)),
-    [ledgers, profileFilter]
+    () => (profileFilter === 'all' ? activeLedgers : activeLedgers.filter((l) => l.profile === profileFilter)),
+    [activeLedgers, profileFilter]
   );
 
   const macroSummary = useMemo(() => {
     let totalExpensesPaid = 0;
     let totalIncomeReceived = 0;
     let totalOpenClaims = 0;
-    ledgers.forEach((l) => {
+    activeLedgers.forEach((l) => {
       const t = computeLedgerTotals(l);
       if (l.direction === 'income') totalIncomeReceived += t.totalPaid;
       else totalExpensesPaid += t.totalPaid;
       totalOpenClaims += t.openClaimsCount;
     });
     return { totalExpensesPaid, totalIncomeReceived, totalOpenClaims };
-  }, [ledgers]);
+  }, [activeLedgers]);
 
   return (
     <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingBottom: '6.5rem' }}>
@@ -120,7 +137,7 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
             <span style={{ color: '#059669' }}>💰 {macroSummary.totalIncomeReceived.toLocaleString('he-IL')} ₪</span>
           )}
           {macroSummary.totalExpensesPaid === 0 && macroSummary.totalIncomeReceived === 0 && (
-            <span style={{ color: '#475569' }}>📋 {ledgers.length} כרטיסיות</span>
+            <span style={{ color: '#475569' }}>📋 {activeLedgers.length} כרטיסיות פעילות</span>
           )}
           {macroSummary.totalOpenClaims > 0 && (
             <span style={{ color: '#d97706', background: '#fef3c7', padding: '1px 7px', borderRadius: '999px', fontSize: '0.7rem' }}>
@@ -148,10 +165,10 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
       </div>
 
       {/* Filter Pills */}
-      {ledgers.length > 1 && (
+      {activeLedgers.length > 1 && (
         <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
           {[
-            { id: 'all' as const, label: `הכל (${ledgers.length})` },
+            { id: 'all' as const, label: `הכל (${activeLedgers.length})` },
             { id: 'vendor' as const, label: '👷 קבלנים וספקים' },
             { id: 'client' as const, label: '💼 לקוחות' },
             { id: 'rental' as const, label: '🏠 שכירות נכס' },
@@ -253,6 +270,11 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {led.deletionRequest?.status === 'pending' && (
+                      <span style={{ fontSize: '0.67rem', fontWeight: 900, background: '#fee2e2', color: '#991b1b', padding: '2px 7px', borderRadius: '999px' }}>
+                        🗳️ ממתין לאישור מחיקה
+                      </span>
+                    )}
                     {t.openClaimsCount > 0 && (
                       <span style={{ fontSize: '0.68rem', fontWeight: 800, background: '#fef3c7', color: '#92400e', padding: '2px 7px', borderRadius: '999px' }}>
                         ⏳ {t.openClaimsCount} פתוחות
@@ -300,6 +322,246 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Collapsible Archive & 30-Day Recycle Bin Bars (clean & unobtrusive) */}
+      {(archivedLedgers.length > 0 || trashedLedgers.length > 0) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.35rem' }}>
+          {archivedLedgers.length > 0 && (
+            <div style={{ border: '1px solid #cbd5e1', borderRadius: '13px', background: '#f8fafc', overflow: 'hidden' }}>
+              <button
+                type="button"
+                onClick={() => setShowArchiveSection((v) => !v)}
+                style={{
+                  width: '100%',
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '0.6rem 0.85rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  fontSize: '0.78rem',
+                  fontWeight: 900,
+                  color: '#334155',
+                }}
+              >
+                <span>📦 ארכיון כרטיסיות ({archivedLedgers.length}) — הנתונים נשמרים בדוחות</span>
+                <span>{showArchiveSection ? '▲' : '▼'}</span>
+              </button>
+              {showArchiveSection && (
+                <div style={{ padding: '0 0.7rem 0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  {archivedLedgers.map((led) => {
+                    const t = computeLedgerTotals(led);
+                    return (
+                      <div
+                        key={led.id}
+                        style={{
+                          background: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '11px',
+                          padding: '0.6rem 0.75rem',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                        }}
+                      >
+                        <div onClick={() => setActiveLedgerId(led.id)} style={{ cursor: 'pointer', flex: 1 }}>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155' }}>
+                            📦 {led.title}
+                          </div>
+                          <div style={{ fontSize: '0.71rem', color: '#64748b' }}>
+                            {led.counterpartyName} • {t.totalPaid.toLocaleString('he-IL')} ₪
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyCardId === led.id}
+                          onClick={async () => {
+                            setBusyCardId(led.id);
+                            try {
+                              await unarchiveContractLedger(space.id, led.id);
+                            } finally {
+                              setBusyCardId(null);
+                            }
+                          }}
+                          style={{
+                            border: '1px solid #93c5fd',
+                            borderRadius: '8px',
+                            padding: '4px 9px',
+                            background: '#eff6ff',
+                            color: '#1d4ed8',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          ↩️ החזר לפעיל
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {trashedLedgers.length > 0 && (
+            <div style={{ border: '1px solid #fecaca', borderRadius: '13px', background: '#fef2f2', overflow: 'hidden' }}>
+              <button
+                type="button"
+                onClick={() => setShowTrashSection((v) => !v)}
+                style={{
+                  width: '100%',
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '0.6rem 0.85rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  fontSize: '0.78rem',
+                  fontWeight: 900,
+                  color: '#991b1b',
+                }}
+              >
+                <span>🗑️ סל אשפה ({trashedLedgers.length}) — נשמר ל-30 יום לשחזור</span>
+                <span>{showTrashSection ? '▲' : '▼'}</span>
+              </button>
+              {showTrashSection && (
+                <div style={{ padding: '0 0.7rem 0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  {trashedLedgers.map((led) => {
+                    const daysLeft = getDaysRemainingInTrash(led);
+                    const t = computeLedgerTotals(led);
+                    const confirmingPurge = confirmPurgeId === led.id;
+                    return (
+                      <div
+                        key={led.id}
+                        style={{
+                          background: '#ffffff',
+                          border: '1px solid #fecaca',
+                          borderRadius: '11px',
+                          padding: '0.6rem 0.75rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.4rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                          <div>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>
+                              🗑️ {led.title}
+                            </div>
+                            <div style={{ fontSize: '0.71rem', color: '#64748b' }}>
+                              {led.counterpartyName}
+                              {t.totalPaid > 0 ? ` • ${t.totalPaid.toLocaleString('he-IL')} ₪` : ''}
+                              {' • '}
+                              <span style={{ color: '#b91c1c', fontWeight: 700 }}>
+                                נותרו {daysLeft} ימים למחיקה אוטומטית
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            disabled={busyCardId === led.id}
+                            onClick={async () => {
+                              setBusyCardId(led.id);
+                              try {
+                                await restoreContractLedger(space.id, led.id);
+                                onRestoreContractInvoices?.(led.id);
+                              } finally {
+                                setBusyCardId(null);
+                              }
+                            }}
+                            style={{
+                              border: 'none',
+                              borderRadius: '8px',
+                              padding: '4px 10px',
+                              background: '#059669',
+                              color: '#ffffff',
+                              fontSize: '0.72rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ↩️ שחזר כרטיסייה
+                          </button>
+                          {confirmingPurge ? (
+                            <div style={{ display: 'flex', gap: '0.3rem' }}>
+                              <button
+                                type="button"
+                                disabled={busyCardId === led.id}
+                                onClick={async () => {
+                                  setBusyCardId(led.id);
+                                  try {
+                                    onDeleteContractInvoices?.({ ledgerId: led.id });
+                                    await permanentlyDeleteContractLedger(space.id, led.id);
+                                    setConfirmPurgeId(null);
+                                  } finally {
+                                    setBusyCardId(null);
+                                  }
+                                }}
+                                style={{
+                                  border: 'none',
+                                  borderRadius: '8px',
+                                  padding: '4px 9px',
+                                  background: '#dc2626',
+                                  color: '#ffffff',
+                                  fontSize: '0.71rem',
+                                  fontWeight: 900,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                אישור מחיקה סופית
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmPurgeId(null)}
+                                style={{
+                                  border: '1px solid #cbd5e1',
+                                  borderRadius: '8px',
+                                  padding: '4px 8px',
+                                  background: '#ffffff',
+                                  color: '#475569',
+                                  fontSize: '0.71rem',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                ביטול
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmPurgeId(led.id)}
+                              style={{
+                                border: '1px solid #fca5a5',
+                                borderRadius: '8px',
+                                padding: '4px 9px',
+                                background: '#ffffff',
+                                color: '#dc2626',
+                                fontSize: '0.72rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ❌ מחק לצמיתות
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

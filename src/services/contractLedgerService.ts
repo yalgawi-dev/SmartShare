@@ -10,6 +10,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -24,12 +25,16 @@ import type {
   ContractAttachmentItem,
   ContractInvoiceClaim,
   ContractLedger,
+  ContractLedgerDeletionRequest,
   ContractLedgerDirection,
   ContractLedgerProfile,
   ContractMilestone,
   ContractPaymentMethod,
   ContractPaymentRecord,
 } from '@/types/contractLedger';
+
+export const TRASH_RETENTION_DAYS = 30;
+const autoPurgedLedgerIds = new Set<string>();
 
 function sanitize<T>(data: T): T {
   if (data === null || data === undefined) return data;
@@ -58,16 +63,31 @@ export function subscribeSpaceContractLedgers(
     collection(db, 'spaces', spaceId, 'contractLedgers'),
     (snap) => {
       const list: ContractLedger[] = [];
+      const nowMs = Date.now();
       snap.forEach((d) => {
         const raw = d.data() as Omit<ContractLedger, 'id'>;
-        list.push({
+        const item: ContractLedger = {
           ...raw,
           id: d.id,
           attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
           milestones: Array.isArray(raw.milestones) ? raw.milestones : [],
           claims: Array.isArray(raw.claims) ? raw.claims : [],
           payments: Array.isArray(raw.payments) ? raw.payments : [],
-        });
+        };
+        // Auto-purge expired Trash ledgers (past 30-day retention window)
+        if (item.deletedAt && item.purgeAt) {
+          const purgeMs = new Date(item.purgeAt).getTime();
+          if (!Number.isNaN(purgeMs) && purgeMs <= nowMs) {
+            if (!autoPurgedLedgerIds.has(d.id)) {
+              autoPurgedLedgerIds.add(d.id);
+              void deleteDoc(doc(db, 'spaces', spaceId, 'contractLedgers', d.id)).catch(() => {
+                autoPurgedLedgerIds.delete(d.id);
+              });
+            }
+            return;
+          }
+        }
+        list.push(item);
       });
       list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       onUpdate(list);
@@ -237,6 +257,245 @@ export async function deleteContractLedger(spaceId: string, ledgerId: string): P
   await deleteDoc(doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId));
 }
 
+export function isLedgerInTrash(ledger: ContractLedger): boolean {
+  return Boolean(ledger.deletedAt);
+}
+
+export function isLedgerArchived(ledger: ContractLedger): boolean {
+  return Boolean(ledger.archivedAt) && !ledger.deletedAt;
+}
+
+export function isLedgerActive(ledger: ContractLedger): boolean {
+  return !ledger.deletedAt && !ledger.archivedAt;
+}
+
+export function getDaysRemainingInTrash(ledger: ContractLedger): number {
+  if (!ledger.purgeAt) return TRASH_RETENTION_DAYS;
+  const diffMs = new Date(ledger.purgeAt).getTime() - Date.now();
+  if (Number.isNaN(diffMs)) return TRASH_RETENTION_DAYS;
+  return Math.max(0, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+}
+
+/**
+ * Single Source of Truth: computes which active partners hold > 0% share on a ContractLedger
+ * and therefore must consent before a card with real executed payments can be moved to Trash.
+ */
+export function computeRequiredDeletionApprovers(
+  ledger: ContractLedger,
+  space: any,
+  currentUser: any
+): Array<{ userId: string; name: string; sharePct: number }> {
+  const membersMap = new Map<string, { userId: string; name: string; globalShare?: number }>();
+
+  const creatorId = space?.creatorId || (currentUser?.id && !space?.creatorId ? currentUser.id : undefined);
+  if (creatorId) {
+    const creatorMember = (space?.members || []).find((m: any) => m?.userId === creatorId);
+    membersMap.set(String(creatorId), {
+      userId: String(creatorId),
+      name:
+        creatorMember?.name ||
+        creatorMember?.realName ||
+        (currentUser?.id === creatorId ? currentUser?.realName || currentUser?.nickname || 'אני' : space?.createdBy || 'יוצר המרחב'),
+      globalShare: typeof creatorMember?.sharePercentage === 'number' ? creatorMember.sharePercentage : undefined,
+    });
+  }
+
+  for (const m of space?.members || []) {
+    if (!m || !m.userId || m.isActive === false || m.status === 'removed' || m.userId === 'treasury_virtual') continue;
+    const uid = String(m.userId);
+    if (!membersMap.has(uid)) {
+      membersMap.set(uid, {
+        userId: uid,
+        name: m.name || m.realName || 'שותף',
+        globalShare: typeof m.sharePercentage === 'number' ? m.sharePercentage : undefined,
+      });
+    }
+  }
+
+  if (membersMap.size === 0 && currentUser?.id) {
+    membersMap.set(String(currentUser.id), {
+      userId: String(currentUser.id),
+      name: currentUser.realName || currentUser.nickname || 'אני',
+      globalShare: 100,
+    });
+  }
+
+  const allMembers = Array.from(membersMap.values());
+  const customShares = ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? ledger.partnerShares : null;
+
+  if (customShares) {
+    return allMembers
+      .map((m) => ({
+        userId: m.userId,
+        name: m.name,
+        sharePct: Number(customShares[m.userId] ?? 0),
+      }))
+      .filter((m) => m.sharePct > 0);
+  }
+
+  // Fallback to Space global shares (or equal split when global shares are not configured)
+  const hasExplicitGlobal = allMembers.some((m) => typeof m.globalShare === 'number' && m.globalShare > 0);
+  if (hasExplicitGlobal) {
+    const explicit = allMembers
+      .map((m) => ({
+        userId: m.userId,
+        name: m.name,
+        sharePct: typeof m.globalShare === 'number' ? m.globalShare : 0,
+      }))
+      .filter((m) => m.sharePct > 0);
+    if (explicit.length > 0) return explicit;
+  }
+
+  const equalPct = allMembers.length > 0 ? Math.round((100 / allMembers.length) * 10) / 10 : 100;
+  return allMembers.map((m) => ({ userId: m.userId, name: m.name, sharePct: equalPct }));
+}
+
+export async function archiveContractLedger(
+  spaceId: string,
+  ledgerId: string,
+  actorId: string,
+  actorName: string
+): Promise<void> {
+  await updateDoc(doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId), {
+    archivedAt: new Date().toISOString(),
+    archivedBy: actorId,
+    archivedByName: actorName,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function unarchiveContractLedger(spaceId: string, ledgerId: string): Promise<void> {
+  await updateDoc(doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId), {
+    archivedAt: deleteField(),
+    archivedBy: deleteField(),
+    archivedByName: deleteField(),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function softDeleteContractLedger(
+  spaceId: string,
+  ledgerId: string,
+  actorId: string,
+  actorName: string
+): Promise<void> {
+  const now = new Date();
+  const purge = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  await updateDoc(doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId), {
+    deletedAt: now.toISOString(),
+    deletedBy: actorId,
+    deletedByName: actorName,
+    purgeAt: purge.toISOString(),
+    deletionRequest: deleteField(),
+    updatedAt: now.toISOString(),
+  });
+}
+
+export async function restoreContractLedger(spaceId: string, ledgerId: string): Promise<void> {
+  await updateDoc(doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId), {
+    deletedAt: deleteField(),
+    deletedBy: deleteField(),
+    deletedByName: deleteField(),
+    purgeAt: deleteField(),
+    deletionRequest: deleteField(),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function permanentlyDeleteContractLedger(spaceId: string, ledgerId: string): Promise<void> {
+  await deleteContractLedger(spaceId, ledgerId);
+}
+
+/**
+ * Initiates a multi-partner deletion request for a ledger with real payments.
+ * If the requester is the sole required approver (100% owner), immediately moves to 30-day Trash.
+ */
+export async function requestContractLedgerDeletion(
+  spaceId: string,
+  ledger: ContractLedger,
+  params: {
+    requestedBy: string;
+    requestedByName: string;
+    reason?: string;
+    approversNeeded: string[];
+  }
+): Promise<'moved_to_trash' | 'pending_approval'> {
+  const uniqueNeeded = Array.from(new Set(params.approversNeeded.filter(Boolean)));
+  const agreed = uniqueNeeded.includes(params.requestedBy) ? [params.requestedBy] : [];
+  const allApproved = uniqueNeeded.length === 0 || uniqueNeeded.every((uid) => agreed.includes(uid));
+
+  if (allApproved) {
+    await softDeleteContractLedger(spaceId, ledger.id, params.requestedBy, params.requestedByName);
+    return 'moved_to_trash';
+  }
+
+  const req: ContractLedgerDeletionRequest = {
+    requestedBy: params.requestedBy,
+    requestedByName: params.requestedByName,
+    requestedAt: new Date().toISOString(),
+    ...(params.reason?.trim() ? { reason: params.reason.trim() } : {}),
+    approversNeeded: uniqueNeeded,
+    approversAgreed: agreed,
+    status: 'pending',
+  };
+
+  await updateContractLedger(spaceId, ledger.id, { deletionRequest: req });
+  return 'pending_approval';
+}
+
+/**
+ * Partner responds to an active deletion request. Once all >0% partners approve,
+ * the ledger is automatically moved to the 30-day Recycle Bin.
+ */
+export async function respondToContractLedgerDeletion(
+  spaceId: string,
+  ledger: ContractLedger,
+  params: {
+    responderId: string;
+    responderName: string;
+    decision: 'approve' | 'reject';
+  }
+): Promise<'moved_to_trash' | 'approved_partial' | 'rejected'> {
+  const req = ledger.deletionRequest;
+  if (!req || req.status !== 'pending') return 'rejected';
+
+  if (params.decision === 'reject') {
+    await updateContractLedger(spaceId, ledger.id, {
+      deletionRequest: {
+        ...req,
+        status: 'rejected',
+        rejectedBy: params.responderId,
+        rejectedByName: params.responderName,
+        rejectedAt: new Date().toISOString(),
+      },
+    });
+    return 'rejected';
+  }
+
+  const nextAgreed = Array.from(new Set([...(req.approversAgreed || []), params.responderId]));
+  const allApproved = (req.approversNeeded || []).every((uid) => nextAgreed.includes(uid));
+
+  if (allApproved) {
+    await softDeleteContractLedger(spaceId, ledger.id, req.requestedBy, req.requestedByName);
+    return 'moved_to_trash';
+  }
+
+  await updateContractLedger(spaceId, ledger.id, {
+    deletionRequest: {
+      ...req,
+      approversAgreed: nextAgreed,
+    },
+  });
+  return 'approved_partial';
+}
+
+export async function cancelContractLedgerDeletionRequest(spaceId: string, ledgerId: string): Promise<void> {
+  await updateDoc(doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId), {
+    deletionRequest: deleteField(),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 /**
  * Computes financial summary for a single ContractLedger (Single Source of Truth).
  */
@@ -404,8 +663,9 @@ export function findCrossLedgerDuplicate(params: {
     }
   }
 
-  // 2. Check against all Contract Sub-Ledgers' payments
+  // 2. Check against all live (non-trashed) Contract Sub-Ledgers' payments
   for (const led of params.allLedgers || []) {
+    if (led.deletedAt) continue;
     for (const p of led.payments || []) {
       const pAmt = Number(p.amount) || 0;
       if (Math.abs(pAmt - targetAmt) > 1) continue;

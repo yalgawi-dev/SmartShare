@@ -84,6 +84,21 @@ export interface ContractPaymentRecord {
   createdAt: string;
 }
 
+export interface ContractLedgerDeletionRequest {
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt: string;
+  reason?: string;
+  /** User IDs of all partners holding > 0% share on this card who must approve */
+  approversNeeded: string[];
+  /** User IDs who have already approved moving this card to Trash */
+  approversAgreed: string[];
+  status: 'pending' | 'approved' | 'rejected';
+  rejectedBy?: string;
+  rejectedByName?: string;
+  rejectedAt?: string;
+}
+
 export interface ContractLedger {
   id: string;
   spaceId: string;
@@ -114,6 +129,18 @@ export interface ContractLedger {
   /** Timestamp when the external counterparty actually opened/connected via their invite link */
   counterpartyJoinedAt?: string;
   counterpartyConnectedName?: string;
+  /** Soft archive — hides from active list while preserving all financial totals & reports */
+  archivedAt?: string;
+  archivedBy?: string;
+  archivedByName?: string;
+  /** Soft-delete (30-day Recycle Bin) — hides from active list & parent totals until restored or purged */
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedByName?: string;
+  /** ISO timestamp 30 days after deletedAt when auto-purge removes the ledger permanently */
+  purgeAt?: string;
+  /** Multi-partner consent request when deleting a card that already has real payments */
+  deletionRequest?: ContractLedgerDeletionRequest | null;
   createdBy: string;
   createdAt: string;
   updatedAt?: string;

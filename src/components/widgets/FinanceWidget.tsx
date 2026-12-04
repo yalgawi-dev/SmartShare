@@ -874,15 +874,22 @@ const [isMounted, setIsMounted] = useState(false);
     setTimeout(() => setToastMsg(null), 3500);
   };
 
+  // Non-trashed ledgers (active + archived) remain counted in Parent Summary & Reports;
+  // trashed ledgers (`deletedAt`) are excluded immediately and re-included cleanly on restore!
+  const liveNonTrashedLedgers = React.useMemo(
+    () => liveContractLedgers.filter((l) => !l.deletedAt),
+    [liveContractLedgers]
+  );
+
   // Orphan Contract-Ledger Auto-Healing Guard (Data Integrity!):
-  // If an old/deleted Contract Ledger or deleted Payment left behind a ghost rolled-up invoice
+  // If an old/deleted/trashed Contract Ledger or deleted Payment left behind a ghost rolled-up invoice
   // in `space.invoices[]`, strip it immediately from Parent Summary AND auto-deactivate it in Firestore!
   const orphanContractInvoiceIds = React.useMemo(() => {
     const orphans = new Set<string>();
     if (!isContractLedgersEnabled || !contractLedgersLoaded) return orphans;
-    const liveLedgerIds = new Set(liveContractLedgers.map((l) => l.id));
+    const liveLedgerIds = new Set(liveNonTrashedLedgers.map((l) => l.id));
     const livePaymentIds = new Set<string>();
-    liveContractLedgers.forEach((l) => (l.payments || []).forEach((p) => livePaymentIds.add(p.id)));
+    liveNonTrashedLedgers.forEach((l) => (l.payments || []).forEach((p) => livePaymentIds.add(p.id)));
     (space.invoices || []).forEach((inv: any) => {
       if (!inv || inv.isActive === false) return;
       if (inv.linkedContractLedgerId && !liveLedgerIds.has(inv.linkedContractLedgerId)) {
@@ -892,7 +899,7 @@ const [isMounted, setIsMounted] = useState(false);
       }
     });
     return orphans;
-  }, [isContractLedgersEnabled, contractLedgersLoaded, liveContractLedgers, space.invoices]);
+  }, [isContractLedgersEnabled, contractLedgersLoaded, liveNonTrashedLedgers, space.invoices]);
 
   useEffect(() => {
     if (!space?.id || orphanContractInvoiceIds.size === 0) return;
@@ -910,17 +917,17 @@ const [isMounted, setIsMounted] = useState(false);
 
   const hasAnyLiveIncome = React.useMemo(() => {
     const fromInvoices = sanitizedSummaryInvoices.some((inv: any) => inv?.isActive !== false && inv?.type === 'income');
-    const fromLedgers = liveContractLedgers.some((l) => l.direction === 'income');
+    const fromLedgers = liveNonTrashedLedgers.some((l) => l.direction === 'income');
     return fromInvoices || fromLedgers;
-  }, [sanitizedSummaryInvoices, liveContractLedgers]);
+  }, [sanitizedSummaryInvoices, liveNonTrashedLedgers]);
 
   const hasAnyLiveExpense = React.useMemo(() => {
     const fromInvoices = sanitizedSummaryInvoices.some(
       (inv: any) => inv?.isActive !== false && inv?.type !== 'income' && inv?.type !== 'transfer'
     );
-    const fromLedgers = liveContractLedgers.some((l) => l.direction === 'expense');
+    const fromLedgers = liveNonTrashedLedgers.some((l) => l.direction === 'expense');
     return fromInvoices || fromLedgers;
-  }, [sanitizedSummaryInvoices, liveContractLedgers]);
+  }, [sanitizedSummaryInvoices, liveNonTrashedLedgers]);
 
   return (
     <div ref={rootRef} className="card glass-panel" style={{ padding: '0', marginBottom: '2rem', background: 'var(--bg-card)', position: 'relative', overflow: 'visible' }}>
@@ -1120,6 +1127,21 @@ const [isMounted, setIsMounted] = useState(false);
                   updateInvoice(space.id, inv.id, { isActive: false });
                 });
               }}
+              onRestoreContractInvoices={(ledgerId) => {
+                const targetLedger = liveContractLedgers.find((l) => l.id === ledgerId);
+                const validPayIds = new Set((targetLedger?.payments || []).map((p) => p.id));
+                const toRestore = (space.invoices || []).filter((inv: any) => {
+                  if (!inv || inv.linkedContractLedgerId !== ledgerId || inv.isActive !== false) return false;
+                  if (inv.linkedContractPaymentId && validPayIds.size > 0 && !validPayIds.has(inv.linkedContractPaymentId)) {
+                    return false;
+                  }
+                  return true;
+                });
+                toRestore.forEach((inv: any) => {
+                  healedOrphanIdsRef.current.delete(inv.id);
+                  updateInvoice(space.id, inv.id, { isActive: true });
+                });
+              }}
             />
           ) : (
           <>
@@ -1154,7 +1176,7 @@ const [isMounted, setIsMounted] = useState(false);
             space={space}
             user={user}
             invoices={sanitizedSummaryInvoices}
-            liveContractLedgers={liveContractLedgers}
+            liveContractLedgers={liveNonTrashedLedgers}
             onDeleteIncomeInvoice={(invId: string) => handleRestrictedAction(() => updateInvoice(space.id, invId, { isActive: false }))}
             activePartnersCount={activePartnersCount}
             hasScanner={hasScanner}

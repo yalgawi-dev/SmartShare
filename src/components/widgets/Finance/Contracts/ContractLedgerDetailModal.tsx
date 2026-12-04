@@ -9,13 +9,15 @@ import UniversalViewerModal from '@/components/common/ViewerEngine/UniversalView
 import {
   addContractAttachment,
   addContractClaim,
+  cancelContractLedgerDeletionRequest,
   computeLedgerTotals,
-  deleteContractLedger,
   deleteContractPayment,
   ensureContractInviteRecord,
   findCrossLedgerDuplicate,
   logMilestoneRemindersToCalendar,
   recordContractPayment,
+  respondToContractLedgerDeletion,
+  unarchiveContractLedger,
   updateContractLedger,
   updateContractPayment,
 } from '@/services/contractLedgerService';
@@ -30,6 +32,7 @@ import {
   ContractPartnerSharesEditor,
   extractSpaceShareMembers,
 } from './ContractPartnerSharesEditor';
+import { ContractDeleteModal } from './ContractDeleteModal';
 
 interface ContractLedgerDetailModalProps {
   space: any;
@@ -90,6 +93,8 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>(initialTab || 'payments');
   const [viewerDoc, setViewerDoc] = useState<{ url: string; title: string; type?: string; thumbnailUrl?: string } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [respondingDel, setRespondingDel] = useState(false);
 
   // Per-Card Partner Ownership Shares Editor (retroactive & live-synced to Parent Settlement!)
   const [showSharesPanel, setShowSharesPanel] = useState(false);
@@ -107,7 +112,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
     if (useCustomShares) {
       const sumPct = Object.values(draftShares).reduce((s, v) => s + (Number(v) || 0), 0);
       if (Math.abs(sumPct - 100) > 0.2) {
-        alert(`סכום האחוזים חייב להיות 100% (כרגע ${sumPct.toFixed(1)}%).`);
+        setStatusMsg(`⚠️ סכום האחוזים חייב להיות 100% (כרגע ${sumPct.toFixed(1)}%).`);
         return;
       }
     }
@@ -812,6 +817,181 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 )}
               </div>
             )}
+
+            {/* Archived Banner */}
+            {ledger.archivedAt && !ledger.deletedAt && (
+              <div
+                style={{
+                  background: '#eff6ff',
+                  border: '1px solid #93c5fd',
+                  borderRadius: '10px',
+                  padding: '0.45rem 0.65rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  color: '#1e3a8a',
+                }}
+              >
+                <span>📦 כרטיסייה זו נמצאת בארכיון (הנתונים נשמרים בדוחות).</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await unarchiveContractLedger(space.id, ledger.id);
+                    flash('↩️ הכרטיסייה הוחזרה לרשימה הפעילה!');
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '4px 9px',
+                    background: '#2563eb',
+                    color: '#ffffff',
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  ↩️ החזר לפעיל
+                </button>
+              </div>
+            )}
+
+            {/* Pending Multi-Partner Deletion Request Banner */}
+            {ledger.deletionRequest?.status === 'pending' && (() => {
+              const req = ledger.deletionRequest!;
+              const myId = currentUser?.id || 'me';
+              const isNeeded = (req.approversNeeded || []).includes(myId);
+              const alreadyAgreed = (req.approversAgreed || []).includes(myId);
+              const isRequester = req.requestedBy === myId;
+              const agreedCount = (req.approversAgreed || []).length;
+              const totalNeeded = (req.approversNeeded || []).length;
+
+              return (
+                <div
+                  style={{
+                    background: '#fef2f2',
+                    border: '1.5px solid #fca5a5',
+                    borderRadius: '11px',
+                    padding: '0.55rem 0.7rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.4rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#991b1b' }}>
+                    🗳️ בקשת מחיקה בהסכמת שותפים ({agreedCount}/{totalNeeded} אישרו)
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#7f1d1d', lineHeight: 1.4 }}>
+                    <strong>{req.requestedByName}</strong> ביקש/ה להעביר כרטיסייה זו לסל האשפה
+                    {req.reason ? ` — סיבה: "${req.reason}"` : ''}.
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {isNeeded && !alreadyAgreed && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={respondingDel}
+                          onClick={async () => {
+                            setRespondingDel(true);
+                            try {
+                              const res = await respondToContractLedgerDeletion(space.id, ledger, {
+                                responderId: myId,
+                                responderName: actorName,
+                                decision: 'approve',
+                              });
+                              if (res === 'moved_to_trash') {
+                                onDeleteContractInvoices?.({ ledgerId: ledger.id });
+                                onClose();
+                              } else {
+                                flash('✅ האישור שלך נקלט! ממתין לשאר השותפים.');
+                              }
+                            } finally {
+                              setRespondingDel(false);
+                            }
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '4px 10px',
+                            background: '#dc2626',
+                            color: '#ffffff',
+                            fontSize: '0.72rem',
+                            fontWeight: 900,
+                            cursor: respondingDel ? 'wait' : 'pointer',
+                          }}
+                        >
+                          ✅ אשר העברה לסל אשפה
+                        </button>
+                        <button
+                          type="button"
+                          disabled={respondingDel}
+                          onClick={async () => {
+                            setRespondingDel(true);
+                            try {
+                              await respondToContractLedgerDeletion(space.id, ledger, {
+                                responderId: myId,
+                                responderName: actorName,
+                                decision: 'reject',
+                              });
+                              flash('🛡️ בקשת המחיקה נדחתה — הכרטיסייה נשמרת.');
+                            } finally {
+                              setRespondingDel(false);
+                            }
+                          }}
+                          style={{
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '8px',
+                            padding: '4px 10px',
+                            background: '#ffffff',
+                            color: '#334155',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: respondingDel ? 'wait' : 'pointer',
+                          }}
+                        >
+                          ❌ דחה בקשה
+                        </button>
+                      </>
+                    )}
+                    {isNeeded && alreadyAgreed && (
+                      <span style={{ fontSize: '0.71rem', fontWeight: 800, color: '#047857' }}>
+                        ✓ אישרת — ממתין לאישור שאר השותפים
+                      </span>
+                    )}
+                    {isRequester && (
+                      <button
+                        type="button"
+                        disabled={respondingDel}
+                        onClick={async () => {
+                          setRespondingDel(true);
+                          try {
+                            await cancelContractLedgerDeletionRequest(space.id, ledger.id);
+                            flash('↩️ בקשת המחיקה בוטלה.');
+                          } finally {
+                            setRespondingDel(false);
+                          }
+                        }}
+                        style={{
+                          border: '1px solid #fca5a5',
+                          borderRadius: '8px',
+                          padding: '3px 9px',
+                          background: '#ffffff',
+                          color: '#991b1b',
+                          fontSize: '0.71rem',
+                          fontWeight: 800,
+                          cursor: respondingDel ? 'wait' : 'pointer',
+                        }}
+                      >
+                        בטל בקשה
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Inner 4 Tabs */}
@@ -1626,16 +1806,10 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
           <div style={{ padding: '0.6rem 1rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <button
               type="button"
-              onClick={async () => {
-                if (window.confirm(`למחוק את הכרטיסייה "${ledger.title}"? (יימחקו גם התשלומים שגולגלו ממנה לראשי ולדוחות כדי שלא יישארו שאריות)`)) {
-                  onDeleteContractInvoices?.({ ledgerId: ledger.id });
-                  await deleteContractLedger(space.id, ledger.id);
-                  onClose();
-                }
-              }}
-              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}
+              onClick={() => setShowDeleteModal(true)}
+              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
             >
-              🗑️ מחק כרטיסייה
+              🗑️ מחק / ארכב כרטיסייה
             </button>
             <button
               type="button"
@@ -1647,6 +1821,28 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
           </div>
         </div>
       </div>
+
+      {showDeleteModal && (
+        <ContractDeleteModal
+          space={space}
+          ledger={ledger}
+          currentUser={currentUser}
+          onMovedToTrash={() => {
+            onDeleteContractInvoices?.({ ledgerId: ledger.id });
+            setShowDeleteModal(false);
+            onClose();
+          }}
+          onArchived={() => {
+            setShowDeleteModal(false);
+            onClose();
+          }}
+          onDeletionRequested={() => {
+            setShowDeleteModal(false);
+            flash('🗳️ בקשת המחיקה נשלחה לכל השותפים בכרטיסייה לאישור.');
+          }}
+          onClose={() => setShowDeleteModal(false)}
+        />
+      )}
 
       {viewerDoc && (
         <UniversalViewerModal
