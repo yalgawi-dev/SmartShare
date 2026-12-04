@@ -1119,15 +1119,15 @@ const [isMounted, setIsMounted] = useState(false);
                     ? partnerShares
                     : calculateCurrentSharesSnapshot(space);
                 const targetLedger = liveContractLedgers.find((l) => l.id === ledgerId);
-                const payerOnlyExpIds = new Set(
+                const lockedCustomExpIds = new Set(
                   (targetLedger?.expenses || [])
-                    .filter((ex) => ex.shareMode === 'payer_only')
+                    .filter((ex) => ex.shareMode === 'payer_only' || ex.shareMode === 'custom')
                     .map((ex) => ex.id)
                 );
                 (space.invoices || [])
                   .filter((inv: any) => {
                     if (inv?.linkedContractLedgerId !== ledgerId || inv?.isActive === false) return false;
-                    if (inv?.linkedContractExpenseId && payerOnlyExpIds.has(inv.linkedContractExpenseId)) return false;
+                    if (inv?.linkedContractExpenseId && lockedCustomExpIds.has(inv.linkedContractExpenseId)) return false;
                     return true;
                   })
                   .forEach((inv: any) => {

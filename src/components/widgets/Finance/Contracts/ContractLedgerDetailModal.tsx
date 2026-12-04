@@ -619,24 +619,26 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   </span>
                 </div>
 
-                {/* Single Clean Action Row (zero crowding!) */}
+                {/* Single Clean Action Row (zero crowding! Hide partner shares button when 0 partners) */}
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowSharesPanel((v) => !v)}
-                    style={{
-                      border: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '1.5px solid #059669' : '1px solid #cbd5e1',
-                      borderRadius: '8px',
-                      padding: '4px 9px',
-                      background: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#ecfdf5' : '#ffffff',
-                      color: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#065f46' : '#334155',
-                      fontSize: '0.71rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ⚖️ {ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? 'חלוקת שותפים אישית ✓' : 'אחוזי שותפים'}
-                  </button>
+                  {spaceShareMembers.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSharesPanel((v) => !v)}
+                      style={{
+                        border: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        padding: '4px 8px',
+                        background: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#ecfdf5' : '#ffffff',
+                        color: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#065f46' : '#334155',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ⚖️ {ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? 'אחוזי כרטיסייה ✓' : 'אחוזי שותפים'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleWhatsAppCounterpartyInvite()}
@@ -646,7 +648,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       padding: '4px 9px',
                       background: '#16a34a',
                       color: '#ffffff',
-                      fontSize: '0.71rem',
+                      fontSize: '0.7rem',
                       fontWeight: 800,
                       cursor: 'pointer',
                     }}
@@ -662,7 +664,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       padding: '4px 9px',
                       background: '#ffffff',
                       color: '#334155',
-                      fontSize: '0.71rem',
+                      fontSize: '0.7rem',
                       fontWeight: 800,
                       cursor: 'pointer',
                     }}
@@ -1451,7 +1453,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0.4rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: activeMembers.length >= 2 ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr', gap: '0.4rem' }}>
                       <select
                         value={payMethod}
                         onChange={(e) => setPayMethod(e.target.value as ContractPaymentMethod)}
@@ -1463,17 +1465,19 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                           </option>
                         ))}
                       </select>
-                      <select
-                        value={payPayerId}
-                        onChange={(e) => setPayPayerId(e.target.value)}
-                        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff' }}
-                      >
-                        {activeMembers.map((m: any) => (
-                          <option key={m.userId} value={m.userId}>
-                            {ledger.direction === 'income' ? `קיבל: ${m.name}` : `שילם: ${m.name}`}
-                          </option>
-                        ))}
-                      </select>
+                      {activeMembers.length >= 2 && (
+                        <select
+                          value={payPayerId}
+                          onChange={(e) => setPayPayerId(e.target.value)}
+                          style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '0.48rem', borderRadius: '8px', border: '1px solid #6ee7b7', fontSize: '0.78rem', background: '#fff', fontWeight: 700 }}
+                        >
+                          {activeMembers.map((m: any) => (
+                            <option key={m.userId} value={m.userId}>
+                              {ledger.direction === 'income' ? `🏦 נכנס לחשבון של: ${m.name}` : `שילם: ${m.name}`}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     <input

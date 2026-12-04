@@ -32,8 +32,8 @@ export interface ContractPropertyExpense {
   date: string; // YYYY-MM-DD
   payerId: string;
   payerName: string;
-  /** 'card_shares' uses ledger.partnerShares (or Space default); 'payer_only' assigns 100% to payerId */
-  shareMode?: 'card_shares' | 'payer_only';
+  /** 'card_shares' uses ledger.partnerShares (or Space default); 'payer_only' assigns 100% to payerId; 'custom' uses custom per-expense sharesSnapshot */
+  shareMode?: 'card_shares' | 'payer_only' | 'custom';
   sharesSnapshot?: Record<string, number>;
   attachmentUrl?: string;
   note?: string;

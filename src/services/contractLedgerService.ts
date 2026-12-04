@@ -978,7 +978,8 @@ export async function recordContractPropertyExpense(params: {
   payerId: string;
   payerName: string;
   actorId: string;
-  shareMode: 'card_shares' | 'payer_only';
+  shareMode: 'card_shares' | 'payer_only' | 'custom';
+  customShares?: Record<string, number>;
   attachmentUrl?: string;
   note?: string;
   isTaxDeductible?: boolean;
@@ -1006,9 +1007,11 @@ export async function recordContractPropertyExpense(params: {
   const effectiveShares: Record<string, number> | undefined =
     params.shareMode === 'payer_only'
       ? { [params.payerId]: 100 }
-      : ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0
-        ? ledger.partnerShares
-        : undefined;
+      : params.shareMode === 'custom' && params.customShares && Object.keys(params.customShares).length > 0
+        ? params.customShares
+        : ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0
+          ? ledger.partnerShares
+          : undefined;
 
   let rolledUpInvoiceId: string | undefined = undefined;
   if (ledger.syncToMainFinance && params.onRollupToMainFinance) {

@@ -124,6 +124,13 @@ export function FinanceSummary({
   );
   const hasIncomes = totalIncomes > 0 || incomesOnly.length > 0 || incomeContractLedgers.length > 0;
   const hasExpenses = totalExpenses > 0 || expensesOnly.length > 0;
+  // Strictly scoped to Contract Ledgers mode ONLY — zero impact on regular Partner Settlements!
+  const hasCustomCardSplits = Boolean(
+    space?.settings?.enableContractLedgers &&
+    (liveContractLedgers || []).some(
+      (l: any) => !l?.deletedAt && l?.partnerShares && Object.keys(l.partnerShares).length > 0
+    )
+  );
   const netCashflow = totalIncomes - totalExpenses;
   const totalDisputed = disputedInvoices.reduce((acc: number, inv: any) => acc + (inv.amount || 0), 0);
   const totalStoreCredits = expensesOnly.filter((inv: any) => inv.isStoreCredit && inv.amount < 0).reduce((acc: number, inv: any) => acc + Math.abs(inv.amount || 0), 0);
@@ -824,7 +831,23 @@ export function FinanceSummary({
                           )}
                         </div>
                       </td>
-                      {!isSharedOnly && <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center' }}>{b.p.toFixed(1)}%</td>}
+                      {!isSharedOnly && (() => {
+                        // In regular Partner Settlements (no custom card splits), ALWAYS keep exact original b.p untouched!
+                        const showWeighted = hasCustomCardSplits && (totalIncomes > 0 || totalExpenses > 0);
+                        const effectivePct = showWeighted
+                          ? totalIncomes > 0
+                            ? (Number(b.incomeExpected || 0) / totalIncomes) * 100
+                            : (Number(b.expected || 0) / totalExpenses) * 100
+                          : b.p;
+                        return (
+                          <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                            <div>{effectivePct.toFixed(1)}%</div>
+                            {showWeighted && (
+                              <div style={{ fontSize: '0.6rem', color: '#4f46e5', fontWeight: 800 }}>משוקלל</div>
+                            )}
+                          </td>
+                        );
+                      })()}
                       {hasIncomes && (
                         <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#047857', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {Number(b.incomeHeld || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪

@@ -323,6 +323,18 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
                         🗳️ ממתין לאישור מחיקה
                       </span>
                     )}
+                    {led.partnerShares && Object.keys(led.partnerShares).length > 0 && (() => {
+                      const pcts = Object.values(led.partnerShares)
+                        .map((v) => Math.round(Number(v) || 0))
+                        .filter((v) => v > 0)
+                        .sort((a, b) => b - a);
+                      if (pcts.length < 2) return null;
+                      return (
+                        <span style={{ fontSize: '0.67rem', fontWeight: 800, background: '#eef2ff', color: '#3730a3', padding: '2px 7px', borderRadius: '999px' }}>
+                          ⚖️ {pcts.join('/')}%
+                        </span>
+                      );
+                    })()}
                     {t.openClaimsCount > 0 && (
                       <span style={{ fontSize: '0.68rem', fontWeight: 800, background: '#fef3c7', color: '#92400e', padding: '2px 7px', borderRadius: '999px' }}>
                         ⏳ {t.openClaimsCount} פתוחות
