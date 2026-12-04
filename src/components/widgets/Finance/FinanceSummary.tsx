@@ -826,17 +826,17 @@ export function FinanceSummary({
                       </td>
                       {!isSharedOnly && <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center' }}>{b.p.toFixed(1)}%</td>}
                       {hasIncomes && (
-                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#047857', fontWeight: 700, textAlign: 'right' }}>
+                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#047857', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {Number(b.incomeHeld || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
                         </td>
                       )}
                       {hasIncomes && activePartnersCount > 0 && !isSharedOnly && (
-                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#334155', fontWeight: 600, textAlign: 'right' }}>
+                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#334155', fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {Math.round(Number(b.incomeExpected || 0)).toLocaleString()} ₪
                         </td>
                       )}
                       {(!hasIncomes || hasExpenses) && (
-                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', textAlign: 'right' }}>
+                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {b.paid.toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
                         </td>
                       )}

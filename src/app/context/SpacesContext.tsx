@@ -463,6 +463,7 @@ interface SpacesContextType {
   updateMemberStatus: (spaceId: string, userId: string, status: 'active' | 'pending' | 'disputed', message?: string) => void;
   updateMemberRole: (spaceId: string, userId: string, role: 'admin' | 'partner') => void;
   removeMember: (spaceId: string, userId: string, performedBy: string, forceHardDelete?: boolean) => void;
+  reactivateMember: (spaceId: string, userId: string, performedBy: string) => void;
   autoBalanceShares: (spaceId: string, performedBy: string) => void;
   devResetSpace: (spaceId: string, currentUserId: string) => void;
   addAuditLog: (spaceId: string, log: Omit<AuditRecord, 'id' | 'timestamp'>) => void;
@@ -2501,6 +2502,43 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
     }, 100);
   };
 
+  const reactivateMember = (spaceId: string, userId: string, performedBy: string) => {
+    saveSpaceUpdate(spaceId, space => {
+      const target = space.members?.find(m => m.userId === userId);
+      if (!target) return space;
+
+      const reactivatedList = (space.members || []).map(m =>
+        m.userId === userId
+          ? { ...m, isActive: true, status: 'active' as const, isCustomShare: false }
+          : m
+      );
+
+      const { finalMembers, finalCreatorShare } = calculateBalancedShares(reactivatedList, {
+        ...space.settings,
+        isCustomShare: false,
+      });
+
+      const newLog: AuditRecord = {
+        id: `audit-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+        timestamp: new Date().toISOString(),
+        actionType: 'SHARES_UPDATED',
+        performedBy,
+        details: `השותף ${target.name} הוחזר לסטטוס פעיל במרחב ואחוזי השותפות אוזנו מחדש.`
+      };
+
+      return {
+        ...space,
+        members: finalMembers,
+        settings: {
+          ...space.settings,
+          mySharePercentage: finalCreatorShare,
+          isCustomShare: false,
+        },
+        auditLogs: [newLog, ...(space.auditLogs || [])]
+      };
+    });
+  };
+
   const updateAlbumSettings = (spaceId: string, size: 'A3-landscape' | 'A4-landscape' | 'A4-portrait' | 'square', newPhotos: string[]) => {
     saveSpaceUpdate(spaceId, space => ({
       ...space,
@@ -3420,6 +3458,7 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
       addComment,
       deleteComment,
       removeMember,
+      reactivateMember,
       autoBalanceShares,
       devResetSpace,
       addAuditLog,

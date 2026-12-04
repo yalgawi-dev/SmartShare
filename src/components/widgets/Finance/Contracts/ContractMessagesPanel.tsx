@@ -54,7 +54,8 @@ export const ContractMessagesPanel: React.FC<ContractMessagesPanelProps> = ({
   const [sending, setSending] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -141,27 +142,47 @@ export const ContractMessagesPanel: React.FC<ContractMessagesPanelProps> = ({
 
   return (
     <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', minHeight: '280px' }}>
-      {/* Quick Fault / Issue Report Bar */}
-      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+      {/* Quick Fault / Issue Report Bar (Separate Photo & Video inputs for 100% Android & iOS support!) */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '0.35rem' }}>
         <button
           type="button"
           onClick={() => {
             setIsIssueMode(true);
-            mediaInputRef.current?.click();
+            photoInputRef.current?.click();
           }}
           style={{
-            flex: 1,
             border: isIssueMode ? '1.5px solid #dc2626' : '1px solid #fda4af',
             background: isIssueMode ? '#fee2e2' : '#fff1f2',
             color: '#9f1239',
             borderRadius: '10px',
-            padding: '0.45rem 0.65rem',
-            fontSize: '0.75rem',
+            padding: '0.45rem 0.5rem',
+            fontSize: '0.73rem',
             fontWeight: 900,
             cursor: 'pointer',
+            whiteSpace: 'nowrap',
           }}
         >
-          📷 דווח תקלה (צילום תמונה / סרטון)
+          📷 צלם תמונה
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setIsIssueMode(true);
+            videoInputRef.current?.click();
+          }}
+          style={{
+            border: '1px solid #f0abfc',
+            background: '#fdf4ff',
+            color: '#86198f',
+            borderRadius: '10px',
+            padding: '0.45rem 0.5rem',
+            fontSize: '0.73rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          🎬 צלם / העלה סרטון
         </button>
         <button
           type="button"
@@ -171,13 +192,14 @@ export const ContractMessagesPanel: React.FC<ContractMessagesPanelProps> = ({
             background: '#ffffff',
             color: '#334155',
             borderRadius: '10px',
-            padding: '0.45rem 0.65rem',
-            fontSize: '0.74rem',
+            padding: '0.45rem 0.6rem',
+            fontSize: '0.73rem',
             fontWeight: 800,
             cursor: 'pointer',
+            whiteSpace: 'nowrap',
           }}
         >
-          📄 צרף מסמך
+          📄 מסמך
         </button>
       </div>
 
@@ -463,11 +485,21 @@ export const ContractMessagesPanel: React.FC<ContractMessagesPanelProps> = ({
         </div>
       )}
 
-      {/* Hidden Native File & Media Inputs */}
+      {/* Hidden Native File & Dedicated Photo / Video Inputs (prevents Android Photo-Only picker!) */}
       <input
-        ref={mediaInputRef}
+        ref={photoInputRef}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          setPendingFile(e.target.files?.[0] || null);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
         style={{ display: 'none' }}
         onChange={(e) => {
           setPendingFile(e.target.files?.[0] || null);
@@ -477,7 +509,7 @@ export const ContractMessagesPanel: React.FC<ContractMessagesPanelProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,video/*,application/pdf,.pdf,.doc,.docx"
+        accept="application/pdf,.pdf,.doc,.docx,image/*,video/*"
         style={{ display: 'none' }}
         onChange={(e) => {
           setPendingFile(e.target.files?.[0] || null);

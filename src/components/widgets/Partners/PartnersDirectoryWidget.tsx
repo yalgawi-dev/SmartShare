@@ -12,7 +12,7 @@ import ConfirmModal from '../../common/ConfirmModal';
 
 export function PartnersDirectoryWidget({ space }: { space: any }) {
   const { user, allUsers } = useAuth();
-  const { spaces, getRoleForSpace, removeMember, updateMemberStatus, approveGroupMember, rejectGroupMember, approveAllGroupMembers, declinePendingInvite, updateSharesBulk, finalizeGuestJoin } = useSpaces() as any;
+  const { spaces, getRoleForSpace, removeMember, reactivateMember, updateMemberStatus, approveGroupMember, rejectGroupMember, approveAllGroupMembers, declinePendingInvite, updateSharesBulk, finalizeGuestJoin } = useSpaces() as any;
   const { openChat } = useChat();
 
   // Retroactively auto-approve any pendingInvites that belong to a registered/authenticated user (WhatsApp style)
@@ -100,6 +100,12 @@ export function PartnersDirectoryWidget({ space }: { space: any }) {
     ...m,
     name: sanitizePartnerDisplayName(m.name, m.role === 'creator' ? 'מנהל' : 'שותף מוזמן'),
     avatarUrl: m.localAvatarUrl || m.avatarUrl || (m.userId === user?.id ? myEffectiveAvatar : null)
+  }));
+
+  const inactiveSpaceMembers = (space.members || []).filter((m: any) => m.userId !== creatorId && m.isActive === false).map((m: any) => ({
+    ...m,
+    name: sanitizePartnerDisplayName(m.name, 'שותף לא פעיל'),
+    avatarUrl: m.localAvatarUrl || m.avatarUrl || null
   }));
 
   const creatorDisplayName = isCreatorMe
@@ -543,6 +549,99 @@ export function PartnersDirectoryWidget({ space }: { space: any }) {
           );
         })}
             </div>
+
+      {/* Inactive Historical Partners (Transparent Audit Reason + 1-Tap Reactivate for Creator!) */}
+      {inactiveSpaceMembers.length > 0 && (
+        <div
+          style={{
+            marginTop: '1rem',
+            padding: '0.85rem',
+            borderRadius: '16px',
+            background: '#f8fafc',
+            border: '1px dashed #cbd5e1',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.55rem',
+          }}
+        >
+          <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#475569' }}>
+            🕒 שותפים לא פעילים ({inactiveSpaceMembers.length}) — נשמרו להיסטוריית ההתחשבנות
+          </div>
+          {inactiveSpaceMembers.map((im: any) => {
+            const removalLog = (space.auditLogs || []).find(
+              (l: any) =>
+                (l.actionType === 'MEMBER_REMOVED' || l.actionType === 'MEMBER_LEFT') &&
+                typeof l.details === 'string' &&
+                im.name &&
+                l.details.includes(im.name)
+            );
+            return (
+              <div
+                key={im.userId}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  padding: '0.65rem 0.8rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.6rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#334155' }}>
+                    {im.name}{' '}
+                    <span style={{ fontSize: '0.7rem', color: '#dc2626', background: '#fef2f2', padding: '1px 7px', borderRadius: '999px' }}>
+                      לא פעיל (0%)
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
+                    {removalLog
+                      ? `סומן ע״י ${removalLog.performedBy || 'מערכת'} • ${new Date(removalLog.timestamp).toLocaleDateString('he-IL')}`
+                      : 'השותף עזב או הוסר מהמרחב בעבר'}
+                  </div>
+                </div>
+                {isCreatorMe && typeof reactivateMember === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmModalConfig({
+                        isOpen: true,
+                        title: `החזרת "${im.name}" לפעיל`,
+                        message: `להחזיר את ${im.name} כשותף פעיל במרחב ולאזן מחדש את אחוזי השותפות?`,
+                        confirmText: '↩️ החזר לפעיל',
+                        cancelText: 'ביטול',
+                        variant: 'primary',
+                        icon: '👥',
+                        onConfirm: () => {
+                          reactivateMember(space.id, im.userId, creatorDisplayName);
+                          setConfirmModalConfig((prev) => ({ ...prev, isOpen: false }));
+                        },
+                      });
+                    }}
+                    style={{
+                      border: 'none',
+                      borderRadius: '10px',
+                      padding: '0.42rem 0.85rem',
+                      background: 'linear-gradient(135deg, #059669, #10b981)',
+                      color: '#ffffff',
+                      fontSize: '0.76rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    ↩️ החזר לפעיל
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <ConfirmModal
         isOpen={confirmModalConfig.isOpen}
         title={confirmModalConfig.title}

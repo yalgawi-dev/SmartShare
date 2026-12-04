@@ -201,40 +201,62 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
-          <button
-            type="button"
-            onClick={() => photoInputRef.current?.click()}
-            title="העלה או החלף תמונה"
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '50%',
-              border: '1.5px solid #cbd5e1',
-              background: ledger.counterpartyPhotoUrl ? '#ffffff' : 'linear-gradient(135deg, #e0e7ff, #dbeafe)',
-              color: '#3730a3',
-              fontSize: '0.8rem',
-              fontWeight: 900,
-              padding: 0,
-              overflow: 'hidden',
-              cursor: 'pointer',
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {uploadingPhoto ? (
-              '⏳'
-            ) : ledger.counterpartyPhotoUrl ? (
-              <img
-                src={ledger.counterpartyPhotoUrl}
-                alt={ledger.counterpartyName}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              initials
-            )}
-          </button>
+          <div style={{ position: 'relative', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              title="לחץ להוספת או החלפת תמונה"
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '50%',
+                border: '1.5px solid #cbd5e1',
+                background: ledger.counterpartyPhotoUrl ? '#ffffff' : 'linear-gradient(135deg, #e0e7ff, #dbeafe)',
+                color: '#3730a3',
+                fontSize: '0.84rem',
+                fontWeight: 900,
+                padding: 0,
+                overflow: 'hidden',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {uploadingPhoto ? (
+                '⏳'
+              ) : ledger.counterpartyPhotoUrl ? (
+                <img
+                  src={ledger.counterpartyPhotoUrl}
+                  alt={ledger.counterpartyName}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                initials
+              )}
+            </button>
+            <span
+              onClick={() => photoInputRef.current?.click()}
+              style={{
+                position: 'absolute',
+                bottom: '-2px',
+                left: '-2px',
+                width: '17px',
+                height: '17px',
+                borderRadius: '50%',
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.58rem',
+                cursor: 'pointer',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.14)',
+              }}
+            >
+              📷
+            </span>
+          </div>
 
           <div
             onClick={() => setExpanded((v) => !v)}
