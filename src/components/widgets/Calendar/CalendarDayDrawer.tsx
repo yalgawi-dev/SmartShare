@@ -34,6 +34,7 @@ interface CalendarDayDrawerProps {
   currentUserId: string;
   currentUserName?: string;
   knownContacts?: Array<{ id: string; name: string; phone?: string }>;
+  fullScreen?: boolean;
   defaultVisibility?: CalendarEventVisibility;
   initialShowAddForm?: boolean;
   sharedSpaceOptions?: Array<{ id: string; title: string; icon?: string }>;
@@ -90,6 +91,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   currentUserId,
   currentUserName,
   knownContacts = [],
+  fullScreen = false,
   defaultVisibility = 'shared',
   initialShowAddForm = false,
   sharedSpaceOptions,
@@ -329,7 +331,59 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [overridingCustody, setOverridingCustody] = useState(false);
   const [loggingHandoff, setLoggingHandoff] = useState(false);
   const [showDeletedHistory, setShowDeletedHistory] = useState(false);
+  const [authorFilter, setAuthorFilter] = useState<string>('all');
+  const [quickText, setQuickText] = useState('');
+  const [quickSaving, setQuickSaving] = useState(false);
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
+
+  const distinctAuthors = React.useMemo(() => {
+    const map = new Map<string, string>();
+    dayEvents.forEach((ev) => {
+      if (ev.visibility === 'private') return;
+      const name = resolveAuthorName(ev);
+      if (name) {
+        map.set(ev.createdBy || name, name);
+      }
+    });
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [dayEvents]);
+
+  const filteredDayEvents = React.useMemo(() => {
+    if (authorFilter === 'all') return dayEvents;
+    return dayEvents.filter((ev) => (ev.createdBy || resolveAuthorName(ev)) === authorFilter);
+  }, [dayEvents, authorFilter]);
+
+  const handleCyclePriority = async (ev: CalendarEventItem) => {
+    if (!onUpdateEvent) return;
+    const cur: CalendarEventPriority = ev.priority || 'normal';
+    const next: CalendarEventPriority = cur === 'normal' ? 'high' : cur === 'high' ? 'urgent' : 'normal';
+    await onUpdateEvent(ev, { priority: next });
+  };
+
+  const handleQuickAddSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const txt = quickText.trim();
+    if (!txt || quickSaving) return;
+    setQuickSaving(true);
+    try {
+      await onAddEvent(
+        {
+          title: txt,
+          date: selectedDate,
+          category: 'task',
+          priority: 'normal',
+          visibility,
+          childIds: 'all',
+          completed: false,
+          createdBy: currentUserId,
+        },
+        visibility === 'shared' ? (targetSpaceId || defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id) : undefined
+      );
+      setQuickText('');
+    } finally {
+      setQuickSaving(false);
+    }
+  };
   const israeliHoliday = getIsraeliHoliday(selectedDate);
 
   const cubeColor = !resolution
@@ -385,16 +439,28 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      style={{
-        background: '#ffffff',
-        borderRadius: '18px',
-        border: `1.5px solid ${cubeColor}33`,
-        padding: '0.85rem',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.68rem',
-        boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
-      }}
+      style={
+        fullScreen
+          ? {
+              background: '#f8fafc',
+              padding: '0.85rem 0.9rem 0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem',
+              flex: 1,
+              minHeight: '100%',
+            }
+          : {
+              background: '#ffffff',
+              borderRadius: '18px',
+              border: `1.5px solid ${cubeColor}33`,
+              padding: '0.85rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.68rem',
+              boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
+            }
+      }
     >
       {/* CLEAN COMPACT DATE HEADER (No duplicate date cube, zero clutter!) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
@@ -1120,11 +1186,52 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 
       {/* Day Tasks, Meetings, Notes & Events List */}
       {dayEvents.length > 0 ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.42rem' }}>
-          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#334155' }}>
-            📋 משימות, פגישות, הערות ותורים ({dayEvents.length}):
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: fullScreen ? 1 : undefined }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>
+              📋 משימות, פגישות והודעות ({filteredDayEvents.length})
+            </div>
+            {distinctAuthors.length >= 2 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setAuthorFilter('all')}
+                  style={{
+                    border: authorFilter === 'all' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                    background: authorFilter === 'all' ? '#eef2ff' : '#ffffff',
+                    color: authorFilter === 'all' ? '#3730a3' : '#475569',
+                    borderRadius: '999px',
+                    padding: '2px 8px',
+                    fontSize: '0.68rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  הכל
+                </button>
+                {distinctAuthors.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setAuthorFilter(a.id)}
+                    style={{
+                      border: authorFilter === a.id ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                      background: authorFilter === a.id ? '#eef2ff' : '#ffffff',
+                      color: authorFilter === a.id ? '#3730a3' : '#475569',
+                      borderRadius: '999px',
+                      padding: '2px 8px',
+                      fontSize: '0.68rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {a.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          {dayEvents.map((ev) => {
+          {filteredDayEvents.map((ev) => {
             const meta = EVENT_CAT_META[ev.category] || EVENT_CAT_META.general;
             const displayIcon = ev.customCategoryIcon || meta.icon;
             const displayCatLabel = ev.customCategoryLabel || meta.label;
@@ -1363,6 +1470,26 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     {onUpdateEvent && (
                       <button
                         type="button"
+                        onClick={() => handleCyclePriority(ev)}
+                        title="שנה סדר עדיפות בקליק (רגיל → חשוב → דחוף)"
+                        aria-label="שנה עדיפות"
+                        style={{
+                          border: `1px solid ${priorityMeta.border}`,
+                          background: priorityMeta.bg,
+                          color: priorityMeta.color,
+                          borderRadius: '8px',
+                          padding: '0.22rem 0.48rem',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {priorityMeta.icon} {evPriority === 'normal' ? 'עדיפות' : priorityMeta.label}
+                      </button>
+                    )}
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
                         onClick={() => handleStartEditEvent(ev)}
                         aria-label={`ערוך ${ev.title}`}
                         style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.24rem 0.5rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
@@ -1386,8 +1513,90 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       ) : (
         !showAddForm &&
         dayActivities.length === 0 && (
-          <div style={{ fontSize: '0.78rem', color: '#94a3b8', textAlign: 'center', padding: '0.35rem 0' }}>
-            אין משימות, פגישות או הערות ליום זה — לחץ למעלה כדי להוסיף.
+          <div
+            style={{
+              flex: fullScreen ? 1 : undefined,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              gap: '0.75rem',
+              padding: fullScreen ? '2.5rem 1rem' : '0.85rem 0.5rem',
+            }}
+          >
+            <div style={{ fontSize: '2.1rem', opacity: 0.75 }}>📅</div>
+            <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#334155' }}>
+              היום פנוי — אין עדיין משימות או הודעות
+            </div>
+            <div style={{ fontSize: '0.76rem', color: '#64748b', maxWidth: '280px', lineHeight: 1.5 }}>
+              כתוב ישירות בשורה למטה או בחר קיצור דרך להוספה מהירה:
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.45rem', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategory('task');
+                  setHasTime(false);
+                  setShowAddForm(true);
+                }}
+                style={{
+                  padding: '0.45rem 0.78rem',
+                  borderRadius: '999px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15,23,42,0.05)',
+                }}
+              >
+                ✅ משימה חדשה
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategory('meeting');
+                  setHasTime(true);
+                  setShowAddForm(true);
+                }}
+                style={{
+                  padding: '0.45rem 0.78rem',
+                  borderRadius: '999px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15,23,42,0.05)',
+                }}
+              >
+                🤝 פגישה עם שעה
+              </button>
+              {isVoiceSupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddForm(true);
+                    setTimeout(() => handleToggleVoiceForField('title'), 120);
+                  }}
+                  style={{
+                    padding: '0.45rem 0.78rem',
+                    borderRadius: '999px',
+                    border: '1px solid #c7d2fe',
+                    background: '#eef2ff',
+                    color: '#3730a3',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🎙️ הכתבה קולית
+                </button>
+              )}
+            </div>
           </div>
         )
       )}
@@ -1593,6 +1802,62 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* Always-Ready Sticky Bottom Quick-Add Bar in Full-Screen Day View (Apple Reminders / WhatsApp UX!) */}
+      {fullScreen && !showAddForm && (
+        <form
+          onSubmit={handleQuickAddSubmit}
+          style={{
+            position: 'sticky',
+            bottom: 0,
+            marginTop: 'auto',
+            marginLeft: '-0.9rem',
+            marginRight: '-0.9rem',
+            padding: '0.65rem 0.85rem calc(0.75rem + env(safe-area-inset-bottom, 0px))',
+            background: '#ffffff',
+            borderTop: '1px solid #e2e8f0',
+            boxShadow: '0 -6px 20px rgba(15, 23, 42, 0.06)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+          }}
+        >
+          <input
+            type="text"
+            value={quickText}
+            onChange={(e) => setQuickText(e.target.value)}
+            placeholder="כתוב משימה או הודעה מהירה ליום זה..."
+            style={{
+              flex: 1,
+              minWidth: 0,
+              padding: '0.62rem 0.85rem',
+              borderRadius: '999px',
+              border: '1.5px solid #cbd5e1',
+              background: '#f8fafc',
+              color: '#0f172a',
+              fontSize: '0.88rem',
+              outline: 'none',
+            }}
+          />
+          <button
+            type="submit"
+            disabled={!quickText.trim() || quickSaving}
+            style={{
+              padding: '0.6rem 0.95rem',
+              borderRadius: '999px',
+              border: 'none',
+              background: quickText.trim() ? 'linear-gradient(135deg, #4f46e5, #2563eb)' : '#e2e8f0',
+              color: quickText.trim() ? '#ffffff' : '#94a3b8',
+              fontSize: '0.82rem',
+              fontWeight: 900,
+              cursor: quickText.trim() ? 'pointer' : 'default',
+              flexShrink: 0,
+            }}
+          >
+            {quickSaving ? '⏳' : 'שלח'}
+          </button>
+        </form>
       )}
     </div>
   );

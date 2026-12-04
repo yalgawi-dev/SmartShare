@@ -1568,8 +1568,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   ✕
                 </button>
               </div>
-              {/* Spacious Full-Height Scrollable Day Body */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '0.75rem 0.85rem 2.2rem' }}>
+              {/* Spacious Full-Height Edge-to-Edge Day Canvas */}
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
               <CalendarDayDrawer
                 key={`${selectedDate}_${daySheetAutoAdd ? 'add' : 'view'}`}
                 selectedDate={selectedDate}
@@ -1579,6 +1579,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 currentUserId={user?.id || 'me'}
                 currentUserName={user?.realName || user?.nickname || ''}
                 knownContacts={knownContacts}
+                fullScreen={true}
                 defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
                 initialShowAddForm={daySheetAutoAdd}
                 sharedSpaceOptions={sharedSpaceOptions}

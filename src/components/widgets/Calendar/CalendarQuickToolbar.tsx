@@ -35,7 +35,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
   onJumpToDate,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
-  const [multiPickerOpen, setMultiPickerOpen] = useState(false);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [query, setQuery] = useState('');
   const longPressTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -56,9 +56,8 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
       longPressFiredAtRef.current = Date.now();
-      try { navigator.vibrate?.(20); } catch {}
-      setMultiPickerOpen(true);
-      // If user long-pressed a layer that isn't currently included, automatically include it
+      try { navigator.vibrate?.(22); } catch {}
+      setMultiSelectMode(true);
       if (!selectedLayerIds.includes(layerId)) {
         onToggleLayer(layerId);
       }
@@ -152,8 +151,10 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
           )}
 
           {layers.map((layer) => {
+            const isChecked = selectedLayerIds.includes(layer.id);
             const isSoloActive = !allSelected && selectedLayerIds.length === 1 && selectedLayerIds[0] === layer.id;
-            const isMultiActive = !allSelected && selectedLayerIds.length > 1 && selectedLayerIds.includes(layer.id);
+            const isMultiActive = !allSelected && selectedLayerIds.length > 1 && isChecked;
+            const isHighlighted = multiSelectMode ? isChecked : (isSoloActive || isMultiActive);
             const isDefault = defaultOpenMode === layer.id;
             return (
               <button
@@ -165,20 +166,20 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                 onTouchCancel={cancelLongPress}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setMultiPickerOpen(true);
+                  setMultiSelectMode(true);
                   if (!selectedLayerIds.includes(layer.id)) {
                     onToggleLayer(layer.id);
                   }
                 }}
                 onClick={(e) => {
                   if (Date.now() - longPressFiredAtRef.current < 500) return;
-                  if (multiPickerOpen || e.ctrlKey || e.metaKey || e.shiftKey) {
+                  if (multiSelectMode || e.ctrlKey || e.metaKey || e.shiftKey) {
                     onToggleLayer(layer.id);
                     return;
                   }
                   onSelectSingleLayer(layer.id);
                 }}
-                title="לחיצה רגילה: הצג שכבה זו בלבד • לחיצה ארוכה: פתח בחירת שכבות במקביל"
+                title="לחיצה רגילה: שכבה זו בלבד • לחיצה ארוכה: בחירת מספר שכבות במקביל"
                 style={{
                   flexShrink: 0,
                   display: 'inline-flex',
@@ -186,27 +187,26 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                   gap: '0.28rem',
                   padding: '0.34rem 0.68rem',
                   borderRadius: '999px',
-                  border: isSoloActive
+                  border: isHighlighted
                     ? `1.5px solid ${layer.color}`
-                    : isMultiActive
-                    ? `1.5px solid ${layer.color}`
-                    : '1px solid #e2e8f0',
-                  background: isSoloActive
-                    ? layer.color
-                    : isMultiActive
-                    ? `${layer.color}20`
-                    : '#ffffff',
-                  color: isSoloActive ? '#ffffff' : '#1e293b',
+                    : multiSelectMode
+                      ? '1.5px dashed #94a3b8'
+                      : '1px solid #e2e8f0',
+                  background: isHighlighted ? layer.color : '#ffffff',
+                  color: isHighlighted ? '#ffffff' : '#1e293b',
                   fontSize: '0.74rem',
                   fontWeight: 800,
                   cursor: 'pointer',
-                  boxShadow: isSoloActive ? `0 3px 10px ${layer.color}40` : 'none',
+                  boxShadow: isHighlighted ? `0 3px 10px ${layer.color}40` : 'none',
                   whiteSpace: 'nowrap',
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
+                  transition: 'all 0.14s ease',
                 }}
               >
-                {isMultiActive && <span style={{ color: layer.color, fontWeight: 900, fontSize: '0.72rem' }}>✓</span>}
+                {(multiSelectMode || isMultiActive) && isChecked && (
+                  <span style={{ fontWeight: 900, fontSize: '0.72rem' }}>✓</span>
+                )}
                 <span>{layer.icon}</span>
                 <span>{layer.isPersonal ? 'אישי' : layer.title}</span>
                 {isDefault && <span style={{ fontSize: '0.68rem' }}>⭐</span>}
@@ -215,136 +215,110 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
           })}
         </div>
 
-        {/* Instant Search Toggle Button */}
-        <button
-          type="button"
-          onClick={() => {
-            setSearchOpen((v) => !v);
-            if (searchOpen) setQuery('');
-          }}
-          aria-label="חיפוש אירוע ביומן"
-          title="חיפוש אירוע ביומן"
-          style={{
-            flexShrink: 0,
-            width: '34px',
-            height: '34px',
-            borderRadius: '50%',
-            border: searchOpen ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
-            background: searchOpen ? '#eef2ff' : '#ffffff',
-            color: searchOpen ? '#4338ca' : '#334155',
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 1px 4px rgba(15,23,42,0.06)',
-          }}
-        >
-          {searchOpen ? '✕' : '🔍'}
-        </button>
-      </div>
-
-      {/* Multi-Layer Picker Panel (Opened via Long-Press / Right-Click on any Calendar Pill!) */}
-      {multiPickerOpen && layers.length > 1 && (
-        <div
-          style={{
-            background: '#ffffff',
-            borderRadius: '16px',
-            border: '1.5px solid #c7d2fe',
-            padding: '0.65rem 0.75rem',
-            boxShadow: '0 10px 28px rgba(79, 70, 229, 0.14)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.5rem',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-            <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#1e1b4b' }}>
-              ☑️ הצגת מספר שכבות במקביל ({selectedLayerIds.length}/{layers.length})
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        {/* Side Control: In Multi-Select mode show unobtrusive Done + Reset; otherwise Search */}
+        {multiSelectMode ? (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => {
+                setMultiSelectMode(false);
+                if (selectedLayerIds.length > 1) {
+                  onSelectSingleLayer(selectedLayerIds[0]);
+                }
+              }}
+              title="איפוס לשכבה אחת"
+              aria-label="איפוס בחירה מרובה"
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '50%',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#475569',
+                fontSize: '0.82rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              ↺
+            </button>
+            <button
+              type="button"
+              onClick={() => setMultiSelectMode(false)}
+              title="סיום בחירת שכבות"
+              style={{
+                padding: '0.32rem 0.58rem',
+                borderRadius: '999px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: '#ffffff',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              ✓ סיום
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem', flexShrink: 0 }}>
+            {!allSelected && selectedLayerIds.length > 1 && (
               <button
                 type="button"
-                onClick={onSelectAllLayers}
+                onClick={() => onSelectSingleLayer(selectedLayerIds[0])}
+                title="חזור לשכבה בודדת"
+                aria-label="בטל בחירה מרובה"
                 style={{
-                  border: '1px solid #c7d2fe',
-                  background: '#eef2ff',
-                  color: '#4338ca',
-                  borderRadius: '8px',
-                  padding: '0.22rem 0.5rem',
-                  fontSize: '0.7rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                ✨ הכל
-              </button>
-              <button
-                type="button"
-                onClick={() => setMultiPickerOpen(false)}
-                style={{
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                  color: '#ffffff',
-                  borderRadius: '8px',
-                  padding: '0.24rem 0.62rem',
-                  fontSize: '0.72rem',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#475569',
+                  fontSize: '0.78rem',
                   fontWeight: 900,
                   cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                ✓ סיום
+                ↺
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                if (searchOpen) setQuery('');
+              }}
+              aria-label="חיפוש אירוע ביומן"
+              title="חיפוש אירוע ביומן"
+              style={{
+                flexShrink: 0,
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                border: searchOpen ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                background: searchOpen ? '#eef2ff' : '#ffffff',
+                color: searchOpen ? '#4338ca' : '#334155',
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 1px 4px rgba(15,23,42,0.06)',
+              }}
+            >
+              {searchOpen ? '✕' : '🔍'}
+            </button>
           </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.38rem' }}>
-            {layers.map((layer) => {
-              const checked = selectedLayerIds.includes(layer.id);
-              return (
-                <button
-                  key={layer.id}
-                  type="button"
-                  onClick={() => onToggleLayer(layer.id)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.32rem',
-                    padding: '0.38rem 0.68rem',
-                    borderRadius: '11px',
-                    border: checked ? `1.5px solid ${layer.color}` : '1px solid #e2e8f0',
-                    background: checked ? `${layer.color}18` : '#f8fafc',
-                    color: '#0f172a',
-                    fontSize: '0.76rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: '16px',
-                      height: '16px',
-                      borderRadius: '5px',
-                      border: checked ? 'none' : '1.5px solid #94a3b8',
-                      background: checked ? layer.color : '#ffffff',
-                      color: '#ffffff',
-                      fontSize: '0.68rem',
-                      fontWeight: 900,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {checked ? '✓' : ''}
-                  </span>
-                  <span>{layer.icon}</span>
-                  <span>{layer.isPersonal ? 'אישי שלי' : layer.title}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Expandable Instant Search Panel */}
       {searchOpen && (
