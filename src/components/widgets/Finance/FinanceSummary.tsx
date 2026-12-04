@@ -574,11 +574,17 @@ export function FinanceSummary({
                       }}
                     />
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 700 }}>
-                    מתוך {totalContractedIncome.toLocaleString('he-IL')} ₪ חוזים • נותר לגבייה:{' '}
-                    <strong style={{ color: '#0f172a' }}>
-                      {Math.max(0, totalContractedIncome - totalIncomes).toLocaleString('he-IL')} ₪
-                    </strong>
+                  <div style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      מתוך <span dir="ltr">{totalContractedIncome.toLocaleString('he-IL')} ₪</span> חוזים
+                    </span>
+                    <span>•</span>
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      נותר לגבייה:{' '}
+                      <strong dir="ltr" style={{ color: '#0f172a' }}>
+                        {Math.max(0, totalContractedIncome - totalIncomes).toLocaleString('he-IL')} ₪
+                      </strong>
+                    </span>
                   </div>
                 </div>
               )}

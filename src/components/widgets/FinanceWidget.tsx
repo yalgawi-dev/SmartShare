@@ -1068,6 +1068,7 @@ const [isMounted, setIsMounted] = useState(false);
             <ContractLedgersHub
               space={space}
               currentUser={user}
+              onOpenPartnersModal={onOpenPartnersModal || handleInviteClick}
               onRollupToMainFinance={async (payload) => {
                 // Idempotent guard: never roll up the same contract payment twice!
                 const alreadyRolled = (space.invoices || []).find(

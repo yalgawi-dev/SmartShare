@@ -40,6 +40,7 @@ interface ContractLedgersHubProps {
   onSyncContractLedgerShares?: (ledgerId: string, partnerShares?: Record<string, number>) => void;
   onDeleteContractInvoices?: (filter: { paymentId?: string; expenseId?: string; ledgerId?: string }) => void;
   onRestoreContractInvoices?: (ledgerId: string) => void;
+  onOpenPartnersModal?: () => void;
 }
 
 export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
@@ -50,12 +51,13 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   onSyncContractLedgerShares,
   onDeleteContractInvoices,
   onRestoreContractInvoices,
+  onOpenPartnersModal,
 }) => {
   const [ledgers, setLedgers] = useState<ContractLedger[]>([]);
   const [profileFilter, setProfileFilter] = useState<'all' | ContractLedgerProfile>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [activeLedgerId, setActiveLedgerId] = useState<string | null>(null);
-  const [deepLinkTab, setDeepLinkTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities' | undefined>(undefined);
+  const [deepLinkTab, setDeepLinkTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities' | 'messages' | undefined>(undefined);
   const [showArchiveSection, setShowArchiveSection] = useState(false);
   const [showTrashSection, setShowTrashSection] = useState(false);
   const [showTaxReportModal, setShowTaxReportModal] = useState(false);
@@ -296,14 +298,23 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.4rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>
-                      {icon} {led.title}
-                    </div>
-                    <div style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: 700 }}>
-                      {led.counterpartyName}
-                      {led.contractUrl ? ' • 📄 הסכם' : ''}
-                      {led.entryVideoUrl ? ' • 🎬 וידאו' : ''}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                    {led.counterpartyPhotoUrl && (
+                      <img
+                        src={led.counterpartyPhotoUrl}
+                        alt={led.counterpartyName}
+                        style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #e2e8f0', flexShrink: 0 }}
+                      />
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>
+                        {icon} {led.title}
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: '#64748b', fontWeight: 700 }}>
+                        {led.counterpartyName}
+                        {led.contractUrl ? ' • 📄 הסכם' : ''}
+                        {led.entryVideoUrl ? ' • 🎬 וידאו' : ''}
+                      </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -652,6 +663,7 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
           onSyncContractInvoice={onSyncContractInvoice}
           onSyncContractLedgerShares={onSyncContractLedgerShares}
           onDeleteContractInvoices={onDeleteContractInvoices}
+          onOpenPartnersModal={onOpenPartnersModal}
           initialTab={deepLinkTab}
           onClose={() => {
             setActiveLedgerId(null);

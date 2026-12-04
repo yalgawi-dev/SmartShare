@@ -4,6 +4,7 @@ import React, { use, useEffect, useMemo, useRef, useState } from 'react';
 import { uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
 import { compressImage } from '@/utils/imageOptimizer';
 import UniversalViewerModal from '@/components/common/ViewerEngine/UniversalViewerModal';
+import { ContractMessagesPanel } from '@/components/widgets/Finance/Contracts/ContractMessagesPanel';
 import {
   addContractAttachment,
   addContractClaim,
@@ -11,6 +12,7 @@ import {
   confirmContractPaymentByCounterparty,
   markCounterpartyConnected,
   resolveContractInviteCode,
+  subscribeContractMessages,
   subscribeSingleContractLedger,
 } from '@/services/contractLedgerService';
 import type {
@@ -46,7 +48,8 @@ export default function CounterpartyContractPage({
   const [notFound, setNotFound] = useState(false);
   const [ledger, setLedger] = useState<ContractLedger | null>(null);
   const [viewerDoc, setViewerDoc] = useState<{ url: string; title: string; type?: string; thumbnailUrl?: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>('payments');
+  const [activeTab, setActiveTab] = useState<'payments' | 'messages' | 'milestones' | 'docs' | 'utilities'>('payments');
+  const [messagesCount, setMessagesCount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
   // Vendor invoice claim form
@@ -97,6 +100,11 @@ export default function CounterpartyContractPage({
       if (unsub) unsub();
     };
   }, [code]);
+
+  useEffect(() => {
+    if (!ledger?.spaceId || !ledger?.id) return;
+    return subscribeContractMessages(ledger.spaceId, ledger.id, (list) => setMessagesCount(list.length));
+  }, [ledger?.spaceId, ledger?.id]);
 
   const totals = useMemo(() => (ledger ? computeLedgerTotals(ledger) : null), [ledger]);
 
@@ -289,8 +297,8 @@ export default function CounterpartyContractPage({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: ledger.profile === 'rental' ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
-            gap: '4px',
+            gridTemplateColumns: ledger.profile === 'rental' ? 'repeat(5, 1fr)' : 'repeat(4, 1fr)',
+            gap: '3px',
             background: '#ffffff',
             padding: '5px',
             borderRadius: '14px',
@@ -299,6 +307,7 @@ export default function CounterpartyContractPage({
         >
           {[
             { id: 'payments' as const, label: `💳 תשלומים (${ledger.payments.length})` },
+            { id: 'messages' as const, label: `💬 הודעות (${messagesCount})` },
             { id: 'milestones' as const, label: `🏁 לוח (${ledger.milestones.length})` },
             { id: 'docs' as const, label: `📄 מסמכים (${regularDocs.length})` },
             ...(ledger.profile === 'rental' ? [{ id: 'utilities' as const, label: `⚡ חשבונות (${utilityDocs.length})` }] : []),
@@ -452,6 +461,22 @@ export default function CounterpartyContractPage({
                 </div>
               ))
             )}
+          </div>
+        )}
+
+        {/* Tab: Bidirectional Messages & Document Log */}
+        {activeTab === 'messages' && (
+          <div style={{ background: '#ffffff', borderRadius: '16px', padding: '0.85rem', border: '1px solid #e2e8f0' }}>
+            <ContractMessagesPanel
+              spaceId={ledger.spaceId}
+              ledgerId={ledger.id}
+              senderRole="counterparty"
+              senderId={`cp_${ledger.inviteCode || ledger.id}`}
+              senderName={ledger.counterpartyConnectedName || ledger.counterpartyName || 'שוכר / צד שני'}
+              counterpartyLabel={ledger.title}
+              onOpenAttachment={(doc) => setViewerDoc(doc)}
+              onCountChange={setMessagesCount}
+            />
           </div>
         )}
 

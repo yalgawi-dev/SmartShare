@@ -137,6 +137,13 @@ export interface ContractLedger {
   title: string;
   counterpartyName: string;
   counterpartyPhone?: string;
+  counterpartyEmail?: string;
+  counterpartyPhotoUrl?: string;
+  counterpartyIdNumber?: string;
+  counterpartySecondaryContact?: string;
+  counterpartyNotes?: string;
+  leaseStartDate?: string; // YYYY-MM-DD
+  leaseEndDate?: string; // YYYY-MM-DD
   profile: ContractLedgerProfile;
   direction: ContractLedgerDirection;
   /** Agreed base contract total (₪) */
@@ -178,4 +185,21 @@ export interface ContractLedger {
   createdBy: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+/**
+ * Bidirectional timestamped message & document log between Space Owner (Landlord/Manager)
+ * and External Counterparty (Tenant/Vendor/Client), stored in
+ * `spaces/{spaceId}/contractLedgers/{ledgerId}/messages/{messageId}`.
+ */
+export interface ContractLedgerMessage {
+  id: string;
+  senderRole: 'owner' | 'counterparty';
+  senderId: string;
+  senderName: string;
+  text: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  attachmentType?: 'image' | 'pdf' | 'file';
+  createdAt: string;
 }

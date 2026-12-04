@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
 import { compressImage } from '@/utils/imageOptimizer';
@@ -19,6 +19,7 @@ import {
   PROPERTY_EXPENSE_CATEGORY_LABELS,
   recordContractPayment,
   respondToContractLedgerDeletion,
+  subscribeContractMessages,
   unarchiveContractLedger,
   updateContractLedger,
   updateContractPayment,
@@ -36,6 +37,8 @@ import {
 } from './ContractPartnerSharesEditor';
 import { ContractDeleteModal } from './ContractDeleteModal';
 import { ContractPropertyExpenseForm } from './ContractPropertyExpenseForm';
+import { CounterpartyProfileCard } from './CounterpartyProfileCard';
+import { ContractMessagesPanel } from './ContractMessagesPanel';
 
 interface ContractLedgerDetailModalProps {
   space: any;
@@ -61,7 +64,8 @@ interface ContractLedgerDetailModalProps {
   onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
   onSyncContractLedgerShares?: (ledgerId: string, partnerShares?: Record<string, number>) => void;
   onDeleteContractInvoices?: (filter: { paymentId?: string; expenseId?: string; ledgerId?: string }) => void;
-  initialTab?: 'payments' | 'milestones' | 'docs' | 'utilities';
+  onOpenPartnersModal?: () => void;
+  initialTab?: 'payments' | 'milestones' | 'docs' | 'utilities' | 'messages';
   onClose: () => void;
 }
 
@@ -91,12 +95,24 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   onSyncContractInvoice,
   onSyncContractLedgerShares,
   onDeleteContractInvoices,
+  onOpenPartnersModal,
   initialTab,
   onClose,
 }) => {
-  const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>(initialTab || 'payments');
+  const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities' | 'messages'>(initialTab || 'payments');
+  const [messagesCount, setMessagesCount] = useState(0);
   const [viewerDoc, setViewerDoc] = useState<{ url: string; title: string; type?: string; thumbnailUrl?: string } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!space?.id || !ledger?.id) return;
+    return subscribeContractMessages(space.id, ledger.id, (list) => setMessagesCount(list.length));
+  }, [space?.id, ledger?.id]);
+
+  const spaceShareMembers = useMemo(
+    () => extractSpaceShareMembers(space, currentUser),
+    [space, currentUser]
+  );
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [respondingDel, setRespondingDel] = useState(false);
   const [showAddPropertyExpense, setShowAddPropertyExpense] = useState(false);
@@ -584,7 +600,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-              <div>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                   <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0f172a' }}>
                     {ledger.profile === 'rental' ? '🏠' : ledger.profile === 'client' ? '💼' : '👷'} {ledger.title}
@@ -602,11 +618,8 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     {ledger.direction === 'income' ? '💰 כסף נכנס' : '💸 כסף יוצא'}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.75rem', color: '#475569', fontWeight: 700, marginTop: '2px' }}>
-                  {ledger.counterpartyName}
-                  {ledger.counterpartyPhone ? ` • 📞 ${ledger.counterpartyPhone}` : ''}
-                  {ledger.counterpartyJoinedAt ? ' • 🟢 מחובר/ת' : ' • ⚪ טרם חובר/ה'}
-                </div>
+
+                {/* Single Clean Action Row (zero crowding!) */}
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
                   <button
                     type="button"
@@ -638,7 +651,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       cursor: 'pointer',
                     }}
                   >
-                    💬 הזמן את {ledger.counterpartyName} בוואטסאפ
+                    🔗 הזמן לכרטיסייה
                   </button>
                   <button
                     type="button"
@@ -654,58 +667,9 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       cursor: 'pointer',
                     }}
                   >
-                    {copiedInvite ? '✓ הועתק!' : '📋 העתק קישור אישי'}
+                    {copiedInvite ? '✓ הועתק!' : '📋 העתק קישור'}
                   </button>
                 </div>
-
-                {showSharesPanel && (
-                  <div style={{ marginTop: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    <ContractPartnerSharesEditor
-                      space={space}
-                      currentUser={currentUser}
-                      enabled={useCustomShares}
-                      shares={draftShares}
-                      direction={ledger.direction}
-                      onToggleEnabled={setUseCustomShares}
-                      onChangeShares={setDraftShares}
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => setShowSharesPanel(false)}
-                        style={{
-                          padding: '0.35rem 0.7rem',
-                          borderRadius: '9px',
-                          border: '1px solid #cbd5e1',
-                          background: '#ffffff',
-                          color: '#475569',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        ביטול
-                      </button>
-                      <button
-                        type="button"
-                        disabled={savingShares}
-                        onClick={() => void handleSaveCardShares()}
-                        style={{
-                          padding: '0.35rem 0.85rem',
-                          borderRadius: '9px',
-                          border: 'none',
-                          background: '#059669',
-                          color: '#ffffff',
-                          fontSize: '0.74rem',
-                          fontWeight: 900,
-                          cursor: savingShares ? 'wait' : 'pointer',
-                        }}
-                      >
-                        {savingShares ? '⏳ שומר...' : '💾 שמור אחוזי כרטיסייה'}
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
               <button
                 type="button"
@@ -720,11 +684,133 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   fontWeight: 900,
                   color: '#475569',
                   boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+                  flexShrink: 0,
                 }}
               >
                 ✕
               </button>
             </div>
+
+            {/* Counterparty / Tenant Profile Strip + 1-Tap Contact + Expandable Edit Card */}
+            <CounterpartyProfileCard
+              spaceId={space.id}
+              ledger={ledger}
+              onInviteWhatsApp={() => void handleWhatsAppCounterpartyInvite()}
+              onCopyInviteLink={() => void handleCopyCounterpartyInvite()}
+              copiedInvite={copiedInvite}
+              onUpdated={(msg) => flash(msg)}
+            />
+
+            {/* Per-Card Partner Shares Panel (Fixed 0-partners empty state!) */}
+            {showSharesPanel && (
+              spaceShareMembers.length < 2 ? (
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '12px',
+                    padding: '0.7rem 0.8rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.45rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
+                    👥 כרגע אתה השותף היחיד במרחב (100%)
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#475569', lineHeight: 1.45 }}>
+                    כדי להגדיר חלוקת אחוזים אישית לכרטיסייה זו (למשל 50%/50% או 90%/10%), יש להוסיף תחילה שותף למרחב.
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                    {onOpenPartnersModal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSharesPanel(false);
+                          onClose();
+                          onOpenPartnersModal();
+                        }}
+                        style={{
+                          border: 'none',
+                          borderRadius: '9px',
+                          padding: '0.42rem 0.8rem',
+                          background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                          color: '#ffffff',
+                          fontSize: '0.74rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        👥 + הוסף שותף למרחב
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowSharesPanel(false)}
+                      style={{
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '9px',
+                        padding: '0.38rem 0.75rem',
+                        background: '#f8fafc',
+                        color: '#475569',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      סגור
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <ContractPartnerSharesEditor
+                    space={space}
+                    currentUser={currentUser}
+                    enabled={useCustomShares}
+                    shares={draftShares}
+                    direction={ledger.direction}
+                    onToggleEnabled={setUseCustomShares}
+                    onChangeShares={setDraftShares}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowSharesPanel(false)}
+                      style={{
+                        padding: '0.35rem 0.7rem',
+                        borderRadius: '9px',
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#475569',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ביטול
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingShares}
+                      onClick={() => void handleSaveCardShares()}
+                      style={{
+                        padding: '0.35rem 0.85rem',
+                        borderRadius: '9px',
+                        border: 'none',
+                        background: '#059669',
+                        color: '#ffffff',
+                        fontSize: '0.74rem',
+                        fontWeight: 900,
+                        cursor: savingShares ? 'wait' : 'pointer',
+                      }}
+                    >
+                      {savingShares ? '⏳ שומר...' : '💾 שמור אחוזי כרטיסייה'}
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
 
             {/* Balance Strip (Calm 3-KPI Big-Tech Layout) */}
             {ledger.direction === 'income' && totals.totalExpenses > 0 ? (
@@ -1038,21 +1124,22 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             })()}
           </div>
 
-          {/* Inner 4 Tabs */}
+          {/* Inner Tabs (including Bidirectional Messages & Docs Thread) */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: ledger.profile === 'rental' ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
-              gap: '4px',
-              padding: '0.45rem 0.7rem',
+              gridTemplateColumns: ledger.profile === 'rental' ? 'repeat(5, 1fr)' : 'repeat(4, 1fr)',
+              gap: '3px',
+              padding: '0.4rem 0.55rem',
               background: '#f8fafc',
               borderBottom: '1px solid #e2e8f0',
             }}
           >
             {[
               { id: 'payments' as const, label: `💳 תשלומים (${ledger.payments.length})` },
+              { id: 'messages' as const, label: `💬 הודעות (${messagesCount})` },
               { id: 'milestones' as const, label: `🏁 שלבים (${ledger.milestones.length})` },
-              { id: 'docs' as const, label: `📄 הסכם/וידאו (${regularAttachments.length})` },
+              { id: 'docs' as const, label: `📄 הסכם (${regularAttachments.length})` },
               ...(ledger.profile === 'rental'
                 ? [{ id: 'utilities' as const, label: `⚡ חשבונות (${utilityAttachments.length})` }]
                 : []),
@@ -1066,12 +1153,13 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   style={{
                     border: 'none',
                     borderRadius: '9px',
-                    padding: '0.45rem 0.25rem',
+                    padding: '0.42rem 0.2rem',
                     background: active ? '#4f46e5' : 'transparent',
                     color: active ? '#ffffff' : '#475569',
-                    fontSize: '0.71rem',
+                    fontSize: '0.67rem',
                     fontWeight: 800,
                     cursor: 'pointer',
+                    lineHeight: 1.2,
                   }}
                 >
                   {t.label}
@@ -1101,6 +1189,20 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
 
           {/* Scrollable Tab Body */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {/* TAB: BIDIRECTIONAL MESSAGES & DOCUMENT LOG */}
+            {innerTab === 'messages' && (
+              <ContractMessagesPanel
+                spaceId={space.id}
+                ledgerId={ledger.id}
+                senderRole="owner"
+                senderId={currentUser?.id || 'me'}
+                senderName={actorName}
+                counterpartyLabel={ledger.counterpartyName}
+                onOpenAttachment={(doc) => setViewerDoc(doc)}
+                onCountChange={setMessagesCount}
+              />
+            )}
+
             {/* TAB 1: CLAIMS & PAYMENTS */}
             {innerTab === 'payments' && (
               <>

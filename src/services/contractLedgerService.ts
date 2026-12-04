@@ -27,6 +27,7 @@ import type {
   ContractLedger,
   ContractLedgerDeletionRequest,
   ContractLedgerDirection,
+  ContractLedgerMessage,
   ContractLedgerProfile,
   ContractMilestone,
   ContractPaymentMethod,
@@ -1074,6 +1075,58 @@ export async function deleteContractPropertyExpense(
 ): Promise<void> {
   const nextExpenses = (ledger.expenses || []).filter((ex) => ex.id !== expenseId);
   await updateContractLedger(spaceId, ledger.id, { expenses: nextExpenses });
+}
+
+/**
+ * Subscribes to the dedicated bidirectional communication & document log subcollection
+ * (`spaces/{spaceId}/contractLedgers/{ledgerId}/messages`).
+ */
+export function subscribeContractMessages(
+  spaceId: string,
+  ledgerId: string,
+  onUpdate: (messages: ContractLedgerMessage[]) => void
+): () => void {
+  if (!spaceId || !ledgerId) {
+    onUpdate([]);
+    return () => {};
+  }
+  return onSnapshot(
+    collection(db, 'spaces', spaceId, 'contractLedgers', ledgerId, 'messages'),
+    (snap) => {
+      const list: ContractLedgerMessage[] = [];
+      snap.forEach((d) => {
+        const raw = d.data() as Omit<ContractLedgerMessage, 'id'>;
+        list.push({ ...raw, id: d.id });
+      });
+      list.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+      onUpdate(list);
+    },
+    (err) => {
+      console.warn('[ContractLedgerService] messages subscription warning:', err);
+      onUpdate([]);
+    }
+  );
+}
+
+/**
+ * Sends a timestamped message (and optional Native Blob attachment) between Owner and Counterparty.
+ */
+export async function sendContractMessage(
+  spaceId: string,
+  ledgerId: string,
+  input: Omit<ContractLedgerMessage, 'id' | 'createdAt'>
+): Promise<ContractLedgerMessage> {
+  const id = `cmsg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const msg: ContractLedgerMessage = {
+    ...input,
+    id,
+    createdAt: new Date().toISOString(),
+  };
+  await setDoc(
+    doc(db, 'spaces', spaceId, 'contractLedgers', ledgerId, 'messages', id),
+    sanitize(msg)
+  );
+  return msg;
 }
 
 /**
