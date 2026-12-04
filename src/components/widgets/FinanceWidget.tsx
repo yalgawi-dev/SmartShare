@@ -19,6 +19,8 @@ import { FinanceTransactions } from './Finance/FinanceTransactions';
 import { FinanceAddExpenseForm } from './Finance/FinanceAddExpenseForm';
 import { FinanceTransferModal } from './Finance/FinanceTransferModal';
 import { ContractLedgersHub } from './Finance/Contracts/ContractLedgersHub';
+import { subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
+import type { ContractLedger } from '@/types/contractLedger';
 import { isCashboxEnabled, createVirtualTreasury } from './Cashbox/CashboxEngine';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { shareDocument } from '@/utils/documentUtils';
@@ -99,6 +101,22 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
 
   const [filter, setFilter] = useState<'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt'>('all');
   const isContractLedgersEnabled = Boolean(space.settings?.enableContractLedgers);
+  const [liveContractLedgers, setLiveContractLedgers] = useState<ContractLedger[]>([]);
+  const [contractLedgersLoaded, setContractLedgersLoaded] = useState(false);
+  const healedOrphanIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!space?.id || !isContractLedgersEnabled) {
+      setLiveContractLedgers([]);
+      setContractLedgersLoaded(false);
+      return;
+    }
+    return subscribeSpaceContractLedgers(space.id, (list) => {
+      setLiveContractLedgers(list);
+      setContractLedgersLoaded(true);
+    });
+  }, [space?.id, isContractLedgersEnabled]);
+
   const [financeViewMode, setFinanceViewMode] = useState<'partners' | 'contracts'>(() => {
     if (typeof window !== 'undefined') {
       const mode = new URLSearchParams(window.location.search).get('mode');
@@ -856,6 +874,54 @@ const [isMounted, setIsMounted] = useState(false);
     setTimeout(() => setToastMsg(null), 3500);
   };
 
+  // Orphan Contract-Ledger Auto-Healing Guard (Data Integrity!):
+  // If an old/deleted Contract Ledger or deleted Payment left behind a ghost rolled-up invoice
+  // in `space.invoices[]`, strip it immediately from Parent Summary AND auto-deactivate it in Firestore!
+  const orphanContractInvoiceIds = React.useMemo(() => {
+    const orphans = new Set<string>();
+    if (!isContractLedgersEnabled || !contractLedgersLoaded) return orphans;
+    const liveLedgerIds = new Set(liveContractLedgers.map((l) => l.id));
+    const livePaymentIds = new Set<string>();
+    liveContractLedgers.forEach((l) => (l.payments || []).forEach((p) => livePaymentIds.add(p.id)));
+    (space.invoices || []).forEach((inv: any) => {
+      if (!inv || inv.isActive === false) return;
+      if (inv.linkedContractLedgerId && !liveLedgerIds.has(inv.linkedContractLedgerId)) {
+        orphans.add(inv.id);
+      } else if (inv.linkedContractPaymentId && !livePaymentIds.has(inv.linkedContractPaymentId)) {
+        orphans.add(inv.id);
+      }
+    });
+    return orphans;
+  }, [isContractLedgersEnabled, contractLedgersLoaded, liveContractLedgers, space.invoices]);
+
+  useEffect(() => {
+    if (!space?.id || orphanContractInvoiceIds.size === 0) return;
+    orphanContractInvoiceIds.forEach((invId) => {
+      if (healedOrphanIdsRef.current.has(invId)) return;
+      healedOrphanIdsRef.current.add(invId);
+      updateInvoice(space.id, invId, { isActive: false });
+    });
+  }, [space?.id, orphanContractInvoiceIds]);
+
+  const sanitizedSummaryInvoices = React.useMemo(
+    () => (invoices || []).filter((inv: any) => !orphanContractInvoiceIds.has(inv?.id)),
+    [invoices, orphanContractInvoiceIds]
+  );
+
+  const hasAnyLiveIncome = React.useMemo(() => {
+    const fromInvoices = sanitizedSummaryInvoices.some((inv: any) => inv?.isActive !== false && inv?.type === 'income');
+    const fromLedgers = liveContractLedgers.some((l) => l.direction === 'income');
+    return fromInvoices || fromLedgers;
+  }, [sanitizedSummaryInvoices, liveContractLedgers]);
+
+  const hasAnyLiveExpense = React.useMemo(() => {
+    const fromInvoices = sanitizedSummaryInvoices.some(
+      (inv: any) => inv?.isActive !== false && inv?.type !== 'income' && inv?.type !== 'transfer'
+    );
+    const fromLedgers = liveContractLedgers.some((l) => l.direction === 'expense');
+    return fromInvoices || fromLedgers;
+  }, [sanitizedSummaryInvoices, liveContractLedgers]);
+
   return (
     <div ref={rootRef} className="card glass-panel" style={{ padding: '0', marginBottom: '2rem', background: 'var(--bg-card)', position: 'relative', overflow: 'visible' }}>
       
@@ -871,7 +937,13 @@ const [isMounted, setIsMounted] = useState(false);
       <div style={{ padding: '1.15rem 1.5rem 0.7rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ fontSize: '1.18rem', margin: 0, color: 'var(--text-primary)', fontWeight: '800', letterSpacing: '-0.02em', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span>ניהול הוצאות</span>
+            <span>
+              {hasAnyLiveIncome && !hasAnyLiveExpense
+                ? 'ניהול הכנסות'
+                : hasAnyLiveIncome && hasAnyLiveExpense
+                  ? 'ניהול הכנסות והוצאות'
+                  : 'ניהול הוצאות'}
+            </span>
           </h2>
           {onRemove && (
             <button 
@@ -1081,7 +1153,9 @@ const [isMounted, setIsMounted] = useState(false);
           <FinanceSummary 
             space={space}
             user={user}
-            invoices={invoices}
+            invoices={sanitizedSummaryInvoices}
+            liveContractLedgers={liveContractLedgers}
+            onDeleteIncomeInvoice={(invId: string) => handleRestrictedAction(() => updateInvoice(space.id, invId, { isActive: false }))}
             activePartnersCount={activePartnersCount}
             hasScanner={hasScanner}
             setActiveTab={setActiveTab}

@@ -10,6 +10,8 @@ interface FinanceSummaryProps { [key: string]: any;
   space: any;
   user: any;
   invoices: any[];
+  liveContractLedgers?: any[];
+  onDeleteIncomeInvoice?: (invId: string) => void;
   activePartnersCount: number;
   hasScanner: boolean;
   setActiveTab: (tab: 'summary' | 'transactions') => void;
@@ -23,6 +25,8 @@ export function FinanceSummary({
   space,
   user,
   invoices,
+  liveContractLedgers = [],
+  onDeleteIncomeInvoice,
   activePartnersCount,
   hasScanner,
   setActiveTab,
@@ -113,7 +117,12 @@ export function FinanceSummary({
   
   const totalExpenses = expensesOnly.reduce((acc: number, inv: any) => acc + (inv.amount || 0), 0);
   const totalIncomes = incomesOnly.reduce((acc: number, inv: any) => acc + (inv.amount || 0), 0);
-  const hasIncomes = totalIncomes > 0 || incomesOnly.length > 0;
+  const incomeContractLedgers = (liveContractLedgers || []).filter((l: any) => l?.direction === 'income');
+  const totalContractedIncome = incomeContractLedgers.reduce(
+    (acc: number, l: any) => acc + (Number(l.contractAmount) || 0) + (Number(l.extrasAmount) || 0),
+    0
+  );
+  const hasIncomes = totalIncomes > 0 || incomesOnly.length > 0 || incomeContractLedgers.length > 0;
   const hasExpenses = totalExpenses > 0 || expensesOnly.length > 0;
   const netCashflow = totalIncomes - totalExpenses;
   const totalDisputed = disputedInvoices.reduce((acc: number, inv: any) => acc + (inv.amount || 0), 0);
@@ -490,13 +499,13 @@ export function FinanceSummary({
           }}
           title={isMonthlyRolling ? "לחיצה רגילה: פירוט לפי קטגוריות. לחיצה ממושכת: הצגת חודש קודם." : "פירוט ההוצאות לפי קטגוריות"}
         >
-          {/* Header Row: Label & Date Filter Controls */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <span style={{ fontSize: '0.9rem', color: hasIncomes && !hasExpenses ? '#047857' : 'var(--text-secondary)', fontWeight: 700 }}>
+          {/* Header Row: Label & Date Filter Controls (always aligned in 1 clean row!) */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexWrap: 'nowrap', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.9rem', color: hasIncomes && !hasExpenses ? '#047857' : 'var(--text-secondary)', fontWeight: 800, whiteSpace: 'nowrap' }}>
               {hasIncomes && !hasExpenses
                 ? '💰 סה״כ הכנסות שנגבו'
                 : hasIncomes && hasExpenses
-                  ? '⚖️ סיכום הכנסות והוצאות'
+                  ? '⚖️ הכנסות והוצאות'
                   : 'סה"כ הוצאות'}
             </span>
             
@@ -533,35 +542,55 @@ export function FinanceSummary({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                 <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.6rem' }}>
                   <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#047857' }}>🟢 הכנסות שנגבו</div>
-                  <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#065f46' }}>
-                    ₪{totalIncomes.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  <div dir="ltr" style={{ fontSize: '1.4rem', fontWeight: 900, color: '#065f46' }}>
+                    {totalIncomes.toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
                   </div>
                 </div>
                 <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', padding: '0.6rem' }}>
                   <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#b91c1c' }}>🔴 סה״כ הוצאות</div>
-                  <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#991b1b' }}>
-                    ₪{totalExpenses.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  <div dir="ltr" style={{ fontSize: '1.4rem', fontWeight: 900, color: '#991b1b' }}>
+                    {totalExpenses.toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
                   </div>
                 </div>
               </div>
               <div style={{ fontSize: '0.82rem', fontWeight: 900, color: netCashflow >= 0 ? '#047857' : '#dc2626' }}>
-                ⚖️ יתרה נטו: {netCashflow >= 0 ? '+' : '-'}₪{Math.abs(netCashflow).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                ⚖️ יתרה נטו: <span dir="ltr">{netCashflow >= 0 ? '+' : '-'}{Math.abs(netCashflow).toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪</span>
               </div>
             </div>
           ) : hasIncomes && !hasExpenses ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '2.5rem', color: '#059669' }}>
-                ₪{totalIncomes.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem', marginTop: '0.25rem' }}>
+              <h3 dir="ltr" style={{ margin: 0, fontSize: '2.4rem', color: '#059669', fontWeight: 900 }}>
+                {totalIncomes.toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
               </h3>
+              {totalContractedIncome > 0 && (
+                <div style={{ width: '100%', maxWidth: '290px', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <div style={{ height: '6px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${Math.min(100, Math.round((totalIncomes / totalContractedIncome) * 100))}%`,
+                        background: 'linear-gradient(90deg, #10b981, #059669)',
+                        borderRadius: '999px',
+                      }}
+                    />
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 700 }}>
+                    מתוך {totalContractedIncome.toLocaleString('he-IL')} ₪ חוזים • נותר לגבייה:{' '}
+                    <strong style={{ color: '#0f172a' }}>
+                      {Math.max(0, totalContractedIncome - totalIncomes).toLocaleString('he-IL')} ₪
+                    </strong>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '2.5rem', color: isPeekingPreviousMonth ? '#dc2626' : 'var(--text-primary)' }}>
-                ₪{totalExpenses.toLocaleString(undefined, {maximumFractionDigits: 0})}
+              <h3 dir="ltr" style={{ margin: 0, fontSize: '2.4rem', color: isPeekingPreviousMonth ? '#dc2626' : 'var(--text-primary)' }}>
+                {totalExpenses.toLocaleString(undefined, {maximumFractionDigits: 0})} ₪
               </h3>
               {totalDisputed > 0 && (
                 <span onClick={(e) => { e.stopPropagation(); setActiveTab('transactions'); setFilter('dispute'); }} style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #fecdd3', padding: '0.3rem 0.6rem', borderRadius: '16px', fontSize: '0.85rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.3rem', whiteSpace: 'nowrap' }}>
-                  + ₪{totalDisputed.toLocaleString()} במחלוקת
+                  + {totalDisputed.toLocaleString()} ₪ במחלוקת
                 </span>
               )}
             </div>
@@ -714,6 +743,7 @@ export function FinanceSummary({
                   <th style={{ padding: '0.75rem' }}>שם</th>
                   {!isSharedOnly && <th style={{ padding: '0.75rem', textAlign: 'center' }}>%</th>}
                   {hasIncomes && <th style={{ padding: '0.75rem', color: '#047857' }}>גבה</th>}
+                  {hasIncomes && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.75rem', color: '#334155' }}>חלקו</th>}
                   {(!hasIncomes || hasExpenses) && <th style={{ padding: '0.75rem' }}>שולם</th>}
                   {hasPartners && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.75rem' }}>מאזן</th>}
                 </tr>
@@ -790,13 +820,18 @@ export function FinanceSummary({
                       </td>
                       {!isSharedOnly && <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center' }}>{b.p.toFixed(1)}%</td>}
                       {hasIncomes && (
-                        <td style={{ padding: '0.5rem 0.6rem', color: '#047857', fontWeight: 700 }}>
-                          {'₪'}{Number(b.incomeHeld || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#047857', fontWeight: 700, textAlign: 'right' }}>
+                          {Number(b.incomeHeld || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
+                        </td>
+                      )}
+                      {hasIncomes && activePartnersCount > 0 && !isSharedOnly && (
+                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#334155', fontWeight: 600, textAlign: 'right' }}>
+                          {Math.round(Number(b.incomeExpected || 0)).toLocaleString()} ₪
                         </td>
                       )}
                       {(!hasIncomes || hasExpenses) && (
-                        <td style={{ padding: '0.5rem 0.6rem' }}>
-                          {'₪'}{b.paid.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', textAlign: 'right' }}>
+                          {b.paid.toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
                         </td>
                       )}
                       {hasPartners && activePartnersCount > 0 && !isSharedOnly && (() => {
@@ -816,15 +851,21 @@ export function FinanceSummary({
           </div>
 
           {isSharedOnly ? (
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.75rem', lineHeight: '1.4' }}>
-              💡 במרחב זה מוגדר מעקב הוצאות משותף ללא התחשבנות הדדית (ריכוז וסיכום כלל הוצאות המרחב).
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.75rem', lineHeight: '1.4' }}>
+              💡 במרחב זה מוגדר מעקב משותף ללא התחשבנות הדדית.
             </p>
-          ) : (
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.75rem', lineHeight: '1.4' }}>
-              💡 <strong>איך מתחשבנים?</strong> מי שהמאזן שלו באדום (מינוס) צריך להעביר את הכסף למי שהמאזן שלו בירוק (פלוס), עד שהקופה כולה מתאפסת.
+          ) : activePartnersCount > 0 ? (
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.75rem', lineHeight: '1.4' }}>
+              {hasIncomes && !hasExpenses ? (
+                <>💡 <strong>איך מתחשבנים בהכנסות?</strong> שותף שגבה יותר מחלקו (מאזן באדום/מינוס) מעביר את ההפרש לשותף שמגיע לו (בירוק/פלוס) עד לאיפוס.</>
+              ) : (
+                <>💡 <strong>איך מתחשבנים?</strong> מי שהמאזן שלו באדום (מינוס) צריך להעביר את הכסף למי שהמאזן שלו בירוק (פלוס), עד שהקופה כולה מתאפסת.</>
+              )}
             </p>
-          )}
+          ) : null}
         </div>
+
+      <div style={{ height: '4.5rem' }} />
 
       {!hasScanner && (
         <div style={{ padding: '1rem', background: '#fff3cd', color: '#856404', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'flex-start', gap: '0.75rem', border: '1px solid #ffeeba' }}>
@@ -835,32 +876,100 @@ export function FinanceSummary({
         </div>
       )}
 
-      {/* Total Breakdown Modal */}
+      {/* Total Breakdown Modal (Shows transparent Income list + delete option when incomes exist!) */}
       {showTotalBreakdown && typeof document !== 'undefined' && createPortal(
         <div style={{ position: 'fixed', inset: 0, zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div className="bottom-sheet-overlay" onClick={() => setShowTotalBreakdown(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }}></div>
-          <div className="bottom-sheet" style={{ position: 'relative', width: '90%', maxWidth: '400px', background: 'var(--bg-card)', borderRadius: '24px', padding: '1.5rem', boxShadow: '0 10px 40px rgba(0,0,0,0.2)', maxHeight: '80vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.25rem' }}>📊 פירוט סה״כ שולם</h3>
+          <div dir="rtl" className="bottom-sheet" style={{ position: 'relative', width: '92%', maxWidth: '430px', background: 'var(--bg-card)', borderRadius: '24px', padding: '1.4rem', boxShadow: '0 10px 40px rgba(0,0,0,0.2)', maxHeight: '82vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900 }}>
+                {hasIncomes && !hasExpenses ? '💰 פירוט הכנסות שנגבו' : '📊 פירוט סה״כ תנועות'}
+              </h3>
               <button onClick={() => setShowTotalBreakdown(false)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>×</button>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {allBalancesArray.filter(b => b.isMember || b.paid > 0).map((b, idx) => {
-                const memberObj = space.members?.find((m: any) => m.userId === b.userId);
-                const isInactive = memberObj && (memberObj.isActive === false || memberObj.status === 'disputed');
-                return (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '1rem', background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-light)' }}>
-                  <span style={{ fontWeight: 'bold' }}>
-                    {b.name} 
-                    {b.userId === user?.id ? ' (שלי)' : ''}
-                    {isInactive && <span style={{ fontSize: '0.75rem', color: '#ef4444', marginRight: '0.25rem' }}>(לא פעיל)</span>}
-                  </span>
-                  <span dir="ltr">₪{b.paid.toLocaleString(undefined, {maximumFractionDigits: 0})}</span>
+
+            {incomesOnly.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', marginBottom: '1rem' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#047857' }}>
+                  הכנסות מתועדות ({incomesOnly.length}):
                 </div>
-              );
-              })}
-            </div>
-            <button onClick={() => setShowTotalBreakdown(false)} style={{ width: '100%', marginTop: '1.5rem', padding: '1rem', background: 'var(--bg-main)', border: '1px solid var(--border-light)', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer' }}>סגור</button>
+                {incomesOnly.map((inc: any) => (
+                  <div
+                    key={inc.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      padding: '0.7rem 0.8rem',
+                      background: '#f0fdf4',
+                      borderRadius: '12px',
+                      border: '1px solid #bbf7d0',
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0f172a' }}>
+                        {inc.supplier || inc.category || 'הכנסה'}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: '#475569' }}>
+                        {inc.date || ''} • גבה: {inc.payerName || 'שותף'}
+                        {!inc.linkedContractLedgerId && (
+                          <span style={{ color: '#b45309', fontWeight: 700 }}> • רישום ידני קודם</span>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                      <span dir="ltr" style={{ fontWeight: 900, color: '#059669', fontSize: '0.92rem' }}>
+                        {Number(inc.amount || 0).toLocaleString()} ₪
+                      </span>
+                      {onDeleteIncomeInvoice && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`למחוק את רישום ההכנסה "${inc.supplier || inc.category || 'הכנסה'}" (${Number(inc.amount || 0).toLocaleString()} ₪)?`)) {
+                              onDeleteIncomeInvoice(inc.id);
+                            }
+                          }}
+                          title="מחק רישום הכנסה זה"
+                          style={{
+                            border: 'none',
+                            background: '#fee2e2',
+                            color: '#dc2626',
+                            borderRadius: '8px',
+                            padding: '0.25rem 0.48rem',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          🗑️
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(!hasIncomes || hasExpenses) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                {allBalancesArray.filter(b => b.isMember || b.paid > 0).map((b, idx) => {
+                  const memberObj = space.members?.find((m: any) => m.userId === b.userId);
+                  const isInactive = memberObj && (memberObj.isActive === false || memberObj.status === 'disputed');
+                  return (
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.85rem 1rem', background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-light)' }}>
+                    <span style={{ fontWeight: 'bold' }}>
+                      {b.name} 
+                      {b.userId === user?.id ? ' (שלי)' : ''}
+                      {isInactive && <span style={{ fontSize: '0.75rem', color: '#ef4444', marginRight: '0.25rem' }}>(לא פעיל)</span>}
+                    </span>
+                    <span dir="ltr">{b.paid.toLocaleString(undefined, {maximumFractionDigits: 0})} ₪</span>
+                  </div>
+                );
+                })}
+              </div>
+            )}
+            <button onClick={() => setShowTotalBreakdown(false)} style={{ width: '100%', marginTop: '1.25rem', padding: '0.9rem', background: 'var(--bg-main)', border: '1px solid var(--border-light)', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer' }}>סגור</button>
           </div>
         </div>,
         document.body
