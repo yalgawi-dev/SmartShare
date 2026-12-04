@@ -227,6 +227,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               setIsLoaded(true);
             }
           });
+      } else {
+        // Instant 0ms Cold-Boot Hydration from cached profile (eliminates 1.5-4s AuthGuard blank spinner!).
+        // Firebase Auth + Firestore still verify & refresh authoritatively in the background right below;
+        // if the session was revoked or user blocked, onAuthStateChanged clears cache & locks immediately!
+        try {
+          const cachedRaw = window.localStorage.getItem('smartshare_cached_user_profile');
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw) as UserProfile;
+            if (cached?.id && cached.realName && (cached.phone || cached.email) && !cached.isBlocked) {
+              setUser(cached);
+              setIsLoaded(true);
+            }
+          }
+        } catch {}
       }
     }
 
@@ -491,6 +505,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else {
           authSettled = true;
           clearTimeout(bootWatchdog);
+          try {
+            if (typeof window !== 'undefined') window.localStorage.removeItem('smartshare_cached_user_profile');
+          } catch {}
+          setUser(null);
           setIsLoaded(true);
         }
       } catch (error) {
@@ -718,11 +736,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    // Complete device isolation: wipe local keys and guest tokens upon logout
+    // Complete device isolation: wipe local keys, guest tokens, and instant-boot caches upon logout
     if (typeof window !== 'undefined') {
       try {
         localStorage.removeItem('smartshare_keys');
         localStorage.removeItem('smartshare_guests');
+        localStorage.removeItem('smartshare_cached_user_profile');
+        localStorage.removeItem('smartshare_spaces_shell_v1');
+        if (user?.id) {
+          localStorage.removeItem(`smartshare_calendar_cache_v1_${user.id}`);
+        }
       } catch(e) {}
     }
     try {

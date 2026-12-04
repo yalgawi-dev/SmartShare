@@ -262,6 +262,82 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [guestSpaceCalendars, setGuestSpaceCalendars] = useState<SpaceCalendarGuestDoc[]>([]);
   const [guestDocsBySpaceId, setGuestDocsBySpaceId] = useState<Record<string, SpaceCalendarGuestDoc | null>>({});
 
+  // Instant 0ms Cold-Boot Calendar Paint Cache (eliminates empty-grid flash while Firestore connects!)
+  const calendarCacheKey = user?.id ? `smartshare_calendar_cache_v1_${user.id}` : null;
+  const calendarCacheHydratedForRef = React.useRef<string | null>(null);
+  const calendarLiveArrivedRef = React.useRef(false);
+
+  useEffect(() => {
+    if (!calendarCacheKey || typeof window === 'undefined') return;
+    if (calendarCacheHydratedForRef.current === calendarCacheKey) return;
+    calendarCacheHydratedForRef.current = calendarCacheKey;
+    try {
+      const raw = window.localStorage.getItem(calendarCacheKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      if (Array.isArray(parsed.standaloneLayers) && parsed.standaloneLayers.length > 0) {
+        setStandaloneLayers((prev) => (prev.length > 0 ? prev : parsed.standaloneLayers));
+      }
+      if (Array.isArray(parsed.personalEvents) && parsed.personalEvents.length > 0) {
+        setPersonalEvents((prev) => (prev.length > 0 ? prev : parsed.personalEvents));
+      }
+      if (parsed.eventsBySpaceId && typeof parsed.eventsBySpaceId === 'object') {
+        setEventsBySpaceId((prev) => (Object.keys(prev).length > 0 ? prev : parsed.eventsBySpaceId));
+      }
+      if (parsed.eventsByStandaloneLayerId && typeof parsed.eventsByStandaloneLayerId === 'object') {
+        setEventsByStandaloneLayerId((prev) => (Object.keys(prev).length > 0 ? prev : parsed.eventsByStandaloneLayerId));
+      }
+      if (parsed.configsBySpaceId && typeof parsed.configsBySpaceId === 'object') {
+        setConfigsBySpaceId((prev) => (Object.keys(prev).length > 0 ? prev : parsed.configsBySpaceId));
+      }
+      if (parsed.config && typeof parsed.config === 'object') {
+        setConfig((prev) => prev || parsed.config);
+      }
+      if (Array.isArray(parsed.swaps) && parsed.swaps.length > 0) {
+        setSwaps((prev) => (prev.length > 0 ? prev : parsed.swaps));
+      }
+      setLoaded(true);
+    } catch {}
+  }, [calendarCacheKey]);
+
+  // Debounced background writeback of compact Calendar snapshot after live Firestore data arrives
+  useEffect(() => {
+    if (!calendarCacheKey || typeof window === 'undefined' || !calendarLiveArrivedRef.current) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const trimMap = (m: Record<string, CalendarEventItem[]>) => {
+          const out: Record<string, CalendarEventItem[]> = {};
+          Object.keys(m).forEach((k) => {
+            if (Array.isArray(m[k])) out[k] = m[k].slice(0, 120);
+          });
+          return out;
+        };
+        const snapshot = {
+          ts: Date.now(),
+          standaloneLayers: standaloneLayers.slice(0, 20),
+          personalEvents: personalEvents.slice(0, 120),
+          eventsBySpaceId: trimMap(eventsBySpaceId),
+          eventsByStandaloneLayerId: trimMap(eventsByStandaloneLayerId),
+          configsBySpaceId,
+          config,
+          swaps: swaps.slice(0, 60),
+        };
+        window.localStorage.setItem(calendarCacheKey, JSON.stringify(snapshot));
+      } catch {}
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [
+    calendarCacheKey,
+    standaloneLayers,
+    personalEvents,
+    eventsBySpaceId,
+    eventsByStandaloneLayerId,
+    configsBySpaceId,
+    config,
+    swaps,
+  ]);
+
   // Explicit parenting host override (ONLY set when user actively opens a parenting modal for a specific parenting layer)
   const [manualHostId, setManualHostId] = useState<string | null>(null);
   // Completely decoupled Settings Sheet target (editing another layer's name/color NEVER alters calendar custody background!)
@@ -274,6 +350,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       return;
     }
     return subscribeUserCalendarLayers(user.id, (list) => {
+      calendarLiveArrivedRef.current = true;
       setStandaloneLayers(list);
       // Only auto-check standalone layers if the user hasn't saved a custom layer selection yet
       if (!space?.id && !hasSavedLayerPrefRef.current && list.length > 0) {
@@ -520,6 +597,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       return;
     }
     const unsubConfig = subscribeCalendarConfig(activeHostId, (cfg) => {
+      calendarLiveArrivedRef.current = true;
       setConfig(cfg);
       setLoaded(true);
     });
@@ -537,6 +615,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       const unsub = subscribeCalendarEvents(
         spId,
         (evList) => {
+          calendarLiveArrivedRef.current = true;
           setEventsBySpaceId((prev) => ({ ...prev, [spId]: evList }));
         },
         slidingDateRange
@@ -555,6 +634,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       const unsub = subscribeLayerCalendarEvents(
         layId,
         (evList) => {
+          calendarLiveArrivedRef.current = true;
           setEventsByStandaloneLayerId((prev) => ({ ...prev, [layId]: evList }));
         },
         slidingDateRange
@@ -574,7 +654,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
     const unsubPersonal = subscribePersonalCalendarEvents(
       user.id,
-      setPersonalEvents,
+      (list) => {
+        calendarLiveArrivedRef.current = true;
+        setPersonalEvents(list);
+      },
       slidingDateRange
     );
     return () => unsubPersonal();

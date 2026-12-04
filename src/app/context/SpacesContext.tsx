@@ -610,8 +610,8 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     }
     // Instant 0ms Home Screen Cold-Boot Hydration from lightweight shell cache (~8KB)
     // Eliminates the 4-8s blank spinner wait while the full live Firestore snapshot streams in!
+    let hydratedFromShell = false;
     if (spacesBaseRef.current.length === 0) {
-      let hydratedFromShell = false;
       try {
         const rawShell = typeof window !== 'undefined' ? window.localStorage.getItem('smartshare_spaces_shell_v1') : null;
         if (rawShell) {
@@ -627,9 +627,16 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       if (!hydratedFromShell) {
         setIsLoaded(false);
       }
+    } else {
+      hydratedFromShell = true;
     }
-    const spacesRef = collection(db, 'spaces');
-    const unsubscribeSpaces = onSnapshot(spacesRef, (snapshot) => {
+
+    let unsubscribeSpaces: (() => void) | null = null;
+    let isCancelled = false;
+    const startSpacesSnapshot = () => {
+      if (isCancelled) return;
+      const spacesRef = collection(db, 'spaces');
+      unsubscribeSpaces = onSnapshot(spacesRef, (snapshot) => {
       const globalAnnDoc = snapshot.docs.find(d => d.id === '__global_announcement__');
       if (globalAnnDoc) {
         setGlobalAnnouncement(globalAnnDoc.data() as GlobalAnnouncement);
@@ -861,6 +868,21 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
        } catch (e) {}
        setIsLoaded(true);
     });
+    };
+
+    // Express-lane Firestore priority for Calendar cold boot:
+    // On `/calendar` (or `myspace-calendar.vercel.app`), if lightweight space shells already hydrated at 0ms,
+    // defer the heavy full `spaces` collection download by 900ms so tiny Calendar queries get 100% exclusive
+    // WebChannel bandwidth first!
+    const isCalendarRoute =
+      pathname === '/calendar' ||
+      (typeof window !== 'undefined' && window.location.hostname.toLowerCase().includes('calendar'));
+    let deferTimer: ReturnType<typeof setTimeout> | null = null;
+    if (isCalendarRoute && hydratedFromShell) {
+      deferTimer = setTimeout(startSpacesSnapshot, 900);
+    } else {
+      startSpacesSnapshot();
+    }
 
     // Anti-hang boot watchdog: ONLY unlock with cached spaces if a non-empty cache actually exists.
     // Never falsely unlock with empty `[]` (which flashes "Welcome / 0 spaces" to existing users!).
@@ -885,8 +907,10 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     }, 10000);
 
     return () => {
+      isCancelled = true;
+      if (deferTimer) clearTimeout(deferTimer);
       clearTimeout(spacesBootWatchdog);
-      unsubscribeSpaces();
+      if (unsubscribeSpaces) unsubscribeSpaces();
       Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());
       mediaUnsubscribes.current = {};
     };

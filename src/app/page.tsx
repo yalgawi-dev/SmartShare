@@ -40,6 +40,15 @@ export default function Dashboard() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
+      const url = new URL(window.location.href);
+      const explicitHome = url.searchParams.get('home') === '1';
+      if (explicitHome) {
+        sessionStorage.setItem('smartshare_calendar_boot_done', '1');
+        sessionStorage.removeItem('smartshare_bypass_calendar_home');
+        url.searchParams.delete('home');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        return;
+      }
       const startInCal = localStorage.getItem('smartshare_start_in_calendar') === '1';
       const alreadyBooted = sessionStorage.getItem('smartshare_calendar_boot_done') === '1';
       const bypass = sessionStorage.getItem('smartshare_bypass_calendar_home') === '1';

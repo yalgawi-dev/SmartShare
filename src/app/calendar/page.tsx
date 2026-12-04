@@ -30,6 +30,27 @@ export default function StandaloneCalendarPage() {
   const [promptWaitElapsed, setPromptWaitElapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [stripDismissed, setStripDismissed] = useState(false);
+  const [navigatingToMain, setNavigatingToMain] = useState(false);
+
+  const handleGoToMainApp = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    if (typeof window === 'undefined') return;
+    setNavigatingToMain(true);
+    const mainHomeUrl = `${MAIN_APP_ORIGIN}/?home=1`;
+    // On Android installed standalone `יומן MySpace` PWA:
+    // Use Android Intent with browser fallback so Android switches straight into the installed
+    // MySpace WebAPK instead of spawning a confusing extra Chrome Custom Tab overlay on top!
+    if (deviceOs === 'android' && isStandaloneMode && !isSetupIntent) {
+      const bare = mainHomeUrl.replace(/^https?:\/\//, '');
+      const fallback = encodeURIComponent(mainHomeUrl);
+      window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallback};end`;
+      window.setTimeout(() => setNavigatingToMain(false), 1800);
+      return;
+    }
+    // In browser (opened from a link), iOS, or Desktop: replace the current tab cleanly
+    // so zero duplicate screen/tab is left open behind MySpace!
+    window.location.replace(mainHomeUrl);
+  };
 
   useEffect(() => {
     const onModeChange = (e: Event) => {
@@ -449,7 +470,8 @@ export default function StandaloneCalendarPage() {
         <div style={{ display: 'flex', flex: 1, justifyContent: 'space-evenly', alignItems: 'center' }}>
           {isCalendarOrigin ? (
             <a
-              href={MAIN_APP_ORIGIN}
+              href={`${MAIN_APP_ORIGIN}/?home=1`}
+              onClick={handleGoToMainApp}
               style={{
                 textDecoration: 'none',
                 padding: '0.4rem 0.25rem',
@@ -458,11 +480,16 @@ export default function StandaloneCalendarPage() {
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: '0.15rem',
-                color: '#475569',
+                color: navigatingToMain ? '#4f46e5' : '#475569',
+                opacity: navigatingToMain ? 0.72 : 1,
+                transform: navigatingToMain ? 'scale(0.95)' : 'scale(1)',
+                transition: 'transform 0.12s ease, opacity 0.12s ease',
               }}
             >
-              <span style={{ fontSize: '1.2rem' }}>🏠</span>
-              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>MySpace</span>
+              <span style={{ fontSize: '1.2rem' }}>{navigatingToMain ? '⏳' : '🏠'}</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>
+                {navigatingToMain ? 'עובר...' : 'MySpace'}
+              </span>
             </a>
           ) : (
             <Link
