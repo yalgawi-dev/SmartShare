@@ -200,6 +200,31 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
         </div>
 
         <form onSubmit={handleSubmit} style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          {/* Privacy Reminder when Space already has active partners */}
+          {(() => {
+            const otherPartners = extractSpaceShareMembers(space, currentUser).filter(
+              (m) => !m.isCreator && m.userId !== userId
+            );
+            if (otherPartners.length === 0) return null;
+            return (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '10px',
+                  padding: '0.5rem 0.7rem',
+                  fontSize: '0.72rem',
+                  color: '#92400e',
+                  lineHeight: 1.45,
+                  fontWeight: 700,
+                }}
+              >
+                🛡️ כרטיסייה זו תהיה גלויה לכל שותפי המרחב (
+                {otherPartners.map((p) => p.name).join(', ')}). לנכס עם שותפים אחרים — מומלץ לפתוח מרחב נפרד.
+              </div>
+            );
+          })()}
+
           {/* 1. Profile Picker (3 clean cards) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
             {[

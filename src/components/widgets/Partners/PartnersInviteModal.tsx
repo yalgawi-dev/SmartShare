@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import Link from 'next/link';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { createPortal } from 'react-dom';
@@ -531,6 +532,55 @@ export function PartnersInviteModal({
                 </button>
               </div>
             </div>
+
+            {/* Partnership Privacy Guardrail — prevents accidentally mixing unrelated partners in one Space! */}
+            {validMembers.length > 0 && (
+              <div
+                dir="rtl"
+                style={{
+                  background: '#fffbeb',
+                  border: '1.5px solid #fcd34d',
+                  borderRadius: '14px',
+                  padding: '0.75rem 0.9rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                }}
+              >
+                <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#92400e', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <span>🛡️</span>
+                  <span>שים לב לפרטיות השותפים במרחב</span>
+                </div>
+                <div style={{ fontSize: '0.76rem', color: '#78350f', lineHeight: 1.5 }}>
+                  כל שותף שתזמין לכאן יראה את כל הנכסים, המסמכים והשותפים שכבר נמצאים במרחב (
+                  <strong>
+                    {validMembers
+                      .slice(0, 3)
+                      .map((m: any) => m.name || 'שותף')
+                      .join(', ')}
+                    {validMembers.length > 3 ? ` ועוד ${validMembers.length - 3}` : ''}
+                  </strong>
+                  ). אם אין ביניהם קשר עסקי — פתח מרחב נפרד לשותפות החדשה!
+                </div>
+                <Link
+                  href="/space/new"
+                  onClick={onClose}
+                  style={{
+                    alignSelf: 'flex-start',
+                    textDecoration: 'none',
+                    background: '#ffffff',
+                    border: '1px solid #f59e0b',
+                    color: '#92400e',
+                    borderRadius: '9px',
+                    padding: '0.35rem 0.75rem',
+                    fontSize: '0.75rem',
+                    fontWeight: 900,
+                  }}
+                >
+                  ➕ פתח מרחב נפרד לשותפות חדשה
+                </Link>
+              </div>
+            )}
 
             {/* Scoped Area Selector (All Space vs Specific Folder) */}
             {availableFolders.length > 0 && (

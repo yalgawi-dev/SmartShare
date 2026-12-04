@@ -162,6 +162,9 @@ function CreateSpaceContent() {
             onChange={(e) => setSpaceName(e.target.value)}
               onFocus={(e) => { const t = e.target; setTimeout(() => t.select(), 50); }}
           />
+          <p style={{ margin: '0.45rem 0 0 0', fontSize: '0.78rem', color: 'var(--text-secondary, #64748b)', lineHeight: 1.45 }}>
+            💡 <strong>טיפ לפרטיות:</strong> תן שם כללי לשותפות (למשל <em>&quot;נכסים — יהודה והילי&quot;</em> או <em>&quot;שכירות נכסים&quot;</em>), ופתח מרחב נפרד לכל קבוצת שותפים שונה כדי שלא יראו אחד את השני.
+          </p>
         </div>
 
         {template?.id === 'custom' && (
