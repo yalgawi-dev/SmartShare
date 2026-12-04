@@ -889,10 +889,15 @@ const [isMounted, setIsMounted] = useState(false);
     if (!isContractLedgersEnabled || !contractLedgersLoaded) return orphans;
     const liveLedgerIds = new Set(liveNonTrashedLedgers.map((l) => l.id));
     const livePaymentIds = new Set<string>();
-    liveNonTrashedLedgers.forEach((l) => (l.payments || []).forEach((p) => livePaymentIds.add(p.id)));
+    liveNonTrashedLedgers.forEach((l) => {
+      (l.payments || []).forEach((p) => livePaymentIds.add(p.id));
+      (l.expenses || []).forEach((ex) => livePaymentIds.add(ex.id));
+    });
     (space.invoices || []).forEach((inv: any) => {
       if (!inv || inv.isActive === false) return;
       if (inv.linkedContractLedgerId && !liveLedgerIds.has(inv.linkedContractLedgerId)) {
+        orphans.add(inv.id);
+      } else if (inv.linkedContractExpenseId && !livePaymentIds.has(inv.linkedContractExpenseId)) {
         orphans.add(inv.id);
       } else if (inv.linkedContractPaymentId && !livePaymentIds.has(inv.linkedContractPaymentId)) {
         orphans.add(inv.id);
@@ -1095,6 +1100,7 @@ const [isMounted, setIsMounted] = useState(false);
                   type: payload.type,
                   linkedContractLedgerId: payload.linkedContractLedgerId,
                   linkedContractPaymentId: payload.linkedContractPaymentId,
+                  ...(payload.linkedContractExpenseId ? { linkedContractExpenseId: payload.linkedContractExpenseId } : {}),
                 };
                 addInvoice(space.id, newInv);
                 recordTelemetryAction('invoiceCreate');
@@ -1111,8 +1117,18 @@ const [isMounted, setIsMounted] = useState(false);
                   partnerShares && Object.keys(partnerShares).length > 0
                     ? partnerShares
                     : calculateCurrentSharesSnapshot(space);
+                const targetLedger = liveContractLedgers.find((l) => l.id === ledgerId);
+                const payerOnlyExpIds = new Set(
+                  (targetLedger?.expenses || [])
+                    .filter((ex) => ex.shareMode === 'payer_only')
+                    .map((ex) => ex.id)
+                );
                 (space.invoices || [])
-                  .filter((inv: any) => inv?.linkedContractLedgerId === ledgerId && inv?.isActive !== false)
+                  .filter((inv: any) => {
+                    if (inv?.linkedContractLedgerId !== ledgerId || inv?.isActive === false) return false;
+                    if (inv?.linkedContractExpenseId && payerOnlyExpIds.has(inv.linkedContractExpenseId)) return false;
+                    return true;
+                  })
                   .forEach((inv: any) => {
                     updateInvoice(space.id, inv.id, { sharesSnapshot: nextSnap });
                   });
@@ -1120,6 +1136,7 @@ const [isMounted, setIsMounted] = useState(false);
               onDeleteContractInvoices={(filter) => {
                 const toDisable = (space.invoices || []).filter((inv: any) => {
                   if (filter.paymentId && inv?.linkedContractPaymentId === filter.paymentId) return true;
+                  if (filter.expenseId && inv?.linkedContractExpenseId === filter.expenseId) return true;
                   if (filter.ledgerId && inv?.linkedContractLedgerId === filter.ledgerId) return true;
                   return false;
                 });
@@ -1129,10 +1146,14 @@ const [isMounted, setIsMounted] = useState(false);
               }}
               onRestoreContractInvoices={(ledgerId) => {
                 const targetLedger = liveContractLedgers.find((l) => l.id === ledgerId);
-                const validPayIds = new Set((targetLedger?.payments || []).map((p) => p.id));
+                const validIds = new Set<string>([
+                  ...(targetLedger?.payments || []).map((p) => p.id),
+                  ...(targetLedger?.expenses || []).map((ex) => ex.id),
+                ]);
                 const toRestore = (space.invoices || []).filter((inv: any) => {
                   if (!inv || inv.linkedContractLedgerId !== ledgerId || inv.isActive !== false) return false;
-                  if (inv.linkedContractPaymentId && validPayIds.size > 0 && !validPayIds.has(inv.linkedContractPaymentId)) {
+                  const refId = inv.linkedContractExpenseId || inv.linkedContractPaymentId;
+                  if (refId && validIds.size > 0 && !validIds.has(refId)) {
                     return false;
                   }
                   return true;

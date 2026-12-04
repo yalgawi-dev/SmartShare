@@ -31,7 +31,18 @@ import type {
   ContractMilestone,
   ContractPaymentMethod,
   ContractPaymentRecord,
+  ContractPropertyExpense,
+  ContractPropertyExpenseCategory,
 } from '@/types/contractLedger';
+
+export const PROPERTY_EXPENSE_CATEGORY_LABELS: Record<ContractPropertyExpenseCategory, string> = {
+  repair: '🔧 תיקון ותחזוקה',
+  insurance: '🛡️ ביטוח מבנה',
+  management: '🏢 ניהול ותיווך',
+  legal: '⚖️ עו״ד ורו״ח',
+  equipment: '🛋️ ציוד וריהוט',
+  other: '🧾 הוצאה אחרת',
+};
 
 export const TRASH_RETENTION_DAYS = 30;
 const autoPurgedLedgerIds = new Set<string>();
@@ -73,6 +84,7 @@ export function subscribeSpaceContractLedgers(
           milestones: Array.isArray(raw.milestones) ? raw.milestones : [],
           claims: Array.isArray(raw.claims) ? raw.claims : [],
           payments: Array.isArray(raw.payments) ? raw.payments : [],
+          expenses: Array.isArray(raw.expenses) ? raw.expenses : [],
         };
         // Auto-purge expired Trash ledgers (past 30-day retention window)
         if (item.deletedAt && item.purgeAt) {
@@ -219,6 +231,7 @@ export function subscribeSingleContractLedger(
         milestones: Array.isArray(raw.milestones) ? raw.milestones : [],
         claims: Array.isArray(raw.claims) ? raw.claims : [],
         payments: Array.isArray(raw.payments) ? raw.payments : [],
+        expenses: Array.isArray(raw.expenses) ? raw.expenses : [],
       });
     },
     () => onUpdate(null)
@@ -502,6 +515,9 @@ export async function cancelContractLedgerDeletionRequest(spaceId: string, ledge
 export function computeLedgerTotals(ledger: ContractLedger) {
   const totalContract = (Number(ledger.contractAmount) || 0) + (Number(ledger.extrasAmount) || 0);
   const totalPaid = (ledger.payments || []).reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+  const totalExpenses = (ledger.expenses || []).reduce((acc, ex) => acc + (Number(ex.amount) || 0), 0);
+  const expensesCount = (ledger.expenses || []).length;
+  const netProfit = ledger.direction === 'income' ? totalPaid - totalExpenses : totalPaid;
   const remaining = Math.max(0, totalContract - totalPaid);
   const overBudget = totalContract > 0 && totalPaid > totalContract ? totalPaid - totalContract : 0;
   const percentPaid = totalContract > 0 ? Math.min(100, Math.round((totalPaid / totalContract) * 100)) : 0;
@@ -514,6 +530,9 @@ export function computeLedgerTotals(ledger: ContractLedger) {
   return {
     totalContract,
     totalPaid,
+    totalExpenses,
+    expensesCount,
+    netProfit,
     remaining,
     overBudget,
     percentPaid,
@@ -941,6 +960,120 @@ export async function deleteContractPayment(
     claims: nextClaims,
     milestones: nextMilestones,
   });
+}
+
+/**
+ * Records a maintenance / repair / tax-deductible expense directly on a property/income ContractLedger.
+ * Respects per-card `partnerShares` (or 100% payer-only override) and rolls up into Main Partner Settlement!
+ */
+export async function recordContractPropertyExpense(params: {
+  spaceId: string;
+  ledger: ContractLedger;
+  title: string;
+  supplier?: string;
+  category: ContractPropertyExpenseCategory;
+  amount: number;
+  date: string;
+  payerId: string;
+  payerName: string;
+  actorId: string;
+  shareMode: 'card_shares' | 'payer_only';
+  attachmentUrl?: string;
+  note?: string;
+  isTaxDeductible?: boolean;
+  onRollupToMainFinance?: (invoicePayload: {
+    amount: number;
+    supplier: string;
+    payerId: string;
+    payerName: string;
+    date: string;
+    category: string;
+    note: string;
+    attachmentUrl?: string;
+    type: 'expense' | 'income';
+    isNoVat?: boolean;
+    sharesSnapshot?: Record<string, number>;
+    linkedContractLedgerId: string;
+    linkedContractPaymentId: string;
+    linkedContractExpenseId?: string;
+  }) => Promise<string | void> | string | void;
+}): Promise<ContractPropertyExpense> {
+  const { spaceId, ledger } = params;
+  const expenseId = `cexp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const now = new Date().toISOString();
+
+  const effectiveShares: Record<string, number> | undefined =
+    params.shareMode === 'payer_only'
+      ? { [params.payerId]: 100 }
+      : ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0
+        ? ledger.partnerShares
+        : undefined;
+
+  let rolledUpInvoiceId: string | undefined = undefined;
+  if (ledger.syncToMainFinance && params.onRollupToMainFinance) {
+    const catLabel = PROPERTY_EXPENSE_CATEGORY_LABELS[params.category] || 'תחזוקת נכס';
+    const noteParts = [
+      `נכס/כרטיסייה: ${ledger.title}`,
+      params.shareMode === 'payer_only' ? 'הוצאה פרטית (100% על המשלם)' : undefined,
+      params.note?.trim() || undefined,
+    ].filter(Boolean);
+
+    const resId = await params.onRollupToMainFinance({
+      amount: Number(params.amount),
+      supplier: params.supplier?.trim()
+        ? `${params.title.trim()} (${params.supplier.trim()})`
+        : `${params.title.trim()} — ${ledger.title}`,
+      payerId: params.payerId,
+      payerName: params.payerName,
+      date: params.date,
+      category: catLabel.replace(/^[^\p{L}\p{N}]+\s*/u, ''),
+      note: noteParts.join(' • '),
+      attachmentUrl: params.attachmentUrl,
+      type: 'expense',
+      isNoVat: false,
+      ...(effectiveShares ? { sharesSnapshot: effectiveShares } : {}),
+      linkedContractLedgerId: ledger.id,
+      linkedContractPaymentId: expenseId,
+      linkedContractExpenseId: expenseId,
+    });
+    if (typeof resId === 'string' && resId) {
+      rolledUpInvoiceId = resId;
+    }
+  }
+
+  const expense: ContractPropertyExpense = {
+    id: expenseId,
+    title: params.title.trim(),
+    ...(params.supplier?.trim() ? { supplier: params.supplier.trim() } : {}),
+    category: params.category,
+    amount: Number(params.amount),
+    date: params.date,
+    payerId: params.payerId,
+    payerName: params.payerName,
+    shareMode: params.shareMode,
+    ...(effectiveShares ? { sharesSnapshot: effectiveShares } : {}),
+    ...(params.attachmentUrl ? { attachmentUrl: params.attachmentUrl } : {}),
+    ...(params.note?.trim() ? { note: params.note.trim() } : {}),
+    isTaxDeductible: params.isTaxDeductible !== false,
+    ...(rolledUpInvoiceId ? { rolledUpInvoiceId } : {}),
+    createdBy: params.actorId,
+    createdAt: now,
+  };
+
+  await updateContractLedger(spaceId, ledger.id, {
+    expenses: [expense, ...(ledger.expenses || [])],
+  });
+
+  return expense;
+}
+
+export async function deleteContractPropertyExpense(
+  spaceId: string,
+  ledger: ContractLedger,
+  expenseId: string
+): Promise<void> {
+  const nextExpenses = (ledger.expenses || []).filter((ex) => ex.id !== expenseId);
+  await updateContractLedger(spaceId, ledger.id, { expenses: nextExpenses });
 }
 
 /**

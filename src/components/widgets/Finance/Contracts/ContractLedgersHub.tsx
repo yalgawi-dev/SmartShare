@@ -15,6 +15,7 @@ import {
 import type { ContractLedger, ContractLedgerProfile } from '@/types/contractLedger';
 import { CreateContractLedgerModal } from './CreateContractLedgerModal';
 import { ContractLedgerDetailModal } from './ContractLedgerDetailModal';
+import { ContractAnnualTaxReportModal } from './ContractAnnualTaxReportModal';
 
 interface ContractLedgersHubProps {
   space: any;
@@ -33,10 +34,11 @@ interface ContractLedgersHubProps {
     sharesSnapshot?: Record<string, number>;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
+    linkedContractExpenseId?: string;
   }) => Promise<string | void> | string | void;
   onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
   onSyncContractLedgerShares?: (ledgerId: string, partnerShares?: Record<string, number>) => void;
-  onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
+  onDeleteContractInvoices?: (filter: { paymentId?: string; expenseId?: string; ledgerId?: string }) => void;
   onRestoreContractInvoices?: (ledgerId: string) => void;
 }
 
@@ -56,6 +58,7 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   const [deepLinkTab, setDeepLinkTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities' | undefined>(undefined);
   const [showArchiveSection, setShowArchiveSection] = useState(false);
   const [showTrashSection, setShowTrashSection] = useState(false);
+  const [showTaxReportModal, setShowTaxReportModal] = useState(false);
   const [confirmPurgeId, setConfirmPurgeId] = useState<string | null>(null);
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const deepLinkConsumedRef = React.useRef(false);
@@ -100,17 +103,27 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
     [activeLedgers, profileFilter]
   );
 
+  const hasAnyIncomeLedger = useMemo(
+    () => ledgers.some((l) => !l.deletedAt && l.direction === 'income'),
+    [ledgers]
+  );
+
   const macroSummary = useMemo(() => {
     let totalExpensesPaid = 0;
     let totalIncomeReceived = 0;
+    let totalPropertyExpenses = 0;
     let totalOpenClaims = 0;
     activeLedgers.forEach((l) => {
       const t = computeLedgerTotals(l);
-      if (l.direction === 'income') totalIncomeReceived += t.totalPaid;
-      else totalExpensesPaid += t.totalPaid;
+      if (l.direction === 'income') {
+        totalIncomeReceived += t.totalPaid;
+        totalPropertyExpenses += t.totalExpenses;
+      } else {
+        totalExpensesPaid += t.totalPaid;
+      }
       totalOpenClaims += t.openClaimsCount;
     });
-    return { totalExpensesPaid, totalIncomeReceived, totalOpenClaims };
+    return { totalExpensesPaid, totalIncomeReceived, totalPropertyExpenses, totalOpenClaims };
   }, [activeLedgers]);
 
   return (
@@ -136,6 +149,9 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
           {macroSummary.totalIncomeReceived > 0 && (
             <span style={{ color: '#059669' }}>💰 {macroSummary.totalIncomeReceived.toLocaleString('he-IL')} ₪</span>
           )}
+          {macroSummary.totalPropertyExpenses > 0 && (
+            <span style={{ color: '#be123c' }}>🔧 {macroSummary.totalPropertyExpenses.toLocaleString('he-IL')} ₪</span>
+          )}
           {macroSummary.totalExpensesPaid === 0 && macroSummary.totalIncomeReceived === 0 && (
             <span style={{ color: '#475569' }}>📋 {activeLedgers.length} כרטיסיות פעילות</span>
           )}
@@ -145,23 +161,44 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          style={{
-            border: 'none',
-            borderRadius: '9px',
-            padding: '0.38rem 0.72rem',
-            background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-            color: '#ffffff',
-            fontSize: '0.75rem',
-            fontWeight: 900,
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          ➕ כרטיסייה חדשה
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+          {hasAnyIncomeLedger && (
+            <button
+              type="button"
+              onClick={() => setShowTaxReportModal(true)}
+              style={{
+                border: '1px solid #cbd5e1',
+                borderRadius: '9px',
+                padding: '0.36rem 0.62rem',
+                background: '#ffffff',
+                color: '#0f172a',
+                fontSize: '0.73rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              📑 דוח מס שנתי
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            style={{
+              border: 'none',
+              borderRadius: '9px',
+              padding: '0.38rem 0.72rem',
+              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+              color: '#ffffff',
+              fontSize: '0.75rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            ➕ כרטיסייה חדשה
+          </button>
+        </div>
       </div>
 
       {/* Filter Pills */}
@@ -319,6 +356,26 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
                       : `${led.payments.length} תשלומים`}
                   </span>
                 </div>
+                {led.direction === 'income' && t.totalExpenses > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontSize: '0.71rem',
+                      fontWeight: 800,
+                      paddingTop: '0.25rem',
+                      borderTop: '1px dashed #e2e8f0',
+                    }}
+                  >
+                    <span style={{ color: '#be123c' }}>
+                      🔧 הוצאות נכס: {t.totalExpenses.toLocaleString('he-IL')} ₪ ({t.expensesCount})
+                    </span>
+                    <span style={{ color: t.netProfit >= 0 ? '#0f172a' : '#dc2626' }}>
+                      📊 נטו: {t.netProfit.toLocaleString('he-IL')} ₪
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -563,6 +620,15 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {showTaxReportModal && (
+        <ContractAnnualTaxReportModal
+          space={space}
+          ledgers={ledgers}
+          currentUser={currentUser}
+          onClose={() => setShowTaxReportModal(false)}
+        />
       )}
 
       {showCreateModal && (

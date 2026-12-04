@@ -10,6 +10,38 @@ export type ContractLedgerProfile = 'vendor' | 'client' | 'rental';
 export type ContractLedgerDirection = 'expense' | 'income';
 export type ContractPaymentMethod = 'transfer' | 'cash' | 'check' | 'bit' | 'credit';
 export type UtilityBillType = 'arnona' | 'electricity' | 'water' | 'vaad' | 'gas' | 'other';
+export type ContractPropertyExpenseCategory =
+  | 'repair'
+  | 'insurance'
+  | 'management'
+  | 'legal'
+  | 'equipment'
+  | 'other';
+
+/**
+ * Property / Contract maintenance & deductible expense (e.g. plumber, AC repair, insurance)
+ * recorded directly inside an income/rental ContractLedger for accurate Net & Annual Tax Reporting.
+ * Respects per-card `partnerShares` (or single-partner 100% override) and rolls up to Main Finance.
+ */
+export interface ContractPropertyExpense {
+  id: string;
+  title: string;
+  supplier?: string;
+  category: ContractPropertyExpenseCategory;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  payerId: string;
+  payerName: string;
+  /** 'card_shares' uses ledger.partnerShares (or Space default); 'payer_only' assigns 100% to payerId */
+  shareMode?: 'card_shares' | 'payer_only';
+  sharesSnapshot?: Record<string, number>;
+  attachmentUrl?: string;
+  note?: string;
+  isTaxDeductible?: boolean;
+  rolledUpInvoiceId?: string;
+  createdBy: string;
+  createdAt: string;
+}
 
 export interface ContractAttachmentItem {
   id: string;
@@ -124,6 +156,8 @@ export interface ContractLedger {
   milestones: ContractMilestone[];
   claims: ContractInvoiceClaim[];
   payments: ContractPaymentRecord[];
+  /** Maintenance / repair / tax-deductible expenses directly tied to this property/contract */
+  expenses?: ContractPropertyExpense[];
   /** Dedicated invite code for isolated Counterparty View (`/contract/[inviteCode]`) */
   inviteCode: string;
   /** Timestamp when the external counterparty actually opened/connected via their invite link */

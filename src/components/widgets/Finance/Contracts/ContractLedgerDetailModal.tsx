@@ -12,9 +12,11 @@ import {
   cancelContractLedgerDeletionRequest,
   computeLedgerTotals,
   deleteContractPayment,
+  deleteContractPropertyExpense,
   ensureContractInviteRecord,
   findCrossLedgerDuplicate,
   logMilestoneRemindersToCalendar,
+  PROPERTY_EXPENSE_CATEGORY_LABELS,
   recordContractPayment,
   respondToContractLedgerDeletion,
   unarchiveContractLedger,
@@ -33,6 +35,7 @@ import {
   extractSpaceShareMembers,
 } from './ContractPartnerSharesEditor';
 import { ContractDeleteModal } from './ContractDeleteModal';
+import { ContractPropertyExpenseForm } from './ContractPropertyExpenseForm';
 
 interface ContractLedgerDetailModalProps {
   space: any;
@@ -53,10 +56,11 @@ interface ContractLedgerDetailModalProps {
     sharesSnapshot?: Record<string, number>;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
+    linkedContractExpenseId?: string;
   }) => Promise<string | void> | string | void;
   onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
   onSyncContractLedgerShares?: (ledgerId: string, partnerShares?: Record<string, number>) => void;
-  onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
+  onDeleteContractInvoices?: (filter: { paymentId?: string; expenseId?: string; ledgerId?: string }) => void;
   initialTab?: 'payments' | 'milestones' | 'docs' | 'utilities';
   onClose: () => void;
 }
@@ -95,6 +99,9 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [respondingDel, setRespondingDel] = useState(false);
+  const [showAddPropertyExpense, setShowAddPropertyExpense] = useState(false);
+  const [paymentsSubFilter, setPaymentsSubFilter] = useState<'all' | 'income' | 'expenses'>('all');
+  const [confirmDeleteExpId, setConfirmDeleteExpId] = useState<string | null>(null);
 
   // Per-Card Partner Ownership Shares Editor (retroactive & live-synced to Parent Settlement!)
   const [showSharesPanel, setShowSharesPanel] = useState(false);
@@ -719,7 +726,43 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
               </button>
             </div>
 
-            {/* Balance Strip */}
+            {/* Balance Strip (Calm 3-KPI Big-Tech Layout) */}
+            {ledger.direction === 'income' && totals.totalExpenses > 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
+                <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #a7f3d0' }}>
+                  <div style={{ fontSize: '0.66rem', color: '#065f46', fontWeight: 700 }}>💰 הכנסות שנגבו</div>
+                  <div dir="ltr" style={{ fontSize: '0.92rem', fontWeight: 900, color: '#059669' }}>
+                    {totals.totalPaid.toLocaleString('he-IL')} ₪
+                  </div>
+                  <div style={{ fontSize: '0.64rem', color: '#64748b', fontWeight: 700 }}>
+                    {totals.totalContract > 0 ? `${totals.percentPaid}% מההסכם` : `${ledger.payments.length} תשלומים`}
+                  </div>
+                </div>
+                <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #fecdd3' }}>
+                  <div style={{ fontSize: '0.66rem', color: '#9f1239', fontWeight: 700 }}>🔧 הוצאות נכס</div>
+                  <div dir="ltr" style={{ fontSize: '0.92rem', fontWeight: 900, color: '#be123c' }}>
+                    {totals.totalExpenses.toLocaleString('he-IL')} ₪
+                  </div>
+                  <div style={{ fontSize: '0.64rem', color: '#64748b', fontWeight: 700 }}>
+                    {totals.expensesCount} קבלות/תיקונים
+                  </div>
+                </div>
+                <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #cbd5e1' }}>
+                  <div style={{ fontSize: '0.66rem', color: '#334155', fontWeight: 700 }}>📊 רווח נטו</div>
+                  <div
+                    dir="ltr"
+                    style={{
+                      fontSize: '0.92rem',
+                      fontWeight: 900,
+                      color: totals.netProfit >= 0 ? '#0f172a' : '#dc2626',
+                    }}
+                  >
+                    {totals.netProfit.toLocaleString('he-IL')} ₪
+                  </div>
+                  <div style={{ fontSize: '0.64rem', color: '#64748b', fontWeight: 700 }}>הכנסות פחות הוצאות</div>
+                </div>
+              </div>
+            ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
               <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
                 <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>סה״כ הסכם</div>
@@ -757,6 +800,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 )}
               </div>
             </div>
+            )}
 
             {/* Progress Bar + Quick View Pills for Signed Contract & Move-In Video */}
             <div style={{ height: '8px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
@@ -1067,6 +1111,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     onClick={() => {
                       setShowAddPayment((v) => !v);
                       setShowAddClaim(false);
+                      setShowAddPropertyExpense(false);
                       setPayClaimId(undefined);
                       setPayMilestoneId(undefined);
                     }}
@@ -1081,28 +1126,88 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       cursor: 'pointer',
                     }}
                   >
-                    {ledger.direction === 'income' ? '💰 + תעד קבלת תשלום' : '✅ + תעד תשלום בפועל'}
+                    {ledger.direction === 'income' ? '💰 + תעד הכנסה / תשלום' : '✅ + תעד תשלום בפועל'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAddClaim((v) => !v);
-                      setShowAddPayment(false);
-                    }}
-                    style={{
-                      padding: '0.55rem',
-                      borderRadius: '11px',
-                      border: '1.5px solid #f59e0b',
-                      background: '#fffbeb',
-                      color: '#92400e',
-                      fontSize: '0.79rem',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {ledger.profile === 'rental' ? '➕ חיוב נוסף / תיקון' : '⏳ + דרישת תשלום / חשבונית'}
-                  </button>
+                  {ledger.direction === 'income' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAddPropertyExpense((v) => !v);
+                        setShowAddPayment(false);
+                        setShowAddClaim(false);
+                      }}
+                      style={{
+                        padding: '0.55rem',
+                        borderRadius: '11px',
+                        border: '1.5px solid #fda4af',
+                        background: '#fff1f2',
+                        color: '#9f1239',
+                        fontSize: '0.79rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🔧 + הוצאה על הנכס
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAddClaim((v) => !v);
+                        setShowAddPayment(false);
+                      }}
+                      style={{
+                        padding: '0.55rem',
+                        borderRadius: '11px',
+                        border: '1.5px solid #f59e0b',
+                        background: '#fffbeb',
+                        color: '#92400e',
+                        fontSize: '0.79rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ⏳ + דרישת תשלום / חשבונית
+                    </button>
+                  )}
                 </div>
+
+                {ledger.direction === 'income' && !showAddClaim && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAddClaim(true);
+                        setShowAddPayment(false);
+                        setShowAddPropertyExpense(false);
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#b45309',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        padding: '0 2px',
+                      }}
+                    >
+                      + הוסף דרישת תשלום פתוחה (טרם שולמה)
+                    </button>
+                  </div>
+                )}
+
+                {showAddPropertyExpense && (
+                  <ContractPropertyExpenseForm
+                    space={space}
+                    ledger={ledger}
+                    currentUser={currentUser}
+                    activeMembers={activeMembers}
+                    uploadBinaryAttachment={uploadBinaryAttachment}
+                    onRollupToMainFinance={onRollupToMainFinance}
+                    onSaved={(msg) => flash(msg)}
+                    onClose={() => setShowAddPropertyExpense(false)}
+                  />
+                )}
 
                 {/* Inline Add Claim Form */}
                 {showAddClaim && (
@@ -1407,7 +1512,134 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   </div>
                 )}
 
+                {/* Clean Sub-Filter when Property Expenses exist */}
+                {(ledger.expenses || []).length > 0 && (
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'all' as const, label: `הכל (${ledger.payments.length + (ledger.expenses || []).length})` },
+                      { id: 'income' as const, label: `💰 הכנסות (${ledger.payments.length})` },
+                      { id: 'expenses' as const, label: `🔧 הוצאות נכס (${(ledger.expenses || []).length})` },
+                    ].map((f) => {
+                      const active = paymentsSubFilter === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setPaymentsSubFilter(f.id)}
+                          style={{
+                            border: active ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+                            background: active ? '#0f172a' : '#ffffff',
+                            color: active ? '#ffffff' : '#475569',
+                            borderRadius: '999px',
+                            padding: '3px 10px',
+                            fontSize: '0.71rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {f.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Property Maintenance & Deductible Expenses List */}
+                {(ledger.expenses || []).length > 0 && paymentsSubFilter !== 'income' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#9f1239' }}>
+                      🔧 הוצאות תחזוקה ותיקונים על הנכס ({(ledger.expenses || []).length}):
+                    </div>
+                    {(ledger.expenses || []).map((ex) => {
+                      const confirming = confirmDeleteExpId === ex.id;
+                      return (
+                        <div
+                          key={ex.id}
+                          style={{
+                            background: '#fff1f2',
+                            border: '1px solid #fecdd3',
+                            borderRadius: '11px',
+                            padding: '0.6rem 0.75rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.3rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                            <div>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>
+                                {PROPERTY_EXPENSE_CATEGORY_LABELS[ex.category] || '🔧'} • {ex.title}
+                              </div>
+                              <div style={{ fontSize: '0.71rem', color: '#475569', fontWeight: 700 }}>
+                                {ex.date} • שולם ע״י {ex.payerName}
+                                {ex.supplier ? ` • ${ex.supplier}` : ''}
+                              </div>
+                            </div>
+                            <div dir="ltr" style={{ fontSize: '0.88rem', fontWeight: 900, color: '#be123c', whiteSpace: 'nowrap' }}>
+                              -{Number(ex.amount).toLocaleString('he-IL')} ₪
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: '0.67rem', fontWeight: 800, background: '#ffffff', color: '#334155', padding: '1px 7px', borderRadius: '999px', border: '1px solid #fecdd3' }}>
+                                {ex.shareMode === 'payer_only' ? '👤 100% על המשלם' : '⚖️ לפי אחוזי הכרטיסייה'}
+                              </span>
+                              {ex.isTaxDeductible !== false && (
+                                <span style={{ fontSize: '0.67rem', fontWeight: 800, background: '#ecfdf5', color: '#065f46', padding: '1px 7px', borderRadius: '999px' }}>
+                                  📑 מוכר למס
+                                </span>
+                              )}
+                              {ex.attachmentUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setViewerDoc({ url: ex.attachmentUrl!, title: `קבלה — ${ex.title}` })}
+                                  style={{ border: 'none', background: 'transparent', padding: 0, fontSize: '0.7rem', color: '#2563eb', fontWeight: 800, cursor: 'pointer' }}
+                                >
+                                  📎 צפה בקבלה
+                                </button>
+                              )}
+                            </div>
+                            {confirming ? (
+                              <div style={{ display: 'flex', gap: '0.25rem' }}>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    onDeleteContractInvoices?.({ expenseId: ex.id, paymentId: ex.id });
+                                    await deleteContractPropertyExpense(space.id, ledger, ex.id);
+                                    setConfirmDeleteExpId(null);
+                                    flash('🗑️ ההוצאה הוסרה מהכרטיסייה ומהסיכום הראשי.');
+                                  }}
+                                  style={{ border: 'none', borderRadius: '7px', padding: '2px 8px', background: '#dc2626', color: '#ffffff', fontSize: '0.69rem', fontWeight: 900, cursor: 'pointer' }}
+                                >
+                                  אשר מחיקה
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteExpId(null)}
+                                  style={{ border: '1px solid #cbd5e1', borderRadius: '7px', padding: '2px 7px', background: '#ffffff', color: '#475569', fontSize: '0.69rem', fontWeight: 800, cursor: 'pointer' }}
+                                >
+                                  ביטול
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteExpId(ex.id)}
+                                style={{ border: 'none', background: 'transparent', color: '#94a3b8', fontSize: '0.72rem', cursor: 'pointer' }}
+                                title="מחק הוצאה"
+                              >
+                                🗑️
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Executed Payments History */}
+                {paymentsSubFilter !== 'expenses' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                   <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#1e293b' }}>
                     📋 היסטוריית תשלומים בפועל ({ledger.payments.length}):
@@ -1501,6 +1733,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     ))
                   )}
                 </div>
+                )}
               </>
             )}
 
