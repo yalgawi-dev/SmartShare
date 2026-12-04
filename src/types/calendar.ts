@@ -137,6 +137,8 @@ export interface CustomCalendarCategory {
   color: string;
 }
 
+export type CalendarEventPriority = 'urgent' | 'high' | 'normal';
+
 export interface CalendarEventItem {
   id: string;
   /** Origin layer/space ID (e.g. 'layer:<standaloneLayerId>' or spaceId) */
@@ -153,6 +155,7 @@ export interface CalendarEventItem {
   visibility?: CalendarEventVisibility;
   /** Task completion checkbox state */
   completed?: boolean;
+  priority?: CalendarEventPriority;
   childIds: string[] | 'all';
   location?: string;
   driverParent?: ParentRole | 'both';

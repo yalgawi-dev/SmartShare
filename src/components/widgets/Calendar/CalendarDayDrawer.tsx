@@ -5,6 +5,7 @@ import { useSpeechToText } from '@/hooks/useSpeechToText';
 import {
   CalendarEventCategory,
   CalendarEventItem,
+  CalendarEventPriority,
   CalendarEventVisibility,
   CustomCalendarCategory,
   ParentRole,
@@ -31,6 +32,8 @@ interface CalendarDayDrawerProps {
   events: CalendarEventItem[];
   swaps: SwapRequestItem[];
   currentUserId: string;
+  currentUserName?: string;
+  knownContacts?: Array<{ id: string; name: string; phone?: string }>;
   defaultVisibility?: CalendarEventVisibility;
   initialShowAddForm?: boolean;
   sharedSpaceOptions?: Array<{ id: string; title: string; icon?: string }>;
@@ -61,6 +64,12 @@ const EVENT_CAT_META: Record<CalendarEventCategory, { label: string; icon: strin
   general: { label: 'כללי', icon: '📌', color: '#0f766e' },
 };
 
+const PRIORITY_META: Record<CalendarEventPriority, { label: string; icon: string; color: string; bg: string; border: string; rank: number }> = {
+  urgent: { label: 'דחוף', icon: '🔴', color: '#dc2626', bg: '#fef2f2', border: '#fca5a5', rank: 0 },
+  high: { label: 'חשוב', icon: '🟠', color: '#d97706', bg: '#fffbeb', border: '#fcd34d', rank: 1 },
+  normal: { label: 'רגיל', icon: '⚪', color: '#475569', bg: '#f8fafc', border: '#cbd5e1', rank: 2 },
+};
+
 function loadSavedCustomCategories(): CustomCalendarCategory[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -79,6 +88,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   events,
   swaps,
   currentUserId,
+  currentUserName,
+  knownContacts = [],
   defaultVisibility = 'shared',
   initialShowAddForm = false,
   sharedSpaceOptions,
@@ -103,6 +114,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [hasTime, setHasTime] = useState(false);
   const [time, setTime] = useState('16:00');
   const [category, setCategory] = useState<CalendarEventCategory>('task');
+  const [priority, setPriority] = useState<CalendarEventPriority>('normal');
   const [selectedCustomCat, setSelectedCustomCat] = useState<CustomCalendarCategory | null>(null);
   const [customCategories, setCustomCategories] = useState<CustomCalendarCategory[]>(() =>
     loadSavedCustomCategories()
@@ -169,7 +181,34 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       ? resolveDayCustody(selectedDate, config, swaps)
       : null;
   const birthdays = getBirthdaysForDate(selectedDate, config);
-  const dayEvents = events.filter((e) => e.date === selectedDate && !e.deletedAt);
+  const dayEvents = events
+    .filter((e) => e.date === selectedDate && !e.deletedAt)
+    .sort((a, b) => {
+      // 1. Active items above completed items
+      const compDiff = Number(Boolean(a.completed)) - Number(Boolean(b.completed));
+      if (compDiff !== 0) return compDiff;
+      // 2. Priority: urgent (0) -> high (1) -> normal (2)
+      const pA = PRIORITY_META[a.priority || 'normal']?.rank ?? 2;
+      const pB = PRIORITY_META[b.priority || 'normal']?.rank ?? 2;
+      if (pA !== pB) return pA - pB;
+      // 3. Timed items chronologically
+      if (a.time && b.time) return a.time.localeCompare(b.time);
+      if (a.time) return -1;
+      if (b.time) return 1;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+
+  const resolveAuthorName = (ev: CalendarEventItem): string => {
+    if (ev.createdByName && ev.createdByName.trim()) return ev.createdByName.trim();
+    if (ev.createdBy) {
+      if (ev.createdBy === currentUserId && currentUserName) return currentUserName;
+      if (config.parents.parent_a.userId === ev.createdBy && config.parents.parent_a.name) return config.parents.parent_a.name;
+      if (config.parents.parent_b.userId === ev.createdBy && config.parents.parent_b.name) return config.parents.parent_b.name;
+      const match = knownContacts.find((c) => c.id === ev.createdBy);
+      if (match?.name) return match.name;
+    }
+    return '';
+  };
   const deletedDayEvents = events.filter((e) => e.date === selectedDate && Boolean(e.deletedAt));
   const conflictIds = detectDayTimeConflicts(dayEvents);
   const dayActivities = (config.activities || []).filter((a) => a.daysOfWeek.includes(dow));
@@ -212,6 +251,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setHasTime(Boolean(ev.time));
     setTime(ev.time || '16:00');
     setCategory(ev.category || 'task');
+    setPriority(ev.priority || 'normal');
     setSelectedCustomCat(
       ev.customCategoryLabel
         ? { id: `edit_${ev.id}`, label: ev.customCategoryLabel, icon: ev.customCategoryIcon || '✨', color: '#0f766e' }
@@ -234,6 +274,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         date: selectedDate,
         time: hasTime ? time : '',
         category,
+        priority,
         ...(selectedCustomCat
           ? {
               customCategoryLabel: selectedCustomCat.label,
@@ -261,6 +302,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       }
       setEditingEvent(null);
       setTitle('');
+      setPriority('normal');
       setHasTime(false);
       setLocation('');
       setNotes('');
@@ -941,6 +983,35 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </div>
           )}
 
+          {/* 3.5 ONE-TAP PRIORITY SELECTOR (Normal / Important / Urgent) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#64748b', flexShrink: 0 }}>עדיפות:</span>
+            {(['normal', 'high', 'urgent'] as CalendarEventPriority[]).map((pKey) => {
+              const pm = PRIORITY_META[pKey];
+              const active = priority === pKey;
+              return (
+                <button
+                  key={pKey}
+                  type="button"
+                  onClick={() => setPriority(pKey)}
+                  style={{
+                    flex: 1,
+                    padding: '0.34rem 0.45rem',
+                    borderRadius: '10px',
+                    border: active ? `1.5px solid ${pm.color}` : '1px solid #e2e8f0',
+                    background: active ? pm.bg : '#ffffff',
+                    color: active ? pm.color : '#475569',
+                    fontSize: '0.74rem',
+                    fontWeight: active ? 900 : 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {pm.icon} {pm.label}
+                </button>
+              );
+            })}
+          </div>
+
           {/* 4. BIG CLEAR SAVE CTA */}
           <button
             type="submit"
@@ -1062,33 +1133,118 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             const isTask = ev.category === 'task';
             const layerKey = isPrivate ? 'personal' : (ev.spaceId || '');
             const layerMeta = layerKey ? layerMetaMap[layerKey] : undefined;
-            const accentColor = hasConflict ? '#ef4444' : (layerMeta?.color || meta.color);
+            const evPriority: CalendarEventPriority = ev.priority || 'normal';
+            const priorityMeta = PRIORITY_META[evPriority];
+            const accentColor = hasConflict
+              ? '#ef4444'
+              : evPriority === 'urgent'
+                ? '#dc2626'
+                : evPriority === 'high'
+                  ? '#d97706'
+                  : (layerMeta?.color || meta.color);
+            const authorName = !isPrivate ? resolveAuthorName(ev) : '';
+            const isSelfAuthor = Boolean(ev.createdBy && ev.createdBy === currentUserId);
+            const authorColors = ['#2563eb', '#db2777', '#059669', '#7c3aed', '#d97706', '#0891b2'];
+            let authorHash = 0;
+            for (let i = 0; i < authorName.length; i++) {
+              authorHash = (authorHash * 31 + authorName.charCodeAt(i)) | 0;
+            }
+            const authorBadgeBg = authorColors[Math.abs(authorHash) % authorColors.length];
+            const authorInitial = authorName.trim().charAt(0) || '?';
+            const createdTimeStamp = ev.createdAt
+              ? new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+              : '';
             return (
               <div
                 key={ev.id}
                 style={{
-                  padding: '0.6rem 0.72rem',
-                  borderRadius: '12px',
-                  background: hasConflict ? '#fef2f2' : isPrivate ? '#faf5ff' : '#ffffff',
-                  border: hasConflict ? '1.5px solid #ef4444' : isPrivate ? '1px solid #d8b4fe' : '1px solid #e2e8f0',
+                  padding: '0.68rem 0.78rem',
+                  borderRadius: '14px',
+                  background: hasConflict
+                    ? '#fef2f2'
+                    : evPriority === 'urgent'
+                      ? '#fff5f5'
+                      : isPrivate
+                        ? '#faf5ff'
+                        : '#ffffff',
+                  border: hasConflict
+                    ? '1.5px solid #ef4444'
+                    : evPriority === 'urgent'
+                      ? '1.5px solid #fca5a5'
+                      : isPrivate
+                        ? '1px solid #d8b4fe'
+                        : '1px solid #e2e8f0',
                   borderRight: `4px solid ${accentColor}`,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.42rem',
-                  opacity: ev.completed ? 0.65 : 1,
+                  gap: '0.45rem',
+                  opacity: ev.completed ? 0.62 : 1,
                 }}
               >
+                {/* TOP META ROW: Unmistakable Author Attribution + Priority Badge */}
+                {(authorName || evPriority !== 'normal') && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    {authorName ? (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.38rem' }}>
+                        <span
+                          style={{
+                            width: '20px',
+                            height: '20px',
+                            borderRadius: '50%',
+                            background: authorBadgeBg,
+                            color: '#ffffff',
+                            fontSize: '0.68rem',
+                            fontWeight: 900,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {authorInitial}
+                        </span>
+                        <span style={{ fontSize: '0.74rem', color: '#0f172a', fontWeight: 900 }}>
+                          {authorName}
+                          {isSelfAuthor && <span style={{ color: '#64748b', fontWeight: 700 }}> (אתה)</span>}
+                        </span>
+                        {createdTimeStamp && (
+                          <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>
+                            • {createdTimeStamp}
+                          </span>
+                        )}
+                      </div>
+                    ) : <span />}
+
+                    {evPriority !== 'normal' && (
+                      <span
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 900,
+                          color: priorityMeta.color,
+                          background: priorityMeta.bg,
+                          border: `1px solid ${priorityMeta.border}`,
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {priorityMeta.icon} {priorityMeta.label}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.48rem', width: '100%' }}>
                   {isTask && onToggleComplete && (
                     <input
                       type="checkbox"
                       checked={Boolean(ev.completed)}
                       onChange={(e) => onToggleComplete(ev, e.target.checked)}
-                      style={{ accentColor: '#059669', width: '17px', height: '17px', marginTop: '2px', cursor: 'pointer', flexShrink: 0 }}
+                      style={{ accentColor: '#059669', width: '18px', height: '18px', marginTop: '2px', cursor: 'pointer', flexShrink: 0 }}
                     />
                   )}
-                  <div style={{ fontSize: '0.84rem', flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                  <div style={{ fontSize: '0.9rem', flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', lineHeight: 1.45, wordBreak: 'break-word' }}>
                       <span>{displayIcon} {ev.title}</span>
                     </div>
                     {(ev.customCategoryLabel || ev.time || hasConflict) && (
@@ -1111,54 +1267,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       </div>
                     )}
                     {(ev.location || ev.driverParent) && (
-                      <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
+                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '3px' }}>
                         {ev.location ? `📍 ${ev.location} ` : ''}
                         {ev.driverParent
                           ? `• 🚗 ${ev.driverParent === 'both' ? 'שני ההורים' : config.parents[ev.driverParent]?.name}`
                           : ''}
                       </div>
                     )}
-                    {!isPrivate && ev.createdByName && (() => {
-                      const authorColors = ['#2563eb', '#db2777', '#059669', '#7c3aed', '#d97706', '#0891b2'];
-                      let hash = 0;
-                      for (let i = 0; i < ev.createdByName.length; i++) {
-                        hash = (hash * 31 + ev.createdByName.charCodeAt(i)) | 0;
-                      }
-                      const badgeBg = authorColors[Math.abs(hash) % authorColors.length];
-                      const initial = ev.createdByName.trim().charAt(0) || '?';
-                      const timeStamp = ev.createdAt
-                        ? new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
-                        : '';
-                      return (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', marginTop: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '999px', padding: '2px 8px 2px 3px' }}>
-                          <span
-                            style={{
-                              width: '18px',
-                              height: '18px',
-                              borderRadius: '50%',
-                              background: badgeBg,
-                              color: '#ffffff',
-                              fontSize: '0.65rem',
-                              fontWeight: 900,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {initial}
-                          </span>
-                          <span style={{ fontSize: '0.7rem', color: '#334155', fontWeight: 800 }}>
-                            {ev.createdByName}
-                          </span>
-                          {timeStamp && (
-                            <span style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 700 }}>
-                              • {timeStamp}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })()}
                     {(ev.spaceMembersOnly || ev.linkedEntityType === 'invoice') && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '4px' }}>
                         <span

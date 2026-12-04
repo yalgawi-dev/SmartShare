@@ -1492,7 +1492,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         );
       })()}
 
-      {/* DAY DETAIL SHEET MODAL — Opens immediately when tapping ANY day or tapping center ➕ FAB! */}
+      {/* FULL-SCREEN DISTRACTION-FREE DAY VIEW — Opens immediately when tapping ANY day or tapping center ➕ FAB! */}
       {showDaySheet &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1501,37 +1501,36 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               position: 'fixed',
               inset: 0,
               zIndex: 999990,
-              background: 'rgba(15, 23, 42, 0.56)',
-              backdropFilter: 'blur(3px)',
+              background: '#f8fafc',
               display: 'flex',
-              alignItems: 'flex-end',
-              justifyContent: 'center',
-              padding: '0.5rem',
+              flexDirection: 'column',
+              alignItems: 'center',
             }}
-            onClick={() => setShowDaySheet(false)}
           >
             <div
               dir="rtl"
-              onClick={(e) => e.stopPropagation()}
               style={{
                 width: '100%',
-                maxWidth: '540px',
-                minHeight: '54dvh',
-                maxHeight: '88dvh',
-                overflowY: 'auto',
-                background: '#f8fafc',
-                borderRadius: '24px 24px 0 0',
-                padding: '0.65rem 0.85rem 1.25rem',
-                boxShadow: '0 -12px 48px rgba(15,23,42,0.32)',
+                maxWidth: '640px',
+                height: '100dvh',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.55rem',
+                background: '#f8fafc',
               }}
             >
-              {/* Flagship Apple/Google-style Bottom Sheet Drag Handle */}
-              <div style={{ width: '40px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto 0.15rem' }} />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.15rem 0.35rem' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+              {/* Clean Minimal Sticky Top Bar */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '0.7rem 0.9rem',
+                  background: '#ffffff',
+                  borderBottom: '1px solid #e2e8f0',
+                  flexShrink: 0,
+                }}
+              >
+                <span style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                   {selectedLayerIds.length === 1
                     ? (() => {
                         const lm = layerMetaMap[selectedLayerIds[0]];
@@ -1550,11 +1549,27 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowDaySheet(false)}
-                  style={{ border: 'none', background: '#e2e8f0', color: '#0f172a', width: '30px', height: '30px', borderRadius: '50%', fontWeight: 900, cursor: 'pointer' }}
+                  aria-label="סגור תצוגת יום"
+                  style={{
+                    border: 'none',
+                    background: '#f1f5f9',
+                    color: '#0f172a',
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '50%',
+                    fontWeight: 900,
+                    fontSize: '0.95rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
                   ✕
                 </button>
               </div>
+              {/* Spacious Full-Height Scrollable Day Body */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0.75rem 0.85rem 2.2rem' }}>
               <CalendarDayDrawer
                 key={`${selectedDate}_${daySheetAutoAdd ? 'add' : 'view'}`}
                 selectedDate={selectedDate}
@@ -1562,11 +1577,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 events={events}
                 swaps={swaps}
                 currentUserId={user?.id || 'me'}
+                currentUserName={user?.realName || user?.nickname || ''}
+                knownContacts={knownContacts}
                 defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
                 initialShowAddForm={daySheetAutoAdd}
                 sharedSpaceOptions={sharedSpaceOptions}
                 defaultTargetSpaceId={activeHostId || ''}
-            layerMetaMap={layerMetaMap}
+                layerMetaMap={layerMetaMap}
                 onAddEvent={handleAddCalendarEvent}
                 onUpdateEvent={handleUpdateCalendarEvent}
                 onDeleteEvent={handleDeleteCalendarEvent}
@@ -1602,6 +1619,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onAddBagItem={handleAddBagItem}
                 onRemoveBagItem={handleRemoveBagItem}
               />
+              </div>
             </div>
           </div>,
           document.body
