@@ -30,7 +30,7 @@ import {
   markAssistantMet,
   buildHumanGreeting
 } from './assistantPersonas';
-import { inspectLiveScreenDOM, executeLiveDomElementAction, isDestructiveUiLabel } from './assistantDomIntrospector';
+import { inspectLiveScreenDOM, executeLiveDomElementAction, normalizeLiveDomBatchSteps, isDestructiveUiLabel } from './assistantDomIntrospector';
 import { findMatchingUiMacro, recordAiMacroSuccess } from './agentUiMacroLearner';
 import {
   installPassiveUiMapLearner,
@@ -949,7 +949,7 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           screenContext,
           providerConfig,
           undefined,
-          undefined,
+          recentHistory,
           {
             stepNumber: timelineSteps.length + 1,
             completedSteps,
@@ -988,9 +988,10 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (isDestructiveUiLabel(el?.label || '') || isDestructiveUiLabel(prop.title)) {
           return { ...prop, requiresConfirmation: true, riskLevel: 'high' };
         }
-      } else if (prop.tool === 'ui_execute_batch' && Array.isArray(prop.params?.steps)) {
-        const hasDestructive = prop.params.steps.some((st: any) => {
-          const el = dom.interactiveElements.find((e) => e.agentId === String(st?.agentId || ''));
+      } else if (prop.tool === 'ui_execute_batch' && prop.params?.steps) {
+        const normalizedSteps = normalizeLiveDomBatchSteps(prop.params.steps);
+        const hasDestructive = normalizedSteps.some((st) => {
+          const el = dom.interactiveElements.find((e) => e.agentId === st.agentId);
           return isDestructiveUiLabel(el?.label || '');
         });
         if (hasDestructive || isDestructiveUiLabel(prop.title)) {

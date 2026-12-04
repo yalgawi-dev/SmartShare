@@ -15,7 +15,7 @@ export interface AgentToolSchema {
   riskLevel: ActionRiskLevel;
   requiresConfirmation: boolean;
   parameters: Record<string, {
-    type: 'string' | 'number' | 'boolean' | 'string[]';
+    type: 'string' | 'number' | 'boolean' | 'string[]' | 'object[]';
     description: string;
     required?: boolean;
   }>;

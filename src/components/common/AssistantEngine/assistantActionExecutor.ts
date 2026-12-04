@@ -80,20 +80,19 @@ export function ensureDefaultAgentActionsRegistered(): void {
   agentActionRegistry.register({
     schema: {
       name: 'ui_execute_batch',
-      description: 'מבצע רצף של עד 3 פעולות UI במכה אחת (למשל: מילוי שדות + לחיצה על כפתור בתוך מודאל פתוח) בקריאת AI אחת בלבד.',
+      description: 'מבצע רצף של עד 5 פעולות UI במכה אחת (למשל: מילוי שדות + לחיצה על כפתור בתוך מודאל פתוח) בקריאת AI אחת בלבד.',
       riskLevel: 'medium',
       requiresConfirmation: false,
       parameters: {
         steps: {
-          type: 'string[]',
-          description: 'מערך צעדים בסדר ביצוע: [{ "agentId": "ui_12", "op": "fill", "value": "..." }, { "agentId": "ui_15", "op": "click" }] מתוך liveScreenDOM.interactiveElements',
+          type: 'object[]',
+          description: 'מערך אובייקטי JSON אמיתיים (לא מחרוזות!) בסדר ביצוע: [{ "agentId": "ui_12", "op": "fill", "value": "..." }, { "agentId": "ui_15", "op": "click" }] מתוך liveScreenDOM.interactiveElements',
           required: true
         }
       }
     },
     execute: async (params) => {
-      const steps = Array.isArray(params.steps) ? params.steps : [];
-      const res = await executeLiveDomBatch(steps);
+      const res = await executeLiveDomBatch(params.steps);
       return { success: res.success, message: res.message };
     }
   });

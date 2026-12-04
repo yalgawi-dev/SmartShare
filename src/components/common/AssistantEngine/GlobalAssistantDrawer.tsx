@@ -362,7 +362,43 @@ export const GlobalAssistantDrawer: React.FC = () => {
     initY: 0
   });
 
-  // Modal Dragging State (allows moving the entire opened modal across the screen!)
+  // Modal Dragging State (clamped strictly inside visible viewport so the drag header & ✕ NEVER go off-screen!)
+  const modalContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const clampModalOffset = (
+    raw: { x: number; y: number },
+    anchorPos: { x: number; y: number } | null
+  ): { x: number; y: number } => {
+    if (typeof window === 'undefined') return { x: 0, y: 0 };
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isMobile = vw < 640;
+
+    const measuredW = modalContainerRef.current?.offsetWidth || 0;
+    const measuredH = modalContainerRef.current?.offsetHeight || 0;
+    const modalW = measuredW > 0 ? measuredW : (isMobile ? Math.max(240, vw - 24) : Math.min(380, vw - 32));
+    const modalH = measuredH > 0
+      ? measuredH
+      : (isMobile ? Math.min(vh * 0.68, vh - 130) : Math.min(540, vh - 110));
+
+    const baseBottom = isMobile ? 100 : 90;
+    const baseTop = vh - baseBottom - modalH;
+    const baseLeft = isMobile
+      ? 12
+      : (anchorPos ? Math.min(Math.max(16, anchorPos.x - 340), vw - 400) : vw - 24 - modalW);
+
+    // Keep top drag header at least 10px below top of screen AND at least 110px above bottom edge
+    const minY = 10 - baseTop;
+    const maxY = Math.max(minY, (vh - 110) - baseTop);
+    // Keep entire drawer within [8px .. vw - 8px] horizontally so ✕ button & avatar are never clipped
+    const minX = 8 - baseLeft;
+    const maxX = Math.max(minX, (vw - 8) - (baseLeft + modalW));
+
+    const nextX = Math.round(Math.min(Math.max(Number(raw.x) || 0, minX), maxX));
+    const nextY = Math.round(Math.min(Math.max(Number(raw.y) || 0, minY), maxY));
+    return { x: nextX, y: nextY };
+  };
+
   const [modalPosOffset, setModalPosOffset] = useState<{ x: number; y: number }>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -370,13 +406,49 @@ export const GlobalAssistantDrawer: React.FC = () => {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-            return parsed;
+            return clampModalOffset(parsed, null);
           }
         }
       } catch (_) {}
     }
     return { x: 0, y: 0 };
   });
+
+  // Auto-recover any previously stuck/off-screen saved position whenever drawer opens or screen resizes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const enforceBounds = () => {
+      setModalPosOffset((prev) => {
+        const clamped = clampModalOffset(prev, position);
+        if (clamped.x !== prev.x || clamped.y !== prev.y) {
+          try {
+            localStorage.setItem('smartshare_assistant_modal_pos', JSON.stringify(clamped));
+          } catch (_) {}
+          return clamped;
+        }
+        return prev;
+      });
+    };
+    enforceBounds();
+    const rafId = window.requestAnimationFrame(enforceBounds);
+    window.addEventListener('resize', enforceBounds);
+    window.addEventListener('orientationchange', enforceBounds);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', enforceBounds);
+      window.removeEventListener('orientationchange', enforceBounds);
+    };
+  }, [isOpen, position]);
+
+  const resetModalPosition = () => {
+    const centered = { x: 0, y: 0 };
+    setModalPosOffset(centered);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('smartshare_assistant_modal_pos');
+      } catch (_) {}
+    }
+  };
 
   const modalDragRef = useRef<{
     isDragging: boolean;
@@ -412,22 +484,28 @@ export const GlobalAssistantDrawer: React.FC = () => {
       if (!modalDragRef.current.isDragging) return;
       const dx = moveEvt.clientX - modalDragRef.current.startX;
       const dy = moveEvt.clientY - modalDragRef.current.startY;
-      setModalPosOffset({
-        x: modalDragRef.current.initX + dx,
-        y: modalDragRef.current.initY + dy
-      });
+      setModalPosOffset(
+        clampModalOffset(
+          {
+            x: modalDragRef.current.initX + dx,
+            y: modalDragRef.current.initY + dy
+          },
+          position
+        )
+      );
     };
 
     const handlePointerUp = () => {
       if (modalDragRef.current.isDragging) {
         modalDragRef.current.isDragging = false;
-        setModalPosOffset(pos => {
+        setModalPosOffset((pos) => {
+          const clamped = clampModalOffset(pos, position);
           if (typeof window !== 'undefined') {
             try {
-              localStorage.setItem('smartshare_assistant_modal_pos', JSON.stringify(pos));
+              localStorage.setItem('smartshare_assistant_modal_pos', JSON.stringify(clamped));
             } catch (_) {}
           }
-          return pos;
+          return clamped;
         });
       }
       window.removeEventListener('pointermove', handlePointerMove);
@@ -900,6 +978,7 @@ export const GlobalAssistantDrawer: React.FC = () => {
         const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
         return (
         <div
+          ref={modalContainerRef}
           data-assistant-drawer="true"
           style={{
             position: 'fixed',
@@ -925,9 +1004,10 @@ export const GlobalAssistantDrawer: React.FC = () => {
             transition: modalDragRef.current.isDragging ? 'none' : 'transform 0.1s ease-out'
           }}
         >
-          {/* Header (Draggable on Touch & Mouse, with visual handle indicator) */}
+          {/* Header (Draggable on Touch & Mouse, clamped inside viewport, double-click to reset) */}
           <div
             onPointerDown={handleModalHeaderPointerDown}
+            onDoubleClick={resetModalPosition}
             style={{
               padding: '10px 14px',
               background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',

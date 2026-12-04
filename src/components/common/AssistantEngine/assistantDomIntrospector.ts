@@ -567,6 +567,82 @@ export function inspectLiveScreenDOM(options?: { assignIds?: boolean }): LiveScr
   };
 }
 
+const isDigitsOnly = (s: string): boolean => {
+  if (!s) return false;
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code < 48 || code > 57) return false;
+  }
+  return true;
+};
+
+/**
+ * Universally normalizes `ui_execute_batch` steps from any LLM output shape:
+ * - JSON-encoded array string (`'[{...}]'`)
+ * - Array of JSON-encoded step strings (`['{"agentId":"ui_5",...}']`)
+ * - Array of objects with standard or synonym keys (`agentId`/`id`/`elementId`, `op`/`action`/`type`, `value`/`text`)
+ * Zero regex, 100% app-agnostic!
+ */
+export function normalizeLiveDomBatchSteps(rawSteps: unknown): LiveDomBatchStep[] {
+  let list: unknown[] = [];
+  if (Array.isArray(rawSteps)) {
+    list = rawSteps;
+  } else if (typeof rawSteps === 'string') {
+    const trimmed = rawSteps.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        list = Array.isArray(parsed) ? parsed : [parsed];
+      } catch {
+        list = [];
+      }
+    }
+  } else if (rawSteps && typeof rawSteps === 'object') {
+    list = [rawSteps];
+  }
+
+  const FILL_OPS = new Set(['fill', 'type', 'input', 'set', 'select', 'change', 'write']);
+  const CLICK_OPS = new Set(['click', 'press', 'tap', 'submit']);
+  const normalized: LiveDomBatchStep[] = [];
+
+  for (const rawItem of list) {
+    let item: any = rawItem;
+    if (typeof item === 'string') {
+      const trimmed = item.trim();
+      if (trimmed.startsWith('{')) {
+        try {
+          item = JSON.parse(trimmed);
+        } catch {
+          continue;
+        }
+      } else {
+        continue;
+      }
+    }
+    if (!item || typeof item !== 'object') continue;
+
+    let agentId = String(item.agentId ?? item.id ?? item.elementId ?? item.targetId ?? '').trim();
+    if (agentId && !agentId.startsWith('ui_') && isDigitsOnly(agentId)) {
+      agentId = `ui_${agentId}`;
+    }
+    if (!agentId) continue;
+
+    const rawVal = item.value ?? item.text ?? item.input ?? item.val;
+    const rawOp = String(item.op ?? item.action ?? item.type ?? item.operation ?? '').trim().toLowerCase();
+    const isFill =
+      FILL_OPS.has(rawOp) ||
+      (!CLICK_OPS.has(rawOp) && rawVal !== undefined && rawVal !== null);
+
+    normalized.push({
+      agentId,
+      op: isFill ? 'fill' : 'click',
+      value: rawVal !== undefined && rawVal !== null ? String(rawVal) : undefined
+    });
+  }
+
+  return normalized;
+}
+
 /**
  * Executes a live UI action on a discovered DOM element with visual highlight feedback
  * so the user physically sees what the agent clicked or filled on screen.
@@ -580,9 +656,18 @@ export function executeLiveDomElementAction(
     return { success: false, message: 'סביבת דפדפן אינה זמינה.' };
   }
 
-  const el = document.querySelector(`[data-agent-action-id="${CSS.escape(agentId)}"]`) as HTMLElement | null;
+  let cleanId = String(agentId || '').trim();
+  if (cleanId && !cleanId.startsWith('ui_') && isDigitsOnly(cleanId)) {
+    cleanId = `ui_${cleanId}`;
+  }
+  const el = cleanId
+    ? (document.querySelector(`[data-agent-action-id="${CSS.escape(cleanId)}"]`) as HTMLElement | null)
+    : null;
   if (!el) {
-    return { success: false, message: 'הכפתור או השדה כבר אינם מופיעים על המסך הנוכחי.' };
+    return {
+      success: false,
+      message: `הכפתור או השדה (${cleanId || 'מזהה חסר'}) אינם מופיעים על המסך הנוכחי.`
+    };
   }
 
   // Visual highlight pulse so user physically sees the action on screen
@@ -626,11 +711,16 @@ export function executeLiveDomElementAction(
     // Universal HTML5 <input type="time"> normalization (e.g. "9:30" -> "09:30")
     let normalizedVal = String(value ?? '');
     if (tag === 'input' && (inp as HTMLInputElement).type === 'time') {
-      const m = normalizedVal.trim().match(/^(\d{1,2}):(\d{2})/);
-      if (m) {
-        normalizedVal = `${m[1].padStart(2, '0')}:${m[2]}`;
+      const parts = normalizedVal.trim().split(':');
+      if (parts.length >= 2) {
+        const hh = parts[0].trim();
+        const mm = parts[1].trim().slice(0, 2);
+        if (hh.length >= 1 && hh.length <= 2 && mm.length === 2 && !Number.isNaN(Number(hh)) && !Number.isNaN(Number(mm))) {
+          normalizedVal = `${hh.padStart(2, '0')}:${mm}`;
+        }
       }
     }
+    inp.focus();
     // Use native value setter so React controlled inputs update cleanly
     const proto = tag === 'textarea' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
     const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
@@ -641,25 +731,28 @@ export function executeLiveDomElementAction(
     }
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     inp.dispatchEvent(new Event('change', { bubbles: true }));
-    inp.focus();
     return { success: true, message: `הוזן "${normalizedVal}" בשדה "${inp.placeholder || inp.getAttribute('aria-label') || 'טופס'}" על המסך.` };
   }
 
-  // Click operation
-  el.click();
+  // Click operation — NEVER report fake success on a disabled button (Rule 9)!
   const label = (el.innerText || el.getAttribute('title') || el.getAttribute('aria-label') || 'הכפתור').trim().slice(0, 50);
+  if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
+    return { success: false, message: `הכפתור "${label}" מושבת (disabled) כרגע — יש למלא שדה חובה לפני לחיצה עליו.` };
+  }
+  el.click();
   return { success: true, message: `הופעל הכפתור "${label}" על המסך.` };
 }
 
 /**
  * Executes a multi-step batch of UI actions in a single AI turn (fill fields + click buttons)
- * with a short 140ms React-settlement pause between steps so state updates cleanly.
+ * with React-settlement pauses and disabled-button readiness polling so state updates cleanly on ANY app.
  */
 export async function executeLiveDomBatch(
-  steps: LiveDomBatchStep[]
+  rawSteps: unknown
 ): Promise<{ success: boolean; message: string; completedSteps: number }> {
-  if (!Array.isArray(steps) || steps.length === 0) {
-    return { success: false, message: 'לא התקבלו צעדים לביצוע.', completedSteps: 0 };
+  const steps = normalizeLiveDomBatchSteps(rawSteps);
+  if (steps.length === 0) {
+    return { success: false, message: 'לא התקבלו צעדים תקינים לביצוע ברצף.', completedSteps: 0 };
   }
 
   const capped = steps.slice(0, 5);
@@ -670,7 +763,7 @@ export async function executeLiveDomBatch(
     if (typeof document === 'undefined') return 0;
     let count = 0;
     document.querySelectorAll('input, textarea, select').forEach((node) => {
-      if (node.closest('[data-agent-ui="true"]')) return;
+      if (node.closest('[data-agent-ui="true"]') || node.closest('[data-assistant-drawer="true"]')) return;
       const cs = window.getComputedStyle(node);
       if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return;
       const r = node.getBoundingClientRect();
@@ -684,10 +777,22 @@ export async function executeLiveDomBatch(
     const isClickWithMoreSteps = step.op !== 'fill' && i < capped.length - 1;
     const fieldsBefore = isClickWithMoreSteps ? countVisibleFormFields() : 0;
 
-    const res = executeLiveDomElementAction(String(step.agentId || ''), step.op === 'fill' ? 'fill' : 'click', step.value);
+    // Universal React/Vue/Angular Save-Button Unlock Poll:
+    // If clicking a submit button right after filling a required field, wait up to 350ms for disabled -> enabled!
+    if (step.op === 'click' && typeof document !== 'undefined') {
+      const targetEl = document.querySelector(`[data-agent-action-id="${CSS.escape(step.agentId)}"]`) as HTMLButtonElement | null;
+      if (targetEl && (targetEl.disabled || targetEl.getAttribute('aria-disabled') === 'true')) {
+        for (let waitTry = 0; waitTry < 7; waitTry++) {
+          await new Promise((r) => setTimeout(r, 50));
+          if (!targetEl.disabled && targetEl.getAttribute('aria-disabled') !== 'true') break;
+        }
+      }
+    }
+
+    const res = executeLiveDomElementAction(step.agentId, step.op, step.value);
     if (!res.success) {
       return {
-        success: completed > 0,
+        success: false,
         message: completed > 0
           ? `בוצעו ${completed} צעדים, אך הצעד הבא נעצר: ${res.message}`
           : res.message,
@@ -696,7 +801,7 @@ export async function executeLiveDomBatch(
     }
     completed++;
     logs.push(res.message);
-    await new Promise((r) => setTimeout(r, 160));
+    await new Promise((r) => setTimeout(r, 180));
 
     // 100% Universal Progressive-Disclosure Guard (works on ANY web app!):
     // If clicking a button revealed NEW form input(s) (e.g. "Add time", "Add address", "Add coupon"),
