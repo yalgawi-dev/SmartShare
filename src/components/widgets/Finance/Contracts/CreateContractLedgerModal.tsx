@@ -11,9 +11,16 @@ import type {
   ContractLedgerDirection,
   ContractLedgerProfile,
 } from '@/types/contractLedger';
+import {
+  buildEqualSharesMap,
+  ContractPartnerSharesEditor,
+  extractSpaceShareMembers,
+} from './ContractPartnerSharesEditor';
 
 interface CreateContractLedgerModalProps {
   spaceId: string;
+  space?: any;
+  currentUser?: any;
   userId: string;
   onCreated: (ledger: ContractLedger) => void;
   onClose: () => void;
@@ -21,6 +28,8 @@ interface CreateContractLedgerModalProps {
 
 export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps> = ({
   spaceId,
+  space,
+  currentUser,
   userId,
   onCreated,
   onClose,
@@ -32,6 +41,10 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
   const [counterpartyPhone, setCounterpartyPhone] = useState('');
   const [contractAmount, setContractAmount] = useState('');
   const [syncToMainFinance, setSyncToMainFinance] = useState(true);
+  const [useCustomShares, setUseCustomShares] = useState(false);
+  const [customShares, setCustomShares] = useState<Record<string, number>>(() =>
+    buildEqualSharesMap(extractSpaceShareMembers(space, currentUser))
+  );
 
   // Optional periodic generator for rentals / installments
   const [autoGenerateSchedule, setAutoGenerateSchedule] = useState(true);
@@ -72,6 +85,15 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
         }
       }
 
+      if (useCustomShares) {
+        const sumPct = Object.values(customShares).reduce((s, v) => s + (Number(v) || 0), 0);
+        if (Math.abs(sumPct - 100) > 0.2) {
+          alert(`סכום אחוזי השותפים בכרטיסייה חייב להיות 100% (כרגע ${sumPct.toFixed(1)}%).`);
+          setSaving(false);
+          return;
+        }
+      }
+
       const created = await createContractLedger(spaceId, {
         title: title.trim(),
         counterpartyName: counterpartyName.trim() || title.trim(),
@@ -80,6 +102,7 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
         direction,
         contractAmount: resolvedContractAmount,
         syncToMainFinance,
+        ...(useCustomShares ? { partnerShares: customShares } : {}),
         milestones,
         createdBy: userId,
       });
@@ -408,6 +431,19 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
                   style={{ width: '100%', boxSizing: 'border-box', padding: '0.58rem 0.75rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }}
                 />
               </div>
+            )}
+
+            {/* Per-Card Partner Shares (Optional 90/10, 50/50, 0% split per property/contract!) */}
+            {space && (
+              <ContractPartnerSharesEditor
+                space={space}
+                currentUser={currentUser}
+                enabled={useCustomShares}
+                shares={customShares}
+                direction={direction}
+                onToggleEnabled={setUseCustomShares}
+                onChangeShares={setCustomShares}
+              />
             )}
 
             {/* Rollup Toggle */}

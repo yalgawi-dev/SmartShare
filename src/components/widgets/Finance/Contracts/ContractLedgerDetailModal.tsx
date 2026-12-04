@@ -25,6 +25,11 @@ import type {
   ContractPaymentMethod,
   UtilityBillType,
 } from '@/types/contractLedger';
+import {
+  buildEqualSharesMap,
+  ContractPartnerSharesEditor,
+  extractSpaceShareMembers,
+} from './ContractPartnerSharesEditor';
 
 interface ContractLedgerDetailModalProps {
   space: any;
@@ -42,10 +47,12 @@ interface ContractLedgerDetailModalProps {
     attachmentUrl?: string;
     type: 'expense' | 'income';
     isNoVat?: boolean;
+    sharesSnapshot?: Record<string, number>;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
   }) => Promise<string | void> | string | void;
   onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
+  onSyncContractLedgerShares?: (ledgerId: string, partnerShares?: Record<string, number>) => void;
   onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
   initialTab?: 'payments' | 'milestones' | 'docs' | 'utilities';
   onClose: () => void;
@@ -75,6 +82,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   currentUser,
   onRollupToMainFinance,
   onSyncContractInvoice,
+  onSyncContractLedgerShares,
   onDeleteContractInvoices,
   initialTab,
   onClose,
@@ -82,6 +90,44 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
   const [innerTab, setInnerTab] = useState<'payments' | 'milestones' | 'docs' | 'utilities'>(initialTab || 'payments');
   const [viewerDoc, setViewerDoc] = useState<{ url: string; title: string; type?: string; thumbnailUrl?: string } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Per-Card Partner Ownership Shares Editor (retroactive & live-synced to Parent Settlement!)
+  const [showSharesPanel, setShowSharesPanel] = useState(false);
+  const [useCustomShares, setUseCustomShares] = useState(
+    Boolean(ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0)
+  );
+  const [draftShares, setDraftShares] = useState<Record<string, number>>(() =>
+    ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0
+      ? { ...ledger.partnerShares }
+      : buildEqualSharesMap(extractSpaceShareMembers(space, currentUser))
+  );
+  const [savingShares, setSavingShares] = useState(false);
+
+  const handleSaveCardShares = async () => {
+    if (useCustomShares) {
+      const sumPct = Object.values(draftShares).reduce((s, v) => s + (Number(v) || 0), 0);
+      if (Math.abs(sumPct - 100) > 0.2) {
+        alert(`סכום האחוזים חייב להיות 100% (כרגע ${sumPct.toFixed(1)}%).`);
+        return;
+      }
+    }
+    setSavingShares(true);
+    try {
+      const nextShares = useCustomShares ? draftShares : undefined;
+      await updateContractLedger(space.id, ledger.id, {
+        partnerShares: nextShares || {},
+      });
+      onSyncContractLedgerShares?.(ledger.id, nextShares);
+      setShowSharesPanel(false);
+      setStatusMsg(
+        useCustomShares
+          ? '✅ אחוזי השותפים בכרטיסייה עודכנו וסונכרנו להתחשבנות הראשית!'
+          : '✅ הכרטיסייה חזרה להשתמש באחוזים הכלליים של המרחב.'
+      );
+    } finally {
+      setSavingShares(false);
+    }
+  };
 
   // Add Claim (Invoice Request — NEVER rolls up until paid!)
   const [showAddClaim, setShowAddClaim] = useState(false);
@@ -552,6 +598,22 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
                   <button
                     type="button"
+                    onClick={() => setShowSharesPanel((v) => !v)}
+                    style={{
+                      border: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                      borderRadius: '8px',
+                      padding: '4px 9px',
+                      background: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#ecfdf5' : '#ffffff',
+                      color: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#065f46' : '#334155',
+                      fontSize: '0.71rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ⚖️ {ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? 'חלוקת שותפים אישית ✓' : 'אחוזי שותפים'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleWhatsAppCounterpartyInvite()}
                     style={{
                       border: 'none',
@@ -583,6 +645,55 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     {copiedInvite ? '✓ הועתק!' : '📋 העתק קישור אישי'}
                   </button>
                 </div>
+
+                {showSharesPanel && (
+                  <div style={{ marginTop: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    <ContractPartnerSharesEditor
+                      space={space}
+                      currentUser={currentUser}
+                      enabled={useCustomShares}
+                      shares={draftShares}
+                      direction={ledger.direction}
+                      onToggleEnabled={setUseCustomShares}
+                      onChangeShares={setDraftShares}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowSharesPanel(false)}
+                        style={{
+                          padding: '0.35rem 0.7rem',
+                          borderRadius: '9px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#475569',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ביטול
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingShares}
+                        onClick={() => void handleSaveCardShares()}
+                        style={{
+                          padding: '0.35rem 0.85rem',
+                          borderRadius: '9px',
+                          border: 'none',
+                          background: '#059669',
+                          color: '#ffffff',
+                          fontSize: '0.74rem',
+                          fontWeight: 900,
+                          cursor: savingShares ? 'wait' : 'pointer',
+                        }}
+                      >
+                        {savingShares ? '⏳ שומר...' : '💾 שמור אחוזי כרטיסייה'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
               <button
                 type="button"

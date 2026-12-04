@@ -112,6 +112,10 @@ export function FinanceSummary({
   const disputedInvoices = activeInvoices.filter((inv: any) => inv.type !== 'transfer' && inv.type !== 'income' && inv.status === 'dispute' && inv.category !== 'cashbox_equity' && inv.category !== 'cashbox_withdrawal');
   
   const totalExpenses = expensesOnly.reduce((acc: number, inv: any) => acc + (inv.amount || 0), 0);
+  const totalIncomes = incomesOnly.reduce((acc: number, inv: any) => acc + (inv.amount || 0), 0);
+  const hasIncomes = totalIncomes > 0 || incomesOnly.length > 0;
+  const hasExpenses = totalExpenses > 0 || expensesOnly.length > 0;
+  const netCashflow = totalIncomes - totalExpenses;
   const totalDisputed = disputedInvoices.reduce((acc: number, inv: any) => acc + (inv.amount || 0), 0);
   const totalStoreCredits = expensesOnly.filter((inv: any) => inv.isStoreCredit && inv.amount < 0).reduce((acc: number, inv: any) => acc + Math.abs(inv.amount || 0), 0);
 
@@ -313,10 +317,16 @@ export function FinanceSummary({
     const excluded = inv.excludedMembers || [];
     const participating = balances.filter(b => b.isMember && !excluded.includes(b.userId));
     
-    // If invoice locked a sharesSnapshot at creation time, respect it! Otherwise use current b.p
+    // If invoice/card locked a custom sharesSnapshot (e.g. 90%/10% per property!), respect it strictly:
+    // any partner NOT included in a non-empty snapshot has 0% on that specific card!
+    const hasCustomSnap = Boolean(inv.sharesSnapshot && Object.keys(inv.sharesSnapshot).length > 0);
     const getShareForInvoice = (b: any) => {
-      if (inv.sharesSnapshot && inv.sharesSnapshot[b.userId] !== undefined) {
-        return Number(inv.sharesSnapshot[b.userId]);
+      if (hasCustomSnap) {
+        if (inv.sharesSnapshot[b.userId] !== undefined) return Number(inv.sharesSnapshot[b.userId]);
+        if (b.isCreator && space.creatorId && inv.sharesSnapshot[space.creatorId] !== undefined) {
+          return Number(inv.sharesSnapshot[space.creatorId]);
+        }
+        return 0;
       }
       return Number(b.p);
     };
@@ -335,10 +345,16 @@ export function FinanceSummary({
     const excluded = inv.excludedMembers || [];
     const participating = balances.filter(b => b.isMember && !excluded.includes(b.userId));
 
-    // If invoice locked a sharesSnapshot at creation time, respect it! Otherwise use current b.p
+    // If invoice/card locked a custom sharesSnapshot (e.g. 90%/10% per property!), respect it strictly:
+    // any partner NOT included in a non-empty snapshot has 0% on that specific card!
+    const hasCustomSnap = Boolean(inv.sharesSnapshot && Object.keys(inv.sharesSnapshot).length > 0);
     const getShareForInvoice = (b: any) => {
-      if (inv.sharesSnapshot && inv.sharesSnapshot[b.userId] !== undefined) {
-        return Number(inv.sharesSnapshot[b.userId]);
+      if (hasCustomSnap) {
+        if (inv.sharesSnapshot[b.userId] !== undefined) return Number(inv.sharesSnapshot[b.userId]);
+        if (b.isCreator && space.creatorId && inv.sharesSnapshot[space.creatorId] !== undefined) {
+          return Number(inv.sharesSnapshot[space.creatorId]);
+        }
+        return 0;
       }
       return Number(b.p);
     };
@@ -476,7 +492,13 @@ export function FinanceSummary({
         >
           {/* Header Row: Label & Date Filter Controls */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 600 }}>סה"כ הוצאות</span>
+            <span style={{ fontSize: '0.9rem', color: hasIncomes && !hasExpenses ? '#047857' : 'var(--text-secondary)', fontWeight: 700 }}>
+              {hasIncomes && !hasExpenses
+                ? '💰 סה״כ הכנסות שנגבו'
+                : hasIncomes && hasExpenses
+                  ? '⚖️ סיכום הכנסות והוצאות'
+                  : 'סה"כ הוצאות'}
+            </span>
             
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }} onClick={(e) => e.stopPropagation()}>
               <button
@@ -505,17 +527,45 @@ export function FinanceSummary({
             </div>
           </div>
 
-          {/* Amount Display */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: '2.5rem', color: isPeekingPreviousMonth ? '#dc2626' : 'var(--text-primary)' }}>
-              ₪{totalExpenses.toLocaleString(undefined, {maximumFractionDigits: 0})}
-            </h3>
-            {totalDisputed > 0 && (
-              <span onClick={(e) => { e.stopPropagation(); setActiveTab('transactions'); setFilter('dispute'); }} style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #fecdd3', padding: '0.3rem 0.6rem', borderRadius: '16px', fontSize: '0.85rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.3rem', whiteSpace: 'nowrap' }}>
-                + ₪{totalDisputed.toLocaleString()} במחלוקת
-              </span>
-            )}
-          </div>
+          {/* Amount Display — Adapts cleanly for Income-Only, Mixed (Income + Expense), and Expense-Only Spaces! */}
+          {hasIncomes && hasExpenses ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.35rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.6rem' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#047857' }}>🟢 הכנסות שנגבו</div>
+                  <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#065f46' }}>
+                    ₪{totalIncomes.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </div>
+                </div>
+                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', padding: '0.6rem' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#b91c1c' }}>🔴 סה״כ הוצאות</div>
+                  <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#991b1b' }}>
+                    ₪{totalExpenses.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </div>
+                </div>
+              </div>
+              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: netCashflow >= 0 ? '#047857' : '#dc2626' }}>
+                ⚖️ יתרה נטו: {netCashflow >= 0 ? '+' : '-'}₪{Math.abs(netCashflow).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              </div>
+            </div>
+          ) : hasIncomes && !hasExpenses ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '2.5rem', color: '#059669' }}>
+                ₪{totalIncomes.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              </h3>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '2.5rem', color: isPeekingPreviousMonth ? '#dc2626' : 'var(--text-primary)' }}>
+                ₪{totalExpenses.toLocaleString(undefined, {maximumFractionDigits: 0})}
+              </h3>
+              {totalDisputed > 0 && (
+                <span onClick={(e) => { e.stopPropagation(); setActiveTab('transactions'); setFilter('dispute'); }} style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #fecdd3', padding: '0.3rem 0.6rem', borderRadius: '16px', fontSize: '0.85rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.3rem', whiteSpace: 'nowrap' }}>
+                  + ₪{totalDisputed.toLocaleString()} במחלוקת
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Contextual Notice */}
           <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -528,7 +578,13 @@ export function FinanceSummary({
                 💡 הנתונים והמאזנים מחושבים עבור {effectiveRange.label}
               </span>
             ) : (
-              <span>💡 מציג את כל ההוצאות מיום פתיחת המרחב</span>
+              <span>
+                {hasIncomes && !hasExpenses
+                  ? '💡 מציג את כל ההכנסות שנגבו מיום פתיחת המרחב'
+                  : hasIncomes && hasExpenses
+                    ? '💡 משקלל את כל ההכנסות, ההוצאות ואחוזי השותפים בכל כרטיסייה'
+                    : '💡 מציג את כל ההוצאות מיום פתיחת המרחב'}
+              </span>
             )}
             {isMonthlyRolling && !isPeekingPreviousMonth && (
               <span style={{ color: '#64748b', fontSize: '0.7rem' }}>
@@ -641,7 +697,13 @@ export function FinanceSummary({
       <div style={{ marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
           <h4 style={{ margin: 0, fontSize: '1.1rem' }}>
-            {isSharedOnly ? 'סיכום תשלומים לפי שותף' : (activePartnersCount > 0 ? 'טבלת מאזנים' : 'התפלגות הוצאות')}
+            {isSharedOnly
+              ? 'סיכום תשלומים לפי שותף'
+              : activePartnersCount > 0
+                ? 'טבלת מאזנים והתחשבנות'
+                : hasIncomes && !hasExpenses
+                  ? 'התפלגות הכנסות'
+                  : 'התפלגות הוצאות'}
           </h4>
         </div>
           
@@ -651,7 +713,8 @@ export function FinanceSummary({
                 <tr style={{ background: 'var(--bg-main)', borderBottom: '1px solid var(--border-light)', whiteSpace: 'nowrap' }}>
                   <th style={{ padding: '0.75rem' }}>שם</th>
                   {!isSharedOnly && <th style={{ padding: '0.75rem', textAlign: 'center' }}>%</th>}
-                  <th style={{ padding: '0.75rem' }}>שולם</th>
+                  {hasIncomes && <th style={{ padding: '0.75rem', color: '#047857' }}>גבה</th>}
+                  {(!hasIncomes || hasExpenses) && <th style={{ padding: '0.75rem' }}>שולם</th>}
                   {hasPartners && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.75rem' }}>מאזן</th>}
                 </tr>
               </thead>
@@ -726,7 +789,16 @@ export function FinanceSummary({
                         </div>
                       </td>
                       {!isSharedOnly && <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center' }}>{b.p.toFixed(1)}%</td>}
-                      <td style={{ padding: '0.5rem 0.6rem' }}>{'₪'}{b.paid.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                      {hasIncomes && (
+                        <td style={{ padding: '0.5rem 0.6rem', color: '#047857', fontWeight: 700 }}>
+                          {'₪'}{Number(b.incomeHeld || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </td>
+                      )}
+                      {(!hasIncomes || hasExpenses) && (
+                        <td style={{ padding: '0.5rem 0.6rem' }}>
+                          {'₪'}{b.paid.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </td>
+                      )}
                       {hasPartners && activePartnersCount > 0 && !isSharedOnly && (() => {
                         const displayBalance = Math.round(b.balance);
                         return (

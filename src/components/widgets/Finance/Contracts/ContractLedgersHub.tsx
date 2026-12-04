@@ -23,10 +23,12 @@ interface ContractLedgersHubProps {
     attachmentUrl?: string;
     type: 'expense' | 'income';
     isNoVat?: boolean;
+    sharesSnapshot?: Record<string, number>;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
   }) => Promise<string | void> | string | void;
   onSyncContractInvoice?: (paymentId: string, patch: { amount?: number; date?: string; note?: string }) => void;
+  onSyncContractLedgerShares?: (ledgerId: string, partnerShares?: Record<string, number>) => void;
   onDeleteContractInvoices?: (filter: { paymentId?: string; ledgerId?: string }) => void;
 }
 
@@ -35,6 +37,7 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   currentUser,
   onRollupToMainFinance,
   onSyncContractInvoice,
+  onSyncContractLedgerShares,
   onDeleteContractInvoices,
 }) => {
   const [ledgers, setLedgers] = useState<ContractLedger[]>([]);
@@ -303,6 +306,8 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
       {showCreateModal && (
         <CreateContractLedgerModal
           spaceId={space.id}
+          space={space}
+          currentUser={currentUser}
           userId={currentUser?.id || 'me'}
           onCreated={(created) => setActiveLedgerId(created.id)}
           onClose={() => setShowCreateModal(false)}
@@ -317,6 +322,7 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
           currentUser={currentUser}
           onRollupToMainFinance={onRollupToMainFinance}
           onSyncContractInvoice={onSyncContractInvoice}
+          onSyncContractLedgerShares={onSyncContractLedgerShares}
           onDeleteContractInvoices={onDeleteContractInvoices}
           initialTab={deepLinkTab}
           onClose={() => {

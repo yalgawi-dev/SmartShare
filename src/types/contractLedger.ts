@@ -98,6 +98,8 @@ export interface ContractLedger {
   extrasAmount: number;
   /** Whether actual payments automatically roll up into the Space's main Finance ledger */
   syncToMainFinance: boolean;
+  /** Optional per-card partner ownership percentages (`userId -> %`, e.g. 90/10). When omitted, inherits Space default shares. */
+  partnerShares?: Record<string, number>;
   /** Signed contract PDF/image URL (visible to both sides) */
   contractUrl?: string;
   /** Move-in / inspection video URL (compressed via Firebase FFmpeg!) */

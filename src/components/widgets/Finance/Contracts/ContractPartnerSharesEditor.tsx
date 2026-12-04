@@ -1,0 +1,219 @@
+'use client';
+
+import React, { useMemo } from 'react';
+
+export interface ShareMemberOption {
+  userId: string;
+  name: string;
+  isCreator?: boolean;
+}
+
+interface ContractPartnerSharesEditorProps {
+  space: any;
+  currentUser: any;
+  enabled: boolean;
+  shares: Record<string, number>;
+  direction: 'income' | 'expense';
+  onToggleEnabled: (next: boolean) => void;
+  onChangeShares: (next: Record<string, number>) => void;
+}
+
+/**
+ * DRY Single Source of Truth: Per-Card Partner Ownership & Split Editor (Rule 2 & 4).
+ * Reused in BOTH CreateContractLedgerModal and ContractLedgerDetailModal so each property/contract
+ * can have its own custom split (e.g. 90% / 10%, or 0% for non-participating partners) while
+ * defaulting cleanly to the Space's global shares when disabled.
+ */
+export function extractSpaceShareMembers(space: any, currentUser: any): ShareMemberOption[] {
+  const list: ShareMemberOption[] = [];
+  const seen = new Set<string>();
+  const creatorId = space?.creatorId || currentUser?.id || 'me';
+  const creatorName =
+    (space?.creatorId && currentUser?.id === space.creatorId && currentUser?.realName) ||
+    space?.createdBy ||
+    currentUser?.realName ||
+    'יוצר המרחב';
+
+  seen.add(creatorId);
+  list.push({ userId: creatorId, name: creatorName, isCreator: true });
+
+  (space?.members || []).forEach((m: any) => {
+    if (!m?.userId || m.status === 'removed' || m.isActive === false) return;
+    if (seen.has(m.userId)) return;
+    seen.add(m.userId);
+    list.push({ userId: m.userId, name: m.name || 'שותף' });
+  });
+
+  return list;
+}
+
+export function buildEqualSharesMap(members: ShareMemberOption[]): Record<string, number> {
+  if (members.length === 0) return {};
+  const base = Number((100 / members.length).toFixed(1));
+  const map: Record<string, number> = {};
+  let running = 0;
+  members.forEach((m, idx) => {
+    if (idx === members.length - 1) {
+      map[m.userId] = Math.max(0, Number((100 - running).toFixed(1)));
+    } else {
+      map[m.userId] = base;
+      running += base;
+    }
+  });
+  return map;
+}
+
+export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorProps> = ({
+  space,
+  currentUser,
+  enabled,
+  shares,
+  direction,
+  onToggleEnabled,
+  onChangeShares,
+}) => {
+  const members = useMemo(
+    () => extractSpaceShareMembers(space, currentUser),
+    [space, currentUser]
+  );
+
+  // Only show when there are 2+ members in the Space (otherwise 100% automatically belongs to the single user)
+  if (members.length < 2) return null;
+
+  const totalPct = members.reduce((sum, m) => sum + (Number(shares[m.userId]) || 0), 0);
+  const isValidSum = Math.abs(totalPct - 100) <= 0.2;
+
+  const handleToggle = (checked: boolean) => {
+    onToggleEnabled(checked);
+    if (checked && Object.keys(shares).length === 0) {
+      onChangeShares(buildEqualSharesMap(members));
+    }
+  };
+
+  return (
+    <div
+      style={{
+        background: enabled ? (direction === 'income' ? '#f0fdf4' : '#eff6ff') : '#f8fafc',
+        border: enabled
+          ? `1.5px solid ${direction === 'income' ? '#86efac' : '#93c5fd'}`
+          : '1px solid #e2e8f0',
+        borderRadius: '12px',
+        padding: '0.6rem 0.72rem',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.5rem',
+      }}
+    >
+      <label
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.5rem',
+          cursor: 'pointer',
+          fontSize: '0.78rem',
+          fontWeight: 800,
+          color: '#0f172a',
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => handleToggle(e.target.checked)}
+            style={{ accentColor: direction === 'income' ? '#059669' : '#4f46e5', width: '16px', height: '16px' }}
+          />
+          <span>
+            ⚖️ אחוזי שותפים ייעודיים לכרטיסייה זו ({direction === 'income' ? 'חלוקת הכנסה' : 'חלוקת הוצאה'})
+          </span>
+        </span>
+      </label>
+
+      {!enabled ? (
+        <div style={{ fontSize: '0.71rem', color: '#64748b' }}>
+          כבוי — הכרטיסייה משתמשת אוטומטית באחוזי השותפות הכלליים של המרחב.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71rem' }}>
+            <span style={{ color: '#475569', fontWeight: 700 }}>
+              הזן אחוז לכל שותף (0% לשותף שאינו שייך לכרטיסייה זו):
+            </span>
+            <button
+              type="button"
+              onClick={() => onChangeShares(buildEqualSharesMap(members))}
+              style={{
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#334155',
+                borderRadius: '8px',
+                padding: '2px 7px',
+                fontSize: '0.68rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              חלוקה שווה
+            </button>
+          </div>
+
+          {members.map((m) => (
+            <div
+              key={m.userId}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                background: '#ffffff',
+                borderRadius: '9px',
+                border: '1px solid #e2e8f0',
+                padding: '0.35rem 0.55rem',
+              }}
+            >
+              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>
+                {m.name} {m.userId === currentUser?.id ? '(אני)' : ''}
+              </span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  value={shares[m.userId] ?? 0}
+                  onChange={(e) => {
+                    const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                    onChangeShares({ ...shares, [m.userId]: val });
+                  }}
+                  style={{
+                    width: '64px',
+                    padding: '0.28rem 0.4rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    textAlign: 'center',
+                    fontWeight: 900,
+                    fontSize: '0.82rem',
+                  }}
+                />
+                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>%</span>
+              </div>
+            </div>
+          ))}
+
+          <div
+            style={{
+              fontSize: '0.73rem',
+              fontWeight: 900,
+              color: isValidSum ? '#047857' : '#dc2626',
+              textAlign: 'left',
+            }}
+          >
+            {isValidSum
+              ? `✅ סה״כ חלוקה: ${totalPct.toFixed(1)}%`
+              : `⚠️ סה״כ כרגע ${totalPct.toFixed(1)}% — יש להגיע ל־100%`}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

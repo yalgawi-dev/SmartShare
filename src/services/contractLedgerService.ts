@@ -90,6 +90,7 @@ export async function createContractLedger(
     contractAmount: number;
     extrasAmount?: number;
     syncToMainFinance: boolean;
+    partnerShares?: Record<string, number>;
     milestones?: ContractMilestone[];
     createdBy: string;
   }
@@ -109,6 +110,9 @@ export async function createContractLedger(
     contractAmount: Number(input.contractAmount) || 0,
     extrasAmount: Number(input.extrasAmount) || 0,
     syncToMainFinance: input.syncToMainFinance,
+    ...(input.partnerShares && Object.keys(input.partnerShares).length > 0
+      ? { partnerShares: input.partnerShares }
+      : {}),
     attachments: [],
     milestones: input.milestones || [],
     claims: [],
@@ -495,6 +499,7 @@ export async function recordContractPayment(params: {
     attachmentUrl?: string;
     type: 'expense' | 'income';
     isNoVat?: boolean;
+    sharesSnapshot?: Record<string, number>;
     linkedContractLedgerId: string;
     linkedContractPaymentId: string;
   }) => Promise<string | void> | string | void;
@@ -565,6 +570,9 @@ export async function recordContractPayment(params: {
       attachmentUrl: effectiveAttachment,
       type: ledger.direction,
       isNoVat: ledger.profile === 'rental',
+      ...(ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0
+        ? { sharesSnapshot: ledger.partnerShares }
+        : {}),
       linkedContractLedgerId: ledger.id,
       linkedContractPaymentId: paymentId,
     });

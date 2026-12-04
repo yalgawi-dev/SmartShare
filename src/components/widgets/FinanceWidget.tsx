@@ -991,12 +991,16 @@ const [isMounted, setIsMounted] = useState(false);
                 );
                 if (alreadyRolled) return alreadyRolled.id;
 
-                const sharesSnapshot = calculateCurrentSharesSnapshot(space);
+                const sharesSnapshot =
+                  payload.sharesSnapshot && Object.keys(payload.sharesSnapshot).length > 0
+                    ? payload.sharesSnapshot
+                    : calculateCurrentSharesSnapshot(space);
                 const newInv: any = {
                   amount: payload.amount,
                   supplier: payload.supplier,
                   payerId: payload.payerId,
                   payerName: payload.payerName,
+                  ...(payload.type === 'income' ? { targetId: payload.payerId } : {}),
                   date: payload.date,
                   status: 'approved',
                   note: payload.note,
@@ -1022,6 +1026,17 @@ const [isMounted, setIsMounted] = useState(false);
                 if (matched) {
                   updateInvoice(space.id, matched.id, patch);
                 }
+              }}
+              onSyncContractLedgerShares={(ledgerId, partnerShares) => {
+                const nextSnap =
+                  partnerShares && Object.keys(partnerShares).length > 0
+                    ? partnerShares
+                    : calculateCurrentSharesSnapshot(space);
+                (space.invoices || [])
+                  .filter((inv: any) => inv?.linkedContractLedgerId === ledgerId && inv?.isActive !== false)
+                  .forEach((inv: any) => {
+                    updateInvoice(space.id, inv.id, { sharesSnapshot: nextSnap });
+                  });
               }}
               onDeleteContractInvoices={(filter) => {
                 const toDisable = (space.invoices || []).filter((inv: any) => {

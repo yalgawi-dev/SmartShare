@@ -176,9 +176,14 @@ export function computeSettlementReport(space: any, invoices: any[], currentUser
     const excluded = inv.excludedMembers || [];
     const participating = Array.from(memberMap.values()).filter(m => !excluded.includes(m.userId) && m.isActive !== false);
 
+    const hasCustomSnap = Boolean(inv.sharesSnapshot && Object.keys(inv.sharesSnapshot).length > 0);
     const getShare = (uid: string) => {
-      if (inv.sharesSnapshot && inv.sharesSnapshot[uid] !== undefined) {
-        return Number(inv.sharesSnapshot[uid]);
+      if (hasCustomSnap) {
+        if (inv.sharesSnapshot[uid] !== undefined) return Number(inv.sharesSnapshot[uid]);
+        if (uid === creatorId && space.creatorId && inv.sharesSnapshot[space.creatorId] !== undefined) {
+          return Number(inv.sharesSnapshot[space.creatorId]);
+        }
+        return 0;
       }
       return partnerShares.get(uid) || 0;
     };
@@ -296,10 +301,10 @@ export function computeSettlementReport(space: any, invoices: any[], currentUser
     }
   });
 
-  // Process Incomes
+  // Process Incomes (respects per-card sharesSnapshot when present!)
   incomesOnly.forEach((inv: any) => {
     const amount = Number(inv.amount) || 0;
-    const holderId = resolveId(inv, 'targetId', 'payerName');
+    const holderId = resolveId(inv, inv.targetId ? 'targetId' : 'payerId', 'payerName');
     const holderName = memberMap.get(holderId)?.name || 'מחזיק ההכנסה';
 
     if (accMap.has(holderId)) {
@@ -308,7 +313,17 @@ export function computeSettlementReport(space: any, invoices: any[], currentUser
 
     const excluded = inv.excludedMembers || [];
     const participating = Array.from(memberMap.values()).filter(m => !excluded.includes(m.userId) && m.isActive !== false);
-    const getShare = (uid: string) => partnerShares.get(uid) || 0;
+    const hasCustomSnap = Boolean(inv.sharesSnapshot && Object.keys(inv.sharesSnapshot).length > 0);
+    const getShare = (uid: string) => {
+      if (hasCustomSnap) {
+        if (inv.sharesSnapshot[uid] !== undefined) return Number(inv.sharesSnapshot[uid]);
+        if (uid === creatorId && space.creatorId && inv.sharesSnapshot[space.creatorId] !== undefined) {
+          return Number(inv.sharesSnapshot[space.creatorId]);
+        }
+        return 0;
+      }
+      return partnerShares.get(uid) || 0;
+    };
     const totalShares = participating.reduce((sum, m) => sum + getShare(m.userId), 0);
 
     participating.forEach(m => {
