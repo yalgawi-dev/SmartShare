@@ -870,19 +870,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     });
     };
 
-    // Express-lane Firestore priority for Calendar cold boot:
-    // On `/calendar` (or `myspace-calendar.vercel.app`), if lightweight space shells already hydrated at 0ms,
-    // defer the heavy full `spaces` collection download by 900ms so tiny Calendar queries get 100% exclusive
-    // WebChannel bandwidth first!
-    const isCalendarRoute =
-      pathname === '/calendar' ||
-      (typeof window !== 'undefined' && window.location.hostname.toLowerCase().includes('calendar'));
-    let deferTimer: ReturnType<typeof setTimeout> | null = null;
-    if (isCalendarRoute && hydratedFromShell) {
-      deferTimer = setTimeout(startSpacesSnapshot, 900);
-    } else {
-      startSpacesSnapshot();
-    }
+    startSpacesSnapshot();
 
     // Anti-hang boot watchdog: ONLY unlock with cached spaces if a non-empty cache actually exists.
     // Never falsely unlock with empty `[]` (which flashes "Welcome / 0 spaces" to existing users!).
@@ -908,7 +896,6 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
 
     return () => {
       isCancelled = true;
-      if (deferTimer) clearTimeout(deferTimer);
       clearTimeout(spacesBootWatchdog);
       if (unsubscribeSpaces) unsubscribeSpaces();
       Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());

@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Rubik, Heebo } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+// Self-hosted Next.js fonts (zero external fonts.googleapis.com render-blocking CSS requests!)
+const rubik = Rubik({
+  variable: "--font-rubik",
+  subsets: ["hebrew", "latin"],
+  weight: ["400", "500", "700"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const heebo = Heebo({
+  variable: "--font-heebo",
+  subsets: ["hebrew", "latin"],
+  weight: ["400", "500", "700", "800"],
+  display: "swap",
 });
 
 import type { Viewport } from "next";
@@ -81,7 +86,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="he" dir="rtl" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="he" dir="rtl" className={`${rubik.variable} ${heebo.variable}`}>
       <head>
         <meta name="color-scheme" content="light only" />
         <meta name="supported-color-schemes" content="light" />
@@ -95,15 +100,9 @@ export default function RootLayout({
             `
           }}
         />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://firestore.googleapis.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://securetoken.googleapis.com" crossOrigin="anonymous" />
-        <link rel="preconnect" href="https://smart-share-tvwn-delta.vercel.app" crossOrigin="anonymous" />
-        {/* Load only core UI fonts eagerly (75% smaller font payload on mobile cold boot!) */}
-        <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet" />
-        {/* <link href="https://cdn.fontsource.org/assets/fonts/gveret-levin@latest/index.css" rel="stylesheet" /> */}
       </head>
       <body>
         <Providers>

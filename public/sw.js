@@ -1,7 +1,6 @@
-// SmartShare Service Worker with Web Share Target Support + Immutable Static Asset Caching
-const STATIC_CACHE = 'myspace-static-v1';
-const MAX_STATIC_CACHE_ENTRIES = 140;
-
+// SmartShare Service Worker with Web Share Target Support
+// Static Next.js assets (`/_next/static/*`) already ship with `Cache-Control: public, max-age=31536000, immutable`
+// and are served faster by Chrome's native C++ HTTP disk cache without waking up JS Service Worker IPC.
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
@@ -11,22 +10,12 @@ self.addEventListener('activate', (event) => {
     try {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((k) => k !== STATIC_CACHE).map((k) => caches.delete(k))
+        keys.filter((k) => k.startsWith('myspace-static-')).map((k) => caches.delete(k))
       );
     } catch {}
     await self.clients.claim();
   })());
 });
-
-async function pruneStaticCache(cache) {
-  try {
-    const keys = await cache.keys();
-    if (keys.length > MAX_STATIC_CACHE_ENTRIES) {
-      const excess = keys.slice(0, keys.length - MAX_STATIC_CACHE_ENTRIES);
-      await Promise.all(excess.map((req) => cache.delete(req)));
-    }
-  } catch {}
-}
 
 // In-memory stash of active share promises indexed by share ID or newest
 let latestSharedFilesPromise = null;
@@ -169,33 +158,6 @@ self.addEventListener('fetch', (event) => {
     })());
 
     return;
-  }
-
-  // Immutable Next.js build assets (`/_next/static/*`, content-hashed!) & static icons:
-  // Cache-First cuts mobile PWA cold boot by eliminating ~2.3MB repeat downloads,
-  // while HTML navigations & `/api/*` ALWAYS stay 100% network-fresh (zero stale versions!).
-  if (
-    event.request.method === 'GET' &&
-    url.origin === self.location.origin &&
-    event.request.mode !== 'navigate' &&
-    (url.pathname.startsWith('/_next/static/') ||
-      url.pathname.startsWith('/icons/') ||
-      url.pathname === '/myspace_logo.png')
-  ) {
-    event.respondWith((async () => {
-      try {
-        const cache = await caches.open(STATIC_CACHE);
-        const cached = await cache.match(event.request);
-        if (cached) return cached;
-        const networkRes = await fetch(event.request);
-        if (networkRes && networkRes.ok && networkRes.status === 200) {
-          cache.put(event.request, networkRes.clone()).then(() => pruneStaticCache(cache)).catch(() => {});
-        }
-        return networkRes;
-      } catch {
-        return fetch(event.request);
-      }
-    })());
   }
 });
 

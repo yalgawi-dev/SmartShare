@@ -36,11 +36,16 @@ export default function Dashboard() {
   const { spaces, deleteSpace, updateSpaceTitle, updateSpaceLogo, getRoleForSpace, isLoaded: isSpacesLoaded, finalizeGuestJoin, declinePendingInvite, removeMember, globalAnnouncement } = useSpaces();
 
   // Optional 1-Tap Startup Preference: launch into /calendar ONCE per app session on cold boot,
-  // so returning to Home (/) from any Space or from /calendar NEVER bounces back to /calendar!
+  // so returning to Home (/) or (/home) from any Space or from /calendar NEVER bounces back to /calendar!
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const url = new URL(window.location.href);
+      if (url.pathname === '/home') {
+        sessionStorage.setItem('smartshare_calendar_boot_done', '1');
+        sessionStorage.removeItem('smartshare_bypass_calendar_home');
+        return;
+      }
       const explicitHome = url.searchParams.get('home') === '1';
       if (explicitHome) {
         sessionStorage.setItem('smartshare_calendar_boot_done', '1');

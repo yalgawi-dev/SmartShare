@@ -1,6 +1,6 @@
 'use client';
 
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { SpacesProvider } from './context/SpacesContext';
 import { AuthProvider } from './context/AuthContext';
@@ -20,8 +20,65 @@ function GlobalTelemetryWatcher() {
   return null;
 }
 
-// Dynamically import SharedFileHandler so it never runs during SSR
+// Dynamically import heavy SharedFileHandler (3,000+ lines + PDF.js/OCR) ONLY when an actual
+// Web Share Target payload arrives (`?shared=...` or SW `SHARE_BLOBS_AVAILABLE`), keeping normal
+// Calendar & Home cold boots completely free of PDF/OCR chunk overhead!
 const SharedFileHandler = dynamic(() => import('../components/widgets/SharedFileHandler'), { ssr: false });
+
+function LazySharedFileHandler() {
+  const [needed, setNeeded] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('shared')) {
+      setNeeded(true);
+      return;
+    }
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.action === 'SHARE_BLOBS_AVAILABLE') {
+        setNeeded(true);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
+    };
+  }, []);
+
+  if (!needed) return null;
+  return <SharedFileHandler />;
+}
+
+// Defer mounting the heavy floating assistant drawer until after the primary route (Calendar / Dashboard)
+// has painted and become interactive — eliminates CPU & chunk contention during the critical 1st second!
+function DeferredAssistantDrawer() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+    const activate = () => {
+      if (!cancelled) setReady(true);
+    };
+    const ric = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined;
+    if (typeof ric === 'function') {
+      const id = ric(activate, { timeout: 1100 });
+      return () => {
+        cancelled = true;
+        (window as any).cancelIdleCallback?.(id);
+      };
+    }
+    const timer = window.setTimeout(activate, 850);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  if (!ready) return null;
+  return <GlobalAssistantDrawer />;
+}
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
@@ -30,10 +87,10 @@ export function Providers({ children }: { children: ReactNode }) {
         <ChatProvider>
           <AssistantProvider>
             <AuthGuard>
-              <SharedFileHandler />
+              <LazySharedFileHandler />
               <GlobalTelemetryWatcher />
               {children}
-              <GlobalAssistantDrawer />
+              <DeferredAssistantDrawer />
             </AuthGuard>
           </AssistantProvider>
         </ChatProvider>

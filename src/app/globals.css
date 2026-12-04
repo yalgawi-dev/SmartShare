@@ -1,9 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Rubik:wght@300;400;500;600;700&display=swap');
+/* Fonts are self-hosted via next/font/google in layout.tsx (zero render-blocking external @import!) */
 
 :root {
   color-scheme: light only !important;
   supported-color-schemes: light !important;
-  --font-sans: 'Rubik', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-rubik), var(--font-heebo), system-ui, -apple-system, sans-serif;
   
   /* Color Palette */
   --primary: #4F46E5;      /* Indigo 600 */
