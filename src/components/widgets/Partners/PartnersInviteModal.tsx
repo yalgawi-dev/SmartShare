@@ -825,11 +825,11 @@ export function PartnersInviteModal({
 
                 {/* Live Preview Breakdown */}
                 <div style={{ background: '#f1f5f9', padding: '0.75rem 1rem', borderRadius: '12px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#475569' }}>
-                      תצוגה מקדימה: חלוקת האחוזים החדשה
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: '#475569' }}>
+                      תצוגה מקדימה: חלוקת אחוזים
                     </span>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: isBalanced ? '#10b981' : '#ef4444' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: isBalanced ? '#10b981' : '#ef4444', whiteSpace: 'nowrap' }}>
                       סה״כ: {totalCalculated}% {isBalanced ? '✓' : '(לא מאוזן)'}
                     </span>
                   </div>
@@ -851,33 +851,63 @@ export function PartnersInviteModal({
                   </div>
                 </div>
 
-                {/* Retroactive Invoices */}
-                {space.invoices && space.invoices.length > 0 && (
-                  <div style={{ 
-                    background: '#fffbeb', 
-                    border: '1.5px solid #fde68a', 
-                    borderRadius: '16px', 
-                    padding: '0.85rem', 
-                    boxShadow: '0 2px 6px rgba(217, 119, 6, 0.05)'
-                  }}>
-                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', cursor: 'pointer' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={isRetroactive} 
-                        onChange={e => setIsRetroactive(e.target.checked)}
-                        style={{ width: '18px', height: '18px', marginTop: '2px', accentColor: '#d97706' }}
-                      />
-                      <div>
-                        <div style={{ fontWeight: 'bold', color: '#0f172a', fontSize: '0.95rem' }}>חיוב רטרואקטיבי בהוצאות קודמות</div>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem', lineHeight: '1.4' }}>
-                          {isRetroactive ? 
-                            'השותף ישתתף בכל ההוצאות שהיו במרחב מיום פתיחתו.' : 
-                            'ברירת מחדל: השותף פטור מהוצאות עבר ויחויב רק מהוצאות עתידיות והלאה.'}
+                {/* Retroactive Transactions (Context-Aware: Income / Both / Expense-Only; hidden when 0 active transactions!) */}
+                {(() => {
+                  const activeTxs = (space.invoices || []).filter(
+                    (inv: any) => inv && inv.isActive !== false && inv.type !== 'transfer'
+                  );
+                  if (activeTxs.length === 0) return null;
+
+                  const hasIncomeTxs = activeTxs.some((inv: any) => inv.type === 'income');
+                  const hasExpenseTxs = activeTxs.some((inv: any) => inv.type !== 'income');
+                  const isContractsSpace = Boolean(space.settings?.enableContractLedgers);
+
+                  const retroTitle =
+                    hasIncomeTxs && !hasExpenseTxs
+                      ? 'השתתפות רטרואקטיבית בהכנסות קודמות'
+                      : hasIncomeTxs && (hasExpenseTxs || isContractsSpace)
+                        ? 'השתתפות רטרואקטיבית בהכנסות והוצאות קודמות'
+                        : 'חיוב רטרואקטיבי בהוצאות קודמות';
+
+                  const retroActiveDesc =
+                    hasIncomeTxs && !hasExpenseTxs
+                      ? 'השותף ישתתף בכל ההכנסות שתועדו במרחב מיום פתיחתו.'
+                      : hasIncomeTxs && (hasExpenseTxs || isContractsSpace)
+                        ? 'השותף ישתתף בכל ההכנסות וההוצאות שתועדו במרחב מיום פתיחתו.'
+                        : 'השותף ישתתף בכל ההוצאות שהיו במרחב מיום פתיחתו.';
+
+                  const retroDefaultDesc =
+                    hasIncomeTxs && !hasExpenseTxs
+                      ? 'ברירת מחדל: השותף לא משתתף בהכנסות עבר ויקבל חלק רק מהכנסות עתידיות והלאה.'
+                      : hasIncomeTxs && (hasExpenseTxs || isContractsSpace)
+                        ? 'ברירת מחדל: השותף משתתף רק מתנועות עתידיות והלאה (ובכרטיסיות ניתן להגדיר לו אחוזים אישיים לכל נכס).'
+                        : 'ברירת מחדל: השותף פטור מהוצאות עבר ויחויב רק מהוצאות עתידיות והלאה.';
+
+                  return (
+                    <div style={{ 
+                      background: '#fffbeb', 
+                      border: '1.5px solid #fde68a', 
+                      borderRadius: '16px', 
+                      padding: '0.85rem', 
+                      boxShadow: '0 2px 6px rgba(217, 119, 6, 0.05)'
+                    }}>
+                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', cursor: 'pointer' }}>
+                        <input 
+                          type="checkbox" 
+                          checked={isRetroactive} 
+                          onChange={e => setIsRetroactive(e.target.checked)}
+                          style={{ width: '18px', height: '18px', marginTop: '2px', accentColor: '#d97706' }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 'bold', color: '#0f172a', fontSize: '0.92rem' }}>{retroTitle}</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem', lineHeight: '1.4' }}>
+                            {isRetroactive ? retroActiveDesc : retroDefaultDesc}
+                          </div>
                         </div>
-                      </div>
-                    </label>
-                  </div>
-                )}
+                      </label>
+                    </div>
+                  );
+                })()}
               </>
             )}
 
