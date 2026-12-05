@@ -1,7 +1,55 @@
+import { Auth, RecaptchaVerifier } from 'firebase/auth';
+
 /**
  * Single Source of Truth for SMS OTP behaviour across all phone-auth flows
  * (AuthWall, PhoneLoginFlow, PhoneLinkEnforcer).
  */
+
+/**
+ * DRY Single Source of Truth: Creates a Firebase RecaptchaVerifier mounted inside a BRAND-NEW
+ * child slot `<div id="recaptcha-slot-...">` inside `containerId`.
+ * Eliminates the classic Google reCAPTCHA infinite loop
+ * ("reCAPTCHA has already been rendered in this element") on retry after any SMS failure!
+ */
+export function createFreshRecaptchaVerifier(params: {
+  auth: Auth;
+  containerId: string;
+  windowKey: string;
+  size?: 'invisible' | 'normal';
+  onExpired?: () => void;
+}): RecaptchaVerifier | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const win = window as any;
+    if (win[params.windowKey]) {
+      try {
+        win[params.windowKey].clear();
+      } catch {}
+      win[params.windowKey] = null;
+    }
+
+    const host = document.getElementById(params.containerId);
+    if (!host) return null;
+
+    host.innerHTML = '';
+    const slot = document.createElement('div');
+    slot.id = `recaptcha-slot-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    host.appendChild(slot);
+
+    const verifier = new RecaptchaVerifier(params.auth, slot, {
+      size: params.size || 'invisible',
+      callback: () => {},
+      'expired-callback': () => {
+        params.onExpired?.();
+      },
+    });
+    win[params.windowKey] = verifier;
+    return verifier;
+  } catch (e) {
+    console.error('[otpPolicy] createFreshRecaptchaVerifier error:', e);
+    return null;
+  }
+}
 
 /**
  * ⚠️ DEV-PHASE SETTING (approved by user): no automatic verification.

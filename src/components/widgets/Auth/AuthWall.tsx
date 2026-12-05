@@ -7,7 +7,7 @@ import { auth } from '@/lib/firebase';
 import { COUNTRIES } from '@/utils/countries';
 import { APP_VERSION } from '@/constants/version';
 import OtpCodeField from '@/components/auth/otp/OtpCodeField';
-import { markOtpRejected } from '@/components/auth/otp/otpPolicy';
+import { createFreshRecaptchaVerifier, markOtpRejected } from '@/components/auth/otp/otpPolicy';
 
 export default function AuthWall() {
   const { loginWithPhone, loginWithGoogle, loginWithApple, isLoaded, user, updateProfile } = useAuth();
@@ -21,6 +21,7 @@ export default function AuthWall() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifiedEntering, setIsVerifiedEntering] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSmsBlockedError, setIsSmsBlockedError] = useState(false);
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
 
 
@@ -39,33 +40,16 @@ export default function AuthWall() {
   }, [user]);
 
 
-  const initRecaptcha = () => {
-    if (typeof window === 'undefined') return;
-    try {
-      if ((window as any).recaptchaVerifier) {
-        try {
-          (window as any).recaptchaVerifier.clear();
-        } catch (e) {}
-        (window as any).recaptchaVerifier = null;
-      }
-      const container = document.getElementById('recaptcha-container');
-      if (container) {
-        container.innerHTML = '';
-      }
-
-      // Initialize invisible reCAPTCHA on the container element
-      (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-        size: 'invisible',
-        callback: () => { /* reCAPTCHA solved */ },
-        'expired-callback': () => {
-          initRecaptcha();
-        }
-      });
-      return (window as any).recaptchaVerifier;
-    } catch (e) {
-      console.error('reCAPTCHA init error', e);
-      return null;
-    }
+  const initRecaptcha = (size: 'invisible' | 'normal' = 'invisible') => {
+    return createFreshRecaptchaVerifier({
+      auth,
+      containerId: 'recaptcha-container',
+      windowKey: 'recaptchaVerifier',
+      size,
+      onExpired: () => {
+        initRecaptcha(size);
+      },
+    });
   };
 
   useEffect(() => {
@@ -116,9 +100,10 @@ export default function AuthWall() {
     try {
       setIsSubmitting(true);
       setErrorMsg('');
+      setIsSmsBlockedError(false);
       let appVerifier = (window as any).recaptchaVerifier;
       if (!appVerifier) {
-        appVerifier = initRecaptcha();
+        appVerifier = initRecaptcha('invisible');
       }
 
       if (!appVerifier) {
@@ -133,10 +118,10 @@ export default function AuthWall() {
       try {
         confirmation = await loginWithPhone(formattedPhone, appVerifier);
       } catch (phoneErr: any) {
-        // If recaptcha was already consumed, re-init and retry ONCE seamlessly
+        // If recaptcha was already consumed, mount a brand-new DOM slot and retry ONCE seamlessly
         if (phoneErr?.message?.includes('already been rendered') || phoneErr?.code === 'auth/argument-error') {
-          console.warn('reCAPTCHA already rendered, reinitializing and retrying...');
-          const freshVerifier = initRecaptcha();
+          console.warn('reCAPTCHA already rendered, mounting fresh DOM slot and retrying...');
+          const freshVerifier = initRecaptcha('invisible');
           if (!freshVerifier) throw phoneErr;
           confirmation = await loginWithPhone(formattedPhone, freshVerifier);
         } else {
@@ -153,20 +138,27 @@ export default function AuthWall() {
       
       const errCode = error.code || '';
       const errMsg = error.message || '';
+      const isBlocked =
+        errCode.includes('-39') ||
+        errMsg.includes('-39') ||
+        errCode === 'auth/too-many-requests' ||
+        errCode === 'auth/quota-exceeded' ||
+        errCode === 'auth/captcha-check-failed';
 
-      // Re-initialize reCAPTCHA after failure
-      initRecaptcha();
+      // Mount a brand-new DOM slot (visible checkbox on anti-abuse block so human user can pass!)
+      initRecaptcha(isBlocked ? 'normal' : 'invisible');
+      setIsSmsBlockedError(isBlocked);
       
       if (errCode === 'auth/argument-error' || errMsg.includes('already been rendered')) {
-        setErrorMsg('האימות חודש. אנא לחץ שוב על "המשך".');
+        setErrorMsg('האימות חודש אוטומטית. אנא לחץ שוב על "המשך".');
       } else if (errCode === 'auth/invalid-phone-number') {
         setErrorMsg('מספר הטלפון אינו תקין. ודא שהמספר הוזן ללא קידומת בינלאומית כפולה. (קוד: ' + errCode + ')');
       } else if (errCode === 'auth/too-many-requests') {
-        setErrorMsg('יותר מדי ניסיונות בזמן קצר. גוגל חסמה זמנית את השליחה למספר זה. אנא המתן מספר דקות. (קוד: ' + errCode + ')');
+        setErrorMsg('יותר מדי ניסיונות SMS בזמן קצר. ניתן להתחבר מיידית דרך Google למטה ללא SMS.');
       } else if (errCode === 'auth/quota-exceeded') {
-        setErrorMsg('מכסת הודעות ה-SMS היומית של המערכת ב-Firebase הסתיימה. (קוד: ' + errCode + ')');
+        setErrorMsg('מכסת ה-SMS היומית הסתיימה. ניתן להתחבר מיידית דרך Google למטה ללא SMS.');
       } else if (errCode === 'auth/captcha-check-failed') {
-        setErrorMsg('אימות האבטחה האוטומטי נכשל. אנא רענן את הדף ונסה שוב.');
+        setErrorMsg('אימות האבטחה האוטומטי נכשל. סמן "אני לא רובוט" למעלה או התחבר מיידית עם Google.');
       } else if (errCode === 'auth/app-not-authorized' || errCode === 'auth/unauthorized-domain') {
         setErrorMsg('הדומיין הנוכחי אינו מורשה במסוף Firebase Authentication. (קוד: ' + errCode + ')');
       } else if (errCode === 'auth/billing-not-enabled' || errCode === 'auth/operation-not-allowed') {
@@ -174,7 +166,7 @@ export default function AuthWall() {
       } else if (errCode === 'auth/network-request-failed') {
         setErrorMsg('שגיאת תקשורת. בדוק את החיבור לאינטרנט ונסה שוב. (קוד: ' + errCode + ')');
       } else if (errCode.includes('-39') || errMsg.includes('-39')) {
-        setErrorMsg('שגיאת חסימת ספאם של Firebase (שגיאה 39-). המתן מספר שעות או נסה ממכשיר אחר.');
+        setErrorMsg('חסימת אבטחה של Google SMS (שגיאה 39-) — נפוץ בכניסה מתוך הדפדפן של וואטסאפ או Wi-Fi ציבורי. התחבר מיידית עם Google למטה או פתח ב-Chrome/Safari.');
       } else {
         const displayCode = errCode ? ` [${errCode}]` : '';
         setErrorMsg(`שגיאה בשליחת קוד: ${errMsg || 'נסה שוב'}${displayCode}`);
@@ -412,8 +404,43 @@ export default function AuthWall() {
             </div>
 
             {errorMsg && (
-              <div className="auth-error">
-                {errorMsg}
+              <div className="auth-error" style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                <div>{errorMsg}</div>
+                {isSmsBlockedError && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsSubmitting(true);
+                      setErrorMsg('');
+                      try {
+                        await loginWithGoogle();
+                      } catch (gErr: any) {
+                        setErrorMsg(gErr?.message || 'שגיאה בהתחברות דרך Google. נסה לפתוח ב-Chrome או Safari.');
+                      } finally {
+                        setIsSubmitting(false);
+                      }
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '0.6rem 0.85rem',
+                      borderRadius: '11px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: '0.84rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      boxShadow: '0 2px 6px rgba(15, 23, 42, 0.08)',
+                    }}
+                  >
+                    <span>🔵</span>
+                    <span>התחבר מיידית עם Google (ללא צורך ב-SMS)</span>
+                  </button>
+                )}
               </div>
             )}
 

@@ -6,7 +6,7 @@ import { auth, db } from '@/lib/firebase';
 import { RecaptchaVerifier, linkWithCredential, PhoneAuthProvider } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import OtpCodeField from './otp/OtpCodeField';
-import { markOtpRejected } from './otp/otpPolicy';
+import { createFreshRecaptchaVerifier, markOtpRejected } from './otp/otpPolicy';
 
 export default function PhoneLinkEnforcer() {
   const { user, isLoaded, updateProfile } = useAuth();
@@ -31,28 +31,18 @@ export default function PhoneLinkEnforcer() {
   }, []);
 
   const initRecaptcha = () => {
-    if (typeof window === 'undefined') return;
+    const verifier = createFreshRecaptchaVerifier({
+      auth,
+      containerId: 'recaptcha-container-link',
+      windowKey: 'recaptchaVerifierLink',
+      size: 'invisible',
+      onExpired: () => {
+        initRecaptcha();
+      },
+    });
     try {
-      if ((window as any).recaptchaVerifierLink) {
-        try {
-          (window as any).recaptchaVerifierLink.clear();
-        } catch (e) {}
-        (window as any).recaptchaVerifierLink = null;
-      }
-      const el = document.getElementById('recaptcha-container-link');
-      if (el) el.innerHTML = '';
-
-      (window as any).recaptchaVerifierLink = new RecaptchaVerifier(auth, 'recaptcha-container-link', {
-        size: 'invisible',
-        callback: () => {},
-        'expired-callback': () => {
-          initRecaptcha();
-        }
-      });
-      (window as any).recaptchaVerifierLink.render();
-    } catch (e) {
-      console.error('Recaptcha error:', e);
-    }
+      verifier?.render();
+    } catch {}
   };
 
   useEffect(() => {
