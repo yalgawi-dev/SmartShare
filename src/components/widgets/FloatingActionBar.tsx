@@ -662,42 +662,72 @@ export function FloatingActionBar({
               </div>
             )}
 
-            {/* When INSIDE Vault Shelf (works BOTH in Documents-only spaces AND spaces with Finance + Vault!) */}
+            {/* When INSIDE Vault Shelf: Timeline mode gets Add Station + Sort; Vault mode gets Folder/Upload/Import */}
             {hasVault && isInShelf && effectiveTab !== 'fileshare' && (
-              <div style={{ display: 'flex', gap: '0.1rem', flex: 1, width: '100%', alignItems: 'center' }}>
-                <button 
-                  onClick={() => {
-                    window.dispatchEvent(new CustomEvent('smartshare:add_folder'));
-                  }} 
-                  style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#0284c7', minWidth: '38px', transition: 'all 0.2s', flex: 1 }}
-                  title="צור תיקייה חדשה בתוך הנושא"
-                >
-                  <span style={{ fontSize: '1.2rem' }}>📁⁺</span>
-                  <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '50px' }}>תיקייה</span>
-                </button>
+              shelfSubTab === 'timeline' ? (
+                <div style={{ display: 'flex', gap: '0.15rem', flex: 1, width: '100%', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.dispatchEvent(new CustomEvent('smartshare:add_station'));
+                    }}
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#4f46e5', minWidth: '48px', transition: 'all 0.2s', flex: 1.2 }}
+                    title="הוסף תחנה / אירוע חדש בציר הזמן"
+                  >
+                    <span style={{ fontSize: '1.25rem' }}>➕</span>
+                    <span style={{ fontSize: '0.62rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '64px' }}>אירוע חדש</span>
+                  </button>
 
-                <button 
-                  onClick={() => {
-                    fileInputRef.current?.click();
-                  }} 
-                  style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#2563eb', minWidth: '38px', transition: 'all 0.2s', flex: 1 }}
-                  title="העלה קובץ מהמכשיר"
-                >
-                  <span style={{ fontSize: '1.2rem' }}>📤</span>
-                  <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '50px' }}>העלאה</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.dispatchEvent(new CustomEvent('smartshare:toggle_timeline_sort'));
+                    }}
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#475569', minWidth: '48px', transition: 'all 0.2s', flex: 1 }}
+                    title="החלף סדר מיון (מהחדש לישן / מהישן לחדש)"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>{timelineSortOrder === 'desc' ? '⬇️' : '⬆️'}</span>
+                    <span style={{ fontSize: '0.62rem', fontWeight: '700', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '64px' }}>
+                      {timelineSortOrder === 'desc' ? 'מהחדש' : 'מהישן'}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: '0.1rem', flex: 1, width: '100%', alignItems: 'center' }}>
+                  <button 
+                    onClick={() => {
+                      window.dispatchEvent(new CustomEvent('smartshare:add_folder'));
+                    }} 
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#0284c7', minWidth: '38px', transition: 'all 0.2s', flex: 1 }}
+                    title="צור תיקייה חדשה בתוך הנושא"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📁⁺</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '50px' }}>תיקייה</span>
+                  </button>
 
-                <button 
-                  onClick={() => {
-                    window.dispatchEvent(new CustomEvent('smartshare:vault_import'));
-                  }} 
-                  style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#7c3aed', minWidth: '38px', transition: 'all 0.2s', flex: 1 }}
-                  title="ייבא מסמך ממרחב אחר (ללא שכפול נפח)"
-                >
-                  <span style={{ fontSize: '1.2rem' }}>📥</span>
-                  <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '50px' }}>ייבוא</span>
-                </button>
-              </div>
+                  <button 
+                    onClick={() => {
+                      fileInputRef.current?.click();
+                    }} 
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#2563eb', minWidth: '38px', transition: 'all 0.2s', flex: 1 }}
+                    title="העלה קובץ מהמכשיר"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📤</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '50px' }}>העלאה</span>
+                  </button>
+
+                  <button 
+                    onClick={() => {
+                      window.dispatchEvent(new CustomEvent('smartshare:vault_import'));
+                    }} 
+                    style={{ background: 'transparent', border: 'none', padding: '0.5rem 0.1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', cursor: 'pointer', color: '#7c3aed', minWidth: '38px', transition: 'all 0.2s', flex: 1 }}
+                    title="ייבא מסמך ממרחב אחר (ללא שכפול נפח)"
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📥</span>
+                    <span style={{ fontSize: '0.6rem', fontWeight: '800', textAlign: 'center', lineHeight: '1.1', whiteSpace: 'normal', maxWidth: '50px' }}>ייבוא</span>
+                  </button>
+                </div>
+              )
             )}
           </>
         )}

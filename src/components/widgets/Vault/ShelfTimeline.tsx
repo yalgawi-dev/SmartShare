@@ -461,8 +461,36 @@ export default function ShelfTimeline({ space, activeShelfId, shelfDocs, onAddEv
       <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,application/pdf" style={{ display: 'none' }} ref={fileInputRef} onChange={handleLocalUpload} />
       <div style={{padding: '0 0.25rem', display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.25rem' }}>
       
-      {/* TIMELINE CONTROLS: SORT, SEARCH & FILTER BY STATIONS */}
+      {/* TIMELINE CONTROLS: ADD EVENT, SORT, SEARCH & FILTER BY STATIONS */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.25rem', background: '#f8fafc', padding: '0.5rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDocIds(prev => prev.filter(id => !linkedDocIds.has(String(id).trim())));
+              setShowAddModal(true);
+            }}
+            style={{
+              flex: 1,
+              border: 'none',
+              borderRadius: '11px',
+              padding: '0.55rem 0.85rem',
+              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+              color: '#ffffff',
+              fontSize: '0.82rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.35rem',
+            }}
+          >
+            <span>➕</span>
+            <span>הוסף אירוע / תחנה חדשה בציר הזמן</span>
+          </button>
+        </div>
         <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           {/* Quick Filter Pills */}
           <div style={{ display: 'flex', gap: '0.35rem', background: '#f1f5f9', padding: '3px', borderRadius: '14px', border: '1px solid #e2e8f0', width: '100%', justifyContent: 'space-between' }}>
