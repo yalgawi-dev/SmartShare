@@ -9,6 +9,9 @@ import PartnerControlPanel from './PartnerControlPanel';
 import { SharesEditorModal } from './SharesEditorModal';
 import { sanitizePartnerDisplayName } from '../../../utils/partnerUtils';
 import ConfirmModal from '../../common/ConfirmModal';
+import { subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
+import type { ContractLedger } from '@/types/contractLedger';
+import { getCoPartnerIdsForUser } from '@/utils/contractPrivacy';
 
 export function PartnersDirectoryWidget({ space }: { space: any }) {
   const { user, allUsers } = useAuth();
@@ -96,17 +99,40 @@ export function PartnersDirectoryWidget({ space }: { space: any }) {
     avatarUrl: inv.avatarUrl || null
   }));
 
-  const activeSpaceMembers = (space.members || []).filter((m: any) => m.userId !== creatorId && m.isActive !== false).map((m: any) => ({
-    ...m,
-    name: sanitizePartnerDisplayName(m.name, m.role === 'creator' ? 'מנהל' : 'שותף מוזמן'),
-    avatarUrl: m.localAvatarUrl || m.avatarUrl || (m.userId === user?.id ? myEffectiveAvatar : null)
-  }));
+  const [liveLedgers, setLiveLedgers] = useState<ContractLedger[]>([]);
 
-  const inactiveSpaceMembers = (space.members || []).filter((m: any) => m.userId !== creatorId && m.isActive === false).map((m: any) => ({
-    ...m,
-    name: sanitizePartnerDisplayName(m.name, 'שותף לא פעיל'),
-    avatarUrl: m.localAvatarUrl || m.avatarUrl || null
-  }));
+  useEffect(() => {
+    if (!space?.id || !space?.settings?.enableContractLedgers) {
+      setLiveLedgers([]);
+      return;
+    }
+    return subscribeSpaceContractLedgers(space.id, setLiveLedgers);
+  }, [space?.id, space?.settings?.enableContractLedgers]);
+
+  const coPartnerIds = getCoPartnerIdsForUser(
+    liveLedgers,
+    space,
+    user?.id,
+    Boolean(isCreatorMe)
+  );
+
+  const activeSpaceMembers = (space.members || [])
+    .filter((m: any) => m.userId !== creatorId && m.isActive !== false)
+    .filter((m: any) => !coPartnerIds || coPartnerIds.has(m.userId))
+    .map((m: any) => ({
+      ...m,
+      name: sanitizePartnerDisplayName(m.name, m.role === 'creator' ? 'מנהל' : 'שותף מוזמן'),
+      avatarUrl: m.localAvatarUrl || m.avatarUrl || (m.userId === user?.id ? myEffectiveAvatar : null)
+    }));
+
+  const inactiveSpaceMembers = (space.members || [])
+    .filter((m: any) => m.userId !== creatorId && m.isActive === false)
+    .filter((m: any) => !coPartnerIds || coPartnerIds.has(m.userId))
+    .map((m: any) => ({
+      ...m,
+      name: sanitizePartnerDisplayName(m.name, 'שותף לא פעיל'),
+      avatarUrl: m.localAvatarUrl || m.avatarUrl || null
+    }));
 
   const creatorDisplayName = isCreatorMe
     ? (user?.realName || user?.nickname || user?.email || "אני")
@@ -137,7 +163,7 @@ export function PartnersDirectoryWidget({ space }: { space: any }) {
       avatarUrl: creatorAvatar
     },
     ...activeSpaceMembers,
-    ...pendingMembers
+    ...(coPartnerIds ? [] : pendingMembers)
   ];
 
   const [expandedMember, setExpandedMember] = useState<string | null>(null);

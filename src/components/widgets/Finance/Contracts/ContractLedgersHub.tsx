@@ -16,6 +16,7 @@ import type { ContractLedger, ContractLedgerProfile } from '@/types/contractLedg
 import { CreateContractLedgerModal } from './CreateContractLedgerModal';
 import { ContractLedgerDetailModal } from './ContractLedgerDetailModal';
 import { ContractAnnualTaxReportModal } from './ContractAnnualTaxReportModal';
+import { filterVisibleContractLedgers } from '@/utils/contractPrivacy';
 
 interface ContractLedgersHubProps {
   space: any;
@@ -91,14 +92,23 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
     return () => window.removeEventListener('smartshare:contracts_quick_add', onQuickAdd);
   }, []);
 
-  const activeLedger = useMemo(
-    () => ledgers.find((l) => l.id === activeLedgerId) || null,
-    [ledgers, activeLedgerId]
+  const isCreatorMe = Boolean(
+    !space?.creatorId || (currentUser?.id && space.creatorId === currentUser.id)
   );
 
-  const activeLedgers = useMemo(() => ledgers.filter(isLedgerActive), [ledgers]);
-  const archivedLedgers = useMemo(() => ledgers.filter(isLedgerArchived), [ledgers]);
-  const trashedLedgers = useMemo(() => ledgers.filter(isLedgerInTrash), [ledgers]);
+  const visibleLedgers = useMemo(
+    () => filterVisibleContractLedgers(ledgers, currentUser?.id, isCreatorMe),
+    [ledgers, currentUser?.id, isCreatorMe]
+  );
+
+  const activeLedger = useMemo(
+    () => visibleLedgers.find((l) => l.id === activeLedgerId) || null,
+    [visibleLedgers, activeLedgerId]
+  );
+
+  const activeLedgers = useMemo(() => visibleLedgers.filter(isLedgerActive), [visibleLedgers]);
+  const archivedLedgers = useMemo(() => visibleLedgers.filter(isLedgerArchived), [visibleLedgers]);
+  const trashedLedgers = useMemo(() => visibleLedgers.filter(isLedgerInTrash), [visibleLedgers]);
 
   const filteredLedgers = useMemo(
     () => (profileFilter === 'all' ? activeLedgers : activeLedgers.filter((l) => l.profile === profileFilter)),
@@ -106,8 +116,8 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   );
 
   const hasAnyIncomeLedger = useMemo(
-    () => ledgers.some((l) => !l.deletedAt && l.direction === 'income'),
-    [ledgers]
+    () => visibleLedgers.some((l) => !l.deletedAt && l.direction === 'income'),
+    [visibleLedgers]
   );
 
   const macroSummary = useMemo(() => {
@@ -648,7 +658,7 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
       {showTaxReportModal && (
         <ContractAnnualTaxReportModal
           space={space}
-          ledgers={ledgers}
+          ledgers={visibleLedgers}
           currentUser={currentUser}
           onClose={() => setShowTaxReportModal(false)}
         />

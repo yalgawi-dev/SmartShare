@@ -135,13 +135,22 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71rem', gap: '0.4rem' }}>
             <span style={{ color: '#475569', fontWeight: 700 }}>
-              הזן אחוז לכל שותף (0% לשותף שאינו שייך לכרטיסייה זו):
+              סמן רק את השותפים בנכס זה (מי שלא מסומן מקבל 0% אוטומטית ולא רואה את הכרטיסייה):
             </span>
             <button
               type="button"
-              onClick={() => onChangeShares(buildEqualSharesMap(members))}
+              onClick={() => {
+                const selected = members.filter((m) => (Number(shares[m.userId]) || 0) > 0);
+                const targetList = selected.length > 0 ? selected : members;
+                const eq = buildEqualSharesMap(targetList);
+                const full: Record<string, number> = {};
+                members.forEach((m) => {
+                  full[m.userId] = eq[m.userId] ?? 0;
+                });
+                onChangeShares(full);
+              }}
               style={{
                 border: '1px solid #cbd5e1',
                 background: '#ffffff',
@@ -151,54 +160,88 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
                 fontSize: '0.68rem',
                 fontWeight: 800,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
               חלוקה שווה
             </button>
           </div>
 
-          {members.map((m) => (
-            <div
-              key={m.userId}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.5rem',
-                background: '#ffffff',
-                borderRadius: '9px',
-                border: '1px solid #e2e8f0',
-                padding: '0.35rem 0.55rem',
-              }}
-            >
-              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>
-                {m.name} {m.userId === currentUser?.id ? '(אני)' : ''}
-              </span>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.5"
-                  value={shares[m.userId] ?? 0}
-                  onChange={(e) => {
-                    const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
-                    onChangeShares({ ...shares, [m.userId]: val });
-                  }}
-                  style={{
-                    width: '64px',
-                    padding: '0.28rem 0.4rem',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    textAlign: 'center',
-                    fontWeight: 900,
-                    fontSize: '0.82rem',
-                  }}
-                />
-                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>%</span>
+          {members.map((m) => {
+            const curVal = Number(shares[m.userId] ?? 0);
+            const isParticipating = curVal > 0;
+            const handleToggleMember = (checked: boolean) => {
+              const nextSelected = members.filter((item) =>
+                item.userId === m.userId ? checked : (Number(shares[item.userId]) || 0) > 0
+              );
+              if (nextSelected.length === 0) return; // keep at least 1 partner selected
+              const eq = buildEqualSharesMap(nextSelected);
+              const nextMap: Record<string, number> = {};
+              members.forEach((item) => {
+                nextMap[item.userId] = eq[item.userId] ?? 0;
+              });
+              onChangeShares(nextMap);
+            };
+
+            return (
+              <div
+                key={m.userId}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  background: isParticipating ? '#ffffff' : '#f8fafc',
+                  opacity: isParticipating ? 1 : 0.65,
+                  borderRadius: '9px',
+                  border: isParticipating ? '1px solid #cbd5e1' : '1px dashed #cbd5e1',
+                  padding: '0.35rem 0.55rem',
+                }}
+              >
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', flex: 1 }}>
+                  <input
+                    type="checkbox"
+                    checked={isParticipating}
+                    onChange={(e) => handleToggleMember(e.target.checked)}
+                    style={{ accentColor: direction === 'income' ? '#059669' : '#4f46e5', width: '15px', height: '15px' }}
+                  />
+                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>
+                    {m.name} {m.userId === currentUser?.id ? '(אני)' : ''}
+                  </span>
+                </label>
+
+                {isParticipating ? (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={curVal}
+                      onChange={(e) => {
+                        const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                        onChangeShares({ ...shares, [m.userId]: val });
+                      }}
+                      style={{
+                        width: '64px',
+                        padding: '0.28rem 0.4rem',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        textAlign: 'center',
+                        fontWeight: 900,
+                        fontSize: '0.82rem',
+                      }}
+                    />
+                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>%</span>
+                  </div>
+                ) : (
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b' }}>
+                    🔒 לא משתתף (0% אוטומטי)
+                  </span>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           <div
             style={{

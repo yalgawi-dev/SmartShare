@@ -5,6 +5,7 @@ import { useSpaces } from '@/app/context/SpacesContext';
 import { createPortal } from 'react-dom';
 import { isCashboxEnabled, TREASURY_MEMBER_ID, createVirtualTreasury } from '../Cashbox/CashboxEngine';
 import { CashboxWidget } from '../Cashbox/CashboxWidget';
+import { getCoPartnerIdsForUser } from '@/utils/contractPrivacy';
 interface FinanceSummaryProps { [key: string]: any;
   onTriggerTransfer?: any;
   space: any;
@@ -762,8 +763,20 @@ export function FinanceSummary({
                 </tr>
               </thead>
               <tbody>
-                {balances
-                  .filter(b => b.userId !== TREASURY_MEMBER_ID)
+                {(() => {
+                  const coPartnerIds = getCoPartnerIdsForUser(
+                    liveContractLedgers || [],
+                    space,
+                    user?.id,
+                    isCreatorMe
+                  );
+                  return balances
+                    .filter((b) => {
+                      if (b.userId === TREASURY_MEMBER_ID) return false;
+                      if (coPartnerIds && !coPartnerIds.has(b.userId)) return false;
+                      return true;
+                    });
+                })()
                   .sort((a, b) => {
                     const isAMe = a.userId === user?.id || (isCreatorMe && a.isCreator);
                     const isBMe = b.userId === user?.id || (isCreatorMe && b.isCreator);

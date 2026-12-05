@@ -21,6 +21,10 @@ import { FinanceTransferModal } from './Finance/FinanceTransferModal';
 import { ContractLedgersHub } from './Finance/Contracts/ContractLedgersHub';
 import { subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
 import type { ContractLedger } from '@/types/contractLedger';
+import {
+  filterVisibleContractLedgers,
+  filterVisibleInvoicesForPartner,
+} from '@/utils/contractPrivacy';
 import { isCashboxEnabled, createVirtualTreasury } from './Cashbox/CashboxEngine';
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { shareDocument } from '@/utils/documentUtils';
@@ -915,24 +919,37 @@ const [isMounted, setIsMounted] = useState(false);
     });
   }, [space?.id, orphanContractInvoiceIds]);
 
-  const sanitizedSummaryInvoices = React.useMemo(
-    () => (invoices || []).filter((inv: any) => !orphanContractInvoiceIds.has(inv?.id)),
-    [invoices, orphanContractInvoiceIds]
+  // Automatic Per-Card Partner Discretion (Portfolio Mode):
+  // Non-creator partners only see Contract Ledgers & rolled-up invoices where they hold > 0% share.
+  // Regular Partner Settlements (without Contract Ledgers) & Space creators are 100% untouched!
+  const visibleLedgersForMe = React.useMemo(
+    () => filterVisibleContractLedgers(liveNonTrashedLedgers, myEffectiveId, isCreatorMe),
+    [liveNonTrashedLedgers, myEffectiveId, isCreatorMe]
+  );
+
+  const sanitizedSummaryInvoices = React.useMemo(() => {
+    const nonOrphan = (invoices || []).filter((inv: any) => !orphanContractInvoiceIds.has(inv?.id));
+    return filterVisibleInvoicesForPartner(nonOrphan, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe);
+  }, [invoices, orphanContractInvoiceIds, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe]);
+
+  const visibleFilteredInvoices = React.useMemo(
+    () => filterVisibleInvoicesForPartner(filteredInvoices, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe),
+    [filteredInvoices, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe]
   );
 
   const hasAnyLiveIncome = React.useMemo(() => {
     const fromInvoices = sanitizedSummaryInvoices.some((inv: any) => inv?.isActive !== false && inv?.type === 'income');
-    const fromLedgers = liveNonTrashedLedgers.some((l) => l.direction === 'income');
+    const fromLedgers = visibleLedgersForMe.some((l) => l.direction === 'income');
     return fromInvoices || fromLedgers;
-  }, [sanitizedSummaryInvoices, liveNonTrashedLedgers]);
+  }, [sanitizedSummaryInvoices, visibleLedgersForMe]);
 
   const hasAnyLiveExpense = React.useMemo(() => {
     const fromInvoices = sanitizedSummaryInvoices.some(
       (inv: any) => inv?.isActive !== false && inv?.type !== 'income' && inv?.type !== 'transfer'
     );
-    const fromLedgers = liveNonTrashedLedgers.some((l) => l.direction === 'expense');
+    const fromLedgers = visibleLedgersForMe.some((l) => l.direction === 'expense');
     return fromInvoices || fromLedgers;
-  }, [sanitizedSummaryInvoices, liveNonTrashedLedgers]);
+  }, [sanitizedSummaryInvoices, visibleLedgersForMe]);
 
   return (
     <div ref={rootRef} className="card glass-panel" style={{ padding: '0', marginBottom: '2rem', background: 'var(--bg-card)', position: 'relative', overflow: 'visible' }}>
@@ -1198,7 +1215,7 @@ const [isMounted, setIsMounted] = useState(false);
             space={space}
             user={user}
             invoices={sanitizedSummaryInvoices}
-            liveContractLedgers={liveNonTrashedLedgers}
+            liveContractLedgers={visibleLedgersForMe}
             onDeleteIncomeInvoice={(invId: string) => handleRestrictedAction(() => updateInvoice(space.id, invId, { isActive: false }))}
             activePartnersCount={activePartnersCount}
             hasScanner={hasScanner}
@@ -1215,8 +1232,8 @@ const [isMounted, setIsMounted] = useState(false);
           <FinanceTransactions 
             processRetroScan={(url, allPages, retroInv) => { if (retroInv) setRetroInvoiceToEdit(retroInv); runOcrPipeline(url, allPages, retroInv); }}
 
-            invoices={invoices}
-            filteredInvoices={filteredInvoices}
+            invoices={sanitizedSummaryInvoices}
+            filteredInvoices={visibleFilteredInvoices}
             activePartnersCount={activePartnersCount}
             user={user}
             space={space}
