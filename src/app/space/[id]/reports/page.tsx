@@ -1,10 +1,16 @@
 "use client";
 // @ts-nocheck
 
-import { use, useState } from 'react';
+import { use, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSpaces } from '../../../context/SpacesContext';
 import { useAuth } from '../../../context/AuthContext';
+import { subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
+import type { ContractLedger } from '@/types/contractLedger';
+import {
+  filterVisibleInvoicesForPartner,
+  getCoPartnerIdsForUser,
+} from '@/utils/contractPrivacy';
 import { ExpenseDateReport } from '../../../../components/widgets/Finance/ExpenseDateReport';
 import { ExpenseAnalyticsCharts } from '../../../../components/widgets/Finance/ExpenseAnalyticsCharts';
 import { PartnerSettlementReport } from '../../../../components/widgets/Finance/PartnerSettlementReport';
@@ -18,9 +24,10 @@ import VersionBadge from '../../../../components/common/VersionBadge';
 
 export default function SpaceReportsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { spaces } = useSpaces();
+  const { spaces, getRoleForSpace } = useSpaces();
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [showZipModal, setShowZipModal] = useState<boolean>(false);
+  const [liveLedgers, setLiveLedgers] = useState<ContractLedger[]>([]);
   const { user } = useAuth();
   
   // Navigation tabs within Reports: 'date_range' | 'settlement' | 'audit' | 'analytics'
@@ -28,11 +35,46 @@ export default function SpaceReportsPage({ params }: { params: Promise<{ id: str
 
   const space = spaces.find(s => s.id === id);
 
+  useEffect(() => {
+    if (!space?.id || !space?.settings?.enableContractLedgers) {
+      setLiveLedgers([]);
+      return;
+    }
+    return subscribeSpaceContractLedgers(space.id, setLiveLedgers);
+  }, [space?.id, space?.settings?.enableContractLedgers]);
+
+  const isCreatorMe = Boolean(
+    space &&
+    (getRoleForSpace?.(space.id) === 'creator' ||
+      (space.creatorId && user?.id === space.creatorId) ||
+      !space.creatorId)
+  );
+
+  const coPartnerIds = useMemo(
+    () => (space ? getCoPartnerIdsForUser(liveLedgers, space, user?.id, isCreatorMe) : null),
+    [liveLedgers, space, user?.id, isCreatorMe]
+  );
+
+  const scopedSpace = useMemo(() => {
+    if (!space || !coPartnerIds) return space;
+    const filteredMembers = (space.members || []).filter(
+      (m: any) => m?.userId && coPartnerIds.has(String(m.userId))
+    );
+    return {
+      ...space,
+      members: filteredMembers,
+    };
+  }, [space, coPartnerIds]);
+
+  const invoices = useMemo(() => {
+    if (!space) return [];
+    const active = (space.invoices || []).filter((inv: any) => inv.isActive !== false);
+    return filterVisibleInvoicesForPartner(active, liveLedgers, space, user?.id, isCreatorMe);
+  }, [space, liveLedgers, user?.id, isCreatorMe]);
+
   if (!space) {
     return <div className={styles.container}><h1>הפרויקט לא נמצא.</h1></div>;
   }
-
-  const invoices = (space.invoices || []).filter(inv => inv.isActive !== false);
 
   return (
     <div className={styles.container} style={{ maxWidth: '1200px', margin: '0 auto', padding: '1rem', paddingBottom: '6rem' }}>
@@ -124,7 +166,7 @@ export default function SpaceReportsPage({ params }: { params: Promise<{ id: str
 
       {activeTab === 'settlement' && (
         <PartnerSettlementReport
-          space={space}
+          space={scopedSpace}
           invoices={invoices}
           currentUserId={user?.id}
           onPreviewImage={(url) => setPreviewImage(url)}
@@ -133,7 +175,7 @@ export default function SpaceReportsPage({ params }: { params: Promise<{ id: str
 
       {activeTab === 'audit' && (
         <AuditLogReport
-          space={space}
+          space={scopedSpace}
         />
       )}
 

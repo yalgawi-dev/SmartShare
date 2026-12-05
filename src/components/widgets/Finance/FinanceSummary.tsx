@@ -39,6 +39,7 @@ export function FinanceSummary({
 }: FinanceSummaryProps) {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showTotalBreakdown, setShowTotalBreakdown] = useState(false);
+  const [confirmDeleteIncId, setConfirmDeleteIncId] = useState<string | null>(null);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [depositAmount, setDepositAmount] = useState('');
   const [depositDesc, setDepositDesc] = useState('');
@@ -409,13 +410,24 @@ export function FinanceSummary({
 
   let myBalance = unifiedBalances.get(myLookupId)?.balance || 0;
 
+  const coPartnerIds = getCoPartnerIdsForUser(
+    liveContractLedgers || [],
+    space,
+    user?.id,
+    isCreatorMe
+  );
+
+  const visibleBalances = coPartnerIds
+    ? balances.filter((b) => coPartnerIds.has(b.userId))
+    : balances;
+
   const settlements: { from: string, to: string, fromId?: string, toId?: string, amount: number }[] = [];
   
-  const debtors = balances.filter(b => b.balance <= -0.5 && b.userId !== TREASURY_MEMBER_ID).map(b => ({ ...b, amount: Math.abs(b.balance) }));
-  const creditors = balances.filter(b => b.balance >= 0.5 && b.userId !== TREASURY_MEMBER_ID).map(b => ({ ...b, amount: b.balance }));
+  const debtors = visibleBalances.filter(b => b.balance <= -0.5 && b.userId !== TREASURY_MEMBER_ID).map(b => ({ ...b, amount: Math.abs(b.balance) }));
+  const creditors = visibleBalances.filter(b => b.balance >= 0.5 && b.userId !== TREASURY_MEMBER_ID).map(b => ({ ...b, amount: b.balance }));
   
   // Handle unallocated shares (the void)
-  const sumBalances = balances.reduce((acc, b) => acc + b.balance, 0);
+  const sumBalances = visibleBalances.reduce((acc, b) => acc + b.balance, 0);
   if (sumBalances > 0.5) {
     debtors.push({ name: 'קופה כללית (חסרים שותפים)', amount: sumBalances, balance: -sumBalances } as any);
   } else if (sumBalances < -0.5) {
@@ -763,20 +775,8 @@ export function FinanceSummary({
                 </tr>
               </thead>
               <tbody>
-                {(() => {
-                  const coPartnerIds = getCoPartnerIdsForUser(
-                    liveContractLedgers || [],
-                    space,
-                    user?.id,
-                    isCreatorMe
-                  );
-                  return balances
-                    .filter((b) => {
-                      if (b.userId === TREASURY_MEMBER_ID) return false;
-                      if (coPartnerIds && !coPartnerIds.has(b.userId)) return false;
-                      return true;
-                    });
-                })()
+                {visibleBalances
+                  .filter((b) => b.userId !== TREASURY_MEMBER_ID)
                   .sort((a, b) => {
                     const isAMe = a.userId === user?.id || (isCreatorMe && a.isCreator);
                     const isBMe = b.userId === user?.id || (isCreatorMe && b.isCreator);
@@ -965,27 +965,63 @@ export function FinanceSummary({
                         {Number(inc.amount || 0).toLocaleString()} ₪
                       </span>
                       {onDeleteIncomeInvoice && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`למחוק את רישום ההכנסה "${inc.supplier || inc.category || 'הכנסה'}" (${Number(inc.amount || 0).toLocaleString()} ₪)?`)) {
-                              onDeleteIncomeInvoice(inc.id);
-                            }
-                          }}
-                          title="מחק רישום הכנסה זה"
-                          style={{
-                            border: 'none',
-                            background: '#fee2e2',
-                            color: '#dc2626',
-                            borderRadius: '8px',
-                            padding: '0.25rem 0.48rem',
-                            fontSize: '0.72rem',
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          🗑️
-                        </button>
+                        confirmDeleteIncId === inc.id ? (
+                          <div style={{ display: 'flex', gap: '0.25rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteIncomeInvoice(inc.id);
+                                setConfirmDeleteIncId(null);
+                              }}
+                              style={{
+                                border: 'none',
+                                background: '#dc2626',
+                                color: '#ffffff',
+                                borderRadius: '7px',
+                                padding: '0.22rem 0.45rem',
+                                fontSize: '0.68rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              אשר
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteIncId(null)}
+                              style={{
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#475569',
+                                borderRadius: '7px',
+                                padding: '0.22rem 0.4rem',
+                                fontSize: '0.68rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ביטול
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteIncId(inc.id)}
+                            title="מחק רישום הכנסה זה"
+                            style={{
+                              border: 'none',
+                              background: '#fee2e2',
+                              color: '#dc2626',
+                              borderRadius: '8px',
+                              padding: '0.25rem 0.48rem',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            🗑️
+                          </button>
+                        )
                       )}
                     </div>
                   </div>
@@ -995,7 +1031,9 @@ export function FinanceSummary({
 
             {(!hasIncomes || hasExpenses) && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                {allBalancesArray.filter(b => b.isMember || b.paid > 0).map((b, idx) => {
+                {allBalancesArray
+                  .filter(b => (b.isMember || b.paid > 0) && (!coPartnerIds || coPartnerIds.has(b.userId)))
+                  .map((b, idx) => {
                   const memberObj = space.members?.find((m: any) => m.userId === b.userId);
                   const isInactive = memberObj && (memberObj.isActive === false || memberObj.status === 'disputed');
                   return (
