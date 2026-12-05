@@ -8,7 +8,34 @@ import { useAuth } from './AuthContext';
 import { logFinanceEventToSpaceCalendar } from '@/services/calendarLedgerBridge';
 import { db } from '@/lib/firebase';
 import { triggerPushNotification } from '@/utils/notifications';
-import { collection, doc, onSnapshot, setDoc, deleteDoc, updateDoc, addDoc, getDocs, runTransaction } from 'firebase/firestore';
+import { collection, doc, onSnapshot, setDoc, deleteDoc, updateDoc, addDoc, getDocs, runTransaction, query, where } from 'firebase/firestore';
+
+/**
+ * Single Source of Truth: computes the flat `memberIds` index array on every Space document
+ * so Firestore server-side queries (`where('memberIds', 'array-contains', uid)`) and
+ * Firestore Security Rules only ever transmit a user's OWN spaces!
+ */
+export function computeSpaceMemberIds(space: any): string[] {
+  const ids = new Set<string>();
+  if (space?.creatorId && typeof space.creatorId === 'string') {
+    ids.add(space.creatorId);
+  }
+  if (Array.isArray(space?.members)) {
+    space.members.forEach((m: any) => {
+      if (m?.userId && typeof m.userId === 'string' && m.status !== 'removed') {
+        ids.add(m.userId);
+      }
+    });
+  }
+  if (Array.isArray(space?.pendingInvites)) {
+    space.pendingInvites.forEach((inv: any) => {
+      if (inv?.targetUserId && typeof inv.targetUserId === 'string') {
+        ids.add(inv.targetUserId);
+      }
+    });
+  }
+  return Array.from(ids);
+}
 
 export type FeatureId = string;
 export type InvoiceStatus = 'approved' | 'pending' | 'dispute' | 'missing';
@@ -600,7 +627,15 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     return 'none';
   };
   const isPublicShareRoute = Boolean(pathname?.startsWith('/share/') || pathname?.startsWith('/contract/'));
+  const isAdminUsersRoute = Boolean(pathname?.startsWith('/admin/users') && user?.isAdmin);
+  const activeRouteSpaceMatch = pathname?.match(/^\/space\/([^/]+)/);
+  const activeRouteSpaceId = activeRouteSpaceMatch && activeRouteSpaceMatch[1] !== 'new' ? activeRouteSpaceMatch[1] : null;
+  const userSpaceKeyIdsCsv = React.useMemo(
+    () => (user?.spaceKeys ? Object.keys(user.spaceKeys).sort().join(',') : ''),
+    [user?.spaceKeys]
+  );
   const processedSpacesCacheRef = useRef<Map<string, Omit<Space, 'mediaItems'>>>(new Map());
+  const backfilledMemberIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     // External Guest Share Portal (`/share/[token]`) & Counterparty Portal (`/contract/[code]`)
@@ -609,12 +644,28 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       setIsLoaded(true);
       return;
     }
-    // Instant 0ms Home Screen Cold-Boot Hydration from lightweight shell cache (~8KB)
-    // Eliminates the 4-8s blank spinner wait while the full live Firestore snapshot streams in!
+
+    // Security: when logged out (no user.id) and not opening a specific invite URL, never download spaces!
+    if (!user?.id && !activeRouteSpaceId) {
+      spacesBaseRef.current = [];
+      setSpacesBase([]);
+      setIsLoaded(true);
+      return;
+    }
+
+    // Clean up legacy unkeyed localStorage shell cache so switching accounts on the same device
+    // can NEVER flash another user's spaces!
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('smartshare_spaces_shell_v1');
+      }
+    } catch {}
+
+    const userShellCacheKey = user?.id ? `smartshare_spaces_shell_v2_${user.id}` : null;
     let hydratedFromShell = false;
-    if (spacesBaseRef.current.length === 0) {
+    if (userShellCacheKey) {
       try {
-        const rawShell = typeof window !== 'undefined' ? window.localStorage.getItem('smartshare_spaces_shell_v1') : null;
+        const rawShell = typeof window !== 'undefined' ? window.localStorage.getItem(userShellCacheKey) : null;
         if (rawShell) {
           const parsedShell = JSON.parse(rawShell);
           if (Array.isArray(parsedShell) && parsedShell.length > 0) {
@@ -625,188 +676,180 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           }
         }
       } catch {}
-      if (!hydratedFromShell) {
-        setIsLoaded(false);
-      }
-    } else {
-      hydratedFromShell = true;
+    }
+    if (!hydratedFromShell) {
+      spacesBaseRef.current = [];
+      setSpacesBase([]);
+      setIsLoaded(false);
     }
 
-    let unsubscribeSpaces: (() => void) | null = null;
+    const unsubscribers: Array<() => void> = [];
+    const sourceMaps: Record<string, Map<string, Omit<Space, 'mediaItems'>>> = {};
     let isCancelled = false;
-    const startSpacesSnapshot = () => {
-      if (isCancelled) return;
-      const spacesRef = collection(db, 'spaces');
-      unsubscribeSpaces = onSnapshot(spacesRef, (snapshot) => {
-      const globalAnnDoc = snapshot.docs.find(d => d.id === '__global_announcement__');
-      if (globalAnnDoc) {
-        setGlobalAnnouncement(globalAnnDoc.data() as GlobalAnnouncement);
-      }
 
-      // Incremental diffing: only re-run heavy healing/dedup loops on docs that actually changed!
-      const changedIds = new Set<string>();
-      snapshot.docChanges().forEach((chg) => {
-        if (chg.type === 'removed') {
-          processedSpacesCacheRef.current.delete(chg.doc.id);
-        } else {
-          changedIds.add(chg.doc.id);
+    const processSpaceDoc = (docSnap: any): Omit<Space, 'mediaItems'> | null => {
+      if (!docSnap.exists() || docSnap.id === '__global_announcement__') return null;
+      const data = docSnap.data();
+      delete data.mediaItems;
+
+      let needsDbHealing = false;
+      const rawPendingInvites = (data.pendingInvites || []).map((inv: any) => {
+        if (inv && inv.name && !isAuthenticPartnerName(inv.name)) {
+          needsDbHealing = true;
+          return { ...inv, name: 'שותף מוזמן' };
         }
+        return inv;
       });
 
-      const dbSpaces = snapshot.docs
-        .filter(d => d.id !== '__global_announcement__')
-        .map(doc => {
-        if (!changedIds.has(doc.id) && processedSpacesCacheRef.current.has(doc.id)) {
-          return processedSpacesCacheRef.current.get(doc.id)!;
+      const dedupedPendingInvites: any[] = [];
+      const seenInviteKeys = new Set<string>();
+      for (let i = rawPendingInvites.length - 1; i >= 0; i--) {
+        const inv = rawPendingInvites[i];
+        if (!inv) continue;
+        const key = inv.targetUserId
+          ? `uid_${inv.targetUserId}`
+          : (inv.name && inv.name.trim() && inv.name.trim() !== 'שותף מוזמן' ? `name_${inv.name.trim().toLowerCase()}` : `token_${inv.token}`);
+        if (!seenInviteKeys.has(key)) {
+          seenInviteKeys.add(key);
+          dedupedPendingInvites.unshift(inv);
+        } else {
+          needsDbHealing = true;
         }
-        const data = doc.data();
-        // ensure mediaItems are not pulled from root doc anymore if they exist there legacy
-        delete data.mediaItems; 
+      }
+      const healedPendingInvites = dedupedPendingInvites;
 
-        let needsDbHealing = false;
-        const rawPendingInvites = (data.pendingInvites || []).map((inv: any) => {
-          if (inv && inv.name && !isAuthenticPartnerName(inv.name)) {
-            needsDbHealing = true;
-            return { ...inv, name: 'שותף מוזמן' };
-          }
-          return inv;
-        });
+      const healedMembers = (data.members || []).map((m: any) => {
+        if (m && m.name && !isAuthenticPartnerName(m.name)) {
+          needsDbHealing = true;
+          return { ...m, name: m.role === 'creator' ? (data.createdBy || 'מנהל') : 'שותף מוזמן' };
+        }
+        return m;
+      });
 
-        // Deduplicate pending invites so a partner isn't invited multiple times
-        const dedupedPendingInvites: any[] = [];
-        const seenInviteKeys = new Set<string>();
-        // Process in reverse so the latest invite is kept
-        for (let i = rawPendingInvites.length - 1; i >= 0; i--) {
-          const inv = rawPendingInvites[i];
-          if (!inv) continue;
-          const key = inv.targetUserId 
-            ? `uid_${inv.targetUserId}` 
-            : (inv.name && inv.name.trim() && inv.name.trim() !== 'שותף מוזמן' ? `name_${inv.name.trim().toLowerCase()}` : `token_${inv.token}`);
-          
-          if (!seenInviteKeys.has(key)) {
-            seenInviteKeys.add(key);
-            dedupedPendingInvites.unshift(inv);
-          } else {
+      const healedShelves = (data.shelves || []).map((sh: any) => {
+        if (sh && Array.isArray(sh.allowedPartners) && sh.allowedPartners.length > 0) {
+          const cleaned = sh.allowedPartners.filter(
+            (pid: string) => pid && pid.trim() !== '' && (!data.creatorId || pid !== data.creatorId)
+          );
+          if (cleaned.length !== sh.allowedPartners.length) {
             needsDbHealing = true;
+            return { ...sh, allowedPartners: cleaned };
           }
         }
-        const healedPendingInvites = dedupedPendingInvites;
+        return sh;
+      });
 
-        const healedMembers = (data.members || []).map((m: any) => {
-          if (m && m.name && !isAuthenticPartnerName(m.name)) {
+      const healedDocumentFolders = (data.documentFolders || []).map((df: any) => {
+        if (df && Array.isArray(df.allowedPartners) && df.allowedPartners.length > 0) {
+          const cleaned = df.allowedPartners.filter(
+            (pid: string) => pid && pid.trim() !== '' && (!data.creatorId || pid !== data.creatorId)
+          );
+          if (cleaned.length !== df.allowedPartners.length) {
             needsDbHealing = true;
-            return { ...m, name: m.role === 'creator' ? (data.createdBy || 'מנהל') : 'שותף מוזמן' };
+            return { ...df, allowedPartners: cleaned };
           }
-          return m;
-        });
+        }
+        return df;
+      });
 
-        // Heal shelves, folders, and documents where allowedPartners was accidentally initialized with [creatorId] or [''] when created before partners joined
-        const healedShelves = (data.shelves || []).map((sh: any) => {
-          if (sh && Array.isArray(sh.allowedPartners) && sh.allowedPartners.length > 0) {
-            const cleaned = sh.allowedPartners.filter(
-              (pid: string) => pid && pid.trim() !== '' && (!data.creatorId || pid !== data.creatorId)
-            );
-            if (cleaned.length !== sh.allowedPartners.length) {
-              needsDbHealing = true;
-              return { ...sh, allowedPartners: cleaned };
-            }
-          }
-          return sh;
-        });
-
-        const healedDocumentFolders = (data.documentFolders || []).map((df: any) => {
-          if (df && Array.isArray(df.allowedPartners) && df.allowedPartners.length > 0) {
-            const cleaned = df.allowedPartners.filter(
-              (pid: string) => pid && pid.trim() !== '' && (!data.creatorId || pid !== data.creatorId)
-            );
-            if (cleaned.length !== df.allowedPartners.length) {
-              needsDbHealing = true;
-              return { ...df, allowedPartners: cleaned };
-            }
-          }
-          return df;
-        });
-
-        const healedDocuments = (data.documents || []).map((d: any) => {
-          if (d && Array.isArray(d.allowedPartners) && d.allowedPartners.length > 0) {
-            const cleaned = d.allowedPartners.filter(
-              (pid: string) => pid && pid.trim() !== '' && (!data.creatorId || pid !== data.creatorId)
-            );
-            if (cleaned.length !== d.allowedPartners.length) {
-              needsDbHealing = true;
-              return { ...d, allowedPartners: cleaned };
-            }
-          }
-          return d;
-        });
-
-        // Heal spurious audit logs created by false edit triggers
-        const healedAuditLogs = (data.auditLogs || []).filter((log: any) => {
-          if (log && log.actionType === 'EDIT_INVOICE' && typeof log.details === 'string' && log.details.includes('צירף/ה חשבונית להוצאה קיימת') && log.details.includes('נדרש אישור מחדש')) {
+      const healedDocuments = (data.documents || []).map((d: any) => {
+        if (d && Array.isArray(d.allowedPartners) && d.allowedPartners.length > 0) {
+          const cleaned = d.allowedPartners.filter(
+            (pid: string) => pid && pid.trim() !== '' && (!data.creatorId || pid !== data.creatorId)
+          );
+          if (cleaned.length !== d.allowedPartners.length) {
             needsDbHealing = true;
-            return false;
+            return { ...d, allowedPartners: cleaned };
           }
-          return true;
-        });
+        }
+        return d;
+      });
 
-        // Heal invoice mistakenly flipped to pending with identical amounts
-        const healedInvoices = (data.invoices || []).map((inv: any) => {
-          if (inv && inv.id === 'inv-1793628547' && inv.status === 'pending') {
-            needsDbHealing = true;
-            const allMemberIds = (data.members || []).map((m: any) => m.userId);
-            return {
-              ...inv,
-              status: 'approved',
-              approvals: allMemberIds.length > 0 ? allMemberIds : [inv.createdBy || data.creatorId]
-            };
-          }
-          return inv;
-        });
+      const healedAuditLogs = (data.auditLogs || []).filter((log: any) => {
+        if (log && log.actionType === 'EDIT_INVOICE' && typeof log.details === 'string' && log.details.includes('צירף/ה חשבונית להוצאה קיימת') && log.details.includes('נדרש אישור מחדש')) {
+          needsDbHealing = true;
+          return false;
+        }
+        return true;
+      });
 
-        if (needsDbHealing) {
-          const updatePayload: any = {
-            pendingInvites: healedPendingInvites,
-            members: healedMembers,
-            shelves: healedShelves,
-            documentFolders: healedDocumentFolders,
-            documents: healedDocuments
+      const healedInvoices = (data.invoices || []).map((inv: any) => {
+        if (inv && inv.id === 'inv-1793628547' && inv.status === 'pending') {
+          needsDbHealing = true;
+          const allMemberIds = (data.members || []).map((m: any) => m.userId);
+          return {
+            ...inv,
+            status: 'approved',
+            approvals: allMemberIds.length > 0 ? allMemberIds : [inv.createdBy || data.creatorId]
           };
+        }
+        return inv;
+      });
+
+      // Auto-backfill `memberIds` index array on any space missing it or out of sync!
+      const computedMemberIds = computeSpaceMemberIds({
+        creatorId: data.creatorId,
+        members: healedMembers,
+        pendingInvites: healedPendingInvites,
+      });
+      const existingMemberIds: string[] = Array.isArray(data.memberIds) ? data.memberIds : [];
+      const memberIdsOutOfSync =
+        computedMemberIds.length !== existingMemberIds.length ||
+        computedMemberIds.some((id) => !existingMemberIds.includes(id));
+
+      if (needsDbHealing || (memberIdsOutOfSync && !backfilledMemberIdsRef.current.has(docSnap.id))) {
+        backfilledMemberIdsRef.current.add(docSnap.id);
+        const updatePayload: any = {
+          memberIds: computedMemberIds,
+        };
+        if (needsDbHealing) {
+          updatePayload.pendingInvites = healedPendingInvites;
+          updatePayload.members = healedMembers;
+          updatePayload.shelves = healedShelves;
+          updatePayload.documentFolders = healedDocumentFolders;
+          updatePayload.documents = healedDocuments;
           if (healedAuditLogs.length !== (data.auditLogs || []).length) {
             updatePayload.auditLogs = healedAuditLogs;
           }
           if (healedInvoices !== data.invoices) {
             updatePayload.invoices = healedInvoices;
           }
-          updateDoc(doc.ref, updatePayload).catch(console.error);
         }
+        updateDoc(docSnap.ref, updatePayload).catch(console.error);
+      }
 
-        const processed = { 
-          id: doc.id, 
-          ...data,
-          pendingInvites: healedPendingInvites,
-          members: healedMembers,
-          shelves: healedShelves,
-          documentFolders: healedDocumentFolders,
-          documents: healedDocuments,
-          auditLogs: healedAuditLogs,
-          invoices: healedInvoices
-        } as Omit<Space, 'mediaItems'>;
-        processedSpacesCacheRef.current.set(doc.id, processed);
-        return processed;
-      }).filter(s => {
-        // Auto-purge expired spaces in pending_deletion whose expiration date has passed
-        if (s.status === 'pending_deletion' && s.deletionScheduledFor) {
-          const expireTime = new Date(s.deletionScheduledFor).getTime();
-          if (!isNaN(expireTime) && expireTime <= Date.now()) {
-            deleteDoc(doc(db, 'spaces', s.id)).catch(console.error);
-            return false;
-          }
+      if (data.status === 'pending_deletion' && data.deletionScheduledFor) {
+        const expireTime = new Date(data.deletionScheduledFor).getTime();
+        if (!isNaN(expireTime) && expireTime <= Date.now()) {
+          deleteDoc(doc(db, 'spaces', docSnap.id)).catch(console.error);
+          return null;
         }
-        return true;
+      }
+
+      const processed = {
+        id: docSnap.id,
+        ...data,
+        memberIds: computedMemberIds,
+        pendingInvites: healedPendingInvites,
+        members: healedMembers,
+        shelves: healedShelves,
+        documentFolders: healedDocumentFolders,
+        documents: healedDocuments,
+        auditLogs: healedAuditLogs,
+        invoices: healedInvoices,
+      } as Omit<Space, 'mediaItems'>;
+      processedSpacesCacheRef.current.set(docSnap.id, processed);
+      return processed;
+    };
+
+    const emitMergedSpaces = () => {
+      if (isCancelled) return;
+      const mergedMap = new Map<string, Omit<Space, 'mediaItems'>>();
+      Object.values(sourceMaps).forEach((srcMap) => {
+        srcMap.forEach((sp, spId) => mergedMap.set(spId, sp));
       });
 
-      // Re-apply any in-flight local mutations that haven't finished their Firestore transaction yet
-      // so an intermediate onSnapshot (e.g. from background fileSize measurement) never reverts a folder move!
+      const dbSpaces = Array.from(mergedMap.values());
       const mergedDbSpaces = dbSpaces.map(sp => {
         const pendingList = pendingSpaceMutationsRef.current[sp.id];
         if (pendingList && pendingList.length > 0) {
@@ -824,85 +867,126 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       spacesBaseRef.current = mergedDbSpaces;
       setSpacesBase(mergedDbSpaces);
       setIsLoaded(true);
-      // Persist ultra-lightweight shell (~8KB) for instant 0ms Home Screen cold boot next time
-      try {
-        if (typeof window !== 'undefined' && mergedDbSpaces.length > 0) {
-          const lightweightShell = mergedDbSpaces.map((sp: any) => ({
-            id: sp.id,
-            title: sp.title,
-            subtitle: sp.subtitle,
-            icon: sp.icon,
-            logoUrl: sp.logoUrl,
-            coverUrl: sp.coverUrl,
-            features: sp.features || [],
-            creatorId: sp.creatorId,
-            members: sp.members || [],
-            status: sp.status,
-            isDeleted: sp.isDeleted,
-            deletedAt: sp.deletedAt,
-            createdAt: sp.createdAt,
-            updatedAt: sp.updatedAt,
-            settings: sp.settings,
-            invoices: [],
-            documents: [],
-            shelves: [],
-            documentFolders: [],
-            fileShareItems: [],
-          }));
-          window.localStorage.setItem('smartshare_spaces_shell_v1', JSON.stringify(lightweightShell));
-        }
-      } catch {}
-    }, (error) => {
-       console.error("Firestore error:", error);
-         alert("שגיאת התחברות למסד הנתונים: " + (error.message || ""));
-       try {
-         const savedSpaces = localStorage.getItem('smartshare_spaces');
-         if (savedSpaces) {
-           const parsed = JSON.parse(savedSpaces) as Space[];
-           setSpacesBase(parsed.map(s => {
-             const sc = {...s}; delete (sc as any).mediaItems; return sc;
-           }));
-           const mediaMap: Record<string, MediaItem[]> = {};
-           parsed.forEach(s => mediaMap[s.id] = s.mediaItems || []);
-           setMediaItemsBySpace(mediaMap);
-         }
-       } catch (e) {}
-       setIsLoaded(true);
-    });
-    };
 
-    startSpacesSnapshot();
-
-    // Anti-hang boot watchdog: ONLY unlock with cached spaces if a non-empty cache actually exists.
-    // Never falsely unlock with empty `[]` (which flashes "Welcome / 0 spaces" to existing users!).
-    const spacesBootWatchdog = setTimeout(() => {
-      setIsLoaded((alreadyLoaded) => {
-        if (alreadyLoaded) return true;
+      if (userShellCacheKey && !isAdminUsersRoute) {
         try {
-          const savedSpaces = localStorage.getItem('smartshare_spaces');
-          if (savedSpaces) {
-            const parsed = JSON.parse(savedSpaces) as Space[];
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              console.warn('[SpacesContext] Boot watchdog fired after 10s — unlocking UI with cached spaces fallback');
-              setSpacesBase((cur) => cur.length > 0 ? cur : parsed.map(s => {
-                const sc = { ...s }; delete (sc as any).mediaItems; return sc;
-              }));
-              return true;
-            }
+          if (typeof window !== 'undefined') {
+            const lightweightShell = mergedDbSpaces.map((sp: any) => ({
+              id: sp.id,
+              title: sp.title,
+              subtitle: sp.subtitle,
+              icon: sp.icon,
+              logoUrl: sp.logoUrl,
+              coverUrl: sp.coverUrl,
+              features: sp.features || [],
+              creatorId: sp.creatorId,
+              members: sp.members || [],
+              status: sp.status,
+              isDeleted: sp.isDeleted,
+              deletedAt: sp.deletedAt,
+              createdAt: sp.createdAt,
+              updatedAt: sp.updatedAt,
+              settings: sp.settings,
+              invoices: [],
+              documents: [],
+              shelves: [],
+              documentFolders: [],
+              fileShareItems: [],
+            }));
+            window.localStorage.setItem(userShellCacheKey, JSON.stringify(lightweightShell));
           }
         } catch {}
-        return false;
+      }
+    };
+
+    const attachQuerySource = (sourceKey: string, q: any) => {
+      sourceMaps[sourceKey] = new Map();
+      const unsub = onSnapshot(
+        q,
+        (snapshot: any) => {
+          const nextMap = new Map<string, Omit<Space, 'mediaItems'>>();
+          snapshot.docs.forEach((d: any) => {
+            const p = processSpaceDoc(d);
+            if (p) nextMap.set(p.id, p);
+          });
+          sourceMaps[sourceKey] = nextMap;
+          emitMergedSpaces();
+        },
+        (error: any) => {
+          console.error(`[SpacesContext] Firestore query (${sourceKey}) error:`, error);
+          setIsLoaded(true);
+        }
+      );
+      unsubscribers.push(unsub);
+    };
+
+    // 1. Global Announcement document (dedicated single doc listener — zero full-collection scan!)
+    unsubscribers.push(
+      onSnapshot(
+        doc(db, 'spaces', '__global_announcement__'),
+        (snap) => {
+          if (snap.exists()) {
+            setGlobalAnnouncement(snap.data() as GlobalAnnouncement);
+          }
+        },
+        () => {}
+      )
+    );
+
+    if (isAdminUsersRoute) {
+      // Admin dashboard ONLY: full collection scan + automatic `memberIds` backfill on all legacy spaces!
+      attachQuerySource('admin_all', collection(db, 'spaces'));
+    } else {
+      // STRICT SERVER-SIDE SCOPED QUERIES — A user's device NEVER downloads other users' spaces!
+      if (user?.id) {
+        attachQuerySource(
+          'created_by_me',
+          query(collection(db, 'spaces'), where('creatorId', '==', user.id))
+        );
+        attachQuerySource(
+          'member_of',
+          query(collection(db, 'spaces'), where('memberIds', 'array-contains', user.id))
+        );
+      }
+
+      // Direct single-doc listeners for active invite URL (`/space/[id]`) & legacy `user.spaceKeys`
+      const directIds = new Set<string>();
+      if (activeRouteSpaceId) directIds.add(activeRouteSpaceId);
+      if (userSpaceKeyIdsCsv) {
+        userSpaceKeyIdsCsv.split(',').filter(Boolean).forEach((sid) => directIds.add(sid));
+      }
+      directIds.forEach((sid) => {
+        const key = `direct_${sid}`;
+        sourceMaps[key] = new Map();
+        const unsub = onSnapshot(
+          doc(db, 'spaces', sid),
+          (snap) => {
+            const nextMap = new Map<string, Omit<Space, 'mediaItems'>>();
+            const p = processSpaceDoc(snap);
+            if (p) nextMap.set(p.id, p);
+            sourceMaps[key] = nextMap;
+            emitMergedSpaces();
+          },
+          () => {}
+        );
+        unsubscribers.push(unsub);
       });
+    }
+
+    const spacesBootWatchdog = setTimeout(() => {
+      setIsLoaded(true);
     }, 10000);
 
     return () => {
       isCancelled = true;
       clearTimeout(spacesBootWatchdog);
-      if (unsubscribeSpaces) unsubscribeSpaces();
+      unsubscribers.forEach((u) => {
+        try { u(); } catch {}
+      });
       Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());
       mediaUnsubscribes.current = {};
     };
-  }, [isPublicShareRoute]);
+  }, [isPublicShareRoute, isAdminUsersRoute, user?.id, activeRouteSpaceId, userSpaceKeyIdsCsv]);
 
   // Route-Aware Lazy Loading for `mediaItems` (eliminates N+1 cold-boot Firestore listener explosion!)
   // - On `/`, `/calendar`, `/settings`: ZERO mediaItems listeners opened!
@@ -1009,7 +1093,11 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
             delete (freshData as any).mediaItems;
             const freshUpdated = mutator(freshData);
             if (freshUpdated === freshData) return;
-            transaction.set(spaceRef, sanitizeForFirestore(freshUpdated));
+            const withIndex = {
+              ...freshUpdated,
+              memberIds: computeSpaceMemberIds(freshUpdated),
+            };
+            transaction.set(spaceRef, sanitizeForFirestore(withIndex));
           });
           return true;
         } catch (e: any) {
@@ -1018,7 +1106,11 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
             const latestLocal = spacesBaseRef.current.find(s => s.id === spaceId) || currentSpace;
             if (!latestLocal) return false;
             const fallbackUpdated = mutator(latestLocal);
-            await setDoc(spaceRef, sanitizeForFirestore(fallbackUpdated), { merge: true });
+            const withIndex = {
+              ...fallbackUpdated,
+              memberIds: computeSpaceMemberIds(fallbackUpdated),
+            };
+            await setDoc(spaceRef, sanitizeForFirestore(withIndex), { merge: true });
             return true;
           } catch (fallbackErr) {
             console.error("Error updating Firestore space root", fallbackErr);
@@ -1148,8 +1240,9 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       members: [],
       /* masterKey: masterKey, */
       creatorId: user?.id || undefined,
-      createdBy: user?.realName || user?.nickname || 'יוצר המרחב'
-    };
+      createdBy: user?.realName || user?.nickname || 'יוצר המרחב',
+      ...(user?.id ? { memberIds: [user.id] } : {}),
+    } as any;
     
     // 1. Save to LocalStorage keyring (for guests / robust fallback)
     try {

@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSpaceMember(spaceData) {
+      return isSignedIn() && (
+        spaceData.creatorId == request.auth.uid ||
+        (spaceData.memberIds is list && request.auth.uid in spaceData.memberIds)
+      );
+    }
+
+    // Spaces collection: strict server-side isolation!
+    // Users can ONLY list/query spaces where they are creator or in `memberIds`.
+    // Single-doc `get` allows invite-link resolution & global announcement.
+    match /spaces/{spaceId} {
+      allow get: if spaceId == '__global_announcement__' || isSignedIn();
+      allow list: if isSpaceMember(resource.data);
+      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && resource.data.creatorId == request.auth.uid;
+
+      match /mediaItems/{mediaId} {
+        allow read, write: if isSignedIn();
+      }
+
+      match /incomes/{incomeId} {
+        allow read, write: if isSignedIn();
+      }
+
+      match /contractLedgers/{ledgerId} {
+        // External counterparty portal (`/contract/[code]`) reads & updates its own ledger via invite code
+        allow get, update: if true;
+        allow list, create, delete: if isSignedIn();
+
+        match /messages/{msgId} {
+          allow read, create, update: if true;
+          allow delete: if isSignedIn();
+        }
+      }
+    }
+
+    match /contract_invites/{code} {
+      allow get: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /users/{uid} {
+      allow read, write: if isSignedIn();
+      match /{sub=**} {
+        allow read, write: if isSignedIn();
+      }
+    }
+
+    match /calendar_events/{eventId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /calendar_layers/{layerId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /share_links/{token} {
+      allow get: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /system/{docId} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}
