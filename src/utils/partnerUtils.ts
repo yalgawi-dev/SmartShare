@@ -41,10 +41,14 @@ export const resolveUserSpaceIdentity = (space: any, user: any): { myId: string;
     } catch (e) {}
   }
 
-  // Strictly check that user?.id exists AND matches space.creatorId. Never allow undefined === undefined!
-  const isCreator = Boolean(user?.id && space.creatorId && user.id === space.creatorId) || 
-                    user?.spaceKeys?.[space.id]?.role === 'creator' || 
-                    localKey?.role === 'creator';
+  // Strictly check that user?.id exists AND matches space.creatorId.
+  // If space.creatorId is set and belongs to someone else, NEVER let a stale localStorage key from another account on the same device grant creator access!
+  const belongsToAnotherCreator = Boolean(user?.id && space.creatorId && user.id !== space.creatorId);
+  const isCreator = !belongsToAnotherCreator && (
+    Boolean(user?.id && space.creatorId && user.id === space.creatorId) ||
+    user?.spaceKeys?.[space.id]?.role === 'creator' ||
+    (!space.creatorId && localKey?.role === 'creator')
+  );
 
   if (isCreator) {
     const creatorId = space.creatorId || space.createdBy || user?.id || 'creator';
@@ -52,16 +56,16 @@ export const resolveUserSpaceIdentity = (space: any, user: any): { myId: string;
   }
 
   // Partner or member:
-  const partnerToken = user?.spaceKeys?.[space.id]?.token || localKey?.token;
-  if (partnerToken) {
-    return { myId: partnerToken, isCreator: false };
-  }
-
   if (user?.id) {
     const matchedMember = (space.members || []).find((m: any) => m.userId === user.id);
     if (matchedMember) {
       return { myId: user.id, isCreator: false };
     }
+  }
+
+  const partnerToken = user?.spaceKeys?.[space.id]?.token || localKey?.token;
+  if (partnerToken && (space.members || []).some((m: any) => m.userId === partnerToken)) {
+    return { myId: partnerToken, isCreator: false };
   }
 
   return { myId: user?.id || 'me', isCreator: false };

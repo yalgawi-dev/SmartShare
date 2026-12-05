@@ -86,6 +86,21 @@ export function calculateSpaceNotifications(spaces: Space[], user: any): AppNoti
     // Exclude archived/deleted spaces from notifications and counters
     if (space.status === 'pending_deletion') return;
     const { myId: myActualId, isCreator } = resolveUserSpaceIdentity(space, user);
+
+    // STRICT SECURITY & PRIVACY GUARD:
+    // Never generate notifications or expose space titles/chats for spaces where this user
+    // is NOT the creator and NOT an active member!
+    const isActiveMemberOfSpace =
+      isCreator ||
+      (space.members || []).some(
+        (m: any) =>
+          m &&
+          m.isActive !== false &&
+          m.status !== 'removed' &&
+          ((user?.id && m.userId === user.id) || (myActualId && m.userId === myActualId))
+      );
+    if (!isActiveMemberOfSpace) return;
+
     const hasPartners = space.features?.includes('partners');
 
     // 1. Invoices (pending, missing, dispute) — strictly exclude deleted/archived invoices!
