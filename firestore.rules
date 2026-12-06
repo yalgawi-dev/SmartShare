@@ -6,6 +6,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    }
+
     function isSpaceMember(spaceData) {
       return isSignedIn() && (
         spaceData.creatorId == request.auth.uid ||
@@ -14,20 +20,24 @@ service cloud.firestore {
     }
 
     // Spaces collection: strict server-side isolation!
-    // Users can ONLY list/query spaces where they are creator or in `memberIds`.
+    // Users can ONLY list/query spaces where they are creator or in `memberIds` (or Admin on /admin/users).
     // Single-doc `get` allows invite-link resolution & global announcement.
     match /spaces/{spaceId} {
       allow get: if spaceId == '__global_announcement__' || isSignedIn();
-      allow list: if isSpaceMember(resource.data);
+      allow list: if isSpaceMember(resource.data) || isAdmin();
       allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
       allow update: if isSignedIn();
-      allow delete: if isSignedIn() && resource.data.creatorId == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.creatorId == request.auth.uid || isAdmin());
 
       match /mediaItems/{mediaId} {
         allow read, write: if isSignedIn();
       }
 
       match /incomes/{incomeId} {
+        allow read, write: if isSignedIn();
+      }
+
+      match /smartCalendarEvents/{eventId} {
         allow read, write: if isSignedIn();
       }
 
@@ -63,9 +73,22 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
 
+    match /space_calendar_guests/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /shared_links/{token} {
+      allow get: if true;
+      allow write: if isSignedIn();
+    }
+
     match /share_links/{token} {
       allow get: if true;
       allow write: if isSignedIn();
+    }
+
+    match /system_telemetry/{docId} {
+      allow read, write: if isSignedIn();
     }
 
     match /system/{docId} {
