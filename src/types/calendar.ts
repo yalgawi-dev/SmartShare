@@ -33,7 +33,8 @@ export interface CalendarChild {
   doctorPhone?: string;
   allergies?: string; // אלרגיות / רגישויות / תרופות
   schoolName?: string; // גן / בית ספר
-  teacherContact?: string; // מורה / גננת + טלפון
+  teacherContact?: string; // שם מורה / גננת / מטפלת
+  teacherPhone?: string; // טלפון מורה / גננת / מטפלת
   clothingSize?: string; // מידת בגדים
   shoeSize?: string; // מידת נעליים
   notes?: string;

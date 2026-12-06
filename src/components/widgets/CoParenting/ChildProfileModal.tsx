@@ -7,6 +7,62 @@ import { uploadBlobToStorage } from '@/lib/firebase';
 
 const CHILD_COLORS = ['#ec4899', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
 const CHILD_EMOJIS = ['👧', '👦', '👶', '🧒', '⭐', '🦋'];
+const ISRAELI_HMOS = ['מכבי', 'כללית', 'מאוחדת', 'לאומית'];
+
+function getAgeSmartMeta(years: number | null) {
+  if (years === null) {
+    return {
+      eduLabel: '🏫 מסגרת חינוכית',
+      eduPlaceholder: 'שם הגן / בית הספר',
+      teacherLabel: '👩‍🏫 מורה / גננת',
+      clothPlaceholder: 'למשל: 10 / S',
+      shoePlaceholder: 'למשל: 35',
+    };
+  }
+  if (years <= 2) {
+    return {
+      eduLabel: '🍼 מעון / משפחתון',
+      eduPlaceholder: 'שם המעון / המשפחתון',
+      teacherLabel: '👩‍🍼 מטפלת',
+      clothPlaceholder: 'למשל: 18-24M / 2',
+      shoePlaceholder: 'למשל: 22',
+    };
+  }
+  if (years <= 5) {
+    return {
+      eduLabel: '🧸 גן ילדים',
+      eduPlaceholder: 'שם הגן',
+      teacherLabel: '👩‍🏫 גננת',
+      clothPlaceholder: 'למשל: 4-6',
+      shoePlaceholder: 'למשל: 27',
+    };
+  }
+  if (years <= 11) {
+    return {
+      eduLabel: '🏫 בית ספר יסודי',
+      eduPlaceholder: 'שם בית הספר + כיתה',
+      teacherLabel: '👩‍🏫 מחנך/ת',
+      clothPlaceholder: 'למשל: 8-12',
+      shoePlaceholder: 'למשל: 34',
+    };
+  }
+  if (years <= 14) {
+    return {
+      eduLabel: '🏫 חטיבת ביניים',
+      eduPlaceholder: 'שם החטיבה + כיתה',
+      teacherLabel: '👩‍🏫 מחנך/ת',
+      clothPlaceholder: 'למשל: S / 16',
+      shoePlaceholder: 'למשל: 39',
+    };
+  }
+  return {
+    eduLabel: '🎓 תיכון',
+    eduPlaceholder: 'שם התיכון + כיתה',
+    teacherLabel: '👩‍🏫 מחנך/ת',
+    clothPlaceholder: 'למשל: M / L',
+    shoePlaceholder: 'למשל: 42',
+  };
+}
 
 function computeAgeDetails(birthDate?: string): { label: string | null; years: number | null; stage: 'toddler' | 'elementary' | 'teen' | null } {
   if (!birthDate) return { label: null, years: null, stage: null };
@@ -62,6 +118,7 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
   const [allergies, setAllergies] = useState(child?.allergies || '');
   const [schoolName, setSchoolName] = useState(child?.schoolName || '');
   const [teacherContact, setTeacherContact] = useState(child?.teacherContact || '');
+  const [teacherPhone, setTeacherPhone] = useState(child?.teacherPhone || '');
   const [clothingSize, setClothingSize] = useState(child?.clothingSize || '');
   const [shoeSize, setShoeSize] = useState(child?.shoeSize || '');
   const [notes, setNotes] = useState(child?.notes || '');
@@ -124,6 +181,7 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
         ...(allergies.trim() ? { allergies: allergies.trim() } : {}),
         ...(schoolName.trim() ? { schoolName: schoolName.trim() } : {}),
         ...(teacherContact.trim() ? { teacherContact: teacherContact.trim() } : {}),
+        ...(teacherPhone.trim() ? { teacherPhone: teacherPhone.trim() } : {}),
         ...(clothingSize.trim() ? { clothingSize: clothingSize.trim() } : {}),
         ...(shoeSize.trim() ? { shoeSize: shoeSize.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -143,6 +201,7 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
   const ageDetails = computeAgeDetails(birthDate);
   const ageLabel = ageDetails.label;
   const isToddler = ageDetails.stage === 'toddler';
+  const ageSmart = getAgeSmartMeta(ageDetails.years);
   const cleanPhoneDigits = phone.replace(/\D/g, '');
   const waPhone = cleanPhoneDigits.startsWith('0')
     ? `972${cleanPhoneDigits.slice(1)}`
@@ -411,16 +470,26 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
 
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.65rem' }}>
                   <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>🏥 קופת חולים / רופא</div>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', marginTop: '3px' }}>
-                    {[hmo, doctorName, doctorPhone].filter(Boolean).join(' • ') || 'לא הוזן'}
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', marginTop: '3px' }}>
+                    {[hmo, doctorName].filter(Boolean).join(' • ') || 'לא הוזן'}
                   </div>
+                  {doctorPhone && (
+                    <a href={`tel:${doctorPhone.replace(/\D/g, '')}`} style={{ display: 'inline-block', marginTop: '4px', fontSize: '0.74rem', fontWeight: 800, color: '#2563eb', textDecoration: 'none' }}>
+                      📞 {doctorPhone}
+                    </a>
+                  )}
                 </div>
 
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.65rem' }}>
-                  <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>🏫 מסגרת חינוכית</div>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', marginTop: '3px' }}>
+                  <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>{ageSmart.eduLabel}</div>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', marginTop: '3px' }}>
                     {[schoolName, teacherContact].filter(Boolean).join(' • ') || 'לא הוזן'}
                   </div>
+                  {teacherPhone && (
+                    <a href={`tel:${teacherPhone.replace(/\D/g, '')}`} style={{ display: 'inline-block', marginTop: '4px', fontSize: '0.74rem', fontWeight: 800, color: '#2563eb', textDecoration: 'none' }}>
+                      📞 {teacherPhone}
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -474,14 +543,44 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
                 )}
               </div>
 
+              {/* Smart 1-Tap Israeli HMO Picker */}
+              <div>
+                <label style={labelStyle}>🏥 קופת חולים</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
+                  {ISRAELI_HMOS.map((item) => {
+                    const active = hmo === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => setHmo(active ? '' : item)}
+                        style={{
+                          padding: '0.48rem 0.2rem',
+                          borderRadius: '10px',
+                          border: active ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                          background: active ? '#eef2ff' : '#f8fafc',
+                          color: active ? '#3730a3' : '#334155',
+                          fontSize: '0.8rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Separate Doctor Name + Doctor Phone */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                 <div>
-                  <label style={labelStyle}>🏥 קופת חולים</label>
-                  <input type="text" value={hmo} onChange={(e) => setHmo(e.target.value)} placeholder="מכבי / כללית..." style={inputStyle} />
+                  <label style={labelStyle}>🩺 שם רופא/ת ילדים</label>
+                  <input type="text" value={doctorName} onChange={(e) => setDoctorName(e.target.value)} placeholder="ד״ר כהן" style={inputStyle} />
                 </div>
                 <div>
-                  <label style={labelStyle}>🩺 רופא/ה + טלפון</label>
-                  <input type="text" value={doctorName} onChange={(e) => setDoctorName(e.target.value)} placeholder="ד״ר כהן" style={inputStyle} />
+                  <label style={labelStyle}>📞 טלפון מרפאה / רופא</label>
+                  <input type="tel" value={doctorPhone} onChange={(e) => setDoctorPhone(e.target.value)} placeholder="03-0000000" style={inputStyle} />
                 </div>
               </div>
 
@@ -490,25 +589,31 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
                 <input type="text" value={allergies} onChange={(e) => setAllergies(e.target.value)} placeholder="למשל: רגישות לבוטנים, משאף..." style={inputStyle} />
               </div>
 
+              {/* Age-Adaptive Education + Separate Teacher Name & Phone */}
+              <div>
+                <label style={labelStyle}>{ageSmart.eduLabel}</label>
+                <input type="text" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} placeholder={ageSmart.eduPlaceholder} style={inputStyle} />
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                 <div>
-                  <label style={labelStyle}>🏫 גן / בית ספר</label>
-                  <input type="text" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} placeholder="שם המסגרת" style={inputStyle} />
+                  <label style={labelStyle}>{ageSmart.teacherLabel}</label>
+                  <input type="text" value={teacherContact} onChange={(e) => setTeacherContact(e.target.value)} placeholder="שם מלא" style={inputStyle} />
                 </div>
                 <div>
-                  <label style={labelStyle}>👩‍🏫 מורה / גננת + טלפון</label>
-                  <input type="text" value={teacherContact} onChange={(e) => setTeacherContact(e.target.value)} placeholder="שם וטלפון" style={inputStyle} />
+                  <label style={labelStyle}>📞 טלפון {ageSmart.teacherLabel.replace(/^[^\s]+\s/, '')}</label>
+                  <input type="tel" value={teacherPhone} onChange={(e) => setTeacherPhone(e.target.value)} placeholder="050-0000000" style={inputStyle} />
                 </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                 <div>
                   <label style={labelStyle}>👕 מידת בגדים</label>
-                  <input type="text" value={clothingSize} onChange={(e) => setClothingSize(e.target.value)} placeholder="למשל: 8" style={inputStyle} />
+                  <input type="text" value={clothingSize} onChange={(e) => setClothingSize(e.target.value)} placeholder={ageSmart.clothPlaceholder} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>👟 מידת נעליים</label>
-                  <input type="text" value={shoeSize} onChange={(e) => setShoeSize(e.target.value)} placeholder="למשל: 32" style={inputStyle} />
+                  <input type="text" value={shoeSize} onChange={(e) => setShoeSize(e.target.value)} placeholder={ageSmart.shoePlaceholder} style={inputStyle} />
                 </div>
               </div>
 

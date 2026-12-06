@@ -939,7 +939,8 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
         zIndex: 100,
         background: 'var(--bg-main)',
         padding: '0.35rem 0',
-        marginBottom: '0.25rem'
+        marginBottom: '0.25rem',
+        ...(isCoParentingSpace ? { display: 'none' } : {})
       }}>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
           {/* Home Navigation Button */}
@@ -1640,8 +1641,8 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
       </div>
       
 
-      {/* Floating Scanner & AppShare & Generic Setup Button */}
-      {spaceFeatures.length > 0 && !isRestricted && (
+      {/* Floating Scanner & AppShare & Generic Setup Button (hidden on Co-Parenting Home tab to eliminate duplicate nav) */}
+      {spaceFeatures.length > 0 && !isRestricted && !(isCoParentingSpace && (financeTab as string) === 'coparent_home') && (
         <>
           <FloatingActionBar 
             hasFinance={hasFinance}

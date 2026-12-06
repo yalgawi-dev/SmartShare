@@ -1290,8 +1290,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         </div>
       )}
 
-      {/* Subtle 1-Line First-Time Setup Nudge (only if activeHostId exists and is unconfigured in parenting mode) */}
-      {loaded && activeHostId && !config && effectiveConfig.mode === 'parenting' && (
+      {/* Subtle 1-Line First-Time Setup Nudge (only if activeHostId exists and is unconfigured in parenting mode, not inside Co-Parenting Hub) */}
+      {loaded && activeHostId && !config && effectiveConfig.mode === 'parenting' && (space as any)?.templateId !== 'coparenting' && (
         <button
           type="button"
           onClick={() => setShowSetupModal(true)}

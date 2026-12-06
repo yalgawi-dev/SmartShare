@@ -283,7 +283,8 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
   return (
     <div
       style={{
-        background: 'linear-gradient(140deg, #0f172a 0%, #1e1b4b 58%, #115e59 100%)',
+        backgroundColor: '#0f172a',
+        backgroundImage: 'linear-gradient(140deg, #0f172a 0%, #1e1b4b 58%, #115e59 100%)',
         borderRadius: '20px',
         padding: '0.85rem',
         color: '#ffffff',

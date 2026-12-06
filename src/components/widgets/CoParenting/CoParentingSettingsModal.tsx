@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarChild, CustodyPresetId, SmartCalendarConfig } from '@/types/calendar';
-import { buildCustodyPreset } from '@/utils/calendarCustodyEngine';
+import { CalendarChild, CustodyPresetId, ParentRole, SmartCalendarConfig, WeekendCycleType } from '@/types/calendar';
+import { buildCustodyPreset, getNextSaturdayYMD, HEBREW_DAYS_SHORT } from '@/utils/calendarCustodyEngine';
 
 const CUSTODY_PRESETS: Array<{ id: CustodyPresetId; label: string; desc: string }> = [
   { id: 'primary_midweek_alt_wknd', label: 'אמצע שבוע + שבת לסירוגין', desc: 'משמורת ראשית + ימים קבועים באמצע השבוע ושבתות לסירוגין' },
@@ -11,6 +11,14 @@ const CUSTODY_PRESETS: Array<{ id: CustodyPresetId; label: string; desc: string 
   { id: 'equal_2_2_5_5', label: 'שוויוני 2-2-5-5', desc: 'ימים קבועים באמצע השבוע (א-ב / ג-ד) + סופ״ש לסירוגין' },
   { id: 'equal_alt_weeks', label: 'שבוע / שבוע', desc: 'החלפה מלאה אחת לשבוע' },
   { id: 'primary_alt_wknd', label: 'שבתות לסירוגין בלבד', desc: 'ימי חול אצל הורה א׳ וסופי שבוע לסירוגין' },
+  { id: 'custom', label: '✏️ הגדרה ידנית מותאמת אישית', desc: 'סמן ידנית כל יום בשבוע (א׳–ה׳) וקבע את סבב השבתות' },
+];
+
+const WEEKEND_CYCLES: Array<{ id: WeekendCycleType; label: string }> = [
+  { id: '1_1', label: 'שבת כן / שבת לא (1:1)' },
+  { id: '1_2', label: 'שבת 1 מתוך 3 (1:2)' },
+  { id: '2_1', label: '2 שבתות מתוך 3 (2:1)' },
+  { id: 'fixed', label: 'שבת קבועה ללא רוטציה' },
 ];
 
 interface CoParentingSettingsModalProps {
@@ -44,20 +52,57 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
   const [parentAName, setParentAName] = useState(config.parents.parent_a.name || 'הורה א׳');
   const [parentBName, setParentBName] = useState(config.parents.parent_b.name || 'הורה ב׳');
   const [selectedPreset, setSelectedPreset] = useState<CustodyPresetId>(config.custodyPattern.preset || 'primary_midweek_alt_wknd');
+  const [weekdayAssignments, setWeekdayAssignments] = useState<Record<number, ParentRole>>(
+    () => ({ ...config.custodyPattern.weekdayAssignments })
+  );
+  const [weekendAnchorParent, setWeekendAnchorParent] = useState<ParentRole>(
+    config.custodyPattern.weekendAnchorParent || 'parent_a'
+  );
+  const [weekendCycle, setWeekendCycle] = useState<WeekendCycleType>(
+    config.custodyPattern.weekendCycle || (config.custodyPattern.weekendAlternating ? '1_1' : 'fixed')
+  );
   const [handoverTime, setHandoverTime] = useState(config.custodyPattern.handoverTime || '16:00');
   const [isSoloMode, setIsSoloMode] = useState<boolean>(Boolean(config.isSoloMode));
   const [savingCustody, setSavingCustody] = useState(false);
 
   const pA = config.parents.parent_a;
   const pB = config.parents.parent_b;
+  const nextSaturdayYMD = getNextSaturdayYMD();
+
+  const handleSelectPreset = (presetId: CustodyPresetId) => {
+    setSelectedPreset(presetId);
+    if (presetId !== 'custom') {
+      const built = buildCustodyPreset(presetId, nextSaturdayYMD);
+      setWeekdayAssignments({ ...built.weekdayAssignments });
+      setWeekendCycle(built.weekendCycle || (built.weekendAlternating ? '1_1' : 'fixed'));
+    }
+  };
+
+  const toggleWeekdayParent = (dow: number) => {
+    setSelectedPreset('custom');
+    setWeekdayAssignments((prev) => ({
+      ...prev,
+      [dow]: prev[dow] === 'parent_b' ? 'parent_a' : 'parent_b',
+    }));
+  };
 
   const handleSaveCustodySettings = async () => {
     setSavingCustody(true);
     try {
-      const nextPattern =
-        selectedPreset !== config.custodyPattern.preset
-          ? { ...buildCustodyPreset(selectedPreset, config.custodyPattern.weekendAnchorDate), handoverTime }
-          : { ...config.custodyPattern, handoverTime };
+      const nextPattern = {
+        ...config.custodyPattern,
+        preset: selectedPreset,
+        weekdayAssignments: {
+          ...weekdayAssignments,
+          5: weekendAnchorParent,
+          6: weekendAnchorParent,
+        },
+        weekendAlternating: weekendCycle !== 'fixed',
+        weekendCycle,
+        weekendAnchorDate: nextSaturdayYMD,
+        weekendAnchorParent,
+        handoverTime,
+      };
       await onSaveConfig({
         ...config,
         mode: 'parenting',
@@ -376,7 +421,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                     <button
                       key={pr.id}
                       type="button"
-                      onClick={() => setSelectedPreset(pr.id)}
+                      onClick={() => handleSelectPreset(pr.id)}
                       style={{
                         textAlign: 'right',
                         padding: '0.6rem 0.75rem',
@@ -391,6 +436,112 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Interactive Weekday Picker (Sun–Thu) + Next Saturday Anchor for Full-Year Auto-Calculation */}
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                <div>
+                  <div style={{ fontWeight: 900, fontSize: '0.88rem', color: '#0f172a', marginBottom: '0.25rem' }}>
+                    👆 סימון ימי אמצע השבוע (לחץ להחלפת הורה)
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.35rem', marginTop: '0.4rem' }}>
+                    {[0, 1, 2, 3, 4].map((dow) => {
+                      const assigned = weekdayAssignments[dow] || 'parent_a';
+                      const isA = assigned === 'parent_a';
+                      const col = isA ? pA.color : pB.color;
+                      const who = isA ? (parentAName || 'הורה א׳') : (parentBName || 'הורה ב׳');
+                      return (
+                        <button
+                          key={dow}
+                          type="button"
+                          onClick={() => toggleWeekdayParent(dow)}
+                          style={{
+                            padding: '0.48rem 0.2rem',
+                            borderRadius: '10px',
+                            border: `1.5px solid ${col}`,
+                            background: `${col}18`,
+                            color: '#0f172a',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            gap: '2px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <span style={{ fontSize: '0.78rem', fontWeight: 900 }}>{HEBREW_DAYS_SHORT[dow]}</span>
+                          <span style={{ fontSize: '0.64rem', fontWeight: 800, color: col, maxWidth: '52px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {who.split(' ')[0]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontWeight: 900, fontSize: '0.88rem', color: '#0f172a', marginBottom: '0.2rem' }}>
+                    🕯️ אצל מי השבת הקרובה ({nextSaturdayYMD.slice(5).split('-').reverse().join('.')})?
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b', marginBottom: '0.45rem' }}>
+                    המערכת תחשב אוטומטית את כל השבתות לשאר השנה לפי בחירה זו.
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                    {(['parent_a', 'parent_b'] as ParentRole[]).map((role) => {
+                      const active = weekendAnchorParent === role;
+                      const col = role === 'parent_a' ? pA.color : pB.color;
+                      const label = role === 'parent_a' ? (parentAName || 'הורה א׳') : (parentBName || 'הורה ב׳');
+                      return (
+                        <button
+                          key={role}
+                          type="button"
+                          onClick={() => setWeekendAnchorParent(role)}
+                          style={{
+                            padding: '0.55rem 0.5rem',
+                            borderRadius: '10px',
+                            border: active ? `2px solid ${col}` : '1px solid #cbd5e1',
+                            background: active ? `${col}18` : '#f8fafc',
+                            color: active ? '#0f172a' : '#475569',
+                            fontSize: '0.8rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {active ? '✓ ' : ''}{label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.78rem', color: '#475569', marginBottom: '0.3rem' }}>
+                    🔄 מחזור סופי שבוע:
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem' }}>
+                    {WEEKEND_CYCLES.map((cyc) => {
+                      const active = weekendCycle === cyc.id;
+                      return (
+                        <button
+                          key={cyc.id}
+                          type="button"
+                          onClick={() => setWeekendCycle(cyc.id)}
+                          style={{
+                            padding: '0.45rem 0.4rem',
+                            borderRadius: '10px',
+                            border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                            background: active ? '#eef2ff' : '#f8fafc',
+                            color: active ? '#3730a3' : '#475569',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {cyc.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               <button

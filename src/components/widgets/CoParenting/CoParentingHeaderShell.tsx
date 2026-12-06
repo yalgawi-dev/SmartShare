@@ -56,7 +56,8 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
       {/* Compact Midnight Indigo App Bar */}
       <div
         style={{
-          background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)',
+          backgroundColor: '#0f172a',
+          backgroundImage: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)',
           borderRadius: '16px',
           padding: '0.55rem 0.75rem',
           display: 'flex',

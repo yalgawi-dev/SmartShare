@@ -431,7 +431,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
             </div>
 
             {upcomingAgenda.length === 0 ? (
-              <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '0.75rem', fontSize: '0.78rem', color: '#64748b', textAlign: 'center', lineHeight: 1.45 }}>
+              <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '0.75rem', fontSize: '0.78rem', color: '#64748b', textAlign: 'center', lineHeight: 1.5, whiteSpace: 'normal', wordBreak: 'break-word' }}>
                 אין עדיין חוגים, תורי רופא או אירועים לשבוע הקרוב. לחץ על <strong>➕ הוסף אירוע / חוג</strong> כדי לתעד.
               </div>
             ) : (
