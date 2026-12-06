@@ -51,7 +51,7 @@ export const AdminShareGuestsSection: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [onlyReturning, setOnlyReturning] = useState(false);
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
 
   const loadGuests = async () => {
     setLoading(true);
@@ -233,53 +233,96 @@ export const AdminShareGuestsSection: React.FC = () => {
         boxShadow: '0 4px 16px rgba(79,70,229,0.06)',
       }}
     >
-      {/* Accordion Header */}
+      {/* Accordion Header — collapsed by default; entire header + top-left chevron toggle open/close */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={isOpen}
         onClick={() => setIsOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsOpen((v) => !v);
+          }
+        }}
         style={{
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
+          flexDirection: 'column',
           gap: '0.5rem',
           cursor: 'pointer',
-          flexWrap: 'wrap',
+          userSelect: 'none',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '1.2rem' }}>🔗</span>
-          <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#1e1b4b' }}>
-            אורחים שנכנסו לקישורי שיתוף ({guests.length})
-          </h3>
-          {returningCount > 0 && (
+        {/* Row 1: Title on the right (RTL start) + clear circular chevron pinned to the top-left corner */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.5rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+            <span style={{ fontSize: '1.15rem', flexShrink: 0 }}>🔗</span>
+            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 900, color: '#1e1b4b', lineHeight: 1.25 }}>
+              אורחים שנכנסו לקישורי שיתוף ({guests.length})
+            </h3>
+          </div>
+
+          <span
+            aria-hidden="true"
+            style={{
+              width: '30px',
+              height: '30px',
+              borderRadius: '50%',
+              background: isOpen ? '#e0e7ff' : '#f1f5f9',
+              border: `1px solid ${isOpen ? '#a5b4fc' : '#cbd5e1'}`,
+              color: isOpen ? '#3730a3' : '#475569',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '0.8rem',
+              fontWeight: 900,
+              flexShrink: 0,
+              transition: 'all 0.2s ease',
+            }}
+          >
+            {isOpen ? '▲' : '▼'}
+          </span>
+        </div>
+
+        {/* Row 2: Compact KPI pills + Refresh button */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+            {returningCount > 0 && (
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  background: '#dcfce7',
+                  color: '#166534',
+                  border: '1px solid #86efac',
+                  borderRadius: '999px',
+                  padding: '2px 8px',
+                }}
+              >
+                🔄 {returningCount} חוזרים
+              </span>
+            )}
             <span
               style={{
                 fontSize: '0.72rem',
-                fontWeight: 900,
-                background: '#dcfce7',
-                color: '#166534',
-                border: '1px solid #86efac',
+                fontWeight: 800,
+                background: '#eef2ff',
+                color: '#4338ca',
                 borderRadius: '999px',
                 padding: '2px 8px',
               }}
             >
-              🔄 {returningCount} חוזרים
+              👁️ {totalVisitsAll} כניסות
             </span>
-          )}
-          <span
-            style={{
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              background: '#eef2ff',
-              color: '#4338ca',
-              borderRadius: '999px',
-              padding: '2px 8px',
-            }}
-          >
-            👁️ {totalVisitsAll} כניסות
-          </span>
-        </div>
+          </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
           <button
             type="button"
             onClick={(e) => {
@@ -299,7 +342,6 @@ export const AdminShareGuestsSection: React.FC = () => {
           >
             ↻ רענן
           </button>
-          <span style={{ fontSize: '0.85rem', color: '#64748b' }}>{isOpen ? '▲' : '▼'}</span>
         </div>
       </div>
 
