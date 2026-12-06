@@ -2,11 +2,14 @@
 
 import React from 'react';
 import { CalendarChild, ParentRole, SmartCalendarConfig, SwapRequestItem } from '@/types/calendar';
-import { resolveDayCustody } from '@/utils/calendarCustodyEngine';
+import { resolveChildAvatar, resolveDayCustody } from '@/utils/calendarCustodyEngine';
+import { getIsraeliHoliday } from '@/utils/israeliHolidays';
 
 interface TwoHomesStageCardProps {
   selectedDateYMD: string;
   isTodaySelected: boolean;
+  currentUserId?: string;
+  currentUserAvatarUrl?: string | null;
   config: SmartCalendarConfig;
   swaps: SwapRequestItem[];
   onSelectChild: (child: CalendarChild | null) => void;
@@ -25,6 +28,8 @@ interface TwoHomesStageCardProps {
 export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
   selectedDateYMD,
   isTodaySelected,
+  currentUserId,
+  currentUserAvatarUrl,
   config,
   swaps,
   onSelectChild,
@@ -34,6 +39,11 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
   const pA = config.parents.parent_a;
   const pB = config.parents.parent_b;
   const children = config.children || [];
+  const holiday = getIsraeliHoliday(selectedDateYMD);
+
+  // Resolve Parent Avatars (auto-sync current user's profile photo if not explicitly overridden)
+  const avatarA = pA.avatarUrl || ((!pA.userId || pA.userId === currentUserId) ? currentUserAvatarUrl || undefined : undefined);
+  const avatarB = pB.avatarUrl || (pB.userId && pB.userId === currentUserId ? currentUserAvatarUrl || undefined : undefined);
 
   const resolution = resolveDayCustody(selectedDateYMD, config, swaps);
   const byChild = resolution.byChild || {};
@@ -80,6 +90,7 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
   const renderHomeZone = (
     role: ParentRole,
     parentName: string,
+    parentAvatar: string | undefined,
     zoneKids: CalendarChild[],
     isActive: boolean,
     accent: string,
@@ -110,10 +121,11 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
           overflow: 'hidden',
         }}
       >
-        {/* Parent Header */}
+        {/* Parent Header (shows actual Profile Photo if set!) */}
         <button
           type="button"
           onClick={onOpenFamilySettings}
+          title="לחץ לעריכת שם ותמונה של ההורים"
           style={{
             border: 'none',
             background: 'transparent',
@@ -129,21 +141,27 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
         >
           <div
             style={{
-              width: isCompactQuiet ? '32px' : '30px',
-              height: isCompactQuiet ? '32px' : '30px',
+              width: isCompactQuiet ? '36px' : '34px',
+              height: isCompactQuiet ? '36px' : '34px',
               borderRadius: '50%',
               background: isActive ? accent : 'rgba(255,255,255,0.14)',
+              border: parentAvatar ? `2px solid ${isActive ? accent : 'rgba(255,255,255,0.28)'}` : 'none',
               color: isActive ? '#0f172a' : '#e2e8f0',
               fontWeight: 900,
-              fontSize: '0.82rem',
+              fontSize: '0.84rem',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              overflow: 'hidden',
               boxShadow: isActive ? `0 0 10px ${accent}88` : 'none',
             }}
           >
-            {(parentName || (role === 'parent_a' ? 'א' : 'ב')).trim().charAt(0)}
+            {parentAvatar ? (
+              <img src={parentAvatar} alt={parentName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              (parentName || (role === 'parent_a' ? 'א' : 'ב')).trim().charAt(0)
+            )}
           </div>
           <div style={{ minWidth: 0, textAlign: isCompactQuiet ? 'center' : 'right' }}>
             <div
@@ -211,8 +229,8 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
                     boxShadow: `0 4px 12px rgba(0,0,0,0.28)`,
                   }}
                 >
-                  {child.avatarUrl ? (
-                    <img src={child.avatarUrl} alt={child.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  {resolveChildAvatar(child, currentUserId) ? (
+                    <img src={resolveChildAvatar(child, currentUserId)} alt={child.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     child.emoji || '👧'
                   )}
@@ -311,6 +329,22 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
           >
             {isTodaySelected ? `היום • ${formattedDay}` : formattedDay}
           </span>
+          {(holiday || resolution.activeSchoolBreak) && (
+            <span
+              style={{
+                fontSize: '0.66rem',
+                fontWeight: 800,
+                background: 'rgba(167, 139, 250, 0.22)',
+                border: '1px solid rgba(167, 139, 250, 0.45)',
+                color: '#ddd6fe',
+                padding: '2px 7px',
+                borderRadius: '999px',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {holiday ? `${holiday.icon || '✨'} ${holiday.name}` : `🏖️ ${resolution.activeSchoolBreak?.title}`}
+            </span>
+          )}
           {isSelectedDatePending && (
             <span
               style={{
@@ -336,8 +370,8 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
 
       {/* Dynamic Two-Homes Spatial Stage */}
       <div style={{ display: 'flex', alignItems: 'stretch', gap: '0.55rem', width: '100%' }}>
-        {renderHomeZone('parent_a', pA.name, kidsAtA, aIsActive, colorA, flexA)}
-        {renderHomeZone('parent_b', pB.name, kidsAtB, bIsActive, colorB, flexB)}
+        {renderHomeZone('parent_a', pA.name, avatarA, kidsAtA, aIsActive, colorA, flexA)}
+        {renderHomeZone('parent_b', pB.name, avatarB, kidsAtB, bIsActive, colorB, flexB)}
       </div>
 
       {/* First-Time Empty Children CTA (Clean, non-clipping) */}

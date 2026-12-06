@@ -88,11 +88,21 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
   const effectiveConfig = useMemo<SmartCalendarConfig>(() => {
     if (config) return config;
     const base = createDefaultCalendarConfig(
-      user?.realName || user?.nickname || 'הורה א׳',
+      user?.nickname || user?.realName || 'הורה א׳',
       user?.id
     );
-    return { ...base, isSoloMode: false };
-  }, [config, user?.realName, user?.nickname, user?.id]);
+    return {
+      ...base,
+      isSoloMode: false,
+      parents: {
+        ...base.parents,
+        parent_a: {
+          ...base.parents.parent_a,
+          ...(user?.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+        },
+      },
+    };
+  }, [config, user?.realName, user?.nickname, user?.id, user?.avatarUrl]);
 
   // Build 7-day rolling strip starting today
   const weekDays = useMemo(() => {
@@ -301,6 +311,8 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           <TwoHomesStageCard
             selectedDateYMD={selectedDateYMD}
             isTodaySelected={selectedDateYMD === todayYMD}
+            currentUserId={user?.id}
+            currentUserAvatarUrl={user?.avatarUrl}
             config={effectiveConfig}
             swaps={swaps}
             onSelectChild={(child) => setSelectedChildModal({ open: true, child })}
@@ -308,7 +320,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
             onRespondSwap={handleRespondPendingSwap}
           />
 
-          {/* 2. Interactive 7-Day Scrubber Strip */}
+          {/* 2. Interactive 7-Day Scrubber Strip + Instant Future Date Checker */}
           <div
             style={{
               background: '#ffffff',
@@ -321,26 +333,80 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               gap: '0.5rem',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 900, color: '#0f172a' }}>
-                📅 השבוע הקרוב — לחץ על יום לתצוגה חיה
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
+                📅 השבוע הקרוב
               </span>
-              <button
-                type="button"
-                onClick={() => onSelectTab('smart_calendar')}
-                style={{
-                  border: 'none',
-                  background: '#eef2ff',
-                  color: '#4338ca',
-                  borderRadius: '999px',
-                  padding: '2px 9px',
-                  fontSize: '0.72rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                יומן מלא ←
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                {selectedDateYMD !== todayYMD && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDateYMD(todayYMD)}
+                    style={{
+                      border: '1px solid #bae6fd',
+                      background: '#e0f2fe',
+                      color: '#0369a1',
+                      borderRadius: '999px',
+                      padding: '2px 8px',
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ↩️ להיום
+                  </button>
+                )}
+                <label
+                  style={{
+                    position: 'relative',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#334155',
+                    borderRadius: '999px',
+                    padding: '2px 9px',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <span>🔍 בדוק תאריך</span>
+                  <input
+                    type="date"
+                    value={selectedDateYMD}
+                    onChange={(e) => {
+                      if (e.target.value) setSelectedDateYMD(e.target.value);
+                    }}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      opacity: 0,
+                      cursor: 'pointer',
+                      width: '100%',
+                      height: '100%',
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('smart_calendar')}
+                  style={{
+                    border: 'none',
+                    background: '#eef2ff',
+                    color: '#4338ca',
+                    borderRadius: '999px',
+                    padding: '2px 9px',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  יומן ←
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '0.28rem' }}>
@@ -555,6 +621,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       {selectedChildModal.open && (
         <ChildProfileModal
           spaceId={space.id}
+          currentUserId={user?.id}
           child={selectedChildModal.child}
           onClose={() => setSelectedChildModal({ open: false, child: null })}
           onSave={handleSaveChild}
@@ -566,6 +633,8 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       {/* Standalone Family & Custody Settings Modal */}
       {showFamilySettings && (
         <CoParentingSettingsModal
+          spaceId={space.id}
+          currentUserId={user?.id}
           spaceTitle={space.title || 'הורות משותפת'}
           config={effectiveConfig}
           activePartnersCount={activePartnersCount}

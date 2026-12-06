@@ -49,6 +49,15 @@ export function toYMD(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/** DRY Single Source of Truth: resolves the child's photo for the current parent (per-parent private photo first, then shared fallback). */
+export function resolveChildAvatar(child?: { avatarUrl?: string; avatarByUser?: Record<string, string> } | null, currentUserId?: string | null): string | undefined {
+  if (!child) return undefined;
+  if (currentUserId && child.avatarByUser && child.avatarByUser[currentUserId]) {
+    return child.avatarByUser[currentUserId];
+  }
+  return child.avatarUrl;
+}
+
 /** Returns the upcoming Saturday (or today if today is Saturday) in YYYY-MM-DD */
 export function getNextSaturdayYMD(fromDate?: Date): string {
   const base = fromDate ? new Date(fromDate) : new Date();

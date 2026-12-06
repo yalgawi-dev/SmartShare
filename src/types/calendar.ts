@@ -16,6 +16,7 @@ export interface CalendarParent {
   birthDate?: string; // YYYY-MM-DD
   color: string;
   phone?: string;
+  avatarUrl?: string; // Native Blob WebP avatar URL
 }
 
 export interface CalendarChild {
@@ -24,7 +25,8 @@ export interface CalendarChild {
   birthDate?: string; // YYYY-MM-DD
   color: string;
   emoji?: string;
-  avatarUrl?: string; // Native Blob Firebase Storage URL (Zero Base64)
+  avatarUrl?: string; // Shared fallback WebP URL
+  avatarByUser?: Record<string, string>; // Per-parent private photo so Dad & Mom each see their own favorite photo!
   idNumber?: string; // ת.ז. (strictly protected by Space memberIds firestore.rules)
   phone?: string; // For 1-tap call / WhatsApp / kid-friendly daily updates
   notifyEnabled?: boolean;

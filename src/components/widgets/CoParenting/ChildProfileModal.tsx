@@ -3,7 +3,56 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarChild } from '@/types/calendar';
+import { resolveChildAvatar } from '@/utils/calendarCustodyEngine';
 import { uploadBlobToStorage } from '@/lib/firebase';
+
+/** DRY helper: Compresses an image File to a lightweight WebP Native Binary Blob (Zero Base64 — Rule 21). */
+export async function compressAvatarFileToWebPBlob(file: File, maxDim = 512, quality = 0.82): Promise<Blob> {
+  return new Promise((resolve) => {
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.width || maxDim;
+        let h = img.height || maxDim;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(objUrl);
+              resolve(blob || file);
+            },
+            'image/webp',
+            quality
+          );
+          return;
+        }
+      } catch {}
+      URL.revokeObjectURL(objUrl);
+      resolve(file);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(file);
+    };
+    img.src = objUrl;
+  });
+}
 
 const CHILD_COLORS = ['#ec4899', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
 const CHILD_EMOJIS = ['👧', '👦', '👶', '🧒', '⭐', '🦋'];
@@ -84,6 +133,7 @@ function computeAgeDetails(birthDate?: string): { label: string | null; years: n
 
 interface ChildProfileModalProps {
   spaceId: string;
+  currentUserId?: string;
   child: CalendarChild | null; // null => creating a new child
   onClose: () => void;
   onSave: (child: CalendarChild) => Promise<void>;
@@ -92,11 +142,13 @@ interface ChildProfileModalProps {
 }
 
 /**
- * Flagship Child Profile Card Modal (View + Edit) with Native Blob photo upload (Zero Base64),
- * ID number, 1-tap call/WhatsApp, medical/school details, and 1-tap auto-linked Vault folder.
+ * Flagship Child Profile Card Modal (View + Edit) with Native Blob WebP photo upload (Zero Base64),
+ * per-parent private child photos (`avatarByUser`), ID number, 1-tap call/WhatsApp, medical/school details,
+ * and 1-tap auto-linked Vault folder.
  */
 export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
   spaceId,
+  currentUserId,
   child,
   onClose,
   onSave,
@@ -109,7 +161,8 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
   const [birthDate, setBirthDate] = useState(child?.birthDate || '');
   const [idNumber, setIdNumber] = useState(child?.idNumber || '');
   const [phone, setPhone] = useState(child?.phone || '');
-  const [avatarUrl, setAvatarUrl] = useState(child?.avatarUrl || '');
+  const [avatarUrl, setAvatarUrl] = useState(resolveChildAvatar(child, currentUserId) || '');
+  const [avatarChangedByMe, setAvatarChangedByMe] = useState(false);
   const [color, setColor] = useState(child?.color || CHILD_COLORS[0]);
   const [emoji, setEmoji] = useState(child?.emoji || '👧');
   const [hmo, setHmo] = useState(child?.hmo || '');
@@ -131,54 +184,6 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-/** Compresses an image File to a lightweight WebP Native Binary Blob (Zero Base64 — Rule 21). */
-async function compressAvatarFileToWebPBlob(file: File, maxDim = 512, quality = 0.82): Promise<Blob> {
-  return new Promise((resolve) => {
-    const objUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        let w = img.width || maxDim;
-        let h = img.height || maxDim;
-        if (w > maxDim || h > maxDim) {
-          if (w >= h) {
-            h = Math.round((h * maxDim) / w);
-            w = maxDim;
-          } else {
-            w = Math.round((w * maxDim) / h);
-            h = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, 0, 0, w, h);
-          canvas.toBlob(
-            (blob) => {
-              URL.revokeObjectURL(objUrl);
-              resolve(blob || file);
-            },
-            'image/webp',
-            quality
-          );
-          return;
-        }
-      } catch {}
-      URL.revokeObjectURL(objUrl);
-      resolve(file);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objUrl);
-      resolve(file);
-    };
-    img.src = objUrl;
-  });
-}
-
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -190,7 +195,7 @@ async function compressAvatarFileToWebPBlob(file: File, maxDim = 512, quality = 
       const webpBlob = await compressAvatarFileToWebPBlob(file, 512, 0.82);
       const isWebP = webpBlob.type === 'image/webp';
       const ext = isWebP ? 'webp' : (file.name.split('.').pop() || 'jpg').toLowerCase();
-      const storagePath = `spaces/${spaceId}/children_avatars/${child?.id || Date.now()}_${Date.now()}.${ext}`;
+      const storagePath = `spaces/${spaceId}/children_avatars/${child?.id || Date.now()}_${currentUserId || 'u'}_${Date.now()}.${ext}`;
       const url = await uploadBlobToStorage(
         webpBlob,
         storagePath,
@@ -198,6 +203,7 @@ async function compressAvatarFileToWebPBlob(file: File, maxDim = 512, quality = 
         `avatar.${ext}`
       );
       setAvatarUrl(url);
+      setAvatarChangedByMe(true);
     } catch (err) {
       console.error('Child avatar upload failed:', err);
       setErrorMsg('שגיאה בהעלאת התמונה. נסה שוב.');
@@ -216,6 +222,13 @@ async function compressAvatarFileToWebPBlob(file: File, maxDim = 512, quality = 
     setErrorMsg('');
     setSaving(true);
     try {
+      // Per-parent private avatar: each parent sees their own chosen photo without overwriting the other parent!
+      const nextAvatarByUser: Record<string, string> = { ...(child?.avatarByUser || {}) };
+      if (currentUserId && avatarUrl && (avatarChangedByMe || isNew)) {
+        nextAvatarByUser[currentUserId] = avatarUrl;
+      }
+      const fallbackSharedAvatar = child?.avatarUrl || avatarUrl || undefined;
+
       const payload: CalendarChild = {
         id: child?.id || `child_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         name: cleanName,
@@ -224,7 +237,8 @@ async function compressAvatarFileToWebPBlob(file: File, maxDim = 512, quality = 
         ...(birthDate ? { birthDate } : {}),
         ...(idNumber.trim() ? { idNumber: idNumber.trim() } : {}),
         ...(phone.trim() ? { phone: phone.trim() } : {}),
-        ...(avatarUrl ? { avatarUrl } : {}),
+        ...(fallbackSharedAvatar ? { avatarUrl: fallbackSharedAvatar } : {}),
+        ...(Object.keys(nextAvatarByUser).length > 0 ? { avatarByUser: nextAvatarByUser } : {}),
         ...(hmo.trim() ? { hmo: hmo.trim() } : {}),
         ...(doctorName.trim() ? { doctorName: doctorName.trim() } : {}),
         ...(doctorPhone.trim() ? { doctorPhone: doctorPhone.trim() } : {}),

@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarChild, CustodyPresetId, ParentRole, SmartCalendarConfig, WeekendCycleType } from '@/types/calendar';
-import { buildCustodyPreset, getNextSaturdayYMD, HEBREW_DAYS_SHORT } from '@/utils/calendarCustodyEngine';
+import { CalendarChild, CustodyPresetId, ParentRole, SchoolBreakItem, SmartCalendarConfig, WeekendCycleType } from '@/types/calendar';
+import { buildCustodyPreset, getDefaultIsraeliSchoolBreaks, getNextSaturdayYMD, HEBREW_DAYS_SHORT, resolveChildAvatar } from '@/utils/calendarCustodyEngine';
+import { uploadBlobToStorage } from '@/lib/firebase';
+import { compressAvatarFileToWebPBlob } from './ChildProfileModal';
 
 const CUSTODY_PRESETS: Array<{ id: CustodyPresetId; label: string; desc: string }> = [
   { id: 'primary_midweek_alt_wknd', label: 'אמצע שבוע + שבת לסירוגין', desc: 'משמורת ראשית + ימים קבועים באמצע השבוע ושבתות לסירוגין' },
@@ -22,6 +24,8 @@ const WEEKEND_CYCLES: Array<{ id: WeekendCycleType; label: string }> = [
 ];
 
 interface CoParentingSettingsModalProps {
+  spaceId: string;
+  currentUserId?: string;
   spaceTitle: string;
   config: SmartCalendarConfig;
   activePartnersCount: number;
@@ -35,9 +39,11 @@ interface CoParentingSettingsModalProps {
 
 /**
  * Standalone Co-Parenting & Family Settings Hub — strictly decoupled from the daily Calendar screen (Rule 16).
- * Organized into 3 clear tabs: Children Profiles, Custody & Schedule, and Shared Expenses & Agreements.
+ * Organized into 3 clear tabs: Children Profiles, Custody & Holidays, and Shared Expenses & Agreements.
  */
 export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> = ({
+  spaceId,
+  currentUserId,
   spaceTitle,
   config,
   activePartnersCount,
@@ -51,6 +57,38 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
   const [activeTab, setActiveTab] = useState<'children' | 'custody' | 'agreements'>('children');
   const [parentAName, setParentAName] = useState(config.parents.parent_a.name || 'הורה א׳');
   const [parentBName, setParentBName] = useState(config.parents.parent_b.name || 'הורה ב׳');
+  const [parentAAvatar, setParentAAvatar] = useState(config.parents.parent_a.avatarUrl || '');
+  const [parentBAvatar, setParentBAvatar] = useState(config.parents.parent_b.avatarUrl || '');
+  const [uploadingParent, setUploadingParent] = useState<ParentRole | null>(null);
+  const parentAFileRef = useRef<HTMLInputElement>(null);
+  const parentBFileRef = useRef<HTMLInputElement>(null);
+
+  const [schoolBreaks, setSchoolBreaks] = useState<SchoolBreakItem[]>(() =>
+    config.schoolBreaks && config.schoolBreaks.length > 0 ? config.schoolBreaks : getDefaultIsraeliSchoolBreaks()
+  );
+
+  const handleParentAvatarUpload = async (role: ParentRole, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingParent(role);
+    try {
+      const webpBlob = await compressAvatarFileToWebPBlob(file, 512, 0.82);
+      const ext = webpBlob.type === 'image/webp' ? 'webp' : 'jpg';
+      const url = await uploadBlobToStorage(
+        webpBlob,
+        `spaces/${spaceId}/parents_avatars/${role}_${Date.now()}.${ext}`,
+        undefined,
+        `parent_${role}.${ext}`
+      );
+      if (role === 'parent_a') setParentAAvatar(url);
+      else setParentBAvatar(url);
+    } catch (err) {
+      console.error('Parent avatar upload failed:', err);
+    } finally {
+      setUploadingParent(null);
+    }
+  };
   const [selectedPreset, setSelectedPreset] = useState<CustodyPresetId>(config.custodyPattern.preset || 'primary_midweek_alt_wknd');
   const [weekdayAssignments, setWeekdayAssignments] = useState<Record<number, ParentRole>>(
     () => ({ ...config.custodyPattern.weekdayAssignments })
@@ -108,10 +146,19 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
         mode: 'parenting',
         isSoloMode,
         parents: {
-          parent_a: { ...config.parents.parent_a, name: parentAName.trim() || 'הורה א׳' },
-          parent_b: { ...config.parents.parent_b, name: parentBName.trim() || 'הורה ב׳' },
+          parent_a: {
+            ...config.parents.parent_a,
+            name: parentAName.trim() || 'הורה א׳',
+            ...(parentAAvatar ? { avatarUrl: parentAAvatar } : {}),
+          },
+          parent_b: {
+            ...config.parents.parent_b,
+            name: parentBName.trim() || 'הורה ב׳',
+            ...(parentBAvatar ? { avatarUrl: parentBAvatar } : {}),
+          },
         },
         custodyPattern: nextPattern,
+        schoolBreaks,
       });
     } finally {
       setSavingCustody(false);
@@ -307,8 +354,8 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                             flexShrink: 0,
                           }}
                         >
-                          {child.avatarUrl ? (
-                            <img src={child.avatarUrl} alt={child.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          {resolveChildAvatar(child, currentUserId) ? (
+                            <img src={resolveChildAvatar(child, currentUserId)} alt={child.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                           ) : (
                             child.emoji || '👧'
                           )}
@@ -358,10 +405,37 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
           {activeTab === 'custody' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>👥 שמות ההורים ביומן</div>
+                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>👥 שמות ותמונות ההורים</div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: pA.color, marginBottom: '0.2rem' }}>● הורה א׳</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.3rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => parentAFileRef.current?.click()}
+                        title="העלה תמונה להורה א׳"
+                        style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '50%',
+                          border: `2px solid ${pA.color}`,
+                          background: `${pA.color}18`,
+                          overflow: 'hidden',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          color: pA.color,
+                          cursor: 'pointer',
+                          padding: 0,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {uploadingParent === 'parent_a' ? '⏳' : parentAAvatar ? <img src={parentAAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '📷'}
+                      </button>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 800, color: pA.color }}>● הורה א׳</label>
+                      <input ref={parentAFileRef} type="file" accept="image/*" onChange={(e) => handleParentAvatarUpload('parent_a', e)} style={{ display: 'none' }} />
+                    </div>
                     <input
                       type="text"
                       value={parentAName}
@@ -370,7 +444,34 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: pB.color, marginBottom: '0.2rem' }}>● הורה ב׳</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.3rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => parentBFileRef.current?.click()}
+                        title="העלה תמונה להורה ב׳"
+                        style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '50%',
+                          border: `2px solid ${pB.color}`,
+                          background: `${pB.color}18`,
+                          overflow: 'hidden',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          color: pB.color,
+                          cursor: 'pointer',
+                          padding: 0,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {uploadingParent === 'parent_b' ? '⏳' : parentBAvatar ? <img src={parentBAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '📷'}
+                      </button>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 800, color: pB.color }}>● הורה ב׳</label>
+                      <input ref={parentBFileRef} type="file" accept="image/*" onChange={(e) => handleParentAvatarUpload('parent_b', e)} style={{ display: 'none' }} />
+                    </div>
                     <input
                       type="text"
                       value={parentBName}
@@ -541,6 +642,75 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                       );
                     })}
                   </div>
+                </div>
+              </div>
+
+              {/* Israeli Holidays & School Breaks Assignment */}
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#0f172a' }}>🏖️ חלוקת חגים וחופשות</div>
+                <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                  בחר לכל חג מי ההורה המארח (או פיצול) — היומן והדשבורד יתעדכנו אוטומטית.
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  {schoolBreaks.map((brk) => (
+                    <div
+                      key={brk.id}
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '12px',
+                        padding: '0.55rem 0.65rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.35rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>{brk.title}</span>
+                        <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>
+                          {brk.startDate.slice(5).split('-').reverse().join('.')} – {brk.endDate.slice(5).split('-').reverse().join('.')}
+                        </span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.25rem' }}>
+                        {[
+                          { id: 'parent_a', label: (parentAName || 'הורה א׳').split(' ')[0] },
+                          { id: 'parent_b', label: (parentBName || 'הורה ב׳').split(' ')[0] },
+                          { id: 'split', label: 'פיצול' },
+                          { id: 'regular', label: 'שגרה' },
+                        ].map((opt) => {
+                          const active = brk.assignedParent === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                setSchoolBreaks((prev) =>
+                                  prev.map((item) =>
+                                    item.id === brk.id ? { ...item, assignedParent: opt.id as any } : item
+                                  )
+                                )
+                              }
+                              style={{
+                                padding: '0.32rem 0.2rem',
+                                borderRadius: '8px',
+                                border: active ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                                background: active ? '#eef2ff' : '#ffffff',
+                                color: active ? '#3730a3' : '#475569',
+                                fontSize: '0.7rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
