@@ -41,6 +41,18 @@ service cloud.firestore {
         allow read, write: if isSignedIn();
       }
 
+      match /smartCalendar/{docId} {
+        allow read, write: if isSignedIn();
+      }
+
+      match /smartCalendarSwaps/{swapId} {
+        allow read, write: if isSignedIn();
+      }
+
+      match /members/{memberId} {
+        allow read, write: if isSignedIn();
+      }
+
       match /contractLedgers/{ledgerId} {
         // External counterparty portal (`/contract/[code]`) reads & updates its own ledger via invite code
         allow get, update: if true;
@@ -71,6 +83,9 @@ service cloud.firestore {
 
     match /calendar_layers/{layerId} {
       allow read, write: if isSignedIn();
+      match /{sub=**} {
+        allow read, write: if isSignedIn();
+      }
     }
 
     match /space_calendar_guests/{docId} {
@@ -78,13 +93,34 @@ service cloud.firestore {
     }
 
     match /shared_links/{token} {
-      allow get: if true;
-      allow write: if isSignedIn();
+      // External share recipients read & log visits by token; Admin lists all share guests in /admin/users
+      allow get, update: if true;
+      allow list: if isAdmin();
+      allow create, delete: if isSignedIn();
     }
 
     match /share_links/{token} {
-      allow get: if true;
-      allow write: if isSignedIn();
+      allow get, update: if true;
+      allow list: if isAdmin();
+      allow create, delete: if isSignedIn();
+    }
+
+    match /bug_reports/{reportId} {
+      allow create: if isSignedIn();
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /assistant_ui_map/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /assistant_learning_logs/{logId} {
+      allow create: if isSignedIn();
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /system_settings/{docId} {
+      allow read, write: if isSignedIn();
     }
 
     match /system_telemetry/{docId} {
