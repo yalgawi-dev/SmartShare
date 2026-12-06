@@ -8,6 +8,7 @@ import {
   createDefaultCalendarConfig,
   getBirthdaysForDate,
   HEBREW_DAYS_SHORT,
+  resolveChildAvatar,
   resolveDayCustody,
   toYMD,
 } from '@/utils/calendarCustodyEngine';
@@ -66,6 +67,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     child: null,
   });
   const [showFamilySettings, setShowFamilySettings] = useState(false);
+  const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'custody' | 'agreements'>('children');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -121,7 +123,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     return list;
   }, [todayYMD]);
 
-  // Build Smart Agenda Feed for the selected day + next 7 days
+  // Build Smart Agenda Feed for the selected day + next 7 days (with miniature child avatar so you instantly know which child!)
   const upcomingAgenda = useMemo(() => {
     const items: Array<{
       id: string;
@@ -131,23 +133,30 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       title: string;
       subtitle?: string;
       accent: string;
+      childAvatar?: string;
+      childName?: string;
     }> = [];
 
     const weekSet = new Set(weekDays.map((w) => w.ymd));
+    const findChildById = (cid?: string) =>
+      cid ? effectiveConfig.children.find((c) => c.id === cid) : undefined;
 
     // 1. Calendar Events in the next 7 days
     (events || []).forEach((ev) => {
       if ((ev as any).deletedAt) return;
       if (!weekSet.has(ev.date)) return;
       const cat = String(ev.category || '');
+      const linkedChild = findChildById((ev as any).childId);
       items.push({
         id: `ev_${ev.id}`,
         date: ev.date,
         time: ev.time || (ev as any).startTime,
         icon: cat === 'health' || cat === 'medical' ? '🩺' : cat === 'activity' ? '🏅' : cat === 'school' ? '🏫' : cat === 'handover' ? '🔄' : '📌',
         title: ev.title,
-        subtitle: (ev as any).location || (ev.date === todayYMD ? 'היום' : undefined),
+        subtitle: [linkedChild?.name, (ev as any).location].filter(Boolean).join(' • ') || (ev.date === todayYMD ? 'היום' : undefined),
         accent: cat === 'health' || cat === 'medical' ? '#dc2626' : cat === 'activity' ? '#059669' : '#4f46e5',
+        childAvatar: resolveChildAvatar(linkedChild, user?.id),
+        childName: linkedChild?.name,
       });
     });
 
@@ -156,15 +165,17 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     const selDow = isNaN(selDateObj.getTime()) ? new Date().getDay() : selDateObj.getDay();
     (effectiveConfig.activities || []).forEach((act) => {
       if (act.daysOfWeek.includes(selDow)) {
-        const childName = effectiveConfig.children.find((c) => c.id === act.childId)?.name;
+        const linkedChild = findChildById(act.childId);
         items.push({
           id: `act_${act.id}_${selectedDateYMD}`,
           date: selectedDateYMD,
           time: (act as any).startTime || (act as any).time,
           icon: '🏅',
-          title: `${act.title}${childName ? ` (${childName})` : ''}`,
+          title: `${act.title}${linkedChild?.name ? ` (${linkedChild.name})` : ''}`,
           subtitle: (act as any).location || 'חוג קבוע',
           accent: '#0891b2',
+          childAvatar: resolveChildAvatar(linkedChild, user?.id),
+          childName: linkedChild?.name,
         });
       }
     });
@@ -299,7 +310,10 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
         title={space.title || 'הורות משותפת'}
         activeTab={activeTab}
         onSelectTab={onSelectTab}
-        onOpenSettings={() => setShowFamilySettings(true)}
+        onOpenSettings={() => {
+          setFamilySettingsTab('children');
+          setShowFamilySettings(true);
+        }}
         onOpenChat={onOpenChat}
         onGoHome={onGoHome}
       />
@@ -316,7 +330,10 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
             config={effectiveConfig}
             swaps={swaps}
             onSelectChild={(child) => setSelectedChildModal({ open: true, child })}
-            onOpenFamilySettings={() => setShowFamilySettings(true)}
+            onOpenFamilySettings={() => {
+              setFamilySettingsTab('custody');
+              setShowFamilySettings(true);
+            }}
             onRespondSwap={handleRespondPendingSwap}
           />
 
@@ -524,7 +541,15 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
-                      <span style={{ fontSize: '1rem', flexShrink: 0 }}>{item.icon}</span>
+                      {item.childAvatar ? (
+                        <img
+                          src={item.childAvatar}
+                          alt={item.childName || ''}
+                          style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover', border: `1.5px solid ${item.accent}`, flexShrink: 0 }}
+                        />
+                      ) : (
+                        <span style={{ fontSize: '1rem', flexShrink: 0 }}>{item.icon}</span>
+                      )}
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {item.title}
@@ -638,6 +663,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           spaceTitle={space.title || 'הורות משותפת'}
           config={effectiveConfig}
           activePartnersCount={activePartnersCount}
+          initialTab={familySettingsTab}
           onClose={() => setShowFamilySettings(false)}
           onSaveConfig={async (next) => {
             await saveCalendarConfig(space.id, next);

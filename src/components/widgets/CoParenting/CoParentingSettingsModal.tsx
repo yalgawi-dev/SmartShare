@@ -29,6 +29,7 @@ interface CoParentingSettingsModalProps {
   spaceTitle: string;
   config: SmartCalendarConfig;
   activePartnersCount: number;
+  initialTab?: 'children' | 'custody' | 'agreements';
   onClose: () => void;
   onSaveConfig: (next: SmartCalendarConfig) => Promise<void>;
   onSelectChild: (child: CalendarChild | null) => void;
@@ -47,6 +48,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
   spaceTitle,
   config,
   activePartnersCount,
+  initialTab = 'children',
   onClose,
   onSaveConfig,
   onSelectChild,
@@ -54,7 +56,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
   onOpenPartnersModal,
   onOpenVaultTab,
 }) => {
-  const [activeTab, setActiveTab] = useState<'children' | 'custody' | 'agreements'>('children');
+  const [activeTab, setActiveTab] = useState<'children' | 'custody' | 'agreements'>(initialTab);
   const [parentAName, setParentAName] = useState(config.parents.parent_a.name || 'הורה א׳');
   const [parentBName, setParentBName] = useState(config.parents.parent_b.name || 'הורה ב׳');
   const [parentAAvatar, setParentAAvatar] = useState(config.parents.parent_a.avatarUrl || '');
@@ -212,7 +214,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
               ⚙️ הגדרות משפחה והורות משותפת
             </h2>
             <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px' }}>
-              {spaceTitle} • ניהול עצמאי ומסודר מחוץ ליומן
+              {spaceTitle} • ילדים, משמורת וחגים
             </div>
           </div>
           <button

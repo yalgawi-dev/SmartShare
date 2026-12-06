@@ -134,7 +134,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
         }}
       >
         {cells.map((cell, idx) => {
-          if (!cell) return <div key={`empty_${idx}`} style={{ minHeight: '72px' }} />;
+          if (!cell) return <div key={`empty_${idx}`} style={{ minHeight: '58px' }} />;
 
           const isSelected = !visualSwapMode && cell.ymd === selectedDate;
           const isSwapFirst = visualSwapMode && cell.ymd === swapFirstDate;
@@ -215,8 +215,8 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
               onClick={() => onSelectDate(cell.ymd)}
               style={{
                 position: 'relative',
-                minHeight: '72px',
-                padding: '5px 1px 3px',
+                minHeight: '58px',
+                padding: '4px 1px 3px',
                 borderRadius: '10px',
                 border: borderStyle,
                 background: bg,

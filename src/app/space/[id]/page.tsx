@@ -1585,7 +1585,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               activeTab={financeTab}
               onSelectTab={(tab) => setFinanceTab(tab as any)}
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
-              onOpenChat={() => setShowChatPicker(true)}
+              onOpenChat={() => setActiveChatId('group')}
               onGoHome={() => router.push('/')}
             />
           )}
