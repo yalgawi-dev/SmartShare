@@ -110,6 +110,8 @@ export interface SpecialPeriodItem {
   /** Optional temporary host parent override during the emergency/special period */
   overrideParent?: ParentRole;
   childIds: string[] | 'all';
+  /** Optional parent assignment when an event specifically belongs to Parent A or Parent B */
+  assignedParent?: ParentRole;
   notes?: string;
   createdBy: string;
   createdByName?: string;
@@ -138,6 +140,8 @@ export interface SwapRequestItem {
   fromParent: ParentRole;
   toParent: ParentRole;
   childIds: string[] | 'all';
+  /** Optional parent assignment when an event specifically belongs to Parent A or Parent B */
+  assignedParent?: ParentRole;
   reason?: string;
   status: 'pending' | 'approved' | 'declined' | 'recorded_solo';
   requestedBy: string;
@@ -186,6 +190,8 @@ export interface CalendarEventItem {
   completed?: boolean;
   priority?: CalendarEventPriority;
   childIds: string[] | 'all';
+  /** Optional parent assignment when an event specifically belongs to Parent A or Parent B */
+  assignedParent?: ParentRole;
   location?: string;
   driverParent?: ParentRole | 'both';
   pickupParent?: ParentRole | 'both';

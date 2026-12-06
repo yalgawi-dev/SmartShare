@@ -667,9 +667,28 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return () => unsubPersonal();
   }, [user?.id, slidingDateRange.startDate, slidingDateRange.endDate]);
 
+  // Auto-open Add Event form directly when navigated from Co-Parenting Home "+ הוסף אירוע / חוג"
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const pendingDate = window.sessionStorage.getItem('smartshare_pending_add_event_date');
+      if (pendingDate) {
+        window.sessionStorage.removeItem('smartshare_pending_add_event_date');
+        setSelectedDate(pendingDate);
+        setVisualSwapMode(false);
+        setDaySheetAutoAdd(true);
+        setShowDaySheet(true);
+      }
+    } catch {}
+  }, []);
+
   // Listen to decoupled Bottom Floating Bar events (Rule 16!)
   useEffect(() => {
-    const onQuickAdd = () => {
+    const onQuickAdd = (evt?: Event) => {
+      const detailDate = (evt as CustomEvent<{ date?: string }> | undefined)?.detail?.date;
+      if (detailDate) {
+        setSelectedDate(detailDate);
+      }
       setVisualSwapMode(false);
       setDaySheetAutoAdd(true);
       setShowDaySheet(true);
@@ -1069,7 +1088,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
+  const isCoParentingSpace = (space as any)?.templateId === 'coparenting';
+
   const sharedSpaceOptions = useMemo(() => {
+    if (isCoParentingSpace && space?.id) {
+      return [{ id: space.id, title: space.title || 'הורות משותפת', icon: space.icon || '👨‍👩‍👧‍👦' }];
+    }
     const opts: Array<{ id: string; title: string; icon?: string }> = [];
     // Put currently checked layers FIRST so the active layer is always pre-selected, followed by any other layers
     standaloneLayers
@@ -1085,7 +1109,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       .filter((sp) => !activeSpaceLayerIds.includes(sp.id))
       .forEach((sp) => opts.push({ id: sp.id, title: sp.title || 'מרחב', icon: sp.icon }));
     return opts;
-  }, [standaloneLayers, activeStandaloneLayerIds, calendarSpaces, activeSpaceLayerIds]);
+  }, [isCoParentingSpace, space?.id, space?.title, space?.icon, standaloneLayers, activeStandaloneLayerIds, calendarSpaces, activeSpaceLayerIds]);
 
   const handleAddCalendarEvent = async (
     ev: Omit<CalendarEventItem, 'id' | 'createdAt'>,
@@ -1504,6 +1528,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             events={events}
             swaps={swaps}
             currentUserId={user?.id || 'me'}
+            currentUserAvatarUrl={user?.avatarUrl}
+            lockToCurrentSpace={isCoParentingSpace}
             defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
             sharedSpaceOptions={sharedSpaceOptions}
             defaultTargetSpaceId={activeHostId || ''}
@@ -1545,6 +1571,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               events={events}
               swaps={swaps}
               currentUserId={user?.id || 'me'}
+              currentUserAvatarUrl={user?.avatarUrl}
+              lockToCurrentSpace={isCoParentingSpace}
               defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
               sharedSpaceOptions={sharedSpaceOptions}
               defaultTargetSpaceId={activeHostId || ''}
@@ -1675,6 +1703,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 swaps={swaps}
                 currentUserId={user?.id || 'me'}
                 currentUserName={user?.realName || user?.nickname || ''}
+                currentUserAvatarUrl={user?.avatarUrl}
+                lockToCurrentSpace={isCoParentingSpace}
                 knownContacts={knownContacts}
                 fullScreen={true}
                 defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}

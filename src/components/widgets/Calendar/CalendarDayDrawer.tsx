@@ -20,6 +20,7 @@ import {
   HEBREW_DAYS_FULL,
   HEBREW_MONTHS,
   parseYMD,
+  resolveChildAvatar,
   resolveDayCustody,
   SPECIAL_PERIOD_META,
 } from '@/utils/calendarCustodyEngine';
@@ -33,6 +34,8 @@ interface CalendarDayDrawerProps {
   swaps: SwapRequestItem[];
   currentUserId: string;
   currentUserName?: string;
+  currentUserAvatarUrl?: string;
+  lockToCurrentSpace?: boolean;
   knownContacts?: Array<{ id: string; name: string; phone?: string }>;
   fullScreen?: boolean;
   defaultVisibility?: CalendarEventVisibility;
@@ -90,6 +93,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   swaps,
   currentUserId,
   currentUserName,
+  currentUserAvatarUrl,
+  lockToCurrentSpace = false,
   knownContacts = [],
   fullScreen = false,
   defaultVisibility = 'shared',
@@ -141,6 +146,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     }
   }, [defaultVisibility, defaultTargetSpaceId, sharedSpaceOptions, targetSpaceId, editingEvent]);
   const [childScope, setChildScope] = useState<string>('all');
+  const [assignedParentScope, setAssignedParentScope] = useState<ParentRole | ''>('');
   const [location, setLocation] = useState('');
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
   const [notes, setNotes] = useState('');
@@ -258,6 +264,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         : null
     );
     setVisibility(ev.visibility || defaultVisibility);
+    setChildScope(Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : 'all');
+    setAssignedParentScope(ev.assignedParent || '');
     setLocation(ev.location || '');
     setDriverParent(ev.driverParent || '');
     setNotes(ev.notes || '');
@@ -281,8 +289,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               customCategoryIcon: selectedCustomCat.icon,
             }
           : {}),
-        visibility,
+        visibility: lockToCurrentSpace ? 'shared' : visibility,
         childIds: (visibility === 'private' || childScope === 'all' ? 'all' : [childScope]) as 'all' | string[],
+        assignedParent: assignedParentScope || undefined,
         location: location.trim() || undefined,
         driverParent: visibility === 'private' ? undefined : (driverParent || undefined),
         notes: notes.trim() || undefined,
@@ -303,6 +312,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       setEditingEvent(null);
       setTitle('');
       setPriority('normal');
+      setChildScope('all');
+      setAssignedParentScope('');
       setHasTime(false);
       setLocation('');
       setNotes('');
@@ -754,9 +765,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             )}
           </div>
 
-          {/* 2. ONE COMPACT CONTROLS ROW: Unified Calendar Layer Picker + Time + Optional Category/Location Toggle */}
+          {/* 2. ONE COMPACT CONTROLS ROW: Unified Calendar Layer Picker (hidden when locked to Co-Parenting space) + Time + Optional Category/Location Toggle */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-            {!editingEvent && (
+            {!editingEvent && !lockToCurrentSpace && (
               <select
                 aria-label="בחר יומן לשמירה"
                 value={visibility === 'private' ? '__personal__' : (targetSpaceId || sharedSpaceOptions?.[0]?.id || '__personal__')}
@@ -1044,6 +1055,154 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   </select>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* 3.2 VISUAL AVATAR SELECTOR — WHO DOES THIS EVENT BELONG TO? (Kids + Parents + All) */}
+          {config.mode === 'parenting' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
+              <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#64748b' }}>
+                👤 למי שייך האירוע?
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {/* Everyone / General */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChildScope('all');
+                    setAssignedParentScope('');
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.26rem 0.58rem',
+                    borderRadius: '999px',
+                    border: childScope === 'all' && !assignedParentScope ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                    background: childScope === 'all' && !assignedParentScope ? '#eef2ff' : '#ffffff',
+                    color: childScope === 'all' && !assignedParentScope ? '#3730a3' : '#475569',
+                    fontSize: '0.73rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>👨‍👩‍👧‍👦</span>
+                  <span>כולם</span>
+                </button>
+
+                {/* Children Avatars */}
+                {config.children.map((ch) => {
+                  const active = childScope === ch.id && !assignedParentScope;
+                  const av = resolveChildAvatar(ch, currentUserId);
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => {
+                        setChildScope(ch.id);
+                        setAssignedParentScope('');
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.32rem',
+                        padding: '0.2rem 0.55rem 0.2rem 0.28rem',
+                        borderRadius: '999px',
+                        border: active ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                        background: active ? '#e0f2fe' : '#ffffff',
+                        color: active ? '#0369a1' : '#334155',
+                        fontSize: '0.73rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {av ? (
+                        <img
+                          src={av}
+                          alt={ch.name}
+                          style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                        />
+                      ) : (
+                        <span
+                          style={{
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '50%',
+                            background: '#bae6fd',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '0.72rem',
+                          }}
+                        >
+                          {ch.emoji || '🧒'}
+                        </span>
+                      )}
+                      <span>{ch.name}</span>
+                    </button>
+                  );
+                })}
+
+                {/* Parent A & Parent B Avatars */}
+                {(['parent_a', 'parent_b'] as ParentRole[]).map((role) => {
+                  const pr = config.parents[role];
+                  const active = assignedParentScope === role;
+                  const pAvatar =
+                    pr.avatarUrl ||
+                    (pr.userId && pr.userId === currentUserId ? currentUserAvatarUrl : undefined) ||
+                    (role === 'parent_a' && !pr.userId ? currentUserAvatarUrl : undefined);
+                  const shortName = (pr.name || (role === 'parent_a' ? 'הורה א׳' : 'הורה ב׳')).split(' ')[0];
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => {
+                        setAssignedParentScope(role);
+                        setChildScope('all');
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.32rem',
+                        padding: '0.2rem 0.55rem 0.2rem 0.28rem',
+                        borderRadius: '999px',
+                        border: active ? `2px solid ${pr.color}` : '1px solid #cbd5e1',
+                        background: active ? `${pr.color}1c` : '#ffffff',
+                        color: active ? pr.color : '#334155',
+                        fontSize: '0.73rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {pAvatar ? (
+                        <img
+                          src={pAvatar}
+                          alt={shortName}
+                          style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                        />
+                      ) : (
+                        <span
+                          style={{
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '50%',
+                            background: `${pr.color}22`,
+                            color: pr.color,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '0.7rem',
+                            fontWeight: 900,
+                          }}
+                        >
+                          {shortName.charAt(0)}
+                        </span>
+                      )}
+                      <span>{shortName}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -1349,7 +1508,74 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     />
                   )}
                   <div style={{ fontSize: '0.9rem', flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', lineHeight: 1.45, wordBreak: 'break-word' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap', fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', lineHeight: 1.45, wordBreak: 'break-word' }}>
+                      {(() => {
+                        if (Array.isArray(ev.childIds) && ev.childIds.length > 0) {
+                          const ch = config.children.find((c) => c.id === ev.childIds[0]);
+                          if (ch) {
+                            const av = resolveChildAvatar(ch, currentUserId);
+                            return (
+                              <span
+                                title={ch.name}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.24rem',
+                                  padding: '1px 6px 1px 2px',
+                                  borderRadius: '999px',
+                                  background: '#e0f2fe',
+                                  border: '1px solid #bae6fd',
+                                  fontSize: '0.68rem',
+                                  fontWeight: 800,
+                                  color: '#0369a1',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {av ? (
+                                  <img src={av} alt={ch.name} style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} />
+                                ) : (
+                                  <span>{ch.emoji || '🧒'}</span>
+                                )}
+                                <span>{ch.name}</span>
+                              </span>
+                            );
+                          }
+                        }
+                        if (ev.assignedParent) {
+                          const pr = config.parents[ev.assignedParent];
+                          const pAvatar =
+                            pr.avatarUrl ||
+                            (pr.userId && pr.userId === currentUserId ? currentUserAvatarUrl : undefined) ||
+                            (ev.assignedParent === 'parent_a' && !pr.userId ? currentUserAvatarUrl : undefined);
+                          const shortName = (pr.name || (ev.assignedParent === 'parent_a' ? 'הורה א׳' : 'הורה ב׳')).split(' ')[0];
+                          return (
+                            <span
+                              title={pr.name}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.24rem',
+                                padding: '1px 6px 1px 2px',
+                                borderRadius: '999px',
+                                background: `${pr.color}18`,
+                                border: `1px solid ${pr.color}44`,
+                                fontSize: '0.68rem',
+                                fontWeight: 800,
+                                color: pr.color,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {pAvatar ? (
+                                <img src={pAvatar} alt={shortName} style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} />
+                              ) : (
+                                <span>{shortName.charAt(0)}</span>
+                              )}
+                              <span>{shortName}</span>
+                            </span>
+                          );
+                        }
+                        return null;
+                      })()}
                       <span>{displayIcon} {ev.title}</span>
                     </div>
                     {(ev.customCategoryLabel || ev.time || hasConflict) && (

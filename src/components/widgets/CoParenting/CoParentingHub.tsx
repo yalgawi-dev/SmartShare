@@ -147,17 +147,28 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       if ((ev as any).deletedAt) return;
       if (!weekSet.has(ev.date)) return;
       const cat = String(ev.category || '');
-      const linkedChild = findChildById((ev as any).childId);
+      const linkedChildId = Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : (ev as any).childId;
+      const linkedChild = findChildById(linkedChildId);
+      let personAvatar = resolveChildAvatar(linkedChild, user?.id);
+      let personName = linkedChild?.name;
+      if (!linkedChild && ev.assignedParent) {
+        const pr = effectiveConfig.parents[ev.assignedParent];
+        personAvatar =
+          pr.avatarUrl ||
+          (pr.userId && pr.userId === user?.id ? user?.avatarUrl : undefined) ||
+          (ev.assignedParent === 'parent_a' && !pr.userId ? user?.avatarUrl : undefined);
+        personName = (pr.name || (ev.assignedParent === 'parent_a' ? 'הורה א׳' : 'הורה ב׳')).split(' ')[0];
+      }
       items.push({
         id: `ev_${ev.id}`,
         date: ev.date,
         time: ev.time || (ev as any).startTime,
-        icon: cat === 'health' || cat === 'medical' ? '🩺' : cat === 'activity' ? '🏅' : cat === 'school' ? '🏫' : cat === 'handover' ? '🔄' : '📌',
+        icon: cat === 'health' || cat === 'medical' || cat === 'doctor' ? '🩺' : cat === 'activity' ? '🏅' : cat === 'school' ? '🏫' : cat === 'handover' ? '🔄' : '📌',
         title: ev.title,
-        subtitle: [linkedChild?.name, (ev as any).location].filter(Boolean).join(' • ') || (ev.date === todayYMD ? 'היום' : undefined),
-        accent: cat === 'health' || cat === 'medical' ? '#dc2626' : cat === 'activity' ? '#059669' : '#4f46e5',
-        childAvatar: resolveChildAvatar(linkedChild, user?.id),
-        childName: linkedChild?.name,
+        subtitle: [personName, (ev as any).location].filter(Boolean).join(' • ') || (ev.date === todayYMD ? 'היום' : undefined),
+        accent: cat === 'health' || cat === 'medical' || cat === 'doctor' ? '#dc2626' : cat === 'activity' ? '#059669' : '#4f46e5',
+        childAvatar: personAvatar,
+        childName: personName,
       });
     });
 
@@ -501,7 +512,17 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => onSelectTab('smart_calendar')}
+                onClick={() => {
+                  try {
+                    window.sessionStorage.setItem('smartshare_pending_add_event_date', selectedDateYMD);
+                  } catch {}
+                  onSelectTab('smart_calendar');
+                  window.setTimeout(() => {
+                    window.dispatchEvent(
+                      new CustomEvent('smartshare:calendar_quick_add', { detail: { date: selectedDateYMD } })
+                    );
+                  }, 60);
+                }}
                 style={{
                   border: '1px solid #c7d2fe',
                   background: '#eef2ff',
