@@ -8,20 +8,22 @@ import { uploadBlobToStorage } from '@/lib/firebase';
 const CHILD_COLORS = ['#ec4899', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
 const CHILD_EMOJIS = ['👧', '👦', '👶', '🧒', '⭐', '🦋'];
 
-function computeAgeLabel(birthDate?: string): string | null {
-  if (!birthDate) return null;
+function computeAgeDetails(birthDate?: string): { label: string | null; years: number | null; stage: 'toddler' | 'elementary' | 'teen' | null } {
+  if (!birthDate) return { label: null, years: null, stage: null };
   const dt = new Date(birthDate);
-  if (isNaN(dt.getTime())) return null;
+  if (isNaN(dt.getTime())) return { label: null, years: null, stage: null };
   const now = new Date();
   let years = now.getFullYear() - dt.getFullYear();
   const m = now.getMonth() - dt.getMonth();
   if (m < 0 || (m === 0 && now.getDate() < dt.getDate())) years--;
-  if (years < 0) return null;
+  if (years < 0) return { label: null, years: null, stage: null };
+  const stage: 'toddler' | 'elementary' | 'teen' = years <= 5 ? 'toddler' : years <= 11 ? 'elementary' : 'teen';
   if (years === 0) {
     const months = Math.max(0, (now.getFullYear() - dt.getFullYear()) * 12 + (now.getMonth() - dt.getMonth()));
-    return `בן/בת ${months} חודשים`;
+    return { label: `בן/בת ${months} חודשים • 👶 גיל הרך`, years: 0, stage };
   }
-  return `גיל ${years}`;
+  const stageLabel = stage === 'toddler' ? '👶 גיל הרך' : stage === 'elementary' ? '🧒 יסודי' : '🧑 מתבגר/ת';
+  return { label: `גיל ${years} • ${stageLabel}`, years, stage };
 }
 
 interface ChildProfileModalProps {
@@ -138,7 +140,9 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
     }
   };
 
-  const ageLabel = computeAgeLabel(birthDate);
+  const ageDetails = computeAgeDetails(birthDate);
+  const ageLabel = ageDetails.label;
+  const isToddler = ageDetails.stage === 'toddler';
   const cleanPhoneDigits = phone.replace(/\D/g, '');
   const waPhone = cleanPhoneDigits.startsWith('0')
     ? `972${cleanPhoneDigits.slice(1)}`
@@ -457,15 +461,17 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: isToddler ? '1fr' : '1fr 1fr', gap: '0.6rem' }}>
                 <div>
                   <label style={labelStyle}>🪪 תעודת זהות</label>
                   <input type="text" inputMode="numeric" value={idNumber} onChange={(e) => setIdNumber(e.target.value)} placeholder="9 ספרות" style={inputStyle} />
                 </div>
-                <div>
-                  <label style={labelStyle}>📱 טלפון הילד/ה</label>
-                  <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="050-0000000" style={inputStyle} />
-                </div>
+                {!isToddler && (
+                  <div>
+                    <label style={labelStyle}>📱 טלפון הילד/ה</label>
+                    <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="050-0000000" style={inputStyle} />
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>

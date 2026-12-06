@@ -3,9 +3,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Space, useSpaces } from '@/app/context/SpacesContext';
 import { useAuth } from '@/app/context/AuthContext';
-import { CalendarChild, SmartCalendarConfig, SwapRequestItem } from '@/types/calendar';
+import { CalendarChild, CalendarEventItem, SmartCalendarConfig, SwapRequestItem } from '@/types/calendar';
 import {
   createDefaultCalendarConfig,
+  getBirthdaysForDate,
+  HEBREW_DAYS_SHORT,
   resolveDayCustody,
   toYMD,
 } from '@/utils/calendarCustodyEngine';
@@ -13,24 +15,34 @@ import {
   respondToCustodySwap,
   saveCalendarConfig,
   subscribeCalendarConfig,
+  subscribeCalendarEvents,
   subscribeCalendarSwaps,
 } from '@/services/calendarService';
 import { triggerPushNotification } from '@/utils/notifications';
 import { ChildProfileModal } from './ChildProfileModal';
 import { CoParentingSettingsModal } from './CoParentingSettingsModal';
+import { TwoHomesStageCard } from './TwoHomesStageCard';
+import { CoParentingHeaderShell, CoParentingTabId } from './CoParentingHeaderShell';
 
 interface CoParentingHubProps {
   space: Space;
   activePartnersCount: number;
   activeTab: string;
-  onSelectTab: (tab: string) => void;
+  onSelectTab: (tab: CoParentingTabId) => void;
   onOpenPartnersModal: () => void;
+  onOpenChat: () => void;
+  onGoHome: () => void;
 }
 
 /**
- * Flagship Co-Parenting Landing Hub rendered at the top of `coparenting` template spaces.
- * Gives parents instant clarity: Today's custody status, pending swap approvals, circular
- * child avatars with 1-tap profile & auto-linked Vault folder, and standalone Family Settings.
+ * Unified Co-Parenting Sanctuary Shell:
+ * - Renders ONE compact Midnight Indigo App Bar + ONE 4-Tab switcher across all tabs.
+ * - When `activeTab === 'coparent_home'`, renders the full-focus Flagship Home Dashboard:
+ *   1. Dynamic Flex Two-Homes Stage (kids physically sit under today's / selected day's parent)
+ *   2. Interactive 7-Day Scrubber Strip (tap any day -> kids move live!)
+ *   3. "What's happening today & this week" Smart Agenda Feed (activities, appointments, breaks)
+ *   4. 2 Clean Summary Tiles (Documents & Monthly Expenses)
+ * - When on Calendar / Documents / Expenses tabs, gets out of the way so each tool gets 100% screen focus!
  */
 export const CoParentingHub: React.FC<CoParentingHubProps> = ({
   space,
@@ -38,12 +50,17 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
   activeTab,
   onSelectTab,
   onOpenPartnersModal,
+  onOpenChat,
+  onGoHome,
 }) => {
   const { user } = useAuth();
   const { addShelf, addDocumentFolder } = useSpaces();
 
+  const todayYMD = useMemo(() => toYMD(new Date()), []);
+  const [selectedDateYMD, setSelectedDateYMD] = useState<string>(todayYMD);
   const [config, setConfig] = useState<SmartCalendarConfig | null>(null);
   const [swaps, setSwaps] = useState<SwapRequestItem[]>([]);
+  const [events, setEvents] = useState<CalendarEventItem[]>([]);
   const [selectedChildModal, setSelectedChildModal] = useState<{ open: boolean; child: CalendarChild | null }>({
     open: false,
     child: null,
@@ -60,9 +77,11 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     if (!space?.id) return;
     const unsubCfg = subscribeCalendarConfig(space.id, setConfig);
     const unsubSwaps = subscribeCalendarSwaps(space.id, setSwaps);
+    const unsubEvents = subscribeCalendarEvents(space.id, setEvents);
     return () => {
       unsubCfg();
       unsubSwaps();
+      unsubEvents();
     };
   }, [space?.id]);
 
@@ -74,16 +93,113 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     );
   }, [config, user?.realName, user?.nickname, user?.id]);
 
-  const todayYMD = toYMD(new Date());
-  const todayCustody = useMemo(
-    () => resolveDayCustody(todayYMD, effectiveConfig, swaps),
-    [todayYMD, effectiveConfig, swaps]
-  );
+  // Build 7-day rolling strip starting today
+  const weekDays = useMemo(() => {
+    const base = new Date(`${todayYMD}T12:00:00`);
+    const list: Array<{ ymd: string; dayNum: number; dow: number; dowShort: string }> = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(base);
+      d.setDate(base.getDate() + i);
+      list.push({
+        ymd: toYMD(d),
+        dayNum: d.getDate(),
+        dow: d.getDay(),
+        dowShort: HEBREW_DAYS_SHORT[d.getDay()],
+      });
+    }
+    return list;
+  }, [todayYMD]);
 
-  const pendingSwaps = useMemo(
-    () => swaps.filter((sw) => sw.status === 'pending'),
-    [swaps]
+  // Build Smart Agenda Feed for the selected day + next 7 days
+  const upcomingAgenda = useMemo(() => {
+    const items: Array<{
+      id: string;
+      date: string;
+      time?: string;
+      icon: string;
+      title: string;
+      subtitle?: string;
+      accent: string;
+    }> = [];
+
+    const weekSet = new Set(weekDays.map((w) => w.ymd));
+
+    // 1. Calendar Events in the next 7 days
+    (events || []).forEach((ev) => {
+      if ((ev as any).deletedAt) return;
+      if (!weekSet.has(ev.date)) return;
+      const cat = String(ev.category || '');
+      items.push({
+        id: `ev_${ev.id}`,
+        date: ev.date,
+        time: ev.time || (ev as any).startTime,
+        icon: cat === 'health' || cat === 'medical' ? '🩺' : cat === 'activity' ? '🏅' : cat === 'school' ? '🏫' : cat === 'handover' ? '🔄' : '📌',
+        title: ev.title,
+        subtitle: (ev as any).location || (ev.date === todayYMD ? 'היום' : undefined),
+        accent: cat === 'health' || cat === 'medical' ? '#dc2626' : cat === 'activity' ? '#059669' : '#4f46e5',
+      });
+    });
+
+    // 2. Recurring Kids Activities (חוגים) for the selected day
+    const selDateObj = new Date(`${selectedDateYMD}T12:00:00`);
+    const selDow = isNaN(selDateObj.getTime()) ? new Date().getDay() : selDateObj.getDay();
+    (effectiveConfig.activities || []).forEach((act) => {
+      if (act.daysOfWeek.includes(selDow)) {
+        const childName = effectiveConfig.children.find((c) => c.id === act.childId)?.name;
+        items.push({
+          id: `act_${act.id}_${selectedDateYMD}`,
+          date: selectedDateYMD,
+          time: (act as any).startTime || (act as any).time,
+          icon: '🏅',
+          title: `${act.title}${childName ? ` (${childName})` : ''}`,
+          subtitle: (act as any).location || 'חוג קבוע',
+          accent: '#0891b2',
+        });
+      }
+    });
+
+    // 3. Birthdays in the next 7 days
+    weekDays.forEach((w) => {
+      const bdays = getBirthdaysForDate(w.ymd, effectiveConfig);
+      bdays.forEach((b, idx) => {
+        items.push({
+          id: `bday_${w.ymd}_${idx}`,
+          date: w.ymd,
+          icon: '🎂',
+          title: `יום הולדת שמח ל${b.name}!`,
+          accent: '#db2777',
+        });
+      });
+    });
+
+    // Sort: selectedDate first, then chronological
+    items.sort((a, b) => {
+      if (a.date === selectedDateYMD && b.date !== selectedDateYMD) return -1;
+      if (b.date === selectedDateYMD && a.date !== selectedDateYMD) return 1;
+      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      return (a.time || '99:99').localeCompare(b.time || '99:99');
+    });
+
+    return items.slice(0, 5);
+  }, [events, effectiveConfig, weekDays, selectedDateYMD, todayYMD]);
+
+  // Live Summary Counts (Documents & Monthly Expenses)
+  const docsCount = useMemo(
+    () => (space.documents || []).filter((d: any) => !d.deletedAt).length,
+    [space.documents]
   );
+  const monthlyExpensesTotal = useMemo(() => {
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return (space.invoices || []).reduce((sum: number, inv: any) => {
+      if (inv.deletedAt || inv.isCancelled) return sum;
+      const dStr = String(inv.date || inv.createdAt || '');
+      if (dStr.startsWith(ym) || dStr.includes(`.${now.getMonth() + 1}.${now.getFullYear()}`)) {
+        return sum + (Number(inv.amount) || 0);
+      }
+      return sum;
+    }, 0);
+  }, [space.invoices]);
 
   /** Ensures a dedicated Vault folder exists for this child under the 'מסמכי ילדים' shelf (Rule 20: open to all parents). */
   const ensureChildVaultFolder = (child: CalendarChild): string => {
@@ -92,7 +208,6 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       : null;
     if (existingById) return existingById.id;
 
-    // Find or create the 'מסמכי ילדים' shelf
     let childrenShelf = (space.shelves || []).find(
       (s) => !s.deletedAt && (s.id.startsWith('shelf-coparent-children') || s.name.includes('מסמכי ילדים'))
     );
@@ -106,7 +221,6 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       } as any);
     }
 
-    // Check if a folder with the child's name already exists on that shelf
     const existingByName = (space.documentFolders || []).find(
       (f) => !f.deletedAt && f.shelfId === shelfId && f.name === child.name
     );
@@ -165,279 +279,273 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     showToast(decision === 'approved' ? '✅ ההחלפה אושרה ועודכנה ביומן!' : '❌ בקשת ההחלפה נדחתה.');
   };
 
-  const pA = effectiveConfig.parents.parent_a;
-  const pB = effectiveConfig.parents.parent_b;
-  const todayHostLabel =
-    todayCustody.overallParent === 'parent_a'
-      ? pA.name
-      : todayCustody.overallParent === 'parent_b'
-      ? pB.name
-      : 'פיצול בין ההורים';
-  const todayHostColor =
-    todayCustody.overallParent === 'parent_a'
-      ? pA.color
-      : todayCustody.overallParent === 'parent_b'
-      ? pB.color
-      : '#6d28d9';
-
-  const showOnboardingStrip = effectiveConfig.children.length === 0;
+  const isHomeTab = activeTab === 'coparent_home';
 
   return (
-    <section
-      dir="rtl"
-      style={{
-        background: 'linear-gradient(145deg, #ffffff 0%, #f5f3ff 55%, #eef2ff 100%)',
-        border: '1.5px solid #c7d2fe',
-        borderRadius: '22px',
-        padding: '1rem 1.05rem',
-        marginBottom: '1rem',
-        boxShadow: '0 8px 26px rgba(79, 70, 229, 0.08)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.85rem',
-      }}
-    >
-      {/* Top Hero Row: Title + Live Today Status + Standalone Family Settings Button */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.6rem', flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <span style={{ fontSize: '1.35rem' }}>👨‍👩‍👧‍👦</span>
-            <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 900, color: '#1e1b4b' }}>
-              {space.title || 'הורות משותפת'}
-            </h2>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.32rem' }}>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                background: `${todayHostColor}18`,
-                color: todayHostColor,
-                border: `1px solid ${todayHostColor}45`,
-                padding: '3px 10px',
-                borderRadius: '999px',
-                fontSize: '0.76rem',
-                fontWeight: 900,
-              }}
-            >
-              <span>●</span>
-              <span>היום אצל {todayHostLabel}</span>
-            </span>
-            <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: 700 }}>
-              • שעת חילוף: {effectiveConfig.custodyPattern.handoverTime || '16:00'}
-            </span>
-          </div>
-        </div>
+    <div dir="rtl" style={{ width: '100%' }}>
+      {/* Single Compact Header + 4-Tab Switcher (always visible, zero duplicates!) */}
+      <CoParentingHeaderShell
+        title={space.title || 'הורות משותפת'}
+        activeTab={activeTab}
+        onSelectTab={onSelectTab}
+        onOpenSettings={() => setShowFamilySettings(true)}
+        onOpenChat={onOpenChat}
+        onGoHome={onGoHome}
+      />
 
-        <button
-          type="button"
-          onClick={() => setShowFamilySettings(true)}
-          style={{
-            border: '1px solid #c7d2fe',
-            background: '#ffffff',
-            color: '#3730a3',
-            borderRadius: '12px',
-            padding: '0.45rem 0.78rem',
-            fontSize: '0.78rem',
-            fontWeight: 800,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            boxShadow: '0 2px 6px rgba(79,70,229,0.08)',
-          }}
-        >
-          <span>⚙️</span>
-          <span>הגדרות משפחה וילדים</span>
-        </button>
-      </div>
+      {/* HOME DASHBOARD — ONLY shown on `🏡 בית` tab (never clutters Calendar / Vault / Finance!) */}
+      {isHomeTab && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingBottom: '5.5rem' }}>
+          {/* 1. Dynamic Spatial Two-Homes Hero Stage */}
+          <TwoHomesStageCard
+            selectedDateYMD={selectedDateYMD}
+            isTodaySelected={selectedDateYMD === todayYMD}
+            config={effectiveConfig}
+            swaps={swaps}
+            onSelectChild={(child) => setSelectedChildModal({ open: true, child })}
+            onOpenFamilySettings={() => setShowFamilySettings(true)}
+            onRespondSwap={handleRespondPendingSwap}
+          />
 
-      {/* Pending Swap Approval Banner (1-tap Approve / Decline) */}
-      {pendingSwaps.length > 0 && (
-        <div
-          style={{
-            background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
-            border: '1.5px dashed #d97706',
-            borderRadius: '14px',
-            padding: '0.7rem 0.85rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.45rem',
-          }}
-        >
-          {pendingSwaps.slice(0, 2).map((sw) => {
-            const toName = effectiveConfig.parents[sw.toParent]?.name || sw.toParent;
-            return (
-              <div key={sw.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#92400e' }}>
-                  ⏳ <strong>בקשת החלפת יום ממתינה:</strong> {sw.targetDate}
-                  {sw.returnDate ? ` ↔ ${sw.returnDate}` : ''} (אל {toName})
-                </div>
-                <div style={{ display: 'flex', gap: '0.35rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleRespondPendingSwap(sw, 'approved')}
-                    style={{ border: 'none', background: '#059669', color: '#fff', borderRadius: '8px', padding: '0.32rem 0.68rem', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
-                  >
-                    ✅ אשר
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRespondPendingSwap(sw, 'declined')}
-                    style={{ border: 'none', background: '#dc2626', color: '#fff', borderRadius: '8px', padding: '0.32rem 0.68rem', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
-                  >
-                    ❌ דחה
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Children Circular Avatar Strip */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', overflowX: 'auto', paddingBottom: '2px' }}>
-        {effectiveConfig.children.map((child) => (
-          <button
-            key={child.id}
-            type="button"
-            onClick={() => setSelectedChildModal({ open: true, child })}
-            style={{
-              border: 'none',
-              background: 'transparent',
-              padding: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '0.28rem',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <div
-              style={{
-                width: '54px',
-                height: '54px',
-                borderRadius: '50%',
-                border: `2.5px solid ${child.color}`,
-                background: '#ffffff',
-                overflow: 'hidden',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '1.6rem',
-                boxShadow: '0 4px 10px rgba(15,23,42,0.1)',
-              }}
-            >
-              {child.avatarUrl ? (
-                <img src={child.avatarUrl} alt={child.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                child.emoji || '👧'
-              )}
-            </div>
-            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1e293b', maxWidth: '64px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {child.name}
-            </span>
-          </button>
-        ))}
-
-        {/* Add Child Circle */}
-        <button
-          type="button"
-          onClick={() => setSelectedChildModal({ open: true, child: null })}
-          style={{
-            border: 'none',
-            background: 'transparent',
-            padding: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '0.28rem',
-            cursor: 'pointer',
-            flexShrink: 0,
-          }}
-        >
+          {/* 2. Interactive 7-Day Scrubber Strip */}
           <div
             style={{
-              width: '54px',
-              height: '54px',
-              borderRadius: '50%',
-              border: '2px dashed #6366f1',
-              background: 'rgba(99, 102, 241, 0.08)',
-              color: '#4f46e5',
+              background: '#ffffff',
+              borderRadius: '18px',
+              border: '1px solid #cbd5e1',
+              padding: '0.7rem 0.75rem',
+              boxShadow: '0 4px 14px rgba(15, 23, 42, 0.05)',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '1.35rem',
-              fontWeight: 900,
+              flexDirection: 'column',
+              gap: '0.5rem',
             }}
           >
-            +
-          </div>
-          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#4f46e5' }}>הוסף ילד/ה</span>
-        </button>
-      </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 900, color: '#0f172a' }}>
+                📅 השבוע הקרוב — לחץ על יום לתצוגה חיה
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectTab('smart_calendar')}
+                style={{
+                  border: 'none',
+                  background: '#eef2ff',
+                  color: '#4338ca',
+                  borderRadius: '999px',
+                  padding: '2px 9px',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                יומן מלא ←
+              </button>
+            </div>
 
-      {/* Gentle 3-Step Onboarding Strip (auto-disappears once first child is added) */}
-      {showOnboardingStrip && (
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '14px',
-            padding: '0.65rem 0.85rem',
-            fontSize: '0.76rem',
-            color: '#475569',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.5rem',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span>
-            ✨ <strong>התחלה מהירה:</strong> 1. הוסף את הילדים (תיפתח תיקיית מסמכים אוטומטית לכל ילד) • 2. הגדר זמני שהות • 3. הזמן את ההורה השני (אופציונלי).
-          </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '0.28rem' }}>
+              {weekDays.map((w) => {
+                const res = resolveDayCustody(w.ymd, effectiveConfig, swaps);
+                const isSelected = w.ymd === selectedDateYMD;
+                const isPending = swaps.some(
+                  (sw) =>
+                    sw.status === 'pending' &&
+                    ((w.ymd >= sw.targetDate && w.ymd <= (sw.endDate || sw.targetDate)) ||
+                      (sw.returnDate && w.ymd >= sw.returnDate && w.ymd <= (sw.returnEndDate || sw.returnDate)))
+                );
+                const dotColor = isPending
+                  ? '#f59e0b'
+                  : res.overallParent === 'parent_a'
+                  ? '#0284c7'
+                  : res.overallParent === 'parent_b'
+                  ? '#db2777'
+                  : '#7c3aed';
+                const hasEvent = events.some((ev) => !(ev as any).deletedAt && ev.date === w.ymd);
+
+                return (
+                  <button
+                    key={w.ymd}
+                    type="button"
+                    onClick={() => setSelectedDateYMD(w.ymd)}
+                    style={{
+                      border: isSelected ? `2px solid ${dotColor}` : '1px solid #e2e8f0',
+                      borderRadius: '12px',
+                      padding: '0.38rem 0.1rem',
+                      background: isSelected ? `${dotColor}16` : '#f8fafc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '3px',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748b' }}>{w.dowShort}</span>
+                    <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a', lineHeight: 1 }}>{w.dayNum}</span>
+                    <span
+                      style={{
+                        width: hasEvent ? '12px' : '7px',
+                        height: '5px',
+                        borderRadius: '999px',
+                        background: dotColor,
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Smart Agenda Feed: "What's happening today & this week" */}
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '18px',
+              border: '1px solid #cbd5e1',
+              padding: '0.8rem 0.85rem',
+              boxShadow: '0 4px 14px rgba(15, 23, 42, 0.05)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.55rem',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
+                ✨ מה קורה היום והשבוע
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectTab('smart_calendar')}
+                style={{
+                  border: '1px solid #c7d2fe',
+                  background: '#eef2ff',
+                  color: '#3730a3',
+                  borderRadius: '999px',
+                  padding: '3px 10px',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ➕ הוסף אירוע / חוג
+              </button>
+            </div>
+
+            {upcomingAgenda.length === 0 ? (
+              <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '0.75rem', fontSize: '0.78rem', color: '#64748b', textAlign: 'center', lineHeight: 1.45 }}>
+                אין עדיין חוגים, תורי רופא או אירועים לשבוע הקרוב. לחץ על <strong>➕ הוסף אירוע / חוג</strong> כדי לתעד.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                {upcomingAgenda.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectTab('smart_calendar')}
+                    style={{
+                      width: '100%',
+                      textAlign: 'right',
+                      border: '1px solid #e2e8f0',
+                      borderRight: `4px solid ${item.accent}`,
+                      borderRadius: '12px',
+                      padding: '0.5rem 0.65rem',
+                      background: '#f8fafc',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                      <span style={{ fontSize: '1rem', flexShrink: 0 }}>{item.icon}</span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {item.title}
+                        </div>
+                        {item.subtitle && (
+                          <div style={{ fontSize: '0.7rem', color: '#64748b' }}>{item.subtitle}</div>
+                        )}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                      {item.time ? `${item.time} • ` : ''}
+                      {item.date === todayYMD ? 'היום' : item.date.slice(5).split('-').reverse().join('.')}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 4. Two Clean Summary Tiles (Documents & Monthly Expenses) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+            <button
+              type="button"
+              onClick={() => onSelectTab('documents')}
+              style={{
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderTop: '4px solid #0891b2',
+                borderRadius: '16px',
+                padding: '0.75rem',
+                textAlign: 'right',
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.2rem',
+              }}
+            >
+              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0891b2' }}>📁 מסמכים והסכמים</span>
+              <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a' }}>{docsCount} קבצים</span>
+              <span style={{ fontSize: '0.68rem', color: '#64748b' }}>תיקיות ילדים + פסקי דין ←</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectTab('summary')}
+              style={{
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderTop: '4px solid #059669',
+                borderRadius: '16px',
+                padding: '0.75rem',
+                textAlign: 'right',
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.2rem',
+              }}
+            >
+              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>💰 הוצאות החודש</span>
+              <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                ₪{monthlyExpensesTotal.toLocaleString('he-IL')}
+              </span>
+              <span style={{ fontSize: '0.68rem', color: '#64748b' }}>קבלות וחלוקה בין הורים ←</span>
+            </button>
+          </div>
         </div>
       )}
 
-      {/* 4 Clean Quick Navigation Pills */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
-        {[
-          { id: 'smart_calendar', label: '📅 יומן משמורת' },
-          { id: 'documents', label: '📁 מסמכים וילדים' },
-          { id: 'summary', label: '💰 הוצאות משותפות' },
-        ].map((pill) => {
-          const isActive =
-            pill.id === 'documents'
-              ? activeTab === 'documents' || activeTab === 'shelves'
-              : activeTab === pill.id;
-          return (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => onSelectTab(pill.id)}
-              style={{
-                padding: '0.52rem 0.35rem',
-                borderRadius: '12px',
-                border: isActive ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
-                background: isActive ? '#4f46e5' : '#ffffff',
-                color: isActive ? '#ffffff' : '#334155',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {pill.label}
-            </button>
-          );
-        })}
-      </div>
-
       {toastMsg && (
-        <div style={{ background: '#0f172a', color: '#fff', padding: '0.45rem 0.75rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, textAlign: 'center' }}>
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '5.5rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 999999,
+            background: '#0f172a',
+            color: '#fff',
+            padding: '0.55rem 1rem',
+            borderRadius: '999px',
+            fontSize: '0.8rem',
+            fontWeight: 800,
+            boxShadow: '0 10px 26px rgba(0,0,0,0.28)',
+            whiteSpace: 'nowrap',
+          }}
+        >
           {toastMsg}
         </div>
       )}
@@ -474,6 +582,6 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           onOpenVaultTab={() => onSelectTab('documents')}
         />
       )}
-    </section>
+    </div>
   );
 };

@@ -616,16 +616,16 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const isCoParentingSpace = (space as any)?.templateId === 'coparenting';
   const coParentingLandingInitRef = useRef<string | null>(null);
 
-  // Land directly on the Custody Calendar when opening a Co-Parenting template space (unless ?tab= was explicitly specified)
+  // Land directly on the Flagship Co-Parenting Home Dashboard (`🏡 בית`) when opening a Co-Parenting space
   useEffect(() => {
-    if (isCoParentingSpace && hasSmartCalendar && coParentingLandingInitRef.current !== space.id) {
+    if (isCoParentingSpace && coParentingLandingInitRef.current !== space.id) {
       coParentingLandingInitRef.current = space.id;
       const urlTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
       if (!urlTab && financeTab === 'summary') {
-        setFinanceTab('smart_calendar', { replace: true });
+        setFinanceTab('coparent_home' as any, { replace: true });
       }
     }
-  }, [isCoParentingSpace, hasSmartCalendar, space.id, financeTab, setFinanceTab]);
+  }, [isCoParentingSpace, space.id, financeTab, setFinanceTab]);
 
   // If space does not have finance, automatically switch active tab to shelves, fileshare, smart_calendar, or income without polluting back stack
   useEffect(() => {
@@ -1200,8 +1200,8 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
         onSavedToast={(msg) => showToast(msg)}
       />
 
-      {/* Project Title Row (Hidden when viewing dedicated Sharing Wall screen to avoid clutter) */}
-      {!(hasFileShare && (hasFinance || hasVault) && financeTab === 'fileshare') && (
+      {/* Project Title Row (Hidden when viewing dedicated Sharing Wall OR Co-Parenting Sanctuary Shell to avoid duplicate headers!) */}
+      {!(hasFileShare && (hasFinance || hasVault) && financeTab === 'fileshare') && !isCoParentingSpace && (
         <header style={{ marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.65rem', width: '100%', minWidth: 0 }}>
           <div 
              onClick={() => {
@@ -1573,7 +1573,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
              );
           })}
 
-          {/* Flagship Co-Parenting Landing Hub (strictly for `coparenting` template spaces) */}
+          {/* Flagship Co-Parenting Sanctuary Shell (strictly for `coparenting` template spaces) */}
           {isCoParentingSpace && (
             <CoParentingHub
               space={space}
@@ -1581,14 +1581,16 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               activeTab={financeTab}
               onSelectTab={(tab) => setFinanceTab(tab as any)}
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
+              onOpenChat={() => setShowChatPicker(true)}
+              onGoHome={() => router.push('/')}
             />
           )}
 
-          {/* Finance is always at the top if active (hidden when on Vault, Sharing Wall, SmartCalendar, or Income screen) */}
-          <div style={{ display: hasFinance && financeTab !== 'documents' && financeTab !== 'shelves' && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' ? 'block' : 'none' }}>
+          {/* Finance is always at the top if active (hidden when on Vault, Sharing Wall, SmartCalendar, Income, or CoParenting Home screen) */}
+          <div style={{ display: hasFinance && financeTab !== 'documents' && financeTab !== 'shelves' && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' && (financeTab as string) !== 'coparent_home' ? 'block' : 'none' }}>
             {hasFinance && <FinanceWidget ref={financeRef} space={space} activePartnersCount={activePartnersCount} isAddingExpense={isAddingExpense} setIsAddingExpense={setIsAddingExpense} onRestrictedAction={handleRestrictedAction} onOpenPartnersModal={() => setShowPartnersModal(true)} activeTab={financeTab as any} setActiveTab={setFinanceTab as any} />}
           </div>
-          <div style={{ display: hasVault && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' && (!hasFinance || financeTab === 'documents' || financeTab === 'shelves') ? 'block' : 'none' }}>
+          <div style={{ display: hasVault && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' && (financeTab as string) !== 'coparent_home' && (!hasFinance || financeTab === 'documents' || financeTab === 'shelves') ? 'block' : 'none' }}>
             {hasVault && <DocumentsWidget ref={documentsRef} space={space} activePartnersCount={activePartnersCount} />}
           </div>
 
