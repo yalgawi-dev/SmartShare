@@ -229,12 +229,20 @@ function flipParent(role: ParentRole): ParentRole {
 
 function resolveCycleParent(
   weeksDiff: number,
-  cycle: '1_1' | '1_2' | '2_1',
+  cycle: '1_1' | '1_2' | '2_1' | 'custom',
   anchorParent: ParentRole,
-  shouldFlipCycle: boolean
+  shouldFlipCycle: boolean,
+  customAnchorCount?: number,
+  customOtherCount?: number
 ): ParentRole {
   let base: ParentRole;
-  if (cycle === '1_2') {
+  if (cycle === 'custom') {
+    const a = Math.max(1, Math.min(8, customAnchorCount || 1));
+    const b = Math.max(1, Math.min(8, customOtherCount || 1));
+    const len = a + b;
+    const mod = ((weeksDiff % len) + len) % len;
+    base = mod < a ? anchorParent : flipParent(anchorParent);
+  } else if (cycle === '1_2') {
     const mod = ((weeksDiff % 3) + 3) % 3;
     base = mod === 0 ? anchorParent : flipParent(anchorParent);
   } else if (cycle === '2_1') {
@@ -262,10 +270,10 @@ function resolveBasePatternParent(
   const shiftFlips = approvedShiftSwaps.filter((s) => s.targetDate <= ymd).length;
   const shouldFlipCycle = shiftFlips % 2 === 1;
 
-  const effectiveCycle: '1_1' | '1_2' | '2_1' | 'fixed' =
+  const effectiveCycle: '1_1' | '1_2' | '2_1' | 'fixed' | 'custom' =
     pattern.weekendCycle || (pattern.weekendAlternating ? '1_1' : 'fixed');
 
-  // Alternating full weeks preset (supports 1:1, 1:2, 2:1)
+  // Alternating full weeks preset (supports 1:1, 1:2, 2:1, custom X:Y)
   if (pattern.preset === 'equal_alt_weeks') {
     const anchor = parseYMD(pattern.weekendAnchorDate || ymd);
     const anchorSun = new Date(anchor);
@@ -274,10 +282,17 @@ function resolveBasePatternParent(
     curSun.setDate(dateObj.getDate() - dow);
     const weeksDiff = Math.round((curSun.getTime() - anchorSun.getTime()) / (1000 * 60 * 60 * 24 * 7));
     const cycleToUse = effectiveCycle === 'fixed' ? '1_1' : effectiveCycle;
-    return resolveCycleParent(weeksDiff, cycleToUse, pattern.weekendAnchorParent, shouldFlipCycle);
+    return resolveCycleParent(
+      weeksDiff,
+      cycleToUse,
+      pattern.weekendAnchorParent,
+      shouldFlipCycle,
+      pattern.customWeekendAnchorCount,
+      pattern.customWeekendOtherCount
+    );
   }
 
-  // Alternating weekends (Friday = 5, Saturday = 6) with 1:1, 1:2, or 2:1 cycle
+  // Alternating weekends (Friday = 5, Saturday = 6) with 1:1, 1:2, 2:1, or custom X:Y cycle
   if (effectiveCycle !== 'fixed' && (dow === 5 || dow === 6)) {
     const anchor = parseYMD(pattern.weekendAnchorDate || ymd);
     const anchorFri = new Date(anchor);
@@ -285,7 +300,14 @@ function resolveBasePatternParent(
     const curFri = new Date(dateObj);
     curFri.setDate(dateObj.getDate() - ((dow + 2) % 7));
     const weeksDiff = Math.round((curFri.getTime() - anchorFri.getTime()) / (1000 * 60 * 60 * 24 * 7));
-    return resolveCycleParent(weeksDiff, effectiveCycle, pattern.weekendAnchorParent, shouldFlipCycle);
+    return resolveCycleParent(
+      weeksDiff,
+      effectiveCycle,
+      pattern.weekendAnchorParent,
+      shouldFlipCycle,
+      pattern.customWeekendAnchorCount,
+      pattern.customWeekendOtherCount
+    );
   }
 
   // Regular weekday assignment

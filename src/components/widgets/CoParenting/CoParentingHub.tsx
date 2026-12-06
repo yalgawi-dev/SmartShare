@@ -68,6 +68,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
   });
   const [showFamilySettings, setShowFamilySettings] = useState(false);
   const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'parents' | 'custody' | 'holidays'>('children');
+  const [returnToSettingsAfterChild, setReturnToSettingsAfterChild] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -650,10 +651,19 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           spaceId={space.id}
           currentUserId={user?.id}
           child={selectedChildModal.child}
-          onClose={() => setSelectedChildModal({ open: false, child: null })}
+          onClose={() => {
+            setSelectedChildModal({ open: false, child: null });
+            if (returnToSettingsAfterChild) {
+              setReturnToSettingsAfterChild(false);
+              setShowFamilySettings(true);
+            }
+          }}
           onSave={handleSaveChild}
           onDelete={handleDeleteChild}
-          onOpenChildVaultFolder={handleOpenChildVaultFolder}
+          onOpenChildVaultFolder={(c) => {
+            setReturnToSettingsAfterChild(false);
+            handleOpenChildVaultFolder(c);
+          }}
         />
       )}
 
@@ -673,6 +683,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           }}
           onSelectChild={(child) => {
             setShowFamilySettings(false);
+            setReturnToSettingsAfterChild(true);
             setSelectedChildModal({ open: true, child });
           }}
           onOpenChildVaultFolder={handleOpenChildVaultFolder}

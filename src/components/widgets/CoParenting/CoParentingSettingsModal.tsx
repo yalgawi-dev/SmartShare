@@ -21,6 +21,7 @@ const WEEKEND_CYCLES: Array<{ id: WeekendCycleType; label: string }> = [
   { id: '1_2', label: 'שבת 1 מתוך 3 (1:2)' },
   { id: '2_1', label: '2 שבתות מתוך 3 (2:1)' },
   { id: 'fixed', label: 'שבת קבועה ללא רוטציה' },
+  { id: 'custom', label: '✏️ מחזור מותאם אישית (X:Y)' },
 ];
 
 interface CoParentingSettingsModalProps {
@@ -101,6 +102,12 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
   const [weekendCycle, setWeekendCycle] = useState<WeekendCycleType>(
     config.custodyPattern.weekendCycle || (config.custodyPattern.weekendAlternating ? '1_1' : 'fixed')
   );
+  const [customAnchorCount, setCustomAnchorCount] = useState<number>(
+    config.custodyPattern.customWeekendAnchorCount || 2
+  );
+  const [customOtherCount, setCustomOtherCount] = useState<number>(
+    config.custodyPattern.customWeekendOtherCount || 2
+  );
   const [handoverTime, setHandoverTime] = useState(config.custodyPattern.handoverTime || '16:00');
   const [isSoloMode, setIsSoloMode] = useState<boolean>(Boolean(config.isSoloMode));
   const [savingCustody, setSavingCustody] = useState(false);
@@ -139,6 +146,9 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
         },
         weekendAlternating: weekendCycle !== 'fixed',
         weekendCycle,
+        ...(weekendCycle === 'custom'
+          ? { customWeekendAnchorCount: customAnchorCount, customWeekendOtherCount: customOtherCount }
+          : {}),
         weekendAnchorDate: nextSaturdayYMD,
         weekendAnchorParent,
         handoverTime,
@@ -695,6 +705,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                           type="button"
                           onClick={() => setWeekendCycle(cyc.id)}
                           style={{
+                            gridColumn: cyc.id === 'custom' ? 'span 2' : undefined,
                             padding: '0.45rem 0.4rem',
                             borderRadius: '10px',
                             border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
@@ -710,6 +721,42 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                       );
                     })}
                   </div>
+
+                  {weekendCycle === 'custom' && (
+                    <div
+                      style={{
+                        marginTop: '0.5rem',
+                        background: '#eef2ff',
+                        border: '1px solid #c7d2fe',
+                        borderRadius: '12px',
+                        padding: '0.65rem',
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#3730a3', textAlign: 'center' }}>
+                          שבתות ברצף אצל {(weekendAnchorParent === 'parent_a' ? parentAName : parentBName).split(' ')[0]}
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <button type="button" onClick={() => setCustomAnchorCount((v) => Math.max(1, v - 1))} style={{ width: '26px', height: '26px', borderRadius: '8px', border: '1px solid #a5b4fc', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>-</button>
+                          <strong style={{ fontSize: '0.95rem', color: '#1e1b4b' }}>{customAnchorCount}</strong>
+                          <button type="button" onClick={() => setCustomAnchorCount((v) => Math.min(8, v + 1))} style={{ width: '26px', height: '26px', borderRadius: '8px', border: '1px solid #a5b4fc', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>+</button>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#3730a3', textAlign: 'center' }}>
+                          ואז אצל {(weekendAnchorParent === 'parent_a' ? parentBName : parentAName).split(' ')[0]}
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <button type="button" onClick={() => setCustomOtherCount((v) => Math.max(1, v - 1))} style={{ width: '26px', height: '26px', borderRadius: '8px', border: '1px solid #a5b4fc', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>-</button>
+                          <strong style={{ fontSize: '0.95rem', color: '#1e1b4b' }}>{customOtherCount}</strong>
+                          <button type="button" onClick={() => setCustomOtherCount((v) => Math.min(8, v + 1))} style={{ width: '26px', height: '26px', borderRadius: '8px', border: '1px solid #a5b4fc', background: '#fff', fontWeight: 900, cursor: 'pointer' }}>+</button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

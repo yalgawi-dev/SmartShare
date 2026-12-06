@@ -51,7 +51,7 @@ export type CustodyPresetId =
   | 'equal_alt_weeks'
   | 'custom';
 
-export type WeekendCycleType = '1_1' | '1_2' | '2_1' | 'fixed';
+export type WeekendCycleType = '1_1' | '1_2' | '2_1' | 'fixed' | 'custom';
 
 export interface CustodyPattern {
   preset: CustodyPresetId;
@@ -59,8 +59,12 @@ export interface CustodyPattern {
   weekdayAssignments: Record<number, ParentRole>;
   /** Whether weekends (Fri-Sat) alternate every week (legacy boolean kept for backwards compatibility) */
   weekendAlternating: boolean;
-  /** Visual weekend cycle ratio: 1:1 (every other), 1:2 (1 week anchor / 2 weeks other), 2:1 (2 weeks anchor / 1 week other), or fixed */
+  /** Visual weekend cycle ratio: 1:1, 1:2, 2:1, fixed, or custom X:Y */
   weekendCycle?: WeekendCycleType;
+  /** Custom weekend cycle: consecutive weekends with anchor parent (1..8) */
+  customWeekendAnchorCount?: number;
+  /** Custom weekend cycle: consecutive weekends with the other parent (1..8) */
+  customWeekendOtherCount?: number;
   /** Reference Friday/Saturday anchor date (YYYY-MM-DD) */
   weekendAnchorDate: string;
   /** Which parent has the weekend on weekendAnchorDate */
