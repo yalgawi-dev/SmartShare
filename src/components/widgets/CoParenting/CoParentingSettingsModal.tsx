@@ -29,7 +29,7 @@ interface CoParentingSettingsModalProps {
   spaceTitle: string;
   config: SmartCalendarConfig;
   activePartnersCount: number;
-  initialTab?: 'children' | 'custody' | 'agreements';
+  initialTab?: 'children' | 'parents' | 'custody' | 'holidays';
   onClose: () => void;
   onSaveConfig: (next: SmartCalendarConfig) => Promise<void>;
   onSelectChild: (child: CalendarChild | null) => void;
@@ -40,7 +40,7 @@ interface CoParentingSettingsModalProps {
 
 /**
  * Standalone Co-Parenting & Family Settings Hub — strictly decoupled from the daily Calendar screen (Rule 16).
- * Organized into 3 clear tabs: Children Profiles, Custody & Holidays, and Shared Expenses & Agreements.
+ * Split into 4 short, bite-sized Apple-style tabs: Children, Parents & Invite, Custody Pattern, and Holidays.
  */
 export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> = ({
   spaceId,
@@ -56,7 +56,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
   onOpenPartnersModal,
   onOpenVaultTab,
 }) => {
-  const [activeTab, setActiveTab] = useState<'children' | 'custody' | 'agreements'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'children' | 'parents' | 'custody' | 'holidays'>(initialTab);
   const [parentAName, setParentAName] = useState(config.parents.parent_a.name || 'הורה א׳');
   const [parentBName, setParentBName] = useState(config.parents.parent_b.name || 'הורה ב׳');
   const [parentAAvatar, setParentAAvatar] = useState(config.parents.parent_a.avatarUrl || '');
@@ -162,6 +162,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
         custodyPattern: nextPattern,
         schoolBreaks,
       });
+      onClose();
     } finally {
       setSavingCustody(false);
     }
@@ -235,21 +236,22 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
           </button>
         </div>
 
-        {/* 3 Clean Tabs */}
+        {/* 4 Short, Bite-Sized Apple-Style Tabs */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '0.35rem',
-            padding: '0.65rem 0.9rem',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: '0.28rem',
+            padding: '0.55rem 0.75rem',
             background: '#ffffff',
             borderBottom: '1px solid #e2e8f0',
           }}
         >
           {[
-            { id: 'children', label: `👧 הילדים (${config.children.length})` },
-            { id: 'custody', label: '🗓️ זמני שהות' },
-            { id: 'agreements', label: '⚖️ הוצאות והסכמים' },
+            { id: 'children', label: `👧 ילדים (${config.children.length})` },
+            { id: 'parents', label: '👥 הורים' },
+            { id: 'custody', label: '🗓️ משמורת' },
+            { id: 'holidays', label: '🏖️ חגים' },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -258,15 +260,17 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
                 style={{
-                  padding: '0.52rem 0.35rem',
-                  borderRadius: '12px',
+                  padding: '0.48rem 0.2rem',
+                  borderRadius: '10px',
                   border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
                   background: active ? '#eef2ff' : '#f8fafc',
                   color: active ? '#3730a3' : '#475569',
-                  fontSize: '0.78rem',
+                  fontSize: '0.73rem',
                   fontWeight: 800,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
                 {tab.label}
@@ -404,7 +408,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
             </>
           )}
 
-          {activeTab === 'custody' && (
+          {activeTab === 'parents' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>👥 שמות ותמונות ההורים</div>
@@ -416,8 +420,8 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                         onClick={() => parentAFileRef.current?.click()}
                         title="העלה תמונה להורה א׳"
                         style={{
-                          width: '34px',
-                          height: '34px',
+                          width: '36px',
+                          height: '36px',
                           borderRadius: '50%',
                           border: `2px solid ${pA.color}`,
                           background: `${pA.color}18`,
@@ -425,7 +429,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: '0.78rem',
+                          fontSize: '0.8rem',
                           fontWeight: 900,
                           color: pA.color,
                           cursor: 'pointer',
@@ -452,8 +456,8 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                         onClick={() => parentBFileRef.current?.click()}
                         title="העלה תמונה להורה ב׳"
                         style={{
-                          width: '34px',
-                          height: '34px',
+                          width: '36px',
+                          height: '36px',
                           borderRadius: '50%',
                           border: `2px solid ${pB.color}`,
                           background: `${pB.color}18`,
@@ -461,7 +465,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: '0.78rem',
+                          fontSize: '0.8rem',
                           fontWeight: 900,
                           color: pB.color,
                           cursor: 'pointer',
@@ -510,11 +514,73 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                         cursor: 'pointer',
                       }}
                     >
-                      {isSoloMode ? '🔒 אישי שקט' : `🤝 משותף (${activePartnersCount > 0 ? 'מחובר' : 'מוכן'})`}
+                      {isSoloMode ? '🔒 אישי שקט' : `🤝 משותף (${activePartnersCount > 0 ? 'מחובר' : 'ממתין'})`}
                     </button>
                   </div>
                 </div>
               </div>
+
+              {/* Dedicated Co-Parent Invite Card (not hidden inside Expenses!) */}
+              <div style={{ background: '#ffffff', border: '1.5px solid #c7d2fe', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#1e1b4b' }}>
+                  📩 הזמנת ההורה השני וחלוקת הוצאות
+                </div>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: '#475569', lineHeight: 1.45 }}>
+                  {activePartnersCount > 0
+                    ? 'ההורה השני מחובר למרחב. ניתן לנהל הרשאות ואחוזי חלוקה בהוצאות חריגות.'
+                    : 'ההורה השני עדיין לא הצטרף למרחב. שלח הזמנה מסודרת בוואטסאפ או בקישור (ותוכל גם להמשיך להשתמש לבד בינתיים).'}
+                </p>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPartnersModal();
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '0.62rem 0.85rem',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4f46e5, #6366f1)',
+                      color: '#ffffff',
+                      fontWeight: 800,
+                      fontSize: '0.82rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {activePartnersCount > 0 ? '🤝 ניהול הורה שני ואחוזי הוצאות' : '📩 הזמן את ההורה השני למרחב'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenVaultTab();
+                    }}
+                    style={{
+                      padding: '0.62rem 0.75rem',
+                      borderRadius: '12px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#334155',
+                      fontWeight: 800,
+                      fontSize: '0.78rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ⚖️ הסכמים
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ fontSize: '0.7rem', color: '#64748b', background: '#f1f5f9', padding: '0.55rem 0.7rem', borderRadius: '10px', lineHeight: 1.4 }}>
+                ⚖️ <strong>הבהרה:</strong> כלי ההורות המשותפת נועדו לארגון ותיעוד אישי בלבד ואינם מהווים ייעוץ משפטי.
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'custody' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
 
               <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a', marginBottom: '0.15rem' }}>🗓️ דפוס זמני שהות</div>
@@ -647,6 +713,11 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                 </div>
               </div>
 
+            </div>
+          )}
+
+          {activeTab === 'holidays' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               {/* Israeli Holidays & School Breaks Assignment */}
               <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                 <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#0f172a' }}>🏖️ חלוקת חגים וחופשות</div>
@@ -715,88 +786,34 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                   ))}
                 </div>
               </div>
-
-              <button
-                type="button"
-                disabled={savingCustody}
-                onClick={handleSaveCustodySettings}
-                style={{
-                  width: '100%',
-                  padding: '0.82rem',
-                  borderRadius: '14px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                  color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: '0.92rem',
-                  cursor: savingCustody ? 'wait' : 'pointer',
-                }}
-              >
-                {savingCustody ? 'שומר...' : '💾 שמור הגדרות משמורת'}
-              </button>
-            </div>
-          )}
-
-          {activeTab === 'agreements' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>🤝 ההורה השני וחלוקת הוצאות חריגות</div>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
-                  הגדר את אחוזי החלוקה בהוצאות משותפות (חוגים, רפואה, קייטנות — למשל 50/50 או מותאם) או הזמן את ההורה השני למרחב.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenPartnersModal();
-                  }}
-                  style={{
-                    padding: '0.65rem 0.9rem',
-                    borderRadius: '12px',
-                    border: '1px solid #c7d2fe',
-                    background: '#eef2ff',
-                    color: '#3730a3',
-                    fontWeight: 800,
-                    fontSize: '0.84rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  🤝 ניהול שותפים ואחוזי השתתפות
-                </button>
-              </div>
-
-              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>⚖️ הסכמים, פסקי דין ומסמכי ילדים</div>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
-                  שמור בצורה מסודרת את הסכם הגירושים, פסק דין מזונות, דרכונים ואישורים רפואיים של הילדים.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenVaultTab();
-                  }}
-                  style={{
-                    padding: '0.65rem 0.9rem',
-                    borderRadius: '12px',
-                    border: '1px solid #a7f3d0',
-                    background: '#ecfdf5',
-                    color: '#065f46',
-                    fontWeight: 800,
-                    fontSize: '0.84rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  📁 פתח את מחסן המסמכים והסכמים
-                </button>
-              </div>
-
-              <div style={{ fontSize: '0.72rem', color: '#64748b', background: '#f1f5f9', padding: '0.6rem 0.75rem', borderRadius: '10px', lineHeight: 1.45 }}>
-                ⚖️ <strong>הבהרה:</strong> כלי ההורות המשותפת נועדו לארגון, שקיפות ותיעוד אישי בלבד ואינם מהווים ייעוץ משפטי או תחליף להחלטה שיפוטית.
-              </div>
             </div>
           )}
         </div>
+
+        {/* Sticky Bottom Save Footer (saves & closes cleanly with toast feedback!) */}
+        {activeTab !== 'children' && (
+          <div style={{ background: '#ffffff', borderTop: '1px solid #e2e8f0', padding: '0.75rem 1rem' }}>
+            <button
+              type="button"
+              disabled={savingCustody}
+              onClick={handleSaveCustodySettings}
+              style={{
+                width: '100%',
+                padding: '0.82rem',
+                borderRadius: '14px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.92rem',
+                cursor: savingCustody ? 'wait' : 'pointer',
+                boxShadow: '0 6px 18px rgba(79, 70, 229, 0.25)',
+              }}
+            >
+              {savingCustody ? 'שומר...' : '💾 שמור וסגור'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

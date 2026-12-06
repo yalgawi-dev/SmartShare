@@ -46,10 +46,17 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
     <div
       dir="rtl"
       style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 95,
+        background: 'rgba(248, 250, 252, 0.96)',
+        backdropFilter: 'blur(12px)',
+        paddingTop: '0.25rem',
+        paddingBottom: '0.45rem',
+        marginBottom: '0.35rem',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.55rem',
-        marginBottom: '0.75rem',
+        gap: '0.4rem',
         width: '100%',
       }}
     >
@@ -117,20 +124,15 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
         </div>
       </div>
 
-      {/* Single Clean Sticky 4-Tab Switcher (stays frozen at top while scrolling Calendar / Vault / Expenses!) */}
+      {/* Single Clean 4-Tab Switcher (frozen together with top bar across all tabs!) */}
       <div
         style={{
-          position: 'sticky',
-          top: '6px',
-          zIndex: 95,
           display: 'grid',
           gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
           gap: '0.3rem',
-          background: 'rgba(226, 232, 240, 0.94)',
-          backdropFilter: 'blur(10px)',
+          background: '#e2e8f0',
           padding: '4px',
           borderRadius: '14px',
-          boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)',
         }}
       >
         {tabs.map((t) => {

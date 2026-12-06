@@ -67,7 +67,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     child: null,
   });
   const [showFamilySettings, setShowFamilySettings] = useState(false);
-  const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'custody' | 'agreements'>('children');
+  const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'parents' | 'custody' | 'holidays'>('children');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -327,13 +327,15 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
             isTodaySelected={selectedDateYMD === todayYMD}
             currentUserId={user?.id}
             currentUserAvatarUrl={user?.avatarUrl}
+            activePartnersCount={activePartnersCount}
             config={effectiveConfig}
             swaps={swaps}
             onSelectChild={(child) => setSelectedChildModal({ open: true, child })}
             onOpenFamilySettings={() => {
-              setFamilySettingsTab('custody');
+              setFamilySettingsTab('parents');
               setShowFamilySettings(true);
             }}
+            onInviteOtherParent={onOpenPartnersModal}
             onRespondSwap={handleRespondPendingSwap}
           />
 

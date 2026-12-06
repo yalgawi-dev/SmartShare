@@ -845,7 +845,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
 
 
   return (
-    <div className={styles.container} style={{ maxWidth: '1200px' }}>
+    <div className={styles.container} style={{ maxWidth: '1200px', ...(isCoParentingSpace ? { paddingTop: '0.25rem' } : {}) }}>
 
       
       {/* Toast Notification */}

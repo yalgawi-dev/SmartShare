@@ -10,10 +10,12 @@ interface TwoHomesStageCardProps {
   isTodaySelected: boolean;
   currentUserId?: string;
   currentUserAvatarUrl?: string | null;
+  activePartnersCount: number;
   config: SmartCalendarConfig;
   swaps: SwapRequestItem[];
   onSelectChild: (child: CalendarChild | null) => void;
   onOpenFamilySettings: () => void;
+  onInviteOtherParent: () => void;
   onRespondSwap: (sw: SwapRequestItem, decision: 'approved' | 'declined') => Promise<void>;
 }
 
@@ -30,10 +32,12 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
   isTodaySelected,
   currentUserId,
   currentUserAvatarUrl,
+  activePartnersCount,
   config,
   swaps,
   onSelectChild,
   onOpenFamilySettings,
+  onInviteOtherParent,
   onRespondSwap,
 }) => {
   const pA = config.parents.parent_a;
@@ -288,10 +292,31 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
             </button>
           </div>
         ) : isCompactQuiet ? (
-          <div style={{ fontSize: '0.64rem', color: '#94a3b8', fontWeight: 700, textAlign: 'center', lineHeight: 1.3 }}>
-            חילוף
-            <br />
-            <strong style={{ color: '#cbd5e1' }}>{config.custodyPattern.handoverTime || '16:00'}</strong>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.3rem' }}>
+            <div style={{ fontSize: '0.64rem', color: '#94a3b8', fontWeight: 700, textAlign: 'center', lineHeight: 1.3 }}>
+              חילוף
+              <br />
+              <strong style={{ color: '#cbd5e1' }}>{config.custodyPattern.handoverTime || '16:00'}</strong>
+            </div>
+            {role === 'parent_b' && activePartnersCount === 0 && (
+              <button
+                type="button"
+                onClick={onInviteOtherParent}
+                style={{
+                  border: '1px solid rgba(244, 114, 182, 0.5)',
+                  background: 'rgba(244, 114, 182, 0.16)',
+                  color: '#fbcfe8',
+                  borderRadius: '999px',
+                  padding: '2px 8px',
+                  fontSize: '0.62rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                📩 הזמן
+              </button>
+            )}
           </div>
         ) : null}
       </div>
