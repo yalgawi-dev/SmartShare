@@ -930,6 +930,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       setShowDaySheet(true);
       return;
     }
+    const todayStr = toYMD(new Date());
+    if (ymd < todayStr) {
+      showToast('⏳ לא ניתן לבקש החלפת יום על תאריך שכבר עבר.');
+      return;
+    }
     if (!swapFirstDate) {
       setSwapFirstDate(ymd);
       return;

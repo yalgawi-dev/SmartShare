@@ -162,11 +162,26 @@ export function paintLiveViewportToCanvas(
     if (tag === 'img') {
       const imgEl = el as HTMLImageElement;
       if (imgEl.complete && imgEl.naturalWidth > 0) {
-        try {
-          ctx.drawImage(imgEl, rect.left, rect.top, rect.width, rect.height);
-          drawnCount++;
-        } catch {
-          // Ignore cross-origin tainted images safely
+        const src = imgEl.currentSrc || imgEl.src || '';
+        const isOriginSafe =
+          src.startsWith('data:') ||
+          src.startsWith('blob:') ||
+          src.startsWith('/') ||
+          (typeof window !== 'undefined' && src.startsWith(window.location.origin)) ||
+          imgEl.crossOrigin === 'anonymous';
+        if (isOriginSafe) {
+          try {
+            ctx.drawImage(imgEl, rect.left, rect.top, rect.width, rect.height);
+            drawnCount++;
+          } catch {
+            // Ignore cross-origin tainted images safely
+          }
+        } else {
+          // Cross-origin image without CORS headers would taint the canvas and break captureStream()!
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.roundRect(rect.left, rect.top, rect.width, rect.height, Math.min(rect.width, rect.height) / 2);
+          ctx.fill();
         }
       }
       continue;

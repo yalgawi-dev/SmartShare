@@ -43,23 +43,34 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
   ];
 
   return (
-    <div
-      dir="rtl"
-      style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 95,
-        background: 'rgba(248, 250, 252, 0.96)',
-        backdropFilter: 'blur(12px)',
-        paddingTop: '0.25rem',
-        paddingBottom: '0.45rem',
-        marginBottom: '0.35rem',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.4rem',
-        width: '100%',
-      }}
-    >
+    <>
+      <div
+        dir="rtl"
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 95,
+          background: 'rgba(248, 250, 252, 0.96)',
+          backdropFilter: 'blur(12px)',
+          paddingTop: 'max(0.3rem, env(safe-area-inset-top))',
+          paddingBottom: '0.45rem',
+          paddingLeft: '0.75rem',
+          paddingRight: '0.75rem',
+          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '1200px',
+            margin: '0 auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.4rem',
+            width: '100%',
+          }}
+        >
       {/* Compact Midnight Indigo App Bar */}
       <div
         style={{
@@ -167,7 +178,11 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
           );
         })}
       </div>
-    </div>
+        </div>
+      </div>
+      {/* Exact-height spacer so page content starts cleanly right below the fixed top bar with ZERO wasted gap */}
+      <div style={{ height: '106px', width: '100%' }} aria-hidden="true" />
+    </>
   );
 };
 

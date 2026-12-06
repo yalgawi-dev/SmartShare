@@ -59,6 +59,12 @@ export const SwapRequestModal: React.FC<SwapRequestModalProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetDate) return;
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (targetDate < todayStr || (swapType === 'two_way' && returnDate && returnDate < todayStr)) {
+      setErrorMsg('⏳ לא ניתן לבקש החלפת יום על תאריך שכבר עבר.');
+      return;
+    }
     if (swapType === 'two_way' && !returnDate) {
       setErrorMsg('בהחלפה דו-כיוונית (תן וקח) יש לבחור גם תאריך תמורה.');
       return;
