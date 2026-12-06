@@ -17,7 +17,10 @@ const TEMPLATES = [
     title: 'הורות משותפת וגירושים',
     desc: 'ניהול רגוע, מסודר ומתועד להורים שלא גרים יחד: זמני שהות והחלפות ימים, כרטיסי ילדים ומסמכים, הוצאות משותפות ותקשורת מתועדת.',
     icon: '👨‍👩‍👧‍👦',
-    badge: 'ייעודי',
+    badge: 'ייעודי ✨',
+    accent: '#4f46e5',
+    accentSoft: '#eef2ff',
+    gradient: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
     features: ['smart_calendar', 'vault', 'scanner', 'finance', 'partners', 'chat'],
     seedShelves: [
       { id: 'shelf-coparent-agreements', name: 'הסכמים ופסקי דין', icon: '⚖️', color: '#4f46e5', allowedPartners: [] },
@@ -30,6 +33,9 @@ const TEMPLATES = [
     title: 'סורק ומחסן מסמכים חכם', 
     desc: 'סריקה מקצועית מהירה, עריכה, שיתוף, ותיוק מסמכים לפי מדפים ותיקיות בענן.', 
     icon: '📷', 
+    accent: '#0284c7',
+    accentSoft: '#e0f2fe',
+    gradient: 'linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)',
     features: ['scanner', 'vault', 'partners', 'chat'] 
   },
   { 
@@ -37,6 +43,9 @@ const TEMPLATES = [
     title: 'ניהול הוצאות / התחשבנויות', 
     desc: 'ניהול תקציב, סריקת קבלות וחלוקת הוצאות בין שותפים.', 
     icon: '💰', 
+    accent: '#059669',
+    accentSoft: '#d1fae5',
+    gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
     features: ['finance', 'scanner', 'partners', 'vault', 'chat'] 
   },
   { 
@@ -44,6 +53,9 @@ const TEMPLATES = [
     title: 'תיעוד מסמכים ותהליכים בזמן', 
     desc: 'ציר זמן חכם לסריקת מסמכים, סיכומי פגישות ושיתוף בעלי עניין.', 
     icon: '🗂️', 
+    accent: '#d97706',
+    accentSoft: '#fef3c7',
+    gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
     features: ['chat', 'partners', 'vault', 'scanner'] 
   },
   { 
@@ -51,6 +63,9 @@ const TEMPLATES = [
     title: 'תכנון אירוע / חתונה (בקרוב)', 
     desc: 'ניהול מוזמנים (RSVP), הוצאות ספקים ותיאום משותף.', 
     icon: '🎉', 
+    accent: '#db2777',
+    accentSoft: '#fce7f3',
+    gradient: 'linear-gradient(135deg, #db2777 0%, #ec4899 100%)',
     features: ['finance'] 
   },
   { 
@@ -58,6 +73,9 @@ const TEMPLATES = [
     title: 'פרויקט בנייה / שיפוץ (בקרוב)', 
     desc: 'ניהול קבלנים, סריקת חשבוניות ותוכניות אדריכליות.', 
     icon: '🏗️', 
+    accent: '#ea580c',
+    accentSoft: '#ffedd5',
+    gradient: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
     features: ['finance'] 
   },
   { 
@@ -65,6 +83,9 @@ const TEMPLATES = [
     title: 'הרכב בעצמך (Custom)', 
     desc: 'מרחב נקי לגמרי. התחל מאפס והוסף כלים ממחסן הכלים.', 
     icon: '🧩', 
+    accent: '#334155',
+    accentSoft: '#f1f5f9',
+    gradient: 'linear-gradient(135deg, #334155 0%, #475569 100%)',
     features: [] 
   }
 ];
@@ -166,183 +187,379 @@ function CreateSpaceContent() {
   }, [selectedTemplate]);
 
   if (selectedTemplate) {
-    const template = TEMPLATES.find(t => t.id === selectedTemplate);
+    const template: any = TEMPLATES.find(t => t.id === selectedTemplate);
     return (
-      <div className={styles.container}>
-        <header className={styles.header} style={{ marginTop: '1rem' }}>
-          <h1 className={styles.title}>הגדרת מרחב: {template?.icon} {template?.title}</h1>
-        </header>
-
-        <div className={styles.formGroup}>
-          <label className={styles.label}>שם המרחב (ניתן לעריכה)</label>
-          <input 
-            type="text" 
-            className={styles.input} 
-            value={spaceName}
-            onChange={(e) => { setSpaceName(e.target.value); if (nameError) setNameError(''); }}
-              onFocus={(e) => { const t = e.target; setTimeout(() => t.select(), 50); }}
-          />
-          {nameError && (
-            <div style={{ color: '#dc2626', fontSize: '0.82rem', fontWeight: 700, marginTop: '0.35rem' }}>
-              {nameError}
+      <div
+        dir="rtl"
+        style={{
+          minHeight: '100dvh',
+          background: 'linear-gradient(180deg, #eef2f7 0%, #e2e8f0 100%)',
+          padding: '1rem 1rem 6.5rem',
+        }}
+      >
+        <div style={{ maxWidth: '640px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          {/* Cohesive Midnight Indigo Hero Header */}
+          <header
+            style={{
+              background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)',
+              borderRadius: '22px',
+              padding: '1.25rem 1.3rem',
+              color: '#ffffff',
+              boxShadow: '0 14px 32px rgba(15, 23, 42, 0.22)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.85rem',
+            }}
+          >
+            <div
+              style={{
+                width: '50px',
+                height: '50px',
+                borderRadius: '14px',
+                background: template?.gradient || 'linear-gradient(135deg, #4f46e5, #7c3aed)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '1.65rem',
+                flexShrink: 0,
+                boxShadow: '0 6px 16px rgba(0,0,0,0.28)',
+              }}
+            >
+              {template?.icon}
             </div>
-          )}
-        </div>
-
-        {template?.id === 'custom' && (
-          <div className={styles.formGroup} style={{ marginTop: '2rem', animation: 'fadeIn 0.5s ease-out' }}>
-            <div style={{ background: 'var(--bg-card)', padding: '2rem', borderRadius: '16px', border: '1px solid var(--border-light)', textAlign: 'center', boxShadow: 'var(--shadow-sm)' }}>
-              <div style={{ fontSize: '3rem', marginBottom: '1rem', animation: 'float 3s ease-in-out infinite' }}>🧩</div>
-              <h3 style={{ margin: '0 0 1rem 0', color: 'var(--text-primary)', fontSize: '1.4rem' }}>מרחב חדש נבנה עבורך</h3>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: '1.5', maxWidth: '400px', margin: '0 auto 1.5rem auto' }}>
-                המרחב שלך ייווצר כקיר נקי וחלק. 
-                מיד לאחר הכניסה למרחב, תוכל לגשת ל<strong>מחסן הכלים</strong> ולהדליק רק את הפיצ'רים שאתה באמת צריך (למשל: סורק מסמכים, ניהול משימות, ארכיון שותפים ועוד).
-              </p>
-              
-              {/* Mini visual simulation */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'center', background: 'var(--bg-main)', padding: '1rem', borderRadius: '12px', border: '1px dashed var(--border-light)', maxWidth: '300px', margin: '0 auto' }}>
-                <div style={{ width: '100%', height: '40px', background: 'var(--bg-card)', borderRadius: '8px', border: '1px solid var(--border-light)' }}></div>
-                <div style={{ width: '100%', height: '80px', background: 'rgba(99, 102, 241, 0.1)', borderRadius: '8px', border: '2px dashed var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)', fontWeight: 'bold', fontSize: '1.1rem' }}>
-                  ➕ מחסן הכלים
-                </div>
-                <div style={{ width: '100%', height: '40px', background: 'var(--bg-card)', borderRadius: '8px', border: '1px solid var(--border-light)' }}></div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#a5b4fc', marginBottom: '2px' }}>
+                הגדרת מרחב חדש
               </div>
+              <h1 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: '#ffffff', lineHeight: 1.25 }}>
+                {template?.title}
+              </h1>
             </div>
-          </div>
-        )}
+          </header>
 
-        {template?.id !== 'custom' && (
-          <div className={styles.formGroup} style={{ marginTop: '2rem' }}>
-            <label className={styles.label}>ווידג'טים שיופעלו אוטומטית בקיר:</label>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem' }}>
-              {template?.features.map(fId => {
-                const feature = AVAILABLE_FEATURES.find(f => f.id === fId);
-                return (
-                  <div key={fId} style={{ background: 'rgba(255,255,255,0.1)', padding: '0.5rem 1rem', borderRadius: '8px', fontSize: '0.9rem' }}>
-                    {feature?.icon} {feature?.name}
-                  </div>
-                )
-              })}
+          {/* Elevated White Card */}
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '20px',
+              padding: '1.25rem',
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+            }}
+          >
+            <div>
+              <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 800, color: '#1e293b', marginBottom: '0.4rem' }}>
+                שם המרחב (ניתן לעריכה)
+              </label>
+              <input
+                type="text"
+                value={spaceName}
+                onChange={(e) => { setSpaceName(e.target.value); if (nameError) setNameError(''); }}
+                onFocus={(e) => { const t = e.target; setTimeout(() => t.select(), 50); }}
+                style={{
+                  width: '100%',
+                  padding: '0.8rem 0.95rem',
+                  borderRadius: '12px',
+                  border: nameError ? '1.5px solid #dc2626' : '1.5px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  fontSize: '1rem',
+                  fontWeight: 700,
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+              {nameError && (
+                <div style={{ color: '#dc2626', fontSize: '0.82rem', fontWeight: 700, marginTop: '0.35rem' }}>
+                  {nameError}
+                </div>
+              )}
             </div>
-            <p style={{ marginTop: '1rem', fontSize: '0.85rem', color: '#999' }}>
-              * תמיד תוכל להוסיף ווידג'טים נוספים לקיר המרכזי מתוך מסך המרחב.
-            </p>
-          </div>
-        )}
 
-        <button className={styles.submitBtn} onClick={handleCreate} style={{ marginTop: '2rem' }}>
-          צור מרחב והיכנס
-        </button>
+            {template?.id === 'custom' ? (
+              <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '14px', border: '1px dashed #94a3b8', textAlign: 'center' }}>
+                <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>🧩</div>
+                <h3 style={{ margin: '0 0 0.4rem 0', color: '#0f172a', fontSize: '1.05rem', fontWeight: 900 }}>מרחב נקי לבנייה עצמאית</h3>
+                <p style={{ color: '#475569', fontSize: '0.86rem', lineHeight: '1.5', margin: 0 }}>
+                  המרחב ייווצר כקיר נקי וחלק, ומיד לאחר הכניסה תוכל להדליק מ<strong>מחסן הכלים</strong> רק את מה שאתה צריך.
+                </p>
+              </div>
+            ) : (
+              <div>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', marginBottom: '0.5rem' }}>
+                  כלים שיופעלו אוטומטית במרחב:
+                </div>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  {template?.features.map((fId: string) => {
+                    const feature = AVAILABLE_FEATURES.find(f => f.id === fId);
+                    return (
+                      <span
+                        key={fId}
+                        style={{
+                          background: template.accentSoft || '#eef2ff',
+                          color: '#0f172a',
+                          border: `1px solid ${template.accent || '#4f46e5'}35`,
+                          padding: '0.38rem 0.72rem',
+                          borderRadius: '10px',
+                          fontSize: '0.8rem',
+                          fontWeight: 800,
+                        }}
+                      >
+                        {feature?.icon} {feature?.name}
+                      </span>
+                    );
+                  })}
+                </div>
+                <p style={{ margin: '0.65rem 0 0', fontSize: '0.76rem', color: '#64748b' }}>
+                  * תמיד ניתן להוסיף או להסיר כלים נוספים מתוך מסך המרחב.
+                </p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleCreate}
+              style={{
+                width: '100%',
+                padding: '0.92rem',
+                borderRadius: '14px',
+                border: 'none',
+                background: template?.gradient || 'linear-gradient(135deg, #4f46e5, #4338ca)',
+                color: '#ffffff',
+                fontSize: '1rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                boxShadow: '0 10px 24px rgba(15, 23, 42, 0.18)',
+                marginTop: '0.25rem',
+              }}
+            >
+              צור מרחב והיכנס ✨
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className={styles.container}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>בחר תבנית למרחב החדש</h1>
-        <p style={{ color: '#aaa', marginTop: '0.5rem' }}>הקיר המרכזי יבנה אוטומטית בהתאם לתבנית שתבחר</p>
-      </header>
+    <div
+      dir="rtl"
+      style={{
+        minHeight: '100dvh',
+        background: 'linear-gradient(180deg, #eef2f7 0%, #e2e8f0 100%)',
+        padding: '0.9rem 0.9rem 6.5rem',
+      }}
+    >
+      <div style={{ maxWidth: '960px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {/* High-Contrast Midnight Indigo Hero Header */}
+        <header
+          style={{
+            background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)',
+            borderRadius: '22px',
+            padding: '1.25rem 1.35rem',
+            color: '#ffffff',
+            boxShadow: '0 14px 34px rgba(15, 23, 42, 0.22)',
+            position: 'relative',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              background: 'rgba(56, 189, 248, 0.18)',
+              border: '1px solid rgba(56, 189, 248, 0.45)',
+              color: '#7dd3fc',
+              padding: '3px 10px',
+              borderRadius: '999px',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              marginBottom: '0.55rem',
+            }}
+          >
+            <span>✨</span>
+            <span>הקמת מרחב חדש ב-10 שניות</span>
+          </div>
+          <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 900, color: '#ffffff', lineHeight: 1.2 }}>
+            בחר תבנית למרחב החדש
+          </h1>
+          <p style={{ margin: '0.35rem 0 0', fontSize: '0.86rem', color: '#cbd5e1', lineHeight: 1.45, maxWidth: '460px' }}>
+            כל תבנית מכינה מראש את הכלים והתיקיות המדויקים לצורך שלך — לחץ על תבנית כדי להתחיל.
+          </p>
+        </header>
 
-      <div className={styles.featuresGrid} style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '0.9rem' }}>
-        {TEMPLATES.map((template: any) => {
-          const isHighlighted = highlightedId === template.id;
-          const isDimmed = highlightedId && !isHighlighted;
-          const isToolsOpen = Boolean(expandedToolsIds[template.id]);
-          const hasTools = template.features && template.features.length > 0;
-          return (
-            <div 
-              key={template.id} 
-              id={`template-${template.id}`}
-              className={`card ${styles.featureCard}`}
-              onClick={() => handleSelectTemplate(template.id)}
-              style={{ 
-                padding: '1.15rem', 
-                display: 'flex', 
-                flexDirection: 'column', 
-                justifyContent: 'space-between',
-                opacity: isDimmed ? 0.5 : 1,
-                transform: isHighlighted ? 'scale(1.02)' : 'scale(1)',
-                boxShadow: isHighlighted ? '0 0 0 3px var(--primary), 0 20px 40px rgba(99, 102, 241, 0.3)' : 'var(--shadow-sm)',
-                transition: 'all 0.25s ease',
-                position: 'relative',
-                borderRadius: '16px',
-                border: template.id === 'coparenting' ? '1.5px solid rgba(79, 70, 229, 0.45)' : '1px solid var(--border-light)',
-                cursor: 'pointer'
-              }}
-            >
-              {isHighlighted && (
-                <div style={{ position: 'absolute', top: '-10px', right: '1rem', background: 'var(--primary)', color: 'white', padding: '0.15rem 0.6rem', borderRadius: '10px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-                  מומלץ עבורך! 👇
-                </div>
-              )}
-              
-              <div>
-                <div className={styles.featureHeader} style={{ fontSize: '1.08rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
-                    <span className={styles.featureIcon} style={{ fontSize: '1.55rem', lineHeight: 1 }}>{template.icon}</span>
-                    <span className={styles.featureName} style={{ fontWeight: 800, fontSize: '1.02rem', lineHeight: 1.3 }}>{template.title}</span>
-                  </div>
-                  {template.badge && (
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, background: 'rgba(79, 70, 229, 0.12)', color: '#4f46e5', padding: '2px 8px', borderRadius: '999px', flexShrink: 0 }}>
-                      {template.badge}
-                    </span>
-                  )}
-                </div>
-                <p className={styles.featureDesc} style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: '1.45', margin: '0.35rem 0 0.75rem 0' }}>
-                  {template.desc}
-                </p>
-              </div>
+        {/* Crisp, Color-Coded Elevated Template Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '0.85rem' }}>
+          {TEMPLATES.map((template: any) => {
+            const isHighlighted = highlightedId === template.id;
+            const isDimmed = highlightedId && !isHighlighted;
+            const isToolsOpen = Boolean(expandedToolsIds[template.id]);
+            const hasTools = template.features && template.features.length > 0;
+            const accent = template.accent || '#4f46e5';
+            const accentSoft = template.accentSoft || '#eef2ff';
+            const gradient = template.gradient || 'linear-gradient(135deg, #4f46e5, #6366f1)';
 
-              {/* Clean, collapsed-by-default tools preview toggle (eliminates visual overload!) */}
-              <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '0.55rem', marginTop: 'auto' }}>
-                {hasTools ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setExpandedToolsIds(prev => ({ ...prev, [template.id]: !prev[template.id] }));
-                      }}
-                      style={{
-                        width: '100%',
-                        background: 'transparent',
-                        border: 'none',
-                        padding: '0.15rem 0',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        color: 'var(--text-secondary)',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <span>כלים כלולים בתבנית ({template.features.length})</span>
-                      <span style={{ fontSize: '0.72rem' }}>{isToolsOpen ? '▲' : '▼'}</span>
-                    </button>
-                    {isToolsOpen && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.45rem' }}>
-                        {template.features.map((fId: string) => {
-                          const f = AVAILABLE_FEATURES.find(feat => feat.id === fId);
-                          return f ? (
-                            <span key={fId} style={{ fontSize: '0.72rem', background: 'rgba(99, 102, 241, 0.08)', color: 'var(--text-primary)', padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border-light)', whiteSpace: 'nowrap' }}>
-                              {f.icon} {f.name}
-                            </span>
-                          ) : null;
-                        })}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
-                    כלים נבחרים עצמאית מתוך מחסן הכלים
+            return (
+              <div
+                key={template.id}
+                id={`template-${template.id}`}
+                onClick={() => handleSelectTemplate(template.id)}
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '18px',
+                  border: isHighlighted ? `2px solid ${accent}` : '1px solid #cbd5e1',
+                  borderRight: `5px solid ${accent}`,
+                  padding: '1.05rem 1.1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  opacity: isDimmed ? 0.5 : 1,
+                  transform: isHighlighted ? 'scale(1.015)' : 'scale(1)',
+                  boxShadow: isHighlighted
+                    ? `0 0 0 3px ${accent}28, 0 16px 32px rgba(15, 23, 42, 0.14)`
+                    : '0 6px 18px rgba(15, 23, 42, 0.07)',
+                  transition: 'all 0.2s ease',
+                  position: 'relative',
+                  cursor: 'pointer',
+                }}
+              >
+                {isHighlighted && (
+                  <div style={{ position: 'absolute', top: '-10px', left: '1rem', background: accent, color: '#ffffff', padding: '2px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 900, boxShadow: '0 4px 10px rgba(0,0,0,0.18)' }}>
+                    מומלץ עבורך! 👇
                   </div>
                 )}
+
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.8rem' }}>
+                  {/* Vibrant Gradient Squircle Icon Tile */}
+                  <div
+                    style={{
+                      width: '48px',
+                      height: '48px',
+                      borderRadius: '14px',
+                      background: gradient,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '1.55rem',
+                      flexShrink: 0,
+                      boxShadow: `0 6px 14px ${accent}38`,
+                    }}
+                  >
+                    {template.icon}
+                  </div>
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                      <span style={{ fontWeight: 900, fontSize: '1.02rem', color: '#0f172a', lineHeight: 1.25 }}>
+                        {template.title}
+                      </span>
+                      {template.badge && (
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 900,
+                            background: accentSoft,
+                            color: accent,
+                            border: `1px solid ${accent}40`,
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            flexShrink: 0,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {template.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ fontSize: '0.83rem', color: '#475569', lineHeight: 1.48, margin: '0.32rem 0 0' }}>
+                      {template.desc}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Bottom Action Bar: Collapsible Tools Peek + Clear Colored CTA Pill */}
+                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    {hasTools ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedToolsIds(prev => ({ ...prev, [template.id]: !prev[template.id] }));
+                        }}
+                        style={{
+                          background: '#f1f5f9',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '999px',
+                          padding: '0.26rem 0.68rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          color: '#334155',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <span>כלים כלולים ({template.features.length})</span>
+                        <span style={{ fontSize: '0.66rem' }}>{isToolsOpen ? '▲' : '▼'}</span>
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: 700 }}>
+                        בחירה חופשית של כלים
+                      </span>
+                    )}
+
+                    <span
+                      style={{
+                        background: accentSoft,
+                        color: accent,
+                        border: `1px solid ${accent}38`,
+                        borderRadius: '999px',
+                        padding: '0.28rem 0.78rem',
+                        fontSize: '0.76rem',
+                        fontWeight: 900,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      בחר ←
+                    </span>
+                  </div>
+
+                  {isToolsOpen && hasTools && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.15rem' }}>
+                      {template.features.map((fId: string) => {
+                        const f = AVAILABLE_FEATURES.find(feat => feat.id === fId);
+                        return f ? (
+                          <span
+                            key={fId}
+                            style={{
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              background: accentSoft,
+                              color: '#1e293b',
+                              padding: '3px 8px',
+                              borderRadius: '8px',
+                              border: `1px solid ${accent}30`,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {f.icon} {f.name}
+                          </span>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );
