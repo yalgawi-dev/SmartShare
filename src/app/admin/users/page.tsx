@@ -26,6 +26,35 @@ function formatDurationHe(totalSeconds?: number): string {
   return `${minutes || 1} דק'`;
 }
 
+/** DRY Single Source of Truth: resolves a registered user's real display name in Admin Panel (never shows misleading 'אורח'). */
+function resolveAdminUserDisplayName(u: any, spacesList: any[]): { name: string; isPendingProfileName: boolean } {
+  const isGenericGuest = (val?: string) => {
+    const t = (val || '').trim();
+    return !t || t === 'אורח' || t === 'אורח אנונימי' || t === 'אורח ללא הזדהות';
+  };
+  if (!isGenericGuest(u?.realName)) {
+    return { name: u.realName.trim(), isPendingProfileName: false };
+  }
+  if (!isGenericGuest(u?.nickname)) {
+    return { name: u.nickname.trim(), isPendingProfileName: true };
+  }
+  // Match by userId or normalized last-9 phone digits across space members (e.g. "טלי כאכון")
+  const normPhone = (p?: string) => (p || '').replace(/\D/g, '').slice(-9);
+  const userPhone9 = normPhone(u?.phone);
+  for (const sp of spacesList || []) {
+    for (const m of sp?.members || []) {
+      const idMatch = m?.userId && u?.id && m.userId === u.id;
+      const phoneMatch = userPhone9.length >= 7 && normPhone(m?.phone) === userPhone9;
+      if ((idMatch || phoneMatch) && !isGenericGuest(m?.name)) {
+        return { name: m.name.trim(), isPendingProfileName: true };
+      }
+    }
+  }
+  if (u?.phone) return { name: u.phone, isPendingProfileName: true };
+  if (u?.email) return { name: u.email.split('@')[0], isPendingProfileName: true };
+  return { name: 'משתמש ללא שם', isPendingProfileName: true };
+}
+
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { formatTokenCostIls } from '@/components/common/AssistantEngine/assistantTokenTelemetry';
@@ -387,6 +416,9 @@ export default function AdminUsersPage() {
           }}
         >
           {/* User Name & Badges */}
+          {(() => {
+            const resolved = resolveAdminUserDisplayName(u, spaces);
+            return (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flex: 1 }}>
             <span style={{ 
               fontWeight: 800, 
@@ -396,8 +428,22 @@ export default function AdminUsersPage() {
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap'
             }}>
-              {u.realName || 'אורח'}
+              {resolved.name}
             </span>
+            {resolved.isPendingProfileName && (
+              <span title="המשתמש טרם השלים שם בפרופיל האישי" style={{
+                background: '#f1f5f9',
+                color: '#64748b',
+                border: '1px solid #cbd5e1',
+                padding: '1px 5px',
+                borderRadius: '5px',
+                fontSize: '0.62rem',
+                fontWeight: 700,
+                flexShrink: 0
+              }}>
+                ללא שם בפרופיל
+              </span>
+            )}
             {u.isAdmin && <span title="מנהל מערכת">👑</span>}
             {u.hasCustomQuota && (
               <span title="בעל מכסה אישית מוגנת (חריג / VIP)" style={{
@@ -428,6 +474,8 @@ export default function AdminUsersPage() {
               </span>
             )}
           </div>
+            );
+          })()}
 
           {/* Right info: status dot, last active & expand arrow */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
@@ -1450,7 +1498,7 @@ export default function AdminUsersPage() {
                           </div>
                           <div>
                             <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <span>{u.realName || 'אורח'}</span>
+                              <span>{resolveAdminUserDisplayName(u, spaces).name}</span>
                               {u.isAdmin && <span style={{ fontSize: '0.65rem', background: '#dbeafe', color: '#1e40af', padding: '1px 5px', borderRadius: '4px' }}>Admin</span>}
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
@@ -3942,7 +3990,7 @@ export default function AdminUsersPage() {
                       </div>
                       <div>
                         <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <span>{u.realName || 'אורח'}</span>
+                          <span>{resolveAdminUserDisplayName(u, spaces).name}</span>
                           {u.isAdmin && <span style={{ fontSize: '0.65rem', background: '#dbeafe', color: '#1e40af', padding: '1px 5px', borderRadius: '4px' }}>Admin</span>}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
