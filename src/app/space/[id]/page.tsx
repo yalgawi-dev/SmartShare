@@ -12,6 +12,7 @@ import { getFeatureById, AVAILABLE_FEATURES, FeatureId } from '../../data/featur
 import { DocumentsWidget } from '../../../components/widgets/Vault/DocumentsWidget';
 import { FileShareWidget } from '../../../components/widgets/FileShare/FileShareWidget';
 import { SmartCalendarWidget } from '../../../components/widgets/Calendar/SmartCalendarWidget';
+import { CoParentingHub } from '../../../components/widgets/CoParenting/CoParentingHub';
 import { IncomeWidget } from '../../../components/widgets/Income/IncomeWidget';
 import FinanceWidget from '../../../components/widgets/FinanceWidget';
 import AlbumWidget from '../../../components/widgets/AlbumWidget';
@@ -612,6 +613,19 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const hasVault = spaceFeatures.includes('vault');
   const hasFileShare = spaceFeatures.includes('fileshare');
   const hasSmartCalendar = spaceFeatures.includes('smart_calendar');
+  const isCoParentingSpace = (space as any)?.templateId === 'coparenting';
+  const coParentingLandingInitRef = useRef<string | null>(null);
+
+  // Land directly on the Custody Calendar when opening a Co-Parenting template space (unless ?tab= was explicitly specified)
+  useEffect(() => {
+    if (isCoParentingSpace && hasSmartCalendar && coParentingLandingInitRef.current !== space.id) {
+      coParentingLandingInitRef.current = space.id;
+      const urlTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+      if (!urlTab && financeTab === 'summary') {
+        setFinanceTab('smart_calendar', { replace: true });
+      }
+    }
+  }, [isCoParentingSpace, hasSmartCalendar, space.id, financeTab, setFinanceTab]);
 
   // If space does not have finance, automatically switch active tab to shelves, fileshare, smart_calendar, or income without polluting back stack
   useEffect(() => {
@@ -1558,6 +1572,17 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
                </div>
              );
           })}
+
+          {/* Flagship Co-Parenting Landing Hub (strictly for `coparenting` template spaces) */}
+          {isCoParentingSpace && (
+            <CoParentingHub
+              space={space}
+              activePartnersCount={activePartnersCount}
+              activeTab={financeTab}
+              onSelectTab={(tab) => setFinanceTab(tab as any)}
+              onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
+            />
+          )}
 
           {/* Finance is always at the top if active (hidden when on Vault, Sharing Wall, SmartCalendar, or Income screen) */}
           <div style={{ display: hasFinance && financeTab !== 'documents' && financeTab !== 'shelves' && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' ? 'block' : 'none' }}>

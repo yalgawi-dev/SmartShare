@@ -1,0 +1,483 @@
+'use client';
+
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CalendarChild, CustodyPresetId, SmartCalendarConfig } from '@/types/calendar';
+import { buildCustodyPreset } from '@/utils/calendarCustodyEngine';
+
+const CUSTODY_PRESETS: Array<{ id: CustodyPresetId; label: string; desc: string }> = [
+  { id: 'primary_midweek_alt_wknd', label: 'אמצע שבוע + שבת לסירוגין', desc: 'משמורת ראשית + ימים קבועים באמצע השבוע ושבתות לסירוגין' },
+  { id: 'equal_2_2_3', label: 'שוויוני 2-2-3', desc: 'חלוקה שווה 50/50 עם סופ״ש לסירוגין' },
+  { id: 'equal_2_2_5_5', label: 'שוויוני 2-2-5-5', desc: 'ימים קבועים באמצע השבוע (א-ב / ג-ד) + סופ״ש לסירוגין' },
+  { id: 'equal_alt_weeks', label: 'שבוע / שבוע', desc: 'החלפה מלאה אחת לשבוע' },
+  { id: 'primary_alt_wknd', label: 'שבתות לסירוגין בלבד', desc: 'ימי חול אצל הורה א׳ וסופי שבוע לסירוגין' },
+];
+
+interface CoParentingSettingsModalProps {
+  spaceTitle: string;
+  config: SmartCalendarConfig;
+  activePartnersCount: number;
+  onClose: () => void;
+  onSaveConfig: (next: SmartCalendarConfig) => Promise<void>;
+  onSelectChild: (child: CalendarChild | null) => void;
+  onOpenChildVaultFolder: (child: CalendarChild) => void;
+  onOpenPartnersModal: () => void;
+  onOpenVaultTab: () => void;
+}
+
+/**
+ * Standalone Co-Parenting & Family Settings Hub — strictly decoupled from the daily Calendar screen (Rule 16).
+ * Organized into 3 clear tabs: Children Profiles, Custody & Schedule, and Shared Expenses & Agreements.
+ */
+export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> = ({
+  spaceTitle,
+  config,
+  activePartnersCount,
+  onClose,
+  onSaveConfig,
+  onSelectChild,
+  onOpenChildVaultFolder,
+  onOpenPartnersModal,
+  onOpenVaultTab,
+}) => {
+  const [activeTab, setActiveTab] = useState<'children' | 'custody' | 'agreements'>('children');
+  const [parentAName, setParentAName] = useState(config.parents.parent_a.name || 'הורה א׳');
+  const [parentBName, setParentBName] = useState(config.parents.parent_b.name || 'הורה ב׳');
+  const [selectedPreset, setSelectedPreset] = useState<CustodyPresetId>(config.custodyPattern.preset || 'primary_midweek_alt_wknd');
+  const [handoverTime, setHandoverTime] = useState(config.custodyPattern.handoverTime || '16:00');
+  const [isSoloMode, setIsSoloMode] = useState<boolean>(Boolean(config.isSoloMode));
+  const [savingCustody, setSavingCustody] = useState(false);
+
+  const pA = config.parents.parent_a;
+  const pB = config.parents.parent_b;
+
+  const handleSaveCustodySettings = async () => {
+    setSavingCustody(true);
+    try {
+      const nextPattern =
+        selectedPreset !== config.custodyPattern.preset
+          ? { ...buildCustodyPreset(selectedPreset, config.custodyPattern.weekendAnchorDate), handoverTime }
+          : { ...config.custodyPattern, handoverTime };
+      await onSaveConfig({
+        ...config,
+        mode: 'parenting',
+        isSoloMode,
+        parents: {
+          parent_a: { ...config.parents.parent_a, name: parentAName.trim() || 'הורה א׳' },
+          parent_b: { ...config.parents.parent_b, name: parentBName.trim() || 'הורה ב׳' },
+        },
+        custodyPattern: nextPattern,
+      });
+    } finally {
+      setSavingCustody(false);
+    }
+  };
+
+  const content = (
+    <div
+      dir="rtl"
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 999990,
+        background: 'rgba(15, 23, 42, 0.58)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '0.75rem',
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%',
+          maxWidth: '540px',
+          maxHeight: '88dvh',
+          background: '#f8fafc',
+          borderRadius: '24px',
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          boxShadow: '0 24px 64px rgba(15, 23, 42, 0.34)',
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            background: '#ffffff',
+            borderBottom: '1px solid #e2e8f0',
+            padding: '1rem 1.15rem',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.5rem',
+          }}
+        >
+          <div>
+            <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 900, color: '#0f172a' }}>
+              ⚙️ הגדרות משפחה והורות משותפת
+            </h2>
+            <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px' }}>
+              {spaceTitle} • ניהול עצמאי ומסודר מחוץ ליומן
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '50%',
+              border: 'none',
+              background: '#f1f5f9',
+              color: '#334155',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* 3 Clean Tabs */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '0.35rem',
+            padding: '0.65rem 0.9rem',
+            background: '#ffffff',
+            borderBottom: '1px solid #e2e8f0',
+          }}
+        >
+          {[
+            { id: 'children', label: `👧 הילדים (${config.children.length})` },
+            { id: 'custody', label: '🗓️ זמני שהות' },
+            { id: 'agreements', label: '⚖️ הוצאות והסכמים' },
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as any)}
+                style={{
+                  padding: '0.52rem 0.35rem',
+                  borderRadius: '12px',
+                  border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                  background: active ? '#eef2ff' : '#f8fafc',
+                  color: active ? '#3730a3' : '#475569',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Body */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+          {activeTab === 'children' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155' }}>
+                  כרטיסי ילדים (תמונה, ת.ז., טלפון ותיקיית מסמכים)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSelectChild(null)}
+                  style={{
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #4f46e5, #6366f1)',
+                    color: '#fff',
+                    borderRadius: '10px',
+                    padding: '0.42rem 0.78rem',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  ➕ הוסף ילד/ה
+                </button>
+              </div>
+
+              {config.children.length === 0 ? (
+                <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: '16px', padding: '1.5rem', textAlign: 'center', color: '#64748b' }}>
+                  <div style={{ fontSize: '2rem', marginBottom: '0.4rem' }}>👨‍👩‍👧‍👦</div>
+                  <div style={{ fontWeight: 800, color: '#0f172a', marginBottom: '0.25rem' }}>עדיין לא הוגדרו ילדים</div>
+                  <div style={{ fontSize: '0.8rem', lineHeight: 1.5 }}>
+                    הוסף כרטיס לכל ילד עם תמונה, ת.ז., טלפון ומידע רפואי — ותיקיית מסמכים אישית תיפתח עבורו אוטומטית ב-Vault.
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  {config.children.map((child) => (
+                    <div
+                      key={child.id}
+                      style={{
+                        background: '#ffffff',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '16px',
+                        padding: '0.75rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.65rem',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectChild(child)}
+                        style={{
+                          flex: 1,
+                          border: 'none',
+                          background: 'transparent',
+                          padding: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.65rem',
+                          textAlign: 'right',
+                          cursor: 'pointer',
+                          minWidth: 0,
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            border: `2px solid ${child.color}`,
+                            overflow: 'hidden',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: `${child.color}15`,
+                            fontSize: '1.3rem',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {child.avatarUrl ? (
+                            <img src={child.avatarUrl} alt={child.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          ) : (
+                            child.emoji || '👧'
+                          )}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>{child.name}</div>
+                          <div style={{ fontSize: '0.74rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {[
+                              child.idNumber ? `ת.ז. ${child.idNumber}` : null,
+                              child.phone ? `📱 ${child.phone}` : null,
+                              child.schoolName ? `🏫 ${child.schoolName}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' • ') || 'לחץ להשלמת פרטים'}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenChildVaultFolder(child);
+                          onClose();
+                        }}
+                        title={`פתח תיקיית מסמכים של ${child.name}`}
+                        style={{
+                          border: '1px solid #c7d2fe',
+                          background: '#eef2ff',
+                          color: '#3730a3',
+                          borderRadius: '10px',
+                          padding: '0.4rem 0.65rem',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        📁 מסמכים
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {activeTab === 'custody' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>👥 שמות ההורים ביומן</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: pA.color, marginBottom: '0.2rem' }}>● הורה א׳</label>
+                    <input
+                      type="text"
+                      value={parentAName}
+                      onChange={(e) => setParentAName(e.target.value)}
+                      style={{ width: '100%', padding: '0.52rem 0.65rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.86rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: pB.color, marginBottom: '0.2rem' }}>● הורה ב׳</label>
+                    <input
+                      type="text"
+                      value={parentBName}
+                      onChange={(e) => setParentBName(e.target.value)}
+                      style={{ width: '100%', padding: '0.52rem 0.65rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.86rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem', marginTop: '0.15rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#475569', marginBottom: '0.2rem' }}>⏰ שעת חילוף</label>
+                    <input
+                      type="time"
+                      value={handoverTime}
+                      onChange={(e) => setHandoverTime(e.target.value)}
+                      style={{ width: '100%', padding: '0.5rem 0.65rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.86rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#475569', marginBottom: '0.2rem' }}>🔒 מצב עבודה</label>
+                    <button
+                      type="button"
+                      onClick={() => setIsSoloMode((v) => !v)}
+                      style={{
+                        width: '100%',
+                        padding: '0.52rem 0.6rem',
+                        borderRadius: '10px',
+                        border: isSoloMode ? '1.5px solid #64748b' : '1.5px solid #4f46e5',
+                        background: isSoloMode ? '#f1f5f9' : '#eef2ff',
+                        color: isSoloMode ? '#334155' : '#3730a3',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isSoloMode ? '🔒 אישי שקט' : `🤝 משותף (${activePartnersCount > 0 ? 'מחובר' : 'מוכן'})`}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a', marginBottom: '0.15rem' }}>🗓️ דפוס זמני שהות</div>
+                {CUSTODY_PRESETS.map((pr) => {
+                  const active = selectedPreset === pr.id;
+                  return (
+                    <button
+                      key={pr.id}
+                      type="button"
+                      onClick={() => setSelectedPreset(pr.id)}
+                      style={{
+                        textAlign: 'right',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '12px',
+                        border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                        background: active ? '#eef2ff' : '#f8fafc',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.84rem', fontWeight: 800, color: active ? '#3730a3' : '#0f172a' }}>{pr.label}</div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>{pr.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                disabled={savingCustody}
+                onClick={handleSaveCustodySettings}
+                style={{
+                  width: '100%',
+                  padding: '0.82rem',
+                  borderRadius: '14px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.92rem',
+                  cursor: savingCustody ? 'wait' : 'pointer',
+                }}
+              >
+                {savingCustody ? 'שומר...' : '💾 שמור הגדרות משמורת'}
+              </button>
+            </div>
+          )}
+
+          {activeTab === 'agreements' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>🤝 ההורה השני וחלוקת הוצאות חריגות</div>
+                <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
+                  הגדר את אחוזי החלוקה בהוצאות משותפות (חוגים, רפואה, קייטנות — למשל 50/50 או מותאם) או הזמן את ההורה השני למרחב.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPartnersModal();
+                  }}
+                  style={{
+                    padding: '0.65rem 0.9rem',
+                    borderRadius: '12px',
+                    border: '1px solid #c7d2fe',
+                    background: '#eef2ff',
+                    color: '#3730a3',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🤝 ניהול שותפים ואחוזי השתתפות
+                </button>
+              </div>
+
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <div style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>⚖️ הסכמים, פסקי דין ומסמכי ילדים</div>
+                <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
+                  שמור בצורה מסודרת את הסכם הגירושים, פסק דין מזונות, דרכונים ואישורים רפואיים של הילדים.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenVaultTab();
+                  }}
+                  style={{
+                    padding: '0.65rem 0.9rem',
+                    borderRadius: '12px',
+                    border: '1px solid #a7f3d0',
+                    background: '#ecfdf5',
+                    color: '#065f46',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  📁 פתח את מחסן המסמכים והסכמים
+                </button>
+              </div>
+
+              <div style={{ fontSize: '0.72rem', color: '#64748b', background: '#f1f5f9', padding: '0.6rem 0.75rem', borderRadius: '10px', lineHeight: 1.45 }}>
+                ⚖️ <strong>הבהרה:</strong> כלי ההורות המשותפת נועדו לארגון, שקיפות ותיעוד אישי בלבד ואינם מהווים ייעוץ משפטי או תחליף להחלטה שיפוטית.
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(content, document.body);
+};

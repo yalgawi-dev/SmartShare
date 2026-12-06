@@ -24,8 +24,20 @@ export interface CalendarChild {
   birthDate?: string; // YYYY-MM-DD
   color: string;
   emoji?: string;
-  phone?: string; // For kid-friendly WhatsApp / SMS daily transparency updates
+  avatarUrl?: string; // Native Blob Firebase Storage URL (Zero Base64)
+  idNumber?: string; // ת.ז. (strictly protected by Space memberIds firestore.rules)
+  phone?: string; // For 1-tap call / WhatsApp / kid-friendly daily updates
   notifyEnabled?: boolean;
+  hmo?: string; // קופת חולים
+  doctorName?: string;
+  doctorPhone?: string;
+  allergies?: string; // אלרגיות / רגישויות / תרופות
+  schoolName?: string; // גן / בית ספר
+  teacherContact?: string; // מורה / גננת + טלפון
+  clothingSize?: string; // מידת בגדים
+  shoeSize?: string; // מידת נעליים
+  notes?: string;
+  vaultFolderId?: string; // Auto-linked Vault folder under 'מסמכי ילדים' shelf
 }
 
 export type CustodyPresetId =
