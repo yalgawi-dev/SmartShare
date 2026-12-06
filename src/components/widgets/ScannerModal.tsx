@@ -12,6 +12,11 @@ import type { TrayItem } from './SortableTray';
 import VersionBadge from '@/components/common/VersionBadge';
 import { APP_VERSION } from '@/constants/version';
 
+// Feature flag: Auto-crop engine (`✨ אוטו`) is temporarily disabled so new users
+// always see and confirm the 4 document boundary corners manually.
+// Flip to `true` in the future once users are familiar with the scanner flow.
+const ENABLE_AUTO_CROP_ENGINE = false;
+
 
 
 interface ScannedPage {
@@ -97,6 +102,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
   
   const [cvLoaded, setCvLoaded] = useState(false);
   const [isAutoEngine, setIsAutoEngine] = useState<boolean>(() => {
+    if (!ENABLE_AUTO_CROP_ENGINE) return false;
     try {
       const saved = localStorage.getItem('smartshare_scanner_auto_engine');
       return saved !== null ? saved === 'true' : true; // Default: Auto
@@ -104,11 +110,14 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       return true;
     }
   });
+  const [pendingImportQueue, setPendingImportQueue] = useState<{ id: string; url: string }[]>([]);
+  const [importBatchTotal, setImportBatchTotal] = useState<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<'receipt' | 'document' | 'image' | 'advanced'>(defaultCategory);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [step, setStep] = useState<'scanning' | 'cropping' | 'review'>(() => {
     if (initialStep) return initialStep;
     if (initialPages && initialPages.length > 0) {
+      if (!ENABLE_AUTO_CROP_ENGINE) return 'cropping';
       try {
         const saved = localStorage.getItem('smartshare_scanner_auto_engine');
         const auto = saved !== null ? saved === 'true' : true;
@@ -601,14 +610,18 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
     }
     if (urls.length === 0) return;
 
-    const startNum = scannedPages.length + 2;
     const ids = urls.map(() => generateDocId());
     setTrayOrder(prev => [...prev, ...ids]); // keep tray order identical to file order
     setActiveDocId(ids[0]);
-    processImportUrl(urls[0], ids[0]);
     if (urls.length > 1) {
-      await commitImportsRaw(urls.slice(1).map((url, i) => ({ id: ids[i + 1], url })), startNum);
+      // Queue remaining images so EVERY imported image goes through boundary marking (`cropping`) sequentially!
+      setPendingImportQueue(urls.slice(1).map((url, i) => ({ id: ids[i + 1], url })));
+      setImportBatchTotal(urls.length);
+    } else {
+      setPendingImportQueue([]);
+      setImportBatchTotal(0);
     }
+    processImportUrl(urls[0], ids[0]);
   };
 
 
@@ -743,7 +756,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
   }, [rawSnapshot]);
 
   // 5. Apply Perspective Crop
-  const performCrop = async (snapshot: string, pts: Point[], targetProfile?: any) => {
+  const performCrop = async (snapshot: string, pts: Point[], targetProfile?: any): Promise<{ filteredUrl: string; resultingProfile: string } | null> => {
     try {
       const activeProfile = targetProfile || 'smart_plus';
       
@@ -759,10 +772,41 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       if (results.detectedType) {
         setDetectedType(results.detectedType as 'text_bw' | 'text_color' | 'photo' | 'mixed');
       }
+      return { filteredUrl: results.filtered, resultingProfile };
     } catch (err: any) {
       console.error("Crop failed:", err);
-      alert("Error in crop: " + (err?.message || err));
+      return null;
     }
+  };
+
+  /** DRY helper: commits current cropped/skipped page and advances to the next queued import image, or finishes to review. */
+  const advanceImportQueueOrReview = (finalUrl: string, finalMode: string, rawUrl: string, pts: Point[]) => {
+    if (pendingImportQueue.length > 0) {
+      const committedPage: ScannedPage = {
+        id: activeDocId,
+        imageUrl: finalUrl,
+        rawImageUrl: rawUrl,
+        cropPoints: [...pts],
+        mode: finalMode as any,
+        filterCache: { original: rawUrl, [finalMode]: finalUrl },
+        pageNum: scannedPages.length + 1,
+        source: activeSource
+      };
+      setScannedPages(prev => (prev.some(p => p.id === activeDocId) ? prev : [...prev, committedPage]));
+
+      const [nextItem, ...restQueue] = pendingImportQueue;
+      setPendingImportQueue(restQueue);
+      setImageCache({});
+      setTimingCache({});
+      setMode('smart_plus');
+      setRawSnapshot(null);
+      setActiveDocId(nextItem.id);
+      processImportUrl(nextItem.url, nextItem.id);
+      return;
+    }
+
+    setImportBatchTotal(0);
+    setStep('review');
   };
 
   
@@ -774,7 +818,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       setIsProcessing(false);
       setImageCache(prev => ({ ...prev, 'original': rawSnapshot }));
       setMode('original');
-      setStep('review');
+      advanceImportQueueOrReview(rawSnapshot, 'original', rawSnapshot, cropPoints);
     }, 50);
   };
 
@@ -787,13 +831,18 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       const t_async = performance.now();
       const asyncWaitMs = Math.round(t_async - t_click);
       const targetMode = (mode === 'original' || !mode) ? 'smart_plus' : mode;
-      await performCrop(rawSnapshot, cropPoints, targetMode);
+      const cropRes = await performCrop(rawSnapshot, cropPoints, targetMode);
       const t_crop_done = performance.now();
       const cropFnMs = Math.round(t_crop_done - t_async);
       const totalUiMs = Math.round(t_crop_done - t_click);
       setCropEndToEndTiming({ totalUiMs, asyncWaitMs, cropFnMs });
       setIsProcessing(false);
-      setStep('review');
+      advanceImportQueueOrReview(
+        cropRes?.filteredUrl || rawSnapshot,
+        cropRes?.resultingProfile || targetMode,
+        rawSnapshot,
+        cropPoints
+      );
     }, 20);
   };
 
@@ -968,6 +1017,12 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
   };
 
   const handleRetake = () => {
+    if (pendingImportQueue.length > 0) {
+      const dropIds = new Set([activeDocId, ...pendingImportQueue.map(q => q.id)]);
+      setTrayOrder(prev => prev.filter(id => !dropIds.has(id)));
+      setPendingImportQueue([]);
+      setImportBatchTotal(0);
+    }
     setActiveDocId(generateDocId());
     setStep('scanning');
     setRawSnapshot(null);
@@ -1282,7 +1337,8 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
 
         {/* Left side in RTL (left corner of screen): Toggle Engine & Flash */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.35rem' }}>
-          {/* Toggle Auto/Manual Crop Engine */}
+          {/* Toggle Auto/Manual Crop Engine (gated behind ENABLE_AUTO_CROP_ENGINE) */}
+          {ENABLE_AUTO_CROP_ENGINE && (
           <button
             onClick={() => {
               const nextVal = !isAutoEngine;
@@ -1344,6 +1400,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
             <span>{isAutoEngine ? '✨' : '✂️'}</span>
             <span>{isAutoEngine ? 'אוטו' : 'ידני'}</span>
           </button>
+          )}
 
           {step === 'scanning' && stream && (
             <button
@@ -1511,16 +1568,44 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
         )}
 
         {step === 'cropping' && rawSnapshot && (
-          <TransformWrapper initialScale={1} minScale={1} maxScale={4} centerOnInit panning={{ excluded: ['no-pan'] }}>
-             <TransformComponent wrapperStyle={{ width: '100%', height: '100%', flex: 1, minHeight: '300px' }} contentStyle={{ width: '100%', height: '100%' }}>
-                <ManualCropper 
-                  key={rawSnapshot}
-                  imageUrl={rawSnapshot} 
-                  initialPoints={cropPoints} 
-                  onChange={setCropPoints} 
-                />
-             </TransformComponent>
-          </TransformWrapper>
+          <div style={{ position: 'relative', width: '100%', height: '100%', flex: 1, minHeight: '300px', display: 'flex', flexDirection: 'column' }}>
+            {importBatchTotal > 1 && (
+              <div style={{
+                position: 'absolute',
+                top: '0.6rem',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 25,
+                background: 'rgba(15, 23, 42, 0.88)',
+                border: '1px solid rgba(56, 189, 248, 0.55)',
+                color: '#f8fafc',
+                padding: '0.32rem 0.85rem',
+                borderRadius: '999px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.45)',
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                backdropFilter: 'blur(6px)'
+              }}>
+                <span>✂️</span>
+                <span>סימון גבולות — תמונה {Math.min(importBatchTotal, importBatchTotal - pendingImportQueue.length)} מתוך {importBatchTotal}</span>
+              </div>
+            )}
+            <TransformWrapper initialScale={1} minScale={1} maxScale={4} centerOnInit panning={{ excluded: ['no-pan'] }}>
+               <TransformComponent wrapperStyle={{ width: '100%', height: '100%', flex: 1, minHeight: '300px' }} contentStyle={{ width: '100%', height: '100%' }}>
+                  <ManualCropper 
+                    key={rawSnapshot}
+                    imageUrl={rawSnapshot} 
+                    initialPoints={cropPoints} 
+                    onChange={setCropPoints} 
+                  />
+               </TransformComponent>
+            </TransformWrapper>
+          </div>
         )}
 
         {step === 'review' && (
@@ -1879,7 +1964,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
               style={{ background: 'var(--primary)', color: 'white', border: 'none', padding: '0.6rem 0.2rem', borderRadius: '12px', fontWeight: 'bold', cursor: isProcessing ? 'not-allowed' : 'pointer', opacity: isProcessing ? 0.7 : 1, fontSize: '0.82rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem', whiteSpace: 'nowrap' }}
             >
               <span>✨</span>
-              <span>{isProcessing ? 'מעבד...' : 'אשר חיתוך'}</span>
+              <span>{isProcessing ? 'מעבד...' : (pendingImportQueue.length > 0 ? `אשר והבא (${pendingImportQueue.length})` : 'אשר חיתוך')}</span>
             </button>
           </div>
         )}
