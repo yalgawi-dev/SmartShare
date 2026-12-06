@@ -1409,25 +1409,35 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
                 else if (flashMode === 'on') setFlashMode('off');
                 else setFlashMode('auto');
               }}
+              aria-label={`פלאש: ${flashMode === 'auto' ? 'אוטומטי' : flashMode === 'on' ? 'פועל' : 'כבוי'}`}
               title={`פלאש: ${flashMode === 'auto' ? 'אוטומטי' : flashMode === 'on' ? 'פועל' : 'כבוי'}`}
               style={{
                 background: flashMode === 'auto' ? 'rgba(59, 130, 246, 0.25)' : flashMode === 'on' ? 'rgba(234, 179, 8, 0.3)' : 'rgba(255, 255, 255, 0.1)',
-                color: flashMode === 'auto' ? '#60a5fa' : flashMode === 'on' ? '#fde047' : '#94a3b8',
-                border: flashMode === 'auto' ? '1px solid #3b82f6' : flashMode === 'on' ? '1px solid #eab308' : '1px solid rgba(255,255,255,0.2)',
-                padding: '0.25rem 0.45rem',
+                color: flashMode === 'auto' ? '#60a5fa' : flashMode === 'on' ? '#fde047' : '#cbd5e1',
+                border: flashMode === 'auto' ? '1px solid #3b82f6' : flashMode === 'on' ? '1px solid #eab308' : '1px solid rgba(255,255,255,0.22)',
+                padding: '0.28rem 0.5rem',
                 borderRadius: '14px',
                 fontSize: '0.78rem',
                 fontWeight: 800,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.15rem',
+                gap: '0.18rem',
                 transition: 'all 0.2s ease',
                 whiteSpace: 'nowrap'
               }}
             >
-              <span>{flashMode === 'on' ? '💡' : flashMode === 'auto' ? '⚡' : '🚫'}</span>
-              <span style={{ fontSize: '0.65rem' }}>{flashMode === 'auto' ? 'A' : ''}</span>
+              {flashMode === 'off' ? (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M13 2L4.5 13.5H12L11 22L19.5 10.5H12L13 2Z" stroke="#94a3b8" fill="rgba(148,163,184,0.22)" />
+                  <line x1="3" y1="3" x2="21" y2="21" stroke="#ef4444" strokeWidth="2.6" />
+                </svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M13 2L4.5 13.5H12L11 22L19.5 10.5H12L13 2Z" />
+                </svg>
+              )}
+              {flashMode === 'auto' && <span style={{ fontSize: '0.68rem', lineHeight: 1 }}>A</span>}
             </button>
           )}
           {!cvLoaded && step === 'scanning' && scannerMode === 'camera' && <span style={{fontSize: '0.72rem', color: '#94a3b8'}}>טוען...</span>}
@@ -1806,7 +1816,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
                  <>
                    {lenses.map((lens, idx) => {
                      const isSelected = activeLensId === lens.deviceId || (!activeLensId && idx === 0);
-                     const isBest = idx === 0 || lens.isRecommended;
+                     const isBest = lens.isRecommended;
                      // Display friendly short label: 0.5x, 1x, 2x or camera number
                      const shortLabel = lens.label.toLowerCase().includes('wide') && !lens.label.toLowerCase().includes('ultra') ? '1x' :
                                         lens.label.toLowerCase().includes('ultra') ? '0.5x' :
@@ -1830,7 +1840,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
                            alignItems: 'center',
                            gap: '0.25rem'
                          }}
-                         title={isBest ? `${lens.label} (העדשה המומלצת ביותר - חדות מקסימלית)` : lens.label}
+                         title={isBest ? `${lens.label} (${lens.hasFlash ? 'עדשה ראשית עם פלאש — מומלצת' : 'העדשה המומלצת ביותר - חדות מקסימלית'})` : lens.label}
                        >
                          {isBest && <span style={{ color: isSelected ? '#b45309' : '#fde047', fontSize: '0.75rem' }}>★</span>}
                          <span>{shortLabel}</span>

@@ -7,15 +7,39 @@ export interface CameraLens {
   kind: MediaDeviceKind;
   maxResolutionScore: number; // estimated quality score based on width/height capabilities
   isRecommended: boolean;
+  hasFlash?: boolean;
 }
 
 export type FlashMode = 'auto' | 'on' | 'off';
 
+/** Pure helper: inspects a video MediaStreamTrack for hardware flash/torch capability. */
+function trackSupportsTorch(track?: MediaStreamTrack | null): boolean {
+  if (!track || typeof track.getCapabilities !== 'function') return false;
+  try {
+    const caps = track.getCapabilities() as any;
+    if (!caps) return false;
+    if (caps.torch === true) return true;
+    if (Array.isArray(caps.fillLightMode) && (caps.fillLightMode.includes('flash') || caps.fillLightMode.includes('auto'))) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boolean) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const activeStreamRef = useRef<MediaStream | null>(null);
+  const runningDeviceIdRef = useRef<string | null>(null);
+  const userSelectedLensRef = useRef<boolean>(false);
+  const hasProbedFlashLensRef = useRef<boolean>(false);
   const [lenses, setLenses] = useState<CameraLens[]>([]);
-  const [activeLensId, setActiveLensId] = useState<string | null>(null);
+  const [activeLensId, setActiveLensId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('myspace_scanner_flash_lens_id') || null;
+    } catch {
+      return null;
+    }
+  });
   const [activeLensInfo, setActiveLensInfo] = useState<{ label: string; width?: number; height?: number } | null>(null);
   const [torchSupported, setTorchSupported] = useState<boolean>(true);
   
@@ -169,12 +193,23 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
 
     async function startCamera() {
       try {
+        // Zero-flicker guard: if we already have an active stream on the exact requested lens, keep it!
+        if (
+          activeStreamRef.current &&
+          activeStreamRef.current.active &&
+          activeLensId &&
+          runningDeviceIdRef.current === activeLensId
+        ) {
+          return;
+        }
+
         let mediaStream: MediaStream | null = null;
         
         // Stop any currently running stream first so hardware sensor is released on Android
         if (activeStreamRef.current) {
           activeStreamRef.current.getTracks().forEach(t => t.stop());
           activeStreamRef.current = null;
+          runningDeviceIdRef.current = null;
         }
 
         // 1. If user selected a specific lens, try it first with EXACT hardware constraint
@@ -236,10 +271,11 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
             const devices = await navigator.mediaDevices.enumerateDevices();
             const videoInputs = devices.filter(d => d.kind === 'videoinput');
 
-            // Find current active track deviceId
-            const activeTrack = mediaStream.getVideoTracks()[0];
-            const activeTrackSettings = activeTrack?.getSettings ? activeTrack.getSettings() : {};
-            const currentDeviceId = activeTrackSettings.deviceId;
+            // Find current active track deviceId & flash capability
+            let activeTrack = mediaStream.getVideoTracks()[0];
+            let activeTrackSettings = activeTrack?.getSettings ? activeTrack.getSettings() : {};
+            let currentDeviceId = activeTrackSettings.deviceId;
+            let activeHasTorch = trackSupportsTorch(activeTrack);
 
             // STRICT FILTER: Only back / rear / environment cameras! Never include front/selfie cameras in the document scanner.
             const backLenses: CameraLens[] = [];
@@ -255,7 +291,8 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
                 label: d.label || `עדשה ${idx + 1}`,
                 kind: d.kind,
                 maxResolutionScore: isExplicitBack ? 1000 - idx : 100 - idx,
-                isRecommended: false
+                isRecommended: false,
+                hasFlash: d.deviceId === currentDeviceId ? activeHasTorch : undefined
               };
 
               if (isExplicitBack) {
@@ -268,19 +305,110 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
             // If we found explicit back lenses, use ONLY them. Otherwise use devices that aren't marked as front.
             const validLenses = backLenses.length > 0 ? backLenses : (otherLenses.length > 0 ? otherLenses : []);
 
+            // Smart Flash-First Auto-Selection:
+            // On multi-lens Android phones, the main highest-quality lens is the one with hardware flash (torch).
+            // If the current default lens has NO flash and the user hasn't manually picked a lens, probe other back lenses once.
+            if (!activeHasTorch && !userSelectedLensRef.current && !hasProbedFlashLensRef.current && validLenses.length > 1) {
+              hasProbedFlashLensRef.current = true;
+              const candidates = validLenses.filter(l => l.deviceId !== currentDeviceId);
+              let foundFlashStream: MediaStream | null = null;
+              let foundLensId: string | null = null;
+
+              for (const cand of candidates) {
+                if (isCancelled) break;
+                try {
+                  // Release current sensor before probing candidate (required by Android Camera2 HAL)
+                  mediaStream.getTracks().forEach(t => t.stop());
+                  const probeStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                      deviceId: { exact: cand.deviceId },
+                      width: { ideal: 3840 },
+                      height: { ideal: 2160 }
+                    }
+                  });
+                  if (isCancelled) {
+                    probeStream.getTracks().forEach(t => t.stop());
+                    return;
+                  }
+                  const probeTrack = probeStream.getVideoTracks()[0];
+                  if (trackSupportsTorch(probeTrack)) {
+                    foundFlashStream = probeStream;
+                    foundLensId = cand.deviceId;
+                    cand.hasFlash = true;
+                    break;
+                  } else {
+                    cand.hasFlash = false;
+                    probeStream.getTracks().forEach(t => t.stop());
+                  }
+                } catch (probeErr) {
+                  console.warn("Flash lens probe skipped for", cand.label, probeErr);
+                }
+              }
+
+              if (foundFlashStream && foundLensId) {
+                mediaStream = foundFlashStream;
+                activeTrack = mediaStream.getVideoTracks()[0];
+                activeTrackSettings = activeTrack?.getSettings ? activeTrack.getSettings() : {};
+                currentDeviceId = activeTrackSettings.deviceId || foundLensId;
+                activeHasTorch = true;
+                setStream(mediaStream);
+                activeStreamRef.current = mediaStream;
+              } else if (!mediaStream.active) {
+                // None of the candidates had flash (e.g. iOS/desktop): restore default environment camera cleanly
+                try {
+                  mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                      facingMode: 'environment',
+                      width: { ideal: 3840 },
+                      height: { ideal: 2160 }
+                    }
+                  });
+                  if (isCancelled) {
+                    mediaStream.getTracks().forEach(t => t.stop());
+                    return;
+                  }
+                  activeTrack = mediaStream.getVideoTracks()[0];
+                  activeTrackSettings = activeTrack?.getSettings ? activeTrack.getSettings() : {};
+                  currentDeviceId = activeTrackSettings.deviceId;
+                  activeHasTorch = trackSupportsTorch(activeTrack);
+                  setStream(mediaStream);
+                  activeStreamRef.current = mediaStream;
+                } catch {}
+              }
+            }
+
+            setTorchSupported(activeHasTorch);
+
+            // Cache discovered flash-capable lens so future scanner opens are 0ms instant on the main lens!
+            if (activeHasTorch && currentDeviceId) {
+              try { localStorage.setItem('myspace_scanner_flash_lens_id', currentDeviceId); } catch {}
+            }
+
             if (validLenses.length > 0) {
-              validLenses[0].isRecommended = true;
+              const cachedFlashId = (() => {
+                try { return localStorage.getItem('myspace_scanner_flash_lens_id'); } catch { return null; }
+              })();
+              const flashLens = validLenses.find(l => l.hasFlash || (cachedFlashId && l.deviceId === cachedFlashId));
+              validLenses.forEach(l => {
+                l.isRecommended = flashLens ? l.deviceId === flashLens.deviceId : l === validLenses[0];
+                if (flashLens && l.deviceId === flashLens.deviceId) l.hasFlash = true;
+              });
               setLenses(validLenses);
-              // Ensure we are active on a valid back lens
-              if (!activeLensId || !validLenses.some(l => l.deviceId === activeLensId)) {
-                setActiveLensId(validLenses[0].deviceId);
+
+              const resolvedDeviceId = currentDeviceId && validLenses.some(l => l.deviceId === currentDeviceId)
+                ? currentDeviceId
+                : (flashLens?.deviceId || validLenses[0].deviceId);
+
+              runningDeviceIdRef.current = resolvedDeviceId;
+              if (activeLensId !== resolvedDeviceId) {
+                setActiveLensId(resolvedDeviceId);
               }
             }
 
             // Capture active track information for dev/quality verification
             const matchedLens = validLenses.find(l => l.deviceId === currentDeviceId) ||
                                 (activeLensId ? validLenses.find(l => l.deviceId === activeLensId) : null);
-            const fallbackLabel = activeTrack.label ? activeTrack.label : (activeLensId ? `מצלמה ${validLenses.findIndex(l => l.deviceId === activeLensId) + 1}` : 'מצלמה אחורית ראשית');
+            const fallbackLabel = activeTrack?.label ? activeTrack.label : (activeLensId ? `מצלמה ${validLenses.findIndex(l => l.deviceId === activeLensId) + 1}` : 'מצלמה אחורית ראשית');
             setActiveLensInfo({
               label: matchedLens?.label || fallbackLabel,
               width: activeTrackSettings.width,
@@ -314,6 +442,7 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
         activeStreamRef.current.getTracks().forEach(track => track.stop());
         activeStreamRef.current = null;
       }
+      runningDeviceIdRef.current = null;
       setStream(null);
       setIsTorchPhysicallyOn(false);
       qualityAnalyzerRef.current?.reset();
@@ -325,6 +454,7 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
         activeStreamRef.current.getTracks().forEach(track => track.stop());
         activeStreamRef.current = null;
       }
+      runningDeviceIdRef.current = null;
     };
   }, [isScanning, activeLensId]);
 
@@ -417,15 +547,15 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
   const cycleCamera = () => {
     resetSmudgeAlert();
     if (lenses.length > 1) {
+      userSelectedLensRef.current = true;
       const currentIdx = lenses.findIndex(l => l.deviceId === activeLensId);
       const nextIdx = (currentIdx + 1) % lenses.length;
       setActiveLensId(lenses[nextIdx].deviceId);
-    } else {
-      alert('לא נמצאו עדשות נוספות במכשיר זה.');
     }
   };
 
   const selectLens = (deviceId: string) => {
+    userSelectedLensRef.current = true;
     resetSmudgeAlert();
     setActiveLensId(deviceId);
   };
@@ -435,6 +565,7 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement>, isScanning: boo
       activeStreamRef.current.getTracks().forEach(t => t.stop());
       activeStreamRef.current = null;
     }
+    runningDeviceIdRef.current = null;
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
       setStream(null);
