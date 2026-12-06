@@ -1268,7 +1268,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         background: 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)',
         borderRadius: '18px',
         border: '1px solid #e2e8f0',
-        marginBottom: '5.5rem',
+        marginBottom: '7.5rem',
         position: 'relative',
       }}
     >
@@ -1404,33 +1404,35 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         </div>
       )}
 
-      {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR */}
-      <CalendarQuickToolbar
-        layers={layerDescriptors}
-        selectedLayerIds={selectedLayerIds}
-        defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
-        events={events}
-        layerMetaMap={layerMetaMap}
-        onSelectSingleLayer={(layerId) => updateSelectedLayers([layerId])}
-        onToggleLayer={(layerId) =>
-          updateSelectedLayers((prev) =>
-            prev.includes(layerId)
-              ? prev.length > 1
-                ? prev.filter((id) => id !== layerId)
-                : prev
-              : [...prev, layerId]
-          )
-        }
-        onSelectAllLayers={() => updateSelectedLayers(layerDescriptors.map((l) => l.id))}
-        onJumpToDate={(ymd) => {
-          const dt = parseYMD(ymd);
-          setViewYear(dt.getFullYear());
-          setViewMonth(dt.getMonth());
-          setSelectedDate(ymd);
-          setDaySheetAutoAdd(false);
-          setShowDaySheet(true);
-        }}
-      />
+      {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR (hidden inside dedicated Co-Parenting spaces so unrelated calendars never clutter the view) */}
+      {(space as any)?.templateId !== 'coparenting' && (
+        <CalendarQuickToolbar
+          layers={layerDescriptors}
+          selectedLayerIds={selectedLayerIds}
+          defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
+          events={events}
+          layerMetaMap={layerMetaMap}
+          onSelectSingleLayer={(layerId) => updateSelectedLayers([layerId])}
+          onToggleLayer={(layerId) =>
+            updateSelectedLayers((prev) =>
+              prev.includes(layerId)
+                ? prev.length > 1
+                  ? prev.filter((id) => id !== layerId)
+                  : prev
+                : [...prev, layerId]
+            )
+          }
+          onSelectAllLayers={() => updateSelectedLayers(layerDescriptors.map((l) => l.id))}
+          onJumpToDate={(ymd) => {
+            const dt = parseYMD(ymd);
+            setViewYear(dt.getFullYear());
+            setViewMonth(dt.getMonth());
+            setSelectedDate(ymd);
+            setDaySheetAutoAdd(false);
+            setShowDaySheet(true);
+          }}
+        />
+      )}
 
       {/* RESOLUTION 1: GLANCEABLE FULL-MONTH GRID WITH INLINE EVENT TITLES (Swipe Left/Right supported!) */}
       {resolution === 'month' && (

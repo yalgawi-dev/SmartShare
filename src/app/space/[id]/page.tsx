@@ -13,6 +13,7 @@ import { DocumentsWidget } from '../../../components/widgets/Vault/DocumentsWidg
 import { FileShareWidget } from '../../../components/widgets/FileShare/FileShareWidget';
 import { SmartCalendarWidget } from '../../../components/widgets/Calendar/SmartCalendarWidget';
 import { CoParentingHub } from '../../../components/widgets/CoParenting/CoParentingHub';
+import { CoParentingActionDock } from '../../../components/widgets/CoParenting/CoParentingActionDock';
 import { IncomeWidget } from '../../../components/widgets/Income/IncomeWidget';
 import FinanceWidget from '../../../components/widgets/FinanceWidget';
 import AlbumWidget from '../../../components/widgets/AlbumWidget';
@@ -1641,8 +1642,24 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
       </div>
       
 
-      {/* Floating Scanner & AppShare & Generic Setup Button (hidden on Co-Parenting Home tab to eliminate duplicate nav) */}
-      {spaceFeatures.length > 0 && !isRestricted && !(isCoParentingSpace && (financeTab as string) === 'coparent_home') && (
+      {/* Context-Only Co-Parenting Action Pill (replaces generic FloatingActionBar so there are ZERO duplicate nav tabs!) */}
+      {isCoParentingSpace && !isRestricted && (
+        <CoParentingActionDock
+          activeTab={financeTab}
+          onAddExpense={() => handleRestrictedAction(() => setIsAddingExpense(true))}
+          onOpenScanner={(mode = 'camera', category = 'document') =>
+            handleRestrictedAction(() => {
+              setScannerMode(mode);
+              setScannerCategory(category);
+              setIsScannerOpen(true);
+            })
+          }
+          onAddShelf={() => handleRestrictedAction(() => documentsRef.current?.openAddShelfModal?.())}
+        />
+      )}
+
+      {/* Floating Scanner & AppShare & Generic Setup Button (standard spaces only) */}
+      {spaceFeatures.length > 0 && !isRestricted && !isCoParentingSpace && (
         <>
           <FloatingActionBar 
             hasFinance={hasFinance}

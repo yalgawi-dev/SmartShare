@@ -131,6 +131,54 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+/** Compresses an image File to a lightweight WebP Native Binary Blob (Zero Base64 — Rule 21). */
+async function compressAvatarFileToWebPBlob(file: File, maxDim = 512, quality = 0.82): Promise<Blob> {
+  return new Promise((resolve) => {
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.width || maxDim;
+        let h = img.height || maxDim;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(objUrl);
+              resolve(blob || file);
+            },
+            'image/webp',
+            quality
+          );
+          return;
+        }
+      } catch {}
+      URL.revokeObjectURL(objUrl);
+      resolve(file);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(file);
+    };
+    img.src = objUrl;
+  });
+}
+
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -138,14 +186,16 @@ export const ChildProfileModal: React.FC<ChildProfileModalProps> = ({
     setErrorMsg('');
     setUploadPct(5);
     try {
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      // Compress to lightweight WebP Native Binary Blob (~25KB, Zero Base64 — Rule 21!)
+      const webpBlob = await compressAvatarFileToWebPBlob(file, 512, 0.82);
+      const isWebP = webpBlob.type === 'image/webp';
+      const ext = isWebP ? 'webp' : (file.name.split('.').pop() || 'jpg').toLowerCase();
       const storagePath = `spaces/${spaceId}/children_avatars/${child?.id || Date.now()}_${Date.now()}.${ext}`;
-      // Rule 21: Native Binary Blob upload (Zero Base64!)
       const url = await uploadBlobToStorage(
-        file,
+        webpBlob,
         storagePath,
         (pct) => setUploadPct(Math.max(5, Math.round(pct))),
-        file.name
+        `avatar.${ext}`
       );
       setAvatarUrl(url);
     } catch (err) {
