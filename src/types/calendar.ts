@@ -73,12 +73,22 @@ export interface CustodyPattern {
   handoverTime?: string;
 }
 
+export interface SchoolBreakSegment {
+  id: string;
+  label?: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+  assignedParent: ParentRole | 'regular';
+}
+
 export interface SchoolBreakItem {
   id: string;
   title: string;
   startDate: string; // YYYY-MM-DD
   endDate: string;   // YYYY-MM-DD
   assignedParent: ParentRole | 'split' | 'regular';
+  /** Custom sub-periods when assignedParent === 'split' (e.g., חג ראשון / חג שני, חצי ראשון / חצי שני, טיולים) */
+  segments?: SchoolBreakSegment[];
   isCustom?: boolean;
   notes?: string;
 }

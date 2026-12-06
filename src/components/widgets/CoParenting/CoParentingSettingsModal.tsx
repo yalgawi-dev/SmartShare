@@ -6,6 +6,7 @@ import { CalendarChild, CustodyPresetId, ParentRole, SchoolBreakItem, SmartCalen
 import { buildCustodyPreset, getDefaultIsraeliSchoolBreaks, getNextSaturdayYMD, HEBREW_DAYS_SHORT, resolveChildAvatar } from '@/utils/calendarCustodyEngine';
 import { uploadBlobToStorage } from '@/lib/firebase';
 import { compressAvatarFileToWebPBlob } from './ChildProfileModal';
+import { HolidayBreaksEditor } from './HolidayBreaksEditor';
 
 const CUSTODY_PRESETS: Array<{ id: CustodyPresetId; label: string; desc: string }> = [
   { id: 'primary_midweek_alt_wknd', label: 'אמצע שבוע + שבת לסירוגין', desc: 'משמורת ראשית + ימים קבועים באמצע השבוע ושבתות לסירוגין' },
@@ -767,71 +768,14 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               {/* Israeli Holidays & School Breaks Assignment */}
               <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#0f172a' }}>🏖️ חלוקת חגים וחופשות</div>
-                <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                  בחר לכל חג מי ההורה המארח (או פיצול) — היומן והדשבורד יתעדכנו אוטומטית.
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                  {schoolBreaks.map((brk) => (
-                    <div
-                      key={brk.id}
-                      style={{
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: '12px',
-                        padding: '0.55rem 0.65rem',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.35rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>{brk.title}</span>
-                        <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>
-                          {brk.startDate.slice(5).split('-').reverse().join('.')} – {brk.endDate.slice(5).split('-').reverse().join('.')}
-                        </span>
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.25rem' }}>
-                        {[
-                          { id: 'parent_a', label: (parentAName || 'הורה א׳').split(' ')[0] },
-                          { id: 'parent_b', label: (parentBName || 'הורה ב׳').split(' ')[0] },
-                          { id: 'split', label: 'פיצול' },
-                          { id: 'regular', label: 'שגרה' },
-                        ].map((opt) => {
-                          const active = brk.assignedParent === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() =>
-                                setSchoolBreaks((prev) =>
-                                  prev.map((item) =>
-                                    item.id === brk.id ? { ...item, assignedParent: opt.id as any } : item
-                                  )
-                                )
-                              }
-                              style={{
-                                padding: '0.32rem 0.2rem',
-                                borderRadius: '8px',
-                                border: active ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
-                                background: active ? '#eef2ff' : '#ffffff',
-                                color: active ? '#3730a3' : '#475569',
-                                fontSize: '0.7rem',
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <HolidayBreaksEditor
+                  schoolBreaks={schoolBreaks}
+                  onChange={setSchoolBreaks}
+                  parentAName={parentAName}
+                  parentBName={parentBName}
+                  parentAColor={pA.color}
+                  parentBColor={pB.color}
+                />
               </div>
             </div>
           )}

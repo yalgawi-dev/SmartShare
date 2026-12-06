@@ -18,6 +18,7 @@ import {
   DayCustodyResolution,
   ParentRole,
   SchoolBreakItem,
+  SchoolBreakSegment,
   SmartCalendarConfig,
   SpecialPeriodItem,
   SwapRequestItem,
@@ -315,6 +316,69 @@ function resolveBasePatternParent(
 }
 
 /**
+ * Builds smart, Israeli-agreement-friendly default split segments for any holiday or school break.
+ * Used both when the user clicks "✂️ פיצול" in Settings and as a safe fallback in custody resolution.
+ */
+export function buildDefaultBreakSegments(brk: SchoolBreakItem): SchoolBreakSegment[] {
+  const start = parseYMD(brk.startDate);
+  const end = parseYMD(brk.endDate);
+  const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1);
+
+  if (totalDays <= 1) {
+    return [
+      {
+        id: `${brk.id}_seg_1`,
+        label: 'כל החג',
+        startDate: brk.startDate,
+        endDate: brk.endDate,
+        assignedParent: 'parent_a',
+      },
+    ];
+  }
+
+  const midOffset = Math.max(0, Math.floor(totalDays / 2) - 1);
+  const firstEnd = new Date(start.getFullYear(), start.getMonth(), start.getDate() + midOffset);
+  const secondStart = new Date(firstEnd.getFullYear(), firstEnd.getMonth(), firstEnd.getDate() + 1);
+
+  const t = brk.title || '';
+  let label1 = 'חלק ראשון';
+  let label2 = 'חלק שני';
+  if (t.includes('סוכות')) {
+    label1 = 'חג ראשון וחול המועד';
+    label2 = 'חג שני ושמחת תורה';
+  } else if (t.includes('פסח')) {
+    label1 = 'חג ראשון (ליל הסדר)';
+    label2 = 'חג שני (שביעי של פסח)';
+  } else if (t.includes('ראש השנה')) {
+    label1 = 'ערב חג ויום א׳';
+    label2 = 'יום ב׳ והמשך';
+  } else if (t.includes('גדול') || t.includes('קיץ')) {
+    label1 = 'חצי ראשון (תחילת החופש)';
+    label2 = 'חצי שני (עד חזרה למסגרות)';
+  } else if (t.includes('חנוכה')) {
+    label1 = 'חצי ראשון של חנוכה';
+    label2 = 'חצי שני של חנוכה';
+  }
+
+  return [
+    {
+      id: `${brk.id}_seg_1`,
+      label: label1,
+      startDate: brk.startDate,
+      endDate: toYMD(firstEnd),
+      assignedParent: 'parent_a',
+    },
+    {
+      id: `${brk.id}_seg_2`,
+      label: label2,
+      startDate: toYMD(secondStart),
+      endDate: brk.endDate,
+      assignedParent: 'parent_b',
+    },
+  ];
+}
+
+/**
  * Resolves exact custody for a specific date (YYYY-MM-DD), supporting:
  * 1. Base custody pattern (+ shift_forward cycle shifts)
  * 2. School breaks / holidays (when explicitly assigned to parent_a or parent_b)
@@ -340,15 +404,29 @@ export function resolveDayCustody(
   });
   let source: DayCustodyResolution['source'] = 'pattern';
 
-  // 2. School Break / Holiday
+  // 2. School Break / Holiday (supports full parent assignment OR granular custom date segments when 'split')
   const activeSchoolBreak = (config.schoolBreaks || []).find((b) =>
     isDateInRange(ymd, b.startDate, b.endDate)
   );
-  if (activeSchoolBreak && (activeSchoolBreak.assignedParent === 'parent_a' || activeSchoolBreak.assignedParent === 'parent_b')) {
-    childKeys.forEach((cid) => {
-      byChild[cid] = activeSchoolBreak.assignedParent as ParentRole;
-    });
-    source = 'school_break';
+  if (activeSchoolBreak) {
+    if (activeSchoolBreak.assignedParent === 'parent_a' || activeSchoolBreak.assignedParent === 'parent_b') {
+      childKeys.forEach((cid) => {
+        byChild[cid] = activeSchoolBreak.assignedParent as ParentRole;
+      });
+      source = 'school_break';
+    } else if (activeSchoolBreak.assignedParent === 'split') {
+      const segs =
+        activeSchoolBreak.segments && activeSchoolBreak.segments.length > 0
+          ? activeSchoolBreak.segments
+          : buildDefaultBreakSegments(activeSchoolBreak);
+      const matchedSeg = segs.find((seg) => isDateInRange(ymd, seg.startDate, seg.endDate));
+      if (matchedSeg && (matchedSeg.assignedParent === 'parent_a' || matchedSeg.assignedParent === 'parent_b')) {
+        childKeys.forEach((cid) => {
+          byChild[cid] = matchedSeg.assignedParent as ParentRole;
+        });
+        source = 'school_break';
+      }
+    }
   }
 
   // 3. One-time & Two-way swaps (applied chronologically so newer swaps win)
