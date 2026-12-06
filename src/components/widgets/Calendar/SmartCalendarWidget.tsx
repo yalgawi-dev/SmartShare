@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { getSharedContactsForUser } from '@/utils/partnerUtils';
+import { triggerPushNotification } from '@/utils/notifications';
 import {
   CalendarEventItem,
   ParentRole,
@@ -956,6 +957,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       const fromParent: ParentRole = firstRes.overallParent === 'parent_b' ? 'parent_b' : 'parent_a';
       const toParent: ParentRole = fromParent === 'parent_a' ? 'parent_b' : 'parent_a';
       const isTwoWay = Boolean(swapSecondDate);
+      const isPendingApproval = !effectiveConfig.isSoloMode;
 
       await requestCustodySwap(activeHostId, {
         type: isTwoWay ? 'two_way' : 'one_time',
@@ -967,18 +969,92 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         fromParent,
         toParent,
         childIds: 'all',
-        status: effectiveConfig.isSoloMode ? 'recorded_solo' : 'pending',
+        status: isPendingApproval ? 'pending' : 'recorded_solo',
         requestedBy: user?.id || 'me',
         requestedByName: user?.realName || 'הורה',
       });
+      if (isPendingApproval) {
+        notifyOtherParentOfSwap('requested', {
+          targetDate: swapFirstDate,
+          returnDate: swapSecondDate || undefined,
+        });
+      }
       showToast(
-        isTwoWay
+        isPendingApproval
+          ? '⏳ בקשת ההחלפה נשלחה להורה השני ומסומנת כממתינה לאישור!'
+          : isTwoWay
           ? '🔄 ההחלפה בין שני הימים בוצעה ועודכנה בלוח!'
           : '🔄 העברת היום בוצעה ועודכנה בלוח!'
       );
       exitVisualSwap();
     } finally {
       setVisualSwapSaving(false);
+    }
+  };
+
+  /** DRY Push Notification dispatcher for Custody Swap requests & responses */
+  const notifyOtherParentOfSwap = (
+    kind: 'requested' | 'approved' | 'declined',
+    details: { targetDate: string; returnDate?: string; requestedBy?: string }
+  ) => {
+    const myUid = user?.id || '';
+    const myName = user?.realName || user?.nickname || 'הורה';
+    const targetSet = new Set<string>();
+
+    if (kind === 'approved' || kind === 'declined') {
+      if (details.requestedBy && details.requestedBy !== myUid && details.requestedBy !== 'me') {
+        targetSet.add(details.requestedBy);
+      }
+    } else {
+      const pAId = effectiveConfig.parents.parent_a?.userId;
+      const pBId = effectiveConfig.parents.parent_b?.userId;
+      if (pAId && pAId !== myUid) targetSet.add(pAId);
+      if (pBId && pBId !== myUid) targetSet.add(pBId);
+
+      // Also include co-parent from active Space or standalone layer if userIds weren't manually linked yet
+      const activeSp = calendarSpaces.find((s) => s.id === activeHostId);
+      if (activeSp) {
+        if (activeSp.creatorId && activeSp.creatorId !== myUid) targetSet.add(activeSp.creatorId);
+        (activeSp.members || []).forEach((m: any) => {
+          if (m?.userId && m.userId !== myUid && m.status !== 'inactive') targetSet.add(m.userId);
+        });
+      }
+      const activeLayerObj = standaloneLayers.find((l) => `layer:${l.id}` === activeHostId);
+      if (activeLayerObj) {
+        (activeLayerObj.memberIds || []).forEach((uid: string) => {
+          if (uid && uid !== myUid) targetSet.add(uid);
+        });
+      }
+    }
+
+    const targets = Array.from(targetSet);
+    if (targets.length === 0) return;
+
+    const dateDesc = details.returnDate
+      ? `${details.targetDate} תמורת ${details.returnDate}`
+      : details.targetDate;
+
+    if (kind === 'requested') {
+      void triggerPushNotification(
+        targets,
+        '🔄 בקשת החלפת יום ביומן (ממתין לאישור)',
+        `${myName} ביקש/ה להחליף את ${dateDesc}. לחץ לפתיחת היומן ולאישור.`,
+        { tag: 'calendar_swap_request' }
+      );
+    } else if (kind === 'approved') {
+      void triggerPushNotification(
+        targets,
+        '✅ החלפת היום אושרה!',
+        `${myName} אישר/ה את בקשת ההחלפה לתאריך ${dateDesc}.`,
+        { tag: 'calendar_swap_response' }
+      );
+    } else {
+      void triggerPushNotification(
+        targets,
+        '❌ בקשת החלפת היום נדחתה',
+        `${myName} דחה/תה את בקשת ההחלפה לתאריך ${dateDesc}.`,
+        { tag: 'calendar_swap_response' }
+      );
     }
   };
 
@@ -1471,6 +1547,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               onQuickCustodyOverride={async (date, toParent) => {
                 if (!activeHostId) return;
                 const fromParent: ParentRole = toParent === 'parent_a' ? 'parent_b' : 'parent_a';
+                const isPendingApproval = !effectiveConfig.isSoloMode;
                 await requestCustodySwap(activeHostId, {
                   type: 'one_time',
                   targetDate: date,
@@ -1478,11 +1555,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   fromParent,
                   toParent,
                   childIds: 'all',
-                  status: effectiveConfig.isSoloMode ? 'recorded_solo' : 'approved',
+                  status: isPendingApproval ? 'pending' : 'recorded_solo',
                   requestedBy: user?.id || 'me',
                   requestedByName: user?.realName || 'הורה',
                 });
-                showToast(`🏠 היום הועבר אל ${effectiveConfig.parents[toParent].name}!`);
+                if (isPendingApproval) {
+                  notifyOtherParentOfSwap('requested', { targetDate: date });
+                }
+                showToast(
+                  isPendingApproval
+                    ? `⏳ בקשת העברת היום אל ${effectiveConfig.parents[toParent].name} נשלחה לאישור!`
+                    : `🏠 היום הועבר אל ${effectiveConfig.parents[toParent].name}!`
+                );
               }}
               onToggleBagItem={handleToggleBagItem}
               onAddBagItem={handleAddBagItem}
@@ -1603,6 +1687,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onQuickCustodyOverride={async (date, toParent) => {
                   if (!activeHostId) return;
                   const fromParent: ParentRole = toParent === 'parent_a' ? 'parent_b' : 'parent_a';
+                  const isPendingApproval = !effectiveConfig.isSoloMode;
                   await requestCustodySwap(activeHostId, {
                     type: 'one_time',
                     targetDate: date,
@@ -1610,11 +1695,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                     fromParent,
                     toParent,
                     childIds: 'all',
-                    status: effectiveConfig.isSoloMode ? 'recorded_solo' : 'approved',
+                    status: isPendingApproval ? 'pending' : 'recorded_solo',
                     requestedBy: user?.id || 'me',
                     requestedByName: user?.realName || 'הורה',
                   });
-                  showToast(`🏠 היום הועבר אל ${effectiveConfig.parents[toParent].name}!`);
+                  if (isPendingApproval) {
+                    notifyOtherParentOfSwap('requested', { targetDate: date });
+                  }
+                  showToast(
+                    isPendingApproval
+                      ? `⏳ בקשת העברת היום אל ${effectiveConfig.parents[toParent].name} נשלחה לאישור!`
+                      : `🏠 היום הועבר אל ${effectiveConfig.parents[toParent].name}!`
+                  );
                 }}
                 onToggleBagItem={handleToggleBagItem}
                 onAddBagItem={handleAddBagItem}
@@ -1727,7 +1819,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               return;
             }
             await requestCustodySwap(activeHostId, payload);
-            showToast('🔄 ההחלפה נשמרה ועודכנה בלוח!');
+            if (payload.status === 'pending') {
+              notifyOtherParentOfSwap('requested', {
+                targetDate: payload.targetDate,
+                returnDate: payload.returnDate,
+              });
+              showToast('⏳ בקשת ההחלפה נשלחה להורה השני ומסומנת כממתינה לאישור!');
+            } else {
+              showToast('🔄 ההחלפה נשמרה ועודכנה בלוח!');
+            }
           }}
         />
       )}
@@ -1774,8 +1874,30 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.35rem' }}>
                           {sw.status === 'pending' && (
                             <>
-                              <button type="button" onClick={() => activeHostId && respondToCustodySwap(activeHostId, sw.id, 'approved', user?.id || 'me')} style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}>✅ אשר</button>
-                              <button type="button" onClick={() => activeHostId && respondToCustodySwap(activeHostId, sw.id, 'declined', user?.id || 'me')} style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#ef4444', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}>❌ סרב</button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!activeHostId) return;
+                                  await respondToCustodySwap(activeHostId, sw.id, 'approved', user?.id || 'me');
+                                  notifyOtherParentOfSwap('approved', { targetDate: sw.targetDate, returnDate: sw.returnDate, requestedBy: sw.requestedBy });
+                                  showToast('✅ ההחלפה אושרה והורה המבקש עודכן!');
+                                }}
+                                style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                ✅ אשר
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!activeHostId) return;
+                                  await respondToCustodySwap(activeHostId, sw.id, 'declined', user?.id || 'me');
+                                  notifyOtherParentOfSwap('declined', { targetDate: sw.targetDate, returnDate: sw.returnDate, requestedBy: sw.requestedBy });
+                                  showToast('❌ בקשת ההחלפה נדחתה.');
+                                }}
+                                style={{ padding: '0.28rem 0.65rem', borderRadius: '8px', border: 'none', background: '#ef4444', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                ❌ סרב
+                              </button>
                             </>
                           )}
                           <button type="button" onClick={() => activeHostId && deleteSwapRequest(activeHostId, sw.id)} style={{ padding: '0.28rem 0.55rem', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: '0.72rem', cursor: 'pointer' }}>מחק</button>

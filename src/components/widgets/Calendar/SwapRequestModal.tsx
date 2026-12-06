@@ -44,6 +44,7 @@ export const SwapRequestModal: React.FC<SwapRequestModalProps> = ({
     config.children.map((c) => c.id)
   );
   const [reason, setReason] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
 
   const pA = config.parents.parent_a;
@@ -59,13 +60,14 @@ export const SwapRequestModal: React.FC<SwapRequestModalProps> = ({
     e.preventDefault();
     if (!targetDate) return;
     if (swapType === 'two_way' && !returnDate) {
-      alert('בהחלפה דו-כיוונית (תן וקח) יש לבחור גם תאריך תמורה.');
+      setErrorMsg('בהחלפה דו-כיוונית (תן וקח) יש לבחור גם תאריך תמורה.');
       return;
     }
     if (!allChildren && selectedChildIds.length === 0) {
-      alert('נא לבחור לפחות ילד אחד.');
+      setErrorMsg('נא לבחור לפחות ילד אחד.');
       return;
     }
+    setErrorMsg('');
 
     setSaving(true);
     try {
@@ -400,6 +402,11 @@ export const SwapRequestModal: React.FC<SwapRequestModalProps> = ({
             ביטול
           </button>
         </div>
+        {errorMsg && (
+          <div style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center', marginTop: '-0.25rem' }}>
+            {errorMsg}
+          </div>
+        )}
       </form>
     </div>
   );

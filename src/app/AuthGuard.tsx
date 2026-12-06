@@ -3,6 +3,7 @@
 import React from 'react';
 import { useAuth } from './context/AuthContext';
 import AuthWall from '../components/widgets/Auth/AuthWall';
+import { PendingNameModal, isMissingProfileName } from '../components/auth/PendingNameModal';
 import { usePathname } from 'next/navigation';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -40,9 +41,14 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     );
   }
   
-  if (!user || !user.realName || (!user.phone && !user.email)) {
+  if (!user || (!user.phone && !user.email)) {
     return <AuthWall />;
   }
-  
-  return <>{children}</>;
+
+  return (
+    <>
+      {children}
+      {isMissingProfileName(user.realName) && <PendingNameModal />}
+    </>
+  );
 }

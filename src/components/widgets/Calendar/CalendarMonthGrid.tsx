@@ -146,6 +146,19 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
             config.mode === 'parenting'
               ? resolveDayCustody(cell.ymd, config, swaps)
               : null;
+          const isPendingSwap =
+            config.mode === 'parenting' &&
+            swaps.some((sw) => {
+              if (sw.status !== 'pending') return false;
+              const end = sw.endDate || sw.targetDate;
+              const inTarget = cell.ymd >= sw.targetDate && cell.ymd <= end;
+              const inReturn = Boolean(
+                sw.returnDate &&
+                  cell.ymd >= sw.returnDate &&
+                  cell.ymd <= (sw.returnEndDate || sw.returnDate)
+              );
+              return inTarget || inReturn;
+            });
           const dayEvents = eventsByDate[cell.ymd] || [];
           const hasPrivateEvent = dayEvents.some((ev) => ev.visibility === 'private');
           const hasSharedEvent = dayEvents.some((ev) => ev.visibility !== 'private');
@@ -159,7 +172,11 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
           let topStrip = 'transparent';
           let parentColor = '#94a3b8';
 
-          if (resolutionDay) {
+          if (isPendingSwap) {
+            bg = 'repeating-linear-gradient(135deg, rgba(245,158,11,0.22) 0px, rgba(245,158,11,0.22) 6px, rgba(254,243,199,0.58) 6px, rgba(254,243,199,0.58) 12px)';
+            topStrip = '#f59e0b';
+            parentColor = '#d97706';
+          } else if (resolutionDay) {
             if (resolutionDay.overallParent === 'parent_a') {
               bg = `linear-gradient(180deg, ${pA.color}28 0%, ${pA.color}12 100%)`;
               topStrip = pA.color;
@@ -175,7 +192,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
             }
           }
 
-          let borderStyle = `1px solid ${parentColor}38`;
+          let borderStyle = isPendingSwap ? '2px dashed #d97706' : `1px solid ${parentColor}38`;
           let boxShadowStyle = '0 1px 4px rgba(15,23,42,0.04)';
           if (isSwapFirst) {
             borderStyle = '2.5px solid #4f46e5';
@@ -273,6 +290,25 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 {birthdays.length > 0 && <span style={{ fontSize: '0.58rem' }} title="יום הולדת">🎂</span>}
                 {hasActivity && <span style={{ fontSize: '0.58rem' }} title="חוג">🏅</span>}
               </div>
+
+              {isPendingSwap && (
+                <div
+                  title="בקשת החלפת יום — ממתין לאישור ההורה השני"
+                  style={{
+                    alignSelf: 'center',
+                    fontSize: '0.56rem',
+                    fontWeight: 900,
+                    background: '#f59e0b',
+                    color: '#ffffff',
+                    borderRadius: '4px',
+                    padding: '0 4px',
+                    lineHeight: '13px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  ⏳ ממתין
+                </div>
+              )}
 
               {/* Automatic Israeli Holiday OR School Break Name Pill (never an unlabeled 🏖️ icon!) */}
               {(israeliHoliday || resolutionDay?.activeSchoolBreak) && (

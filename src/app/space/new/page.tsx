@@ -12,11 +12,23 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 
 const TEMPLATES = [
+  {
+    id: 'coparenting',
+    title: 'הורות משותפת וגירושים',
+    desc: 'ניהול רגוע, מסודר ומתועד להורים שלא גרים יחד: זמני שהות והחלפות ימים, כרטיסי ילדים ומסמכים, הוצאות משותפות ותקשורת מתועדת.',
+    icon: '👨‍👩‍👧‍👦',
+    badge: 'ייעודי',
+    features: ['smart_calendar', 'vault', 'scanner', 'finance', 'partners', 'chat'],
+    seedShelves: [
+      { id: 'shelf-coparent-agreements', name: 'הסכמים ופסקי דין', icon: '⚖️', color: '#4f46e5', allowedPartners: [] },
+      { id: 'shelf-coparent-children', name: 'מסמכי ילדים', icon: '👧', color: '#0891b2', allowedPartners: [] },
+      { id: 'shelf-coparent-expenses', name: 'קבלות והוצאות חריגות', icon: '🧾', color: '#059669', allowedPartners: [] },
+    ],
+  },
   { 
     id: 'scanner', 
     title: 'סורק ומחסן מסמכים חכם', 
     desc: 'סריקה מקצועית מהירה, עריכה, שיתוף, ותיוק מסמכים לפי מדפים ותיקיות בענן.', 
-    examples: ['סורק מהיר', 'מחסן מסמכים', 'חוזים ואישורים', 'תיעוד חשבוניות'],
     icon: '📷', 
     features: ['scanner', 'vault', 'partners', 'chat'] 
   },
@@ -24,7 +36,6 @@ const TEMPLATES = [
     id: 'finance', 
     title: 'ניהול הוצאות / התחשבנויות', 
     desc: 'ניהול תקציב, סריקת קבלות וחלוקת הוצאות בין שותפים.', 
-    examples: ['הוצאות שותפים', 'קבלות וחשבוניות', 'תקציב פרויקט'],
     icon: '💰', 
     features: ['finance', 'scanner', 'partners', 'vault', 'chat'] 
   },
@@ -32,7 +43,6 @@ const TEMPLATES = [
     id: 'medical', 
     title: 'תיעוד מסמכים ותהליכים בזמן', 
     desc: 'ציר זמן חכם לסריקת מסמכים, סיכומי פגישות ושיתוף בעלי עניין.', 
-    examples: ['תיק רפואי משפחתי', 'הצעות מחיר', 'חוזים והסכמים', 'אישורים ורשויות'],
     icon: '🗂️', 
     features: ['chat', 'partners', 'vault', 'scanner'] 
   },
@@ -40,7 +50,6 @@ const TEMPLATES = [
     id: 'event', 
     title: 'תכנון אירוע / חתונה (בקרוב)', 
     desc: 'ניהול מוזמנים (RSVP), הוצאות ספקים ותיאום משותף.', 
-    examples: ['חתונה / בר מצווה', 'אירוע חברה'],
     icon: '🎉', 
     features: ['finance'] 
   },
@@ -48,7 +57,6 @@ const TEMPLATES = [
     id: 'construction', 
     title: 'פרויקט בנייה / שיפוץ (בקרוב)', 
     desc: 'ניהול קבלנים, סריקת חשבוניות ותוכניות אדריכליות.', 
-    examples: ['שיפוץ דירה', 'קבלנים ואנשי מקצוע'],
     icon: '🏗️', 
     features: ['finance'] 
   },
@@ -56,7 +64,6 @@ const TEMPLATES = [
     id: 'custom', 
     title: 'הרכב בעצמך (Custom)', 
     desc: 'מרחב נקי לגמרי. התחל מאפס והוסף כלים ממחסן הכלים.', 
-    examples: ['התאמה אישית מלאה'],
     icon: '🧩', 
     features: [] 
   }
@@ -79,7 +86,9 @@ function CreateSpaceContent() {
   
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [spaceName, setSpaceName] = useState('');
+  const [nameError, setNameError] = useState('');
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([]); // Only used for custom
+  const [expandedToolsIds, setExpandedToolsIds] = useState<Record<string, boolean>>({});
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
@@ -117,18 +126,29 @@ function CreateSpaceContent() {
 
   const handleCreate = async () => {
     if (!spaceName.trim()) {
-      alert('יש להזין שם למרחב');
+      setNameError('נא להזין שם למרחב החדש.');
       return;
     }
+    setNameError('');
     
-    const template = TEMPLATES.find(t => t.id === selectedTemplate);
+    const template: any = TEMPLATES.find(t => t.id === selectedTemplate);
     if (!template) return;
 
+    const seededShelves = Array.isArray(template.seedShelves)
+      ? template.seedShelves.map((s: any) => ({
+          ...s,
+          id: `${s.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: new Date().toISOString(),
+        }))
+      : undefined;
+
     const newId = await addSpace({
-      title: spaceName,
+      title: spaceName.trim(),
       description: template.id === 'custom' ? 'מרחב מותאם אישית' : `מרחב מבוסס על תבנית ${template.title}`,
       icon: template.icon,
       features: selectedFeatures,
+      templateId: template.id,
+      ...(seededShelves ? { shelves: seededShelves } : {}),
     } as any);
 
     router.push(`/?highlight=${newId}`);
@@ -159,9 +179,14 @@ function CreateSpaceContent() {
             type="text" 
             className={styles.input} 
             value={spaceName}
-            onChange={(e) => setSpaceName(e.target.value)}
+            onChange={(e) => { setSpaceName(e.target.value); if (nameError) setNameError(''); }}
               onFocus={(e) => { const t = e.target; setTimeout(() => t.select(), 50); }}
           />
+          {nameError && (
+            <div style={{ color: '#dc2626', fontSize: '0.82rem', fontWeight: 700, marginTop: '0.35rem' }}>
+              {nameError}
+            </div>
+          )}
         </div>
 
         {template?.id === 'custom' && (
@@ -219,10 +244,12 @@ function CreateSpaceContent() {
         <p style={{ color: '#aaa', marginTop: '0.5rem' }}>הקיר המרכזי יבנה אוטומטית בהתאם לתבנית שתבחר</p>
       </header>
 
-      <div className={styles.featuresGrid} style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '1rem' }}>
-        {TEMPLATES.map(template => {
+      <div className={styles.featuresGrid} style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '0.9rem' }}>
+        {TEMPLATES.map((template: any) => {
           const isHighlighted = highlightedId === template.id;
           const isDimmed = highlightedId && !isHighlighted;
+          const isToolsOpen = Boolean(expandedToolsIds[template.id]);
+          const hasTools = template.features && template.features.length > 0;
           return (
             <div 
               key={template.id} 
@@ -230,18 +257,18 @@ function CreateSpaceContent() {
               className={`card ${styles.featureCard}`}
               onClick={() => handleSelectTemplate(template.id)}
               style={{ 
-                padding: '1.25rem', 
+                padding: '1.15rem', 
                 display: 'flex', 
                 flexDirection: 'column', 
                 justifyContent: 'space-between',
-                minHeight: '260px',
                 opacity: isDimmed ? 0.5 : 1,
                 transform: isHighlighted ? 'scale(1.02)' : 'scale(1)',
                 boxShadow: isHighlighted ? '0 0 0 3px var(--primary), 0 20px 40px rgba(99, 102, 241, 0.3)' : 'var(--shadow-sm)',
                 transition: 'all 0.25s ease',
                 position: 'relative',
                 borderRadius: '16px',
-                border: '1px solid var(--border-light)'
+                border: template.id === 'coparenting' ? '1.5px solid rgba(79, 70, 229, 0.45)' : '1px solid var(--border-light)',
+                cursor: 'pointer'
               }}
             >
               {isHighlighted && (
@@ -251,39 +278,67 @@ function CreateSpaceContent() {
               )}
               
               <div>
-                <div className={styles.featureHeader} style={{ fontSize: '1.1rem', marginBottom: '0.4rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <span className={styles.featureIcon} style={{ fontSize: '1.6rem', lineHeight: 1 }}>{template.icon}</span>
-                  <span className={styles.featureName} style={{ fontWeight: 'bold', fontSize: '1.05rem', lineHeight: 1.3 }}>{template.title}</span>
-                </div>
-                <p className={styles.featureDesc} style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: '1.4', margin: '0.4rem 0 0.8rem 0' }}>
-                  {template.desc}
-                </p>
-                
-                {template.examples && template.examples.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginBottom: '0.5rem' }}>
-                    {template.examples.map((ex, i) => (
-                      <span key={i} style={{ fontSize: '0.72rem', background: 'rgba(99, 102, 241, 0.08)', color: 'var(--primary)', padding: '2px 7px', borderRadius: '6px', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
-                        • {ex}
-                      </span>
-                    ))}
+                <div className={styles.featureHeader} style={{ fontSize: '1.08rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+                    <span className={styles.featureIcon} style={{ fontSize: '1.55rem', lineHeight: 1 }}>{template.icon}</span>
+                    <span className={styles.featureName} style={{ fontWeight: 800, fontSize: '1.02rem', lineHeight: 1.3 }}>{template.title}</span>
                   </div>
-                )}
-              </div>
-
-              <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '0.6rem', marginTop: 'auto' }}>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: '0.3rem', fontWeight: 600 }}>כלים מובנים:</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                  {template.features.length > 0 ? template.features.map(fId => {
-                    const f = AVAILABLE_FEATURES.find(feat => feat.id === fId);
-                    return f ? (
-                      <span key={fId} style={{ fontSize: '0.7rem', background: 'rgba(255,255,255,0.06)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--border-light)', whiteSpace: 'nowrap' }}>
-                        {f.icon} {f.name}
-                      </span>
-                    ) : null;
-                  }) : (
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>נבחרים עצמאית</span>
+                  {template.badge && (
+                    <span style={{ fontSize: '0.68rem', fontWeight: 800, background: 'rgba(79, 70, 229, 0.12)', color: '#4f46e5', padding: '2px 8px', borderRadius: '999px', flexShrink: 0 }}>
+                      {template.badge}
+                    </span>
                   )}
                 </div>
+                <p className={styles.featureDesc} style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: '1.45', margin: '0.35rem 0 0.75rem 0' }}>
+                  {template.desc}
+                </p>
+              </div>
+
+              {/* Clean, collapsed-by-default tools preview toggle (eliminates visual overload!) */}
+              <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '0.55rem', marginTop: 'auto' }}>
+                {hasTools ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedToolsIds(prev => ({ ...prev, [template.id]: !prev[template.id] }));
+                      }}
+                      style={{
+                        width: '100%',
+                        background: 'transparent',
+                        border: 'none',
+                        padding: '0.15rem 0',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        color: 'var(--text-secondary)',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>כלים כלולים בתבנית ({template.features.length})</span>
+                      <span style={{ fontSize: '0.72rem' }}>{isToolsOpen ? '▲' : '▼'}</span>
+                    </button>
+                    {isToolsOpen && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.45rem' }}>
+                        {template.features.map((fId: string) => {
+                          const f = AVAILABLE_FEATURES.find(feat => feat.id === fId);
+                          return f ? (
+                            <span key={fId} style={{ fontSize: '0.72rem', background: 'rgba(99, 102, 241, 0.08)', color: 'var(--text-primary)', padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border-light)', whiteSpace: 'nowrap' }}>
+                              {f.icon} {f.name}
+                            </span>
+                          ) : null;
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+                    כלים נבחרים עצמאית מתוך מחסן הכלים
+                  </div>
+                )}
               </div>
             </div>
           );
