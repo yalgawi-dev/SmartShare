@@ -571,8 +571,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         mode: resolvedHostStandaloneLayer.mode,
       };
     }
+    if ((space as any)?.templateId === 'coparenting') {
+      return { ...baseCfg, isSoloMode: false };
+    }
     return baseCfg;
-  }, [activeHostId, resolvedHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId]);
+  }, [activeHostId, resolvedHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId, space]);
 
   // Broadcast active mode to the decoupled Bottom Floating Bar (show 🔄 החלף יום ONLY in parenting mode!)
   useEffect(() => {
@@ -682,6 +685,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         setSwapFirstDate(null);
         setSwapSecondDate(null);
         if (resolution === 'day') setResolution('month');
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
         return true;
       });
     };

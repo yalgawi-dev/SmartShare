@@ -1656,7 +1656,11 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               setIsScannerOpen(true);
             })
           }
-          onAddShelf={() => handleRestrictedAction(() => documentsRef.current?.openAddShelfModal?.())}
+          onAddShelf={() =>
+            handleRestrictedAction(() => {
+              window.dispatchEvent(new CustomEvent('smartshare:open_new_shelf_prompt'));
+            })
+          }
         />
       )}
 

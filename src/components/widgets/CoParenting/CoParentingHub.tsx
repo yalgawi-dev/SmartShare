@@ -87,10 +87,11 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
 
   const effectiveConfig = useMemo<SmartCalendarConfig>(() => {
     if (config) return config;
-    return createDefaultCalendarConfig(
+    const base = createDefaultCalendarConfig(
       user?.realName || user?.nickname || 'הורה א׳',
       user?.id
     );
+    return { ...base, isSoloMode: false };
   }, [config, user?.realName, user?.nickname, user?.id]);
 
   // Build 7-day rolling strip starting today
