@@ -603,11 +603,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
     }
   }, [user?.id, (user as any)?.isAnonymous, space, id, migrateGuestToRealUser]);
 
-  if (!isLoaded) return <div className={styles.container} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><h2>טוען מרחב...</h2></div>;
-  if (!space) return <div className={styles.container}><h1>המרחב לא נמצא.</h1></div>;
-
-  const spaceFeatures = space.features || [];
-
+  const spaceFeatures = space?.features || [];
   const hasFinance = spaceFeatures.includes('finance');
   const hasIncome = spaceFeatures.includes('income');
   const hasScanner = spaceFeatures.includes('scanner');
@@ -618,7 +614,9 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const coParentingLandingInitRef = useRef<string | null>(null);
 
   // Land directly on the Flagship Co-Parenting Home Dashboard (`🏡 בית`) when opening a Co-Parenting space
+  // NOTE: All hooks MUST be called unconditionally BEFORE early `if (!isLoaded) / if (!space)` returns (prevents React Error #310!).
   useEffect(() => {
+    if (!space?.id) return;
     if (isCoParentingSpace && coParentingLandingInitRef.current !== space.id) {
       coParentingLandingInitRef.current = space.id;
       const urlTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
@@ -626,10 +624,11 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
         setFinanceTab('coparent_home' as any, { replace: true });
       }
     }
-  }, [isCoParentingSpace, space.id, financeTab, setFinanceTab]);
+  }, [isCoParentingSpace, space?.id, financeTab, setFinanceTab]);
 
   // If space does not have finance, automatically switch active tab to shelves, fileshare, smart_calendar, or income without polluting back stack
   useEffect(() => {
+    if (!space?.id) return;
     if (!hasFinance && hasVault && financeTab === 'summary') {
       setFinanceTab('shelves', { replace: true });
     } else if (!hasFinance && !hasVault && hasFileShare && financeTab === 'summary') {
@@ -639,7 +638,10 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
     } else if (!hasFinance && !hasVault && !hasFileShare && !hasSmartCalendar && hasIncome && financeTab === 'summary') {
       setFinanceTab('income', { replace: true });
     }
-  }, [hasFinance, hasVault, hasFileShare, hasSmartCalendar, hasIncome, financeTab, setFinanceTab]);
+  }, [space?.id, hasFinance, hasVault, hasFileShare, hasSmartCalendar, hasIncome, financeTab, setFinanceTab]);
+
+  if (!isLoaded) return <div className={styles.container} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><h2>טוען מרחב...</h2></div>;
+  if (!space) return <div className={styles.container}><h1>המרחב לא נמצא.</h1></div>;
 
   const hasPartners = spaceFeatures.includes('partners');
   const creatorId = space.creatorId || space.createdBy;
