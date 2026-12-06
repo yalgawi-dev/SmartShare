@@ -1,15 +1,11 @@
 "use client";
 // @ts-nocheck
 
-import { useState } from 'react';
-import styles from './page.module.css';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSpaces } from '../../context/SpacesContext';
 import { AVAILABLE_FEATURES } from '../../data/features';
-
-import { useSearchParams } from 'next/navigation';
-import { useEffect } from 'react';
+import { APP_VERSION } from '@/constants/version';
 
 const TEMPLATES = [
   {
@@ -89,8 +85,6 @@ const TEMPLATES = [
     features: [] 
   }
 ];
-
-import { Suspense } from 'react';
 
 export default function CreateSpacePage() {
   return (
@@ -366,23 +360,25 @@ function CreateSpaceContent() {
             overflow: 'hidden',
           }}
         >
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              background: 'rgba(56, 189, 248, 0.18)',
-              border: '1px solid rgba(56, 189, 248, 0.45)',
-              color: '#7dd3fc',
-              padding: '3px 10px',
-              borderRadius: '999px',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              marginBottom: '0.55rem',
-            }}
-          >
-            <span>✨</span>
-            <span>הקמת מרחב חדש ב-10 שניות</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.55rem' }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                background: 'rgba(56, 189, 248, 0.18)',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                color: '#7dd3fc',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+              }}
+            >
+              <span>✨</span>
+              <span>הקמת מרחב חדש ב-10 שניות</span>
+            </div>
+            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94a3b8' }}>{APP_VERSION}</span>
           </div>
           <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 900, color: '#ffffff', lineHeight: 1.2 }}>
             בחר תבנית למרחב החדש
