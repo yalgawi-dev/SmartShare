@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useSpeechToText } from '@/hooks/useSpeechToText';
 import {
+  CalendarEventAttachment,
   CalendarEventCategory,
   CalendarEventItem,
   CalendarEventPriority,
@@ -27,6 +28,11 @@ import {
 import { HebrewTimeSelect } from './HebrewTimeSelect';
 import { getIsraeliHoliday } from '@/utils/israeliHolidays';
 import { formatReminderLabel } from '@/hooks/useCalendarEventReminders';
+import {
+  CalendarEventAttachmentsComposer,
+  CalendarEventAttachmentsViewer,
+  VaultDocOption,
+} from './CalendarEventAttachmentsBar';
 
 interface CalendarDayDrawerProps {
   selectedDate: string;
@@ -37,6 +43,7 @@ interface CalendarDayDrawerProps {
   currentUserName?: string;
   currentUserAvatarUrl?: string;
   lockToCurrentSpace?: boolean;
+  vaultDocuments?: VaultDocOption[];
   knownContacts?: Array<{ id: string; name: string; phone?: string }>;
   fullScreen?: boolean;
   defaultVisibility?: CalendarEventVisibility;
@@ -96,6 +103,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   currentUserName,
   currentUserAvatarUrl,
   lockToCurrentSpace = false,
+  vaultDocuments = [],
   knownContacts = [],
   fullScreen = false,
   defaultVisibility = 'shared',
@@ -149,6 +157,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   }, [defaultVisibility, defaultTargetSpaceId, sharedSpaceOptions, targetSpaceId, editingEvent]);
   const [childScope, setChildScope] = useState<string>('all');
   const [assignedParentScope, setAssignedParentScope] = useState<ParentRole | ''>('');
+  const [attachments, setAttachments] = useState<CalendarEventAttachment[]>([]);
   const [location, setLocation] = useState('');
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
   const [notes, setNotes] = useState('');
@@ -283,6 +292,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setVisibility(ev.visibility || defaultVisibility);
     setChildScope(Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : 'all');
     setAssignedParentScope(ev.assignedParent || '');
+    setAttachments(Array.isArray(ev.attachments) ? ev.attachments : []);
     setLocation(ev.location || '');
     setDriverParent(ev.driverParent || '');
     setNotes(ev.notes || '');
@@ -291,11 +301,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    const effectiveTitle = title.trim() || (attachments.length > 0 ? attachments[0].name : '');
+    if (!effectiveTitle) return;
     setSaving(true);
     try {
       const payload = {
-        title: title.trim(),
+        title: effectiveTitle,
         date: selectedDate,
         time: hasTime ? time : '',
         reminderMinutesBefore: hasTime ? reminderMinutes : null,
@@ -313,6 +324,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         location: location.trim() || undefined,
         driverParent: visibility === 'private' ? undefined : (driverParent || undefined),
         notes: notes.trim() || undefined,
+        attachments: attachments.length > 0 ? attachments : undefined,
       };
       if (editingEvent && onUpdateEvent) {
         await onUpdateEvent(editingEvent, payload);
@@ -332,6 +344,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       setPriority('normal');
       setChildScope('all');
       setAssignedParentScope('');
+      setAttachments([]);
       setHasTime(false);
       setLocation('');
       setNotes('');
@@ -1275,10 +1288,18 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             })}
           </div>
 
+          {/* 3.8 RICH MEDIA & DOCUMENT ATTACHMENTS (Docs, WebP Images, Cloud-Compressed Video, Voice Notes, Vault Picker) */}
+          <CalendarEventAttachmentsComposer
+            spaceId={targetSpaceId || defaultTargetSpaceId || 'calendar'}
+            attachments={attachments}
+            onChange={setAttachments}
+            vaultDocuments={vaultDocuments}
+          />
+
           {/* 4. BIG CLEAR SAVE CTA */}
           <button
             type="submit"
-            disabled={saving || !title.trim()}
+            disabled={saving || (!title.trim() && attachments.length === 0)}
             style={{
               padding: '0.68rem',
               borderRadius: '12px',
@@ -1288,7 +1309,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               fontWeight: 900,
               fontSize: '0.9rem',
               cursor: saving ? 'wait' : 'pointer',
-              opacity: !title.trim() ? 0.65 : 1,
+              opacity: !title.trim() && attachments.length === 0 ? 0.65 : 1,
             }}
           >
             {saving
@@ -1658,6 +1679,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           : ''}
                       </div>
                     )}
+                    <CalendarEventAttachmentsViewer attachments={ev.attachments} />
                     {(ev.spaceMembersOnly || ev.linkedEntityType === 'invoice') && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '4px' }}>
                         <span

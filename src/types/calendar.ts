@@ -134,6 +134,8 @@ export interface SpecialPeriodItem {
   linkedReceiptUrl?: string;
   /** If true, hidden from external Calendar-Only Guests (only visible to full Space Members!) */
   spaceMembersOnly?: boolean;
+  /** Optional rich media & document attachments (WebP images, cloud-compressed videos, voice notes, PDF/DWF/Office docs) */
+  attachments?: CalendarEventAttachment[];
 }
 
 export type SwapRequestType = 'one_time' | 'two_way' | 'shift_forward';
@@ -180,6 +182,19 @@ export interface CustomCalendarCategory {
 
 export type CalendarEventPriority = 'urgent' | 'high' | 'normal';
 
+export interface CalendarEventAttachment {
+  id: string;
+  kind: 'image' | 'video' | 'audio' | 'document';
+  name: string;
+  url: string;
+  thumbnailUrl?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  durationSec?: number;
+  /** Optional link to an existing Space Vault document (zero duplicate storage!) */
+  vaultDocId?: string;
+}
+
 export interface CalendarEventItem {
   id: string;
   /** Origin layer/space ID (e.g. 'layer:<standaloneLayerId>' or spaceId) */
@@ -219,6 +234,8 @@ export interface CalendarEventItem {
   linkedReceiptUrl?: string;
   /** If true, hidden from external Calendar-Only Guests (only visible to full Space Members!) */
   spaceMembersOnly?: boolean;
+  /** Optional rich media & document attachments (WebP images, cloud-compressed videos, voice notes, PDF/DWF/Office docs) */
+  attachments?: CalendarEventAttachment[];
 }
 
 export type ActivityPaymentArrangement =

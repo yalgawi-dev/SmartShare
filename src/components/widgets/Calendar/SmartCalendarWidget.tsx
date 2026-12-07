@@ -1561,6 +1561,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             currentUserId={user?.id || 'me'}
             currentUserAvatarUrl={user?.avatarUrl}
             lockToCurrentSpace={isCoParentingSpace}
+            vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
             defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
             sharedSpaceOptions={sharedSpaceOptions}
             defaultTargetSpaceId={activeHostId || ''}
@@ -1604,6 +1605,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               currentUserId={user?.id || 'me'}
               currentUserAvatarUrl={user?.avatarUrl}
               lockToCurrentSpace={isCoParentingSpace}
+              vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
               defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
               sharedSpaceOptions={sharedSpaceOptions}
               defaultTargetSpaceId={activeHostId || ''}
@@ -1736,6 +1738,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 currentUserName={user?.realName || user?.nickname || ''}
                 currentUserAvatarUrl={user?.avatarUrl}
                 lockToCurrentSpace={isCoParentingSpace}
+                vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
                 knownContacts={knownContacts}
                 fullScreen={true}
                 defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}

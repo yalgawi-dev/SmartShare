@@ -378,6 +378,26 @@ export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
                         🚗 {item.driverName}
                       </span>
                     )}
+                    {item.rawEvent?.attachments && item.rawEvent.attachments.length > 0 && (
+                      <span
+                        style={{
+                          fontSize: '0.66rem',
+                          fontWeight: 800,
+                          color: '#3730a3',
+                          background: '#eef2ff',
+                          border: '1px solid #c7d2fe',
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                        }}
+                      >
+                        {item.rawEvent.attachments.some((a) => a.kind === 'audio')
+                          ? '🎙️ קולי'
+                          : item.rawEvent.attachments.some((a) => a.kind === 'video')
+                            ? '🎬 וידאו'
+                            : '📎 מצורף'}{' '}
+                        ({item.rawEvent.attachments.length})
+                      </span>
+                    )}
                   </div>
                 </div>
 
