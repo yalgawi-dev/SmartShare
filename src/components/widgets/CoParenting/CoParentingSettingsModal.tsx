@@ -2,11 +2,12 @@
 
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarChild, CustodyPresetId, ParentRole, SchoolBreakItem, SmartCalendarConfig, WeekendCycleType } from '@/types/calendar';
+import { AlimonyConfig, CalendarChild, CustodyPresetId, ParentRole, SchoolBreakItem, SmartCalendarConfig, WeekendCycleType } from '@/types/calendar';
 import { buildCustodyPreset, getDefaultIsraeliSchoolBreaks, getNextSaturdayYMD, HEBREW_DAYS_SHORT, resolveChildAvatar } from '@/utils/calendarCustodyEngine';
 import { uploadBlobToStorage } from '@/lib/firebase';
 import { compressAvatarFileToWebPBlob } from './ChildProfileModal';
 import { HolidayBreaksEditor } from './HolidayBreaksEditor';
+import { AlimonySettingsCard } from './AlimonySettingsCard';
 
 const CUSTODY_PRESETS: Array<{ id: CustodyPresetId; label: string; desc: string }> = [
   { id: 'primary_midweek_alt_wknd', label: 'אמצע שבוע + שבת לסירוגין', desc: 'משמורת ראשית + ימים קבועים באמצע השבוע ושבתות לסירוגין' },
@@ -31,7 +32,7 @@ interface CoParentingSettingsModalProps {
   spaceTitle: string;
   config: SmartCalendarConfig;
   activePartnersCount: number;
-  initialTab?: 'children' | 'parents' | 'custody' | 'holidays';
+  initialTab?: 'children' | 'parents' | 'custody' | 'holidays' | 'alimony';
   onClose: () => void;
   onSaveConfig: (next: SmartCalendarConfig) => Promise<void>;
   onSelectChild: (child: CalendarChild | null) => void;
@@ -58,7 +59,15 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
   onOpenPartnersModal,
   onOpenVaultTab,
 }) => {
-  const [activeTab, setActiveTab] = useState<'children' | 'parents' | 'custody' | 'holidays'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'children' | 'parents' | 'custody' | 'holidays' | 'alimony'>(initialTab);
+  const [alimony, setAlimony] = useState<AlimonyConfig>(() => ({
+    enabled: Boolean(config.alimony?.enabled),
+    payingParent: config.alimony?.payingParent || 'parent_a',
+    monthlyAmount: config.alimony?.monthlyAmount,
+    dueDayOfMonth: config.alimony?.dueDayOfMonth || 10,
+    notes: config.alimony?.notes || '',
+    paidMonths: config.alimony?.paidMonths || {},
+  }));
   const [parentAName, setParentAName] = useState(config.parents.parent_a.name || 'הורה א׳');
   const [parentBName, setParentBName] = useState(config.parents.parent_b.name || 'הורה ב׳');
   const [parentAAvatar, setParentAAvatar] = useState(config.parents.parent_a.avatarUrl || '');
@@ -172,6 +181,7 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
         },
         custodyPattern: nextPattern,
         schoolBreaks,
+        alimony,
       });
       onClose();
     } finally {
@@ -247,22 +257,23 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
           </button>
         </div>
 
-        {/* 4 Short, Bite-Sized Apple-Style Tabs */}
+        {/* 5 Short, Bite-Sized Apple-Style Tabs */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            gap: '0.28rem',
-            padding: '0.55rem 0.75rem',
+            gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+            gap: '0.2rem',
+            padding: '0.5rem 0.55rem',
             background: '#ffffff',
             borderBottom: '1px solid #e2e8f0',
           }}
         >
           {[
-            { id: 'children', label: `👧 ילדים (${config.children.length})` },
+            { id: 'children', label: '👧 ילדים' },
             { id: 'parents', label: '👥 הורים' },
             { id: 'custody', label: '🗓️ משמורת' },
             { id: 'holidays', label: '🏖️ חגים' },
+            { id: 'alimony', label: '💳 מזונות' },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -775,6 +786,22 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                   parentBName={parentBName}
                   parentAColor={pA.color}
                   parentBColor={pB.color}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'alimony' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '0.85rem' }}>
+                <AlimonySettingsCard
+                  alimony={alimony}
+                  onChange={setAlimony}
+                  parentAName={parentAName}
+                  parentBName={parentBName}
+                  parentAColor={pA.color}
+                  parentBColor={pB.color}
+                  currentUserId={currentUserId}
                 />
               </div>
             </div>

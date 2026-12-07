@@ -67,7 +67,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     child: null,
   });
   const [showFamilySettings, setShowFamilySettings] = useState(false);
-  const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'parents' | 'custody' | 'holidays'>('children');
+  const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'parents' | 'custody' | 'holidays' | 'alimony'>('children');
   const [returnToSettingsAfterChild, setReturnToSettingsAfterChild] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -204,6 +204,30 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           accent: '#db2777',
         });
       });
+
+      // 4. Alimony Due Reminder when falling inside the upcoming 7 days and not yet marked paid
+      if (effectiveConfig.alimony?.enabled && effectiveConfig.alimony?.monthlyAmount) {
+        const dueDay = effectiveConfig.alimony.dueDayOfMonth || 10;
+        const ym = w.ymd.slice(0, 7);
+        const alreadyPaid = Boolean(effectiveConfig.alimony.paidMonths?.[ym]);
+        if (w.dayNum === dueDay && !alreadyPaid) {
+          const myRole: 'parent_a' | 'parent_b' =
+            effectiveConfig.parents.parent_b?.userId && effectiveConfig.parents.parent_b.userId === user?.id
+              ? 'parent_b'
+              : 'parent_a';
+          const isPayer = effectiveConfig.alimony.payingParent === myRole;
+          items.push({
+            id: `alimony_${w.ymd}`,
+            date: w.ymd,
+            icon: '💳',
+            title: isPayer
+              ? `תשלום מזונות חודשי: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`
+              : `מזונות צפויים להתקבל: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`,
+            subtitle: effectiveConfig.alimony.notes || `יום תשלום קבוע (${dueDay} לחודש)`,
+            accent: isPayer ? '#d97706' : '#059669',
+          });
+        }
+      }
     });
 
     // Sort: selectedDate first, then chronological
@@ -668,6 +692,76 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               <span style={{ fontSize: '0.68rem', color: '#64748b' }}>קבלות וחלוקה בין הורים ←</span>
             </button>
           </div>
+
+          {/* 5. Alimony Monthly Status / Quick Setup Bar */}
+          {(() => {
+            const al = effectiveConfig.alimony;
+            const currentYM = todayYMD.slice(0, 7);
+            const isPaid = Boolean(al?.paidMonths?.[currentYM]);
+            const myRole: 'parent_a' | 'parent_b' =
+              effectiveConfig.parents.parent_b?.userId && effectiveConfig.parents.parent_b.userId === user?.id
+                ? 'parent_b'
+                : 'parent_a';
+            const isPayer = (al?.payingParent || 'parent_a') === myRole;
+
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setFamilySettingsTab('alimony');
+                  setShowFamilySettings(true);
+                }}
+                style={{
+                  width: '100%',
+                  background: al?.enabled ? (isPaid ? '#ecfdf5' : '#fffbeb') : '#ffffff',
+                  border: al?.enabled
+                    ? isPaid
+                      ? '1px solid #6ee7b7'
+                      : '1px solid #fcd34d'
+                    : '1px dashed #cbd5e1',
+                  borderRadius: '14px',
+                  padding: '0.6rem 0.85rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  cursor: 'pointer',
+                  textAlign: 'right',
+                }}
+              >
+                {al?.enabled && al?.monthlyAmount ? (
+                  <>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 900, color: isPaid ? '#065f46' : '#92400e' }}>
+                        💳 מזונות חודשיים: ₪{al.monthlyAmount.toLocaleString('he-IL')}
+                      </span>
+                      <span style={{ fontSize: '0.69rem', fontWeight: 700, color: isPaid ? '#047857' : '#b45309' }}>
+                        {isPaid
+                          ? isPayer
+                            ? '✅ סומן ששולם החודש'
+                            : '✅ סומן שהתקבל החודש'
+                          : isPayer
+                            ? `לתשלום ב-${al.dueDayOfMonth || 10} לחודש`
+                            : `צפוי להתקבל ב-${al.dueDayOfMonth || 10} לחודש`}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#4f46e5', flexShrink: 0 }}>
+                      ערוך / סמן ←
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569' }}>
+                      💳 הגדר מעקב מזונות חודשי ויום תשלום
+                    </span>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#4f46e5', flexShrink: 0 }}>
+                      הגדר ←
+                    </span>
+                  </>
+                )}
+              </button>
+            );
+          })()}
         </div>
       )}
 
