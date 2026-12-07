@@ -21,7 +21,7 @@ import {
 import type { ContractLedger } from '../../types/contractLedger';
 
 export default function SharedFileHandler() {
-  const { spaces, addInboxItems, addToPersonalInbox, setPersonalInbox, addDocument, addShelf, addDocumentFolder, updateFileShareItems } = useSpaces();
+  const { spaces, addInboxItems, addToPersonalInbox, setPersonalInbox, addDocument, waitForSpaceWrites, addShelf, addDocumentFolder, updateFileShareItems } = useSpaces();
   const { user } = useAuth();
   
   const [clientKeys, setClientKeys] = useState<any>({});
@@ -989,6 +989,11 @@ export default function SharedFileHandler() {
           const tx = db.transaction('sharedFiles', 'readwrite');
           tx.objectStore('sharedFiles').delete('latest_shared');
         };
+
+        // Wait for Firestore transaction & local state sync BEFORE navigating so the saved PDF is immediately visible without refresh!
+        if (selectedSpaceId && waitForSpaceWrites) {
+          await waitForSpaceWrites(selectedSpaceId);
+        }
 
         setIsProcessing(false);
         setIsModalOpen(false);

@@ -446,6 +446,7 @@ interface SpacesContextType {
   addMediaItem: (spaceId: string, item: Omit<MediaItem, 'id' | 'timestamp' | 'likes'>) => void;
   updateMediaItem: (spaceId: string, mediaId: string, updates: Partial<MediaItem>) => void;
   addDocument: (spaceId: string, doc: Omit<SpaceDocument, 'id' | 'createdAt'>) => string;
+  waitForSpaceWrites: (spaceId: string) => Promise<void>;
   addDocumentAndLinkToEvent: (spaceId: string, doc: Omit<SpaceDocument, 'id' | 'createdAt'>, eventId: string) => string;
   updateDocument: (spaceId: string, docId: string, updates: Partial<SpaceDocument>) => void;
   mergeDocuments: (spaceId: string, primaryDocId: string, primaryUpdates: Partial<SpaceDocument>, secondaryDocIds: string[]) => void;
@@ -1083,6 +1084,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       const prevTask = spaceWriteQueueRef.current[spaceId] || Promise.resolve();
       const executeWrite = async (): Promise<boolean> => {
         const spaceRef = doc(db, 'spaces', spaceId);
+        let committedSpace: Omit<Space, 'mediaItems'> | null = null;
         try {
           await runTransaction(db, async (transaction) => {
             const snap = await transaction.get(spaceRef);
@@ -1098,7 +1100,17 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
               memberIds: computeSpaceMemberIds(freshUpdated),
             };
             transaction.set(spaceRef, sanitizeForFirestore(withIndex));
+            committedSpace = withIndex;
           });
+          if (committedSpace) {
+            const finalSpace = committedSpace as Omit<Space, 'mediaItems'>;
+            const existsInLocal = spacesBaseRef.current.some(s => s.id === spaceId);
+            const nextSpaces = existsInLocal
+              ? spacesBaseRef.current.map(s => (s.id === spaceId ? finalSpace : s))
+              : [finalSpace, ...spacesBaseRef.current];
+            spacesBaseRef.current = nextSpaces;
+            setSpacesBase(nextSpaces);
+          }
           return true;
         } catch (e: any) {
           console.error("Transaction failed, falling back to direct setDoc", e);
@@ -1111,6 +1123,12 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
               memberIds: computeSpaceMemberIds(fallbackUpdated),
             };
             await setDoc(spaceRef, sanitizeForFirestore(withIndex), { merge: true });
+            const existsInLocal = spacesBaseRef.current.some(s => s.id === spaceId);
+            const nextSpaces = existsInLocal
+              ? spacesBaseRef.current.map(s => (s.id === spaceId ? withIndex : s))
+              : [withIndex, ...spacesBaseRef.current];
+            spacesBaseRef.current = nextSpaces;
+            setSpacesBase(nextSpaces);
             return true;
           } catch (fallbackErr) {
             console.error("Error updating Firestore space root", fallbackErr);
@@ -1128,6 +1146,15 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       const nextPromise = prevTask.then(executeWrite, executeWrite);
       spaceWriteQueueRef.current[spaceId] = nextPromise;
       return nextPromise;
+    };
+
+    const waitForSpaceWrites = async (spaceId: string): Promise<void> => {
+      const pending = spaceWriteQueueRef.current[spaceId];
+      if (pending) {
+        try {
+          await pending;
+        } catch {}
+      }
     };
 
   
@@ -3533,7 +3560,7 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
   };
 
   return (
-    <SpacesContext.Provider value={{ spaces, getRoleForSpace, getTokenForSpace, addSpace, deleteSpace, permanentlyDeleteSpace, restoreSpace, updateSpaceTitle, updateSpaceDate, updateSpaceCover, updateSpaceLogo, updateSpaceIcon, toggleFeature, updateSpaceSettings, updateFileShareItems, updateInvoice, attachFileToInvoice, addInvoice, approveAndRouteInvoice, addInboxItems, updateInboxItem, removeInboxItem, addMediaItem, updateMediaItem, removeMediaItem, addDocument, addDocumentAndLinkToEvent, updateDocument, mergeDocuments, removeDocument, restoreDocument, permanentlyDeleteDocument, addDocumentFolder, updateDocumentFolder, removeDocumentFolder, restoreDocumentFolder, permanentlyDeleteDocumentFolder, moveDocumentFolder, exportDocumentFolderToSpace, exportShelfToSpace, addShelf, updateShelf, removeShelf, restoreShelf, permanentlyDeleteShelf, addShelfEvent, updateShelfEvent, removeShelfEvent, addShelfEventComment, removeShelfEventComment, likeMediaItem, joinSpace, finalizeGuestJoin, declinePendingInvite, createPendingInvite, migrateGuestToRealUser,
+    <SpacesContext.Provider value={{ spaces, getRoleForSpace, getTokenForSpace, addSpace, deleteSpace, permanentlyDeleteSpace, restoreSpace, updateSpaceTitle, updateSpaceDate, updateSpaceCover, updateSpaceLogo, updateSpaceIcon, toggleFeature, updateSpaceSettings, updateFileShareItems, updateInvoice, attachFileToInvoice, addInvoice, approveAndRouteInvoice, addInboxItems, updateInboxItem, removeInboxItem, addMediaItem, updateMediaItem, removeMediaItem, addDocument, waitForSpaceWrites, addDocumentAndLinkToEvent, updateDocument, mergeDocuments, removeDocument, restoreDocument, permanentlyDeleteDocument, addDocumentFolder, updateDocumentFolder, removeDocumentFolder, restoreDocumentFolder, permanentlyDeleteDocumentFolder, moveDocumentFolder, exportDocumentFolderToSpace, exportShelfToSpace, addShelf, updateShelf, removeShelf, restoreShelf, permanentlyDeleteShelf, addShelfEvent, updateShelfEvent, removeShelfEvent, addShelfEventComment, removeShelfEventComment, likeMediaItem, joinSpace, finalizeGuestJoin, declinePendingInvite, createPendingInvite, migrateGuestToRealUser,
       requestGroupJoin,
       approveGroupMember,
       rejectGroupMember,
