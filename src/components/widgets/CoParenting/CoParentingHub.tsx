@@ -458,6 +458,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
                   ? '#db2777'
                   : '#7c3aed';
                 const hasEvent = events.some((ev) => !(ev as any).deletedAt && ev.date === w.ymd);
+                const isWeekend = w.dow === 5 || w.dow === 6;
 
                 return (
                   <button
@@ -465,10 +466,19 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
                     type="button"
                     onClick={() => setSelectedDateYMD(w.ymd)}
                     style={{
-                      border: isSelected ? `2px solid ${dotColor}` : '1px solid #e2e8f0',
+                      border: isSelected
+                        ? `2px solid ${dotColor}`
+                        : isWeekend
+                          ? '1px solid #fcd34d'
+                          : '1px solid #e2e8f0',
                       borderRadius: '12px',
                       padding: '0.38rem 0.1rem',
-                      background: isSelected ? `${dotColor}16` : '#f8fafc',
+                      background: isSelected
+                        ? `${dotColor}18`
+                        : isWeekend
+                          ? 'linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%)'
+                          : '#f8fafc',
+                      boxShadow: isSelected ? `0 2px 8px ${dotColor}30` : 'none',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
@@ -477,8 +487,25 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
                       transition: 'all 0.15s ease',
                     }}
                   >
-                    <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748b' }}>{w.dowShort}</span>
-                    <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a', lineHeight: 1 }}>{w.dayNum}</span>
+                    <span
+                      style={{
+                        fontSize: '0.66rem',
+                        fontWeight: isWeekend || isSelected ? 900 : 700,
+                        color: isWeekend ? '#b45309' : '#64748b',
+                      }}
+                    >
+                      {w.dowShort}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.84rem',
+                        fontWeight: 900,
+                        color: isWeekend && !isSelected ? '#78350f' : '#0f172a',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {w.dayNum}
+                    </span>
                     <span
                       style={{
                         width: hasEvent ? '12px' : '7px',
