@@ -1,8 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ParentRole, SchoolBreakItem, SchoolBreakSegment } from '@/types/calendar';
-import { buildDefaultBreakSegments } from '@/utils/calendarCustodyEngine';
+import {
+  buildDefaultBreakSegments,
+  ExpandedSchoolBreakItem,
+  expandSchoolBreaksWithRotation,
+  HOLIDAY_SCHOOL_YEARS,
+  HolidaySchoolYear,
+  inferHolidaySchoolYear,
+  inferHolidaySeriesKey,
+  toYMD,
+} from '@/utils/calendarCustodyEngine';
 
 interface HolidayBreaksEditorProps {
   schoolBreaks: SchoolBreakItem[];
@@ -12,6 +21,12 @@ interface HolidayBreaksEditorProps {
   parentAColor: string;
   parentBColor: string;
 }
+
+const fmtDateWithYear = (ymd: string) => {
+  if (!ymd || ymd.length < 10) return ymd;
+  const [y, m, d] = ymd.split('-');
+  return `${d}.${m}.${y.slice(2)}`;
+};
 
 const fmtShortDate = (ymd: string) => {
   if (!ymd || ymd.length < 10) return ymd;
@@ -29,7 +44,9 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
 }) => {
   const shortA = (parentAName || 'הורה א׳').split(' ')[0];
   const shortB = (parentBName || 'הורה ב׳').split(' ')[0];
+  const todayYMD = useMemo(() => toYMD(new Date()), []);
 
+  const [selectedYear, setSelectedYear] = useState<HolidaySchoolYear>('2026-2027');
   const [expandedSplitIds, setExpandedSplitIds] = useState<Record<string, boolean>>({});
   const [showAddCustom, setShowAddCustom] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
@@ -37,22 +54,80 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
   const [customEnd, setCustomEnd] = useState('');
   const [customParent, setCustomParent] = useState<ParentRole | 'split' | 'regular'>('parent_a');
 
-  const updateBreak = (id: string, updater: (brk: SchoolBreakItem) => SchoolBreakItem) => {
-    onChange(schoolBreaks.map((item) => (item.id === id ? updater(item) : item)));
+  // Expanded view across all 3 school years (automatic multi-year rotation!)
+  const expandedBreaks = useMemo(
+    () => expandSchoolBreaksWithRotation(schoolBreaks),
+    [schoolBreaks]
+  );
+
+  // Filter to currently selected school year + custom breaks belonging to this year
+  const visibleBreaks = useMemo(() => {
+    return expandedBreaks
+      .filter((brk) => {
+        if (brk.isCustom) {
+          return inferHolidaySchoolYear(brk) === selectedYear;
+        }
+        return (brk.schoolYear || inferHolidaySchoolYear(brk)) === selectedYear;
+      })
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }, [expandedBreaks, selectedYear]);
+
+  /**
+   * Upserts a break into the persisted `schoolBreaks` array (handling both existing saved items
+   * and newly-materialized auto-projected future-year items cleanly).
+   */
+  const upsertBreak = (
+    target: ExpandedSchoolBreakItem,
+    updater: (brk: SchoolBreakItem) => SchoolBreakItem
+  ) => {
+    const targetSeries = target.seriesKey || inferHolidaySeriesKey(target);
+    const targetYear = target.schoolYear || inferHolidaySchoolYear(target);
+
+    const existingIdx = schoolBreaks.findIndex((item) => {
+      if (item.id === target.id) return true;
+      if (!target.isCustom && targetSeries) {
+        return (
+          inferHolidaySeriesKey(item) === targetSeries &&
+          inferHolidaySchoolYear(item) === targetYear
+        );
+      }
+      return false;
+    });
+
+    if (existingIdx >= 0) {
+      const next = [...schoolBreaks];
+      const base: SchoolBreakItem = {
+        ...next[existingIdx],
+        seriesKey: targetSeries,
+        schoolYear: targetYear,
+      };
+      next[existingIdx] = updater(base);
+      onChange(next);
+    } else {
+      const { isAutoProjected: _ignore, ...cleanTarget } = target;
+      const created = updater({
+        ...cleanTarget,
+        seriesKey: targetSeries,
+        schoolYear: targetYear,
+        // Editing a future year defaults to a one-time override so it doesn't silently break later years unless requested
+        isOneTimeOverride: targetYear !== '2026-2027' ? true : undefined,
+      });
+      onChange([...schoolBreaks, created]);
+    }
   };
 
-  const handleSelectMode = (brk: SchoolBreakItem, mode: ParentRole | 'split' | 'regular') => {
+  const handleSelectMode = (brk: ExpandedSchoolBreakItem, mode: ParentRole | 'split' | 'regular') => {
     if (mode === 'split') {
       const existingSegments =
         brk.segments && brk.segments.length > 0 ? brk.segments : buildDefaultBreakSegments(brk);
-      updateBreak(brk.id, (item) => ({
+      upsertBreak(brk, (item) => ({
         ...item,
         assignedParent: 'split',
         segments: existingSegments,
       }));
       setExpandedSplitIds((prev) => ({ ...prev, [brk.id]: true }));
     } else {
-      updateBreak(brk.id, (item) => ({
+      upsertBreak(brk, (item) => ({
         ...item,
         assignedParent: mode,
       }));
@@ -60,20 +135,52 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
     }
   };
 
+  const handleToggleRotateYearly = (brk: ExpandedSchoolBreakItem) => {
+    const nextVal = !brk.rotateYearly;
+    upsertBreak(brk, (item) => ({
+      ...item,
+      rotateYearly: nextVal,
+    }));
+  };
+
+  const handleToggleOverrideScope = (brk: ExpandedSchoolBreakItem, isOneTime: boolean) => {
+    upsertBreak(brk, (item) => ({
+      ...item,
+      isOneTimeOverride: isOneTime,
+    }));
+  };
+
+  const handleResetToAutoRotation = (brk: ExpandedSchoolBreakItem) => {
+    const targetSeries = brk.seriesKey || inferHolidaySeriesKey(brk);
+    const targetYear = brk.schoolYear || inferHolidaySchoolYear(brk);
+    onChange(
+      schoolBreaks.filter((item) => {
+        if (item.id === brk.id) return false;
+        if (targetSeries) {
+          return !(
+            inferHolidaySeriesKey(item) === targetSeries &&
+            inferHolidaySchoolYear(item) === targetYear
+          );
+        }
+        return true;
+      })
+    );
+  };
+
   const handleUpdateSegment = (
-    brk: SchoolBreakItem,
+    brk: ExpandedSchoolBreakItem,
     segId: string,
     patch: Partial<SchoolBreakSegment>
   ) => {
     const segs = brk.segments && brk.segments.length > 0 ? brk.segments : buildDefaultBreakSegments(brk);
-    updateBreak(brk.id, (item) => ({
+    upsertBreak(brk, (item) => ({
       ...item,
       assignedParent: 'split',
       segments: segs.map((s) => (s.id === segId ? { ...s, ...patch } : s)),
     }));
   };
 
-  const handleAddSegment = (brk: SchoolBreakItem) => {
+  const handleAddSegment = (brk: ExpandedSchoolBreakItem) => {
     const segs = brk.segments && brk.segments.length > 0 ? brk.segments : buildDefaultBreakSegments(brk);
     const lastSeg = segs[segs.length - 1];
     const nextParent: ParentRole = lastSeg?.assignedParent === 'parent_a' ? 'parent_b' : 'parent_a';
@@ -84,24 +191,24 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
       endDate: brk.endDate,
       assignedParent: nextParent,
     };
-    updateBreak(brk.id, (item) => ({
+    upsertBreak(brk, (item) => ({
       ...item,
       assignedParent: 'split',
       segments: [...segs, newSeg],
     }));
   };
 
-  const handleRemoveSegment = (brk: SchoolBreakItem, segId: string) => {
+  const handleRemoveSegment = (brk: ExpandedSchoolBreakItem, segId: string) => {
     const segs = (brk.segments || []).filter((s) => s.id !== segId);
-    updateBreak(brk.id, (item) => ({
+    upsertBreak(brk, (item) => ({
       ...item,
       segments: segs,
     }));
   };
 
-  const handleSwapAllSegments = (brk: SchoolBreakItem) => {
+  const handleSwapAllSegments = (brk: ExpandedSchoolBreakItem) => {
     const segs = brk.segments && brk.segments.length > 0 ? brk.segments : buildDefaultBreakSegments(brk);
-    updateBreak(brk.id, (item) => ({
+    upsertBreak(brk, (item) => ({
       ...item,
       assignedParent: 'split',
       segments: segs.map((s) => ({
@@ -125,6 +232,8 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
       startDate: customStart,
       endDate: customEnd,
       assignedParent: customParent,
+      schoolYear: selectedYear,
+      rotateYearly: false,
       isCustom: true,
     };
     if (customParent === 'split') {
@@ -145,16 +254,57 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-      <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#0f172a' }}>
-        🏖️ חלוקת חגים, חופשות וטיולים
+      <div>
+        <div style={{ fontWeight: 900, fontSize: '0.9rem', color: '#0f172a' }}>
+          🏖️ חלוקת חגים, חופש גדול וטיולים
+        </div>
+        <div style={{ fontSize: '0.72rem', color: '#64748b', lineHeight: 1.45, marginTop: '2px' }}>
+          הגדר את השנה הקרובה ובחר לכל חג האם להפעיל <strong>🔄 רוטציה אוטומטית לשנים הבאות</strong> (היפוך אוטומטי בין ההורים ובפיצולים) או להשאיר <strong>שנה זו בלבד</strong> (כמו חופש גדול). בכל שנה עתידית ניתן לערוך שינוי נקודתי/ויתור בלי לשבור את שאר השנים.
+        </div>
       </div>
-      <div style={{ fontSize: '0.72rem', color: '#64748b', lineHeight: 1.45 }}>
-        לכל חג או חופשה בחר הורה מלא, שגרה, או לחץ על <strong>✂️ פיצול</strong> כדי לחלק בדיוק לפי ההסכם שלכם (חג ראשון / חג שני, חצי חופש גדול, טיולים או חזרה למסגרות).
+
+      {/* Year Switcher */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: '0.3rem',
+          background: '#f1f5f9',
+          padding: '4px',
+          borderRadius: '12px',
+          border: '1px solid #e2e8f0',
+        }}
+      >
+        {HOLIDAY_SCHOOL_YEARS.map((yr) => {
+          const active = selectedYear === yr;
+          return (
+            <button
+              key={yr}
+              type="button"
+              onClick={() => setSelectedYear(yr)}
+              style={{
+                padding: '0.4rem 0.25rem',
+                borderRadius: '9px',
+                border: 'none',
+                background: active ? '#ffffff' : 'transparent',
+                color: active ? '#3730a3' : '#64748b',
+                fontSize: '0.75rem',
+                fontWeight: active ? 900 : 700,
+                boxShadow: active ? '0 2px 6px rgba(15,23,42,0.08)' : 'none',
+                cursor: 'pointer',
+              }}
+            >
+              📅 {yr}
+            </button>
+          );
+        })}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        {schoolBreaks.map((brk) => {
+        {visibleBreaks.map((brk) => {
           const isSplit = brk.assignedParent === 'split';
+          const isPast = brk.endDate < todayYMD;
+          const isFutureYear = selectedYear !== '2026-2027';
           const segs = isSplit
             ? brk.segments && brk.segments.length > 0
               ? brk.segments
@@ -173,12 +323,28 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '0.4rem',
+                opacity: isPast ? 0.72 : 1,
               }}
             >
               {/* Header row */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
                   <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>{brk.title}</span>
+                  {isPast && (
+                    <span style={{ fontSize: '0.62rem', fontWeight: 800, background: '#e2e8f0', color: '#475569', padding: '1px 6px', borderRadius: '999px' }}>
+                      עבר
+                    </span>
+                  )}
+                  {isFutureYear && brk.isAutoProjected && brk.assignedParent !== 'regular' && (
+                    <span style={{ fontSize: '0.62rem', fontWeight: 800, background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe', padding: '1px 6px', borderRadius: '999px' }}>
+                      🔄 אוטומטי מרוטציה
+                    </span>
+                  )}
+                  {isFutureYear && !brk.isAutoProjected && !brk.isCustom && (
+                    <span style={{ fontSize: '0.62rem', fontWeight: 800, background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '1px 6px', borderRadius: '999px' }}>
+                      {brk.isOneTimeOverride ? '📌 שינוי נקודתי' : '✏️ מעודכן קדימה'}
+                    </span>
+                  )}
                   {brk.isCustom && (
                     <button
                       type="button"
@@ -197,8 +363,8 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
                     </button>
                   )}
                 </div>
-                <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700, flexShrink: 0 }}>
-                  {fmtShortDate(brk.startDate)} – {fmtShortDate(brk.endDate)}
+                <span style={{ fontSize: '0.67rem', color: '#64748b', fontWeight: 700, flexShrink: 0 }}>
+                  {fmtDateWithYear(brk.startDate)} – {fmtDateWithYear(brk.endDate)}
                 </span>
               </div>
 
@@ -241,6 +407,84 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
                   );
                 })}
               </div>
+
+              {/* Per-holiday Yearly Rotation Toggle (Base Year) OR Override Scope (Future Years) */}
+              {!brk.isCustom && brk.assignedParent !== 'regular' && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {!isFutureYear ? (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleRotateYearly(brk)}
+                      style={{
+                        border: brk.rotateYearly ? '1px solid #a5b4fc' : '1px solid #cbd5e1',
+                        background: brk.rotateYearly ? '#eef2ff' : '#ffffff',
+                        color: brk.rotateYearly ? '#3730a3' : '#64748b',
+                        borderRadius: '999px',
+                        padding: '2px 9px',
+                        fontSize: '0.66rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {brk.rotateYearly
+                        ? '🔄 רוטציה אוטומטית לשנים הבאות: פעיל (שנה כן / שנה לא)'
+                        : '⏸️ שנה זו בלבד (ללא רוטציה אוטומטית)'}
+                    </button>
+                  ) : !brk.isAutoProjected ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap', width: '100%', justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', gap: '0.25rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleOverrideScope(brk, true)}
+                          style={{
+                            border: brk.isOneTimeOverride ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                            background: brk.isOneTimeOverride ? '#fef3c7' : '#ffffff',
+                            color: brk.isOneTimeOverride ? '#92400e' : '#64748b',
+                            borderRadius: '999px',
+                            padding: '2px 8px',
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          📌 נקודתי לשנה זו
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleOverrideScope(brk, false)}
+                          style={{
+                            border: !brk.isOneTimeOverride ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                            background: !brk.isOneTimeOverride ? '#eef2ff' : '#ffffff',
+                            color: !brk.isOneTimeOverride ? '#3730a3' : '#64748b',
+                            borderRadius: '999px',
+                            padding: '2px 8px',
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          🔄 המשך רוטציה מכאן
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleResetToAutoRotation(brk)}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#64748b',
+                          fontSize: '0.64rem',
+                          fontWeight: 700,
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        אפס לרוטציה
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              )}
 
               {/* Compact Summary Strip when Split is active but collapsed */}
               {isSplit && !isExpanded && (
@@ -321,7 +565,6 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
                         gap: '0.35rem',
                       }}
                     >
-                      {/* Label + delete */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                         <input
                           type="text"
@@ -360,7 +603,6 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
                         )}
                       </div>
 
-                      {/* Date range */}
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem' }}>
                         <label style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           <span style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748b' }}>מתאריך:</span>
@@ -402,7 +644,6 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
                         </label>
                       </div>
 
-                      {/* Parent selector for this segment */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.25rem' }}>
                         {[
                           { id: 'parent_a' as const, label: shortA, col: parentAColor },
@@ -434,7 +675,6 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
                     </div>
                   ))}
 
-                  {/* Action row: Add segment + Flip parents */}
                   <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.1rem' }}>
                     <button
                       type="button"
@@ -494,7 +734,7 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
             cursor: 'pointer',
           }}
         >
-          ➕ הוסף חופשה / טיול / תקופה מותאמת
+          ➕ הוסף חופשה / טיול / תקופה מותאמת ({selectedYear})
         </button>
       ) : (
         <div

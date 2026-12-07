@@ -118,19 +118,160 @@ export function detectDayTimeConflicts(dayEvents: CalendarEventItem[]): Set<stri
   return conflictingIds;
 }
 
-/** Pre-seeded editable Israeli holidays & school breaks (2025-2027) */
+export const HOLIDAY_SCHOOL_YEARS = ['2026-2027', '2027-2028', '2028-2029'] as const;
+export type HolidaySchoolYear = (typeof HOLIDAY_SCHOOL_YEARS)[number];
+
+interface HolidayTemplateDef {
+  seriesKey: string;
+  title: string;
+  defaultAssigned: ParentRole | 'split' | 'regular';
+  defaultRotateYearly: boolean;
+  datesByYear: Record<HolidaySchoolYear, { startDate: string; endDate: string }>;
+}
+
+export const ISRAELI_HOLIDAY_TEMPLATES: HolidayTemplateDef[] = [
+  {
+    seriesKey: 'hanukkah',
+    title: 'חופשת חנוכה',
+    defaultAssigned: 'regular',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2026-12-06', endDate: '2026-12-13' },
+      '2027-2028': { startDate: '2027-12-26', endDate: '2028-01-01' },
+      '2028-2029': { startDate: '2028-12-14', endDate: '2028-12-20' },
+    },
+  },
+  {
+    seriesKey: 'purim',
+    title: 'חופשת פורים',
+    defaultAssigned: 'regular',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2027-03-22', endDate: '2027-03-24' },
+      '2027-2028': { startDate: '2028-03-11', endDate: '2028-03-13' },
+      '2028-2029': { startDate: '2029-02-28', endDate: '2029-03-02' },
+    },
+  },
+  {
+    seriesKey: 'pesach',
+    title: 'חופשת פסח',
+    defaultAssigned: 'split',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2027-04-14', endDate: '2027-04-29' },
+      '2027-2028': { startDate: '2028-04-03', endDate: '2028-04-18' },
+      '2028-2029': { startDate: '2029-03-23', endDate: '2029-04-07' },
+    },
+  },
+  {
+    seriesKey: 'independence',
+    title: 'יום העצמאות',
+    defaultAssigned: 'regular',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2027-05-12', endDate: '2027-05-12' },
+      '2027-2028': { startDate: '2028-05-02', endDate: '2028-05-02' },
+      '2028-2029': { startDate: '2029-04-19', endDate: '2029-04-19' },
+    },
+  },
+  {
+    seriesKey: 'shavuot',
+    title: 'חג שבועות',
+    defaultAssigned: 'regular',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2027-06-10', endDate: '2027-06-12' },
+      '2027-2028': { startDate: '2028-05-30', endDate: '2028-06-01' },
+      '2028-2029': { startDate: '2029-05-19', endDate: '2029-05-21' },
+    },
+  },
+  {
+    seriesKey: 'summer',
+    title: 'חופש גדול (קיץ)',
+    defaultAssigned: 'split',
+    defaultRotateYearly: false, // Summer break is usually customized per year (camps, trips, agreements)
+    datesByYear: {
+      '2026-2027': { startDate: '2027-07-01', endDate: '2027-08-31' },
+      '2027-2028': { startDate: '2028-07-01', endDate: '2028-08-31' },
+      '2028-2029': { startDate: '2029-07-01', endDate: '2029-08-31' },
+    },
+  },
+  {
+    seriesKey: 'rosh_hashanah',
+    title: 'ראש השנה',
+    defaultAssigned: 'regular',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2027-10-01', endDate: '2027-10-03' },
+      '2027-2028': { startDate: '2028-09-20', endDate: '2028-09-22' },
+      '2028-2029': { startDate: '2029-09-09', endDate: '2029-09-11' },
+    },
+  },
+  {
+    seriesKey: 'yom_kippur',
+    title: 'יום כיפור',
+    defaultAssigned: 'regular',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2027-10-10', endDate: '2027-10-11' },
+      '2027-2028': { startDate: '2028-09-29', endDate: '2028-09-30' },
+      '2028-2029': { startDate: '2029-09-18', endDate: '2029-09-19' },
+    },
+  },
+  {
+    seriesKey: 'sukkot',
+    title: 'חופשת סוכות',
+    defaultAssigned: 'split',
+    defaultRotateYearly: true,
+    datesByYear: {
+      '2026-2027': { startDate: '2027-10-15', endDate: '2027-10-23' },
+      '2027-2028': { startDate: '2028-10-04', endDate: '2028-10-12' },
+      '2028-2029': { startDate: '2029-09-23', endDate: '2029-10-01' },
+    },
+  },
+];
+
+export function inferHolidaySeriesKey(brk: SchoolBreakItem): string | undefined {
+  if (brk.seriesKey) return brk.seriesKey;
+  const id = (brk.id || '').toLowerCase();
+  const title = brk.title || '';
+  if (id.includes('hanukkah') || title.includes('חנוכה')) return 'hanukkah';
+  if (id.includes('purim') || title.includes('פורים')) return 'purim';
+  if (id.includes('pesach') || title.includes('פסח')) return 'pesach';
+  if (id.includes('indep') || title.includes('עצמאות')) return 'independence';
+  if (id.includes('shavuot') || title.includes('שבועות')) return 'shavuot';
+  if (id.includes('summer') || title.includes('גדול') || title.includes('קיץ')) return 'summer';
+  if (id.includes('rosh') || title.includes('ראש השנה')) return 'rosh_hashanah';
+  if (id.includes('kippur') || title.includes('כיפור')) return 'yom_kippur';
+  if (id.includes('sukkot') || title.includes('סוכות')) return 'sukkot';
+  return undefined;
+}
+
+export function inferHolidaySchoolYear(brk: SchoolBreakItem): HolidaySchoolYear {
+  if (brk.schoolYear && (HOLIDAY_SCHOOL_YEARS as readonly string[]).includes(brk.schoolYear)) {
+    return brk.schoolYear as HolidaySchoolYear;
+  }
+  const d = brk.startDate || '';
+  if (d >= '2028-11-01') return '2028-2029';
+  if (d >= '2027-11-01') return '2027-2028';
+  return '2026-2027';
+}
+
+/** Pre-seeded editable Israeli holidays & school breaks (2026-2027 baseline with automatic multi-year rotation) */
 export function getDefaultIsraeliSchoolBreaks(): SchoolBreakItem[] {
-  return [
-    { id: 'il_hanukkah_2026', title: 'חופשת חנוכה', startDate: '2026-12-06', endDate: '2026-12-13', assignedParent: 'regular' },
-    { id: 'il_purim_2027', title: 'חופשת פורים', startDate: '2027-03-22', endDate: '2027-03-24', assignedParent: 'regular' },
-    { id: 'il_pesach_2027', title: 'חופשת פסח', startDate: '2027-04-14', endDate: '2027-04-29', assignedParent: 'split' },
-    { id: 'il_indep_2027', title: 'יום העצמאות', startDate: '2027-05-12', endDate: '2027-05-12', assignedParent: 'regular' },
-    { id: 'il_shavuot_2027', title: 'חג שבועות', startDate: '2027-06-10', endDate: '2027-06-12', assignedParent: 'regular' },
-    { id: 'il_summer_2027', title: 'חופש גדול (קיץ)', startDate: '2027-07-01', endDate: '2027-08-31', assignedParent: 'split' },
-    { id: 'il_rosh_2026', title: 'ראש השנה', startDate: '2026-09-11', endDate: '2026-09-13', assignedParent: 'regular' },
-    { id: 'il_kippur_2026', title: 'יום כיפור', startDate: '2026-09-20', endDate: '2026-09-21', assignedParent: 'regular' },
-    { id: 'il_sukkot_2026', title: 'חופשת סוכות', startDate: '2026-09-25', endDate: '2026-10-04', assignedParent: 'split' },
-  ];
+  return ISRAELI_HOLIDAY_TEMPLATES.map((tpl) => {
+    const dates = tpl.datesByYear['2026-2027'];
+    return {
+      id: `il_${tpl.seriesKey}_2026-2027`,
+      title: tpl.title,
+      startDate: dates.startDate,
+      endDate: dates.endDate,
+      assignedParent: tpl.defaultAssigned,
+      seriesKey: tpl.seriesKey,
+      schoolYear: '2026-2027',
+      rotateYearly: tpl.defaultRotateYearly,
+    };
+  });
 }
 
 export function buildCustodyPreset(preset: CustodyPresetId, anchorDate?: string): CustodyPattern {
@@ -378,6 +519,140 @@ export function buildDefaultBreakSegments(brk: SchoolBreakItem): SchoolBreakSegm
   ];
 }
 
+export interface ExpandedSchoolBreakItem extends SchoolBreakItem {
+  /** True when this year's holiday was automatically computed via yearly rotation (not yet manually edited) */
+  isAutoProjected?: boolean;
+}
+
+/**
+ * Single Source of Truth for multi-year Israeli holidays & school breaks:
+ * - Expands saved breaks across 2026-2027, 2027-2028, 2028-2029
+ * - Automatically alternates Parent A <-> Parent B (and split segments!) when `rotateYearly` is enabled
+ * - Respects `isOneTimeOverride` so a single-year waiver/exception NEVER breaks future years' rotation
+ */
+export function expandSchoolBreaksWithRotation(
+  savedBreaks: SchoolBreakItem[]
+): ExpandedSchoolBreakItem[] {
+  const result: ExpandedSchoolBreakItem[] = [];
+  const customBreaks: ExpandedSchoolBreakItem[] = [];
+  const bySeriesAndYear = new Map<string, SchoolBreakItem>();
+
+  (savedBreaks || []).forEach((raw) => {
+    if (raw.isCustom) {
+      customBreaks.push({ ...raw, isAutoProjected: false });
+      return;
+    }
+    const seriesKey = inferHolidaySeriesKey(raw);
+    if (!seriesKey) {
+      customBreaks.push({ ...raw, isAutoProjected: false });
+      return;
+    }
+    const schoolYear = inferHolidaySchoolYear(raw);
+    const tpl = ISRAELI_HOLIDAY_TEMPLATES.find((t) => t.seriesKey === seriesKey);
+    const normalized: SchoolBreakItem = {
+      ...raw,
+      seriesKey,
+      schoolYear,
+      rotateYearly:
+        raw.rotateYearly !== undefined
+          ? raw.rotateYearly
+          : tpl
+            ? tpl.defaultRotateYearly
+            : true,
+    };
+    bySeriesAndYear.set(`${seriesKey}__${schoolYear}`, normalized);
+  });
+
+  ISRAELI_HOLIDAY_TEMPLATES.forEach((tpl) => {
+    // Track the latest non-one-time anchor as we walk forward through school years
+    let activeAnchor: { yearIdx: number; item: SchoolBreakItem } | null = null;
+
+    HOLIDAY_SCHOOL_YEARS.forEach((yr, yrIdx) => {
+      const explicit = bySeriesAndYear.get(`${tpl.seriesKey}__${yr}`);
+      const dates = tpl.datesByYear[yr];
+
+      if (explicit) {
+        // Keep exact saved item (if legacy 2026-09 Rosh/Kippur/Sukkot already passed, still show it on 2026-2027 or use template dates if user hasn't customized dates)
+        const item: ExpandedSchoolBreakItem = {
+          ...explicit,
+          id: explicit.id || `il_${tpl.seriesKey}_${yr}`,
+          title: explicit.title || tpl.title,
+          seriesKey: tpl.seriesKey,
+          schoolYear: yr,
+          isAutoProjected: false,
+        };
+        result.push(item);
+        if (!explicit.isOneTimeOverride) {
+          activeAnchor = { yearIdx: yrIdx, item };
+        }
+        return;
+      }
+
+      // No explicit record for this year: project automatically from activeAnchor if rotateYearly is ON!
+      if (activeAnchor && activeAnchor.item.rotateYearly && activeAnchor.item.assignedParent !== 'regular') {
+        const diff = yrIdx - activeAnchor.yearIdx;
+        const shouldFlip = diff % 2 !== 0;
+        const baseItem = activeAnchor.item;
+
+        let nextAssigned = baseItem.assignedParent;
+        if (shouldFlip && (baseItem.assignedParent === 'parent_a' || baseItem.assignedParent === 'parent_b')) {
+          nextAssigned = flipParent(baseItem.assignedParent);
+        }
+
+        const projected: ExpandedSchoolBreakItem = {
+          id: `il_${tpl.seriesKey}_${yr}`,
+          title: tpl.title,
+          startDate: dates.startDate,
+          endDate: dates.endDate,
+          assignedParent: nextAssigned,
+          seriesKey: tpl.seriesKey,
+          schoolYear: yr,
+          rotateYearly: true,
+          isAutoProjected: true,
+        };
+
+        if (nextAssigned === 'split') {
+          const defaultSegs = buildDefaultBreakSegments(projected);
+          const baseSegs =
+            baseItem.segments && baseItem.segments.length > 0
+              ? baseItem.segments
+              : buildDefaultBreakSegments(baseItem);
+          // Match base segment parent order & flip on odd years!
+          projected.segments = defaultSegs.map((seg, idx) => {
+            const refParent = baseSegs[idx]?.assignedParent || seg.assignedParent;
+            const flippedParent =
+              shouldFlip && (refParent === 'parent_a' || refParent === 'parent_b')
+                ? flipParent(refParent)
+                : refParent;
+            return {
+              ...seg,
+              label: baseSegs[idx]?.label || seg.label,
+              assignedParent: flippedParent,
+            };
+          });
+        }
+
+        result.push(projected);
+      } else {
+        // Default unconfigured entry for this year (e.g. Summer Break with rotateYearly=false, or 'regular')
+        result.push({
+          id: `il_${tpl.seriesKey}_${yr}`,
+          title: tpl.title,
+          startDate: dates.startDate,
+          endDate: dates.endDate,
+          assignedParent: tpl.defaultAssigned === 'split' && tpl.seriesKey === 'summer' ? 'regular' : tpl.defaultAssigned,
+          seriesKey: tpl.seriesKey,
+          schoolYear: yr,
+          rotateYearly: activeAnchor ? activeAnchor.item.rotateYearly : tpl.defaultRotateYearly,
+          isAutoProjected: true,
+        });
+      }
+    });
+  });
+
+  return [...result, ...customBreaks];
+}
+
 /**
  * Resolves exact custody for a specific date (YYYY-MM-DD), supporting:
  * 1. Base custody pattern (+ shift_forward cycle shifts)
@@ -404,8 +679,9 @@ export function resolveDayCustody(
   });
   let source: DayCustodyResolution['source'] = 'pattern';
 
-  // 2. School Break / Holiday (supports full parent assignment OR granular custom date segments when 'split')
-  const activeSchoolBreak = (config.schoolBreaks || []).find((b) =>
+  // 2. School Break / Holiday (supports full parent assignment, granular custom split segments, AND automatic multi-year rotation!)
+  const expandedSchoolBreaks = expandSchoolBreaksWithRotation(config.schoolBreaks || []);
+  const activeSchoolBreak = expandedSchoolBreaks.find((b) =>
     isDateInRange(ymd, b.startDate, b.endDate)
   );
   if (activeSchoolBreak) {

@@ -89,6 +89,14 @@ export interface SchoolBreakItem {
   assignedParent: ParentRole | 'split' | 'regular';
   /** Custom sub-periods when assignedParent === 'split' (e.g., חג ראשון / חג שני, חצי ראשון / חצי שני, טיולים) */
   segments?: SchoolBreakSegment[];
+  /** Canonical holiday series key (e.g. 'pesach', 'sukkot', 'summer') for automatic multi-year rotation */
+  seriesKey?: string;
+  /** Academic/holiday year bucket (e.g. '2026-2027', '2027-2028', '2028-2029') */
+  schoolYear?: string;
+  /** If true, automatically alternates Parent A <-> Parent B every subsequent year (default false for Summer Break) */
+  rotateYearly?: boolean;
+  /** If true, this year's edit is a one-time exception/waiver and does NOT alter future years' automatic rotation */
+  isOneTimeOverride?: boolean;
   isCustom?: boolean;
   notes?: string;
 }
