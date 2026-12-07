@@ -56,7 +56,7 @@ export const CoParentingActionDock: React.FC<CoParentingActionDockProps> = ({
             onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_quick_add'))}
             style={primaryPillBtn}
           >
-            <span>➕</span>
+            <span style={{ fontSize: '1.05rem', fontWeight: 900, lineHeight: 1 }}>+</span>
             <span>אירוע חדש</span>
           </button>
           <button
@@ -93,7 +93,7 @@ export const CoParentingActionDock: React.FC<CoParentingActionDockProps> = ({
             onClick={onAddShelf}
             style={secondaryPillBtn}
           >
-            <span>➕</span>
+            <span style={{ fontSize: '1.05rem', fontWeight: 900, lineHeight: 1 }}>+</span>
             <span>תיקייה</span>
           </button>
         </>

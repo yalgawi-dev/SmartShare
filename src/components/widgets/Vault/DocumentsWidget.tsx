@@ -6016,61 +6016,65 @@ const handleDeleteDocument = (docId: string, title?: string) => {
   return (
     <div style={{ padding: '0', paddingBottom: '6rem' }}>
       <div style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(248, 250, 252, 0.95)', backdropFilter: 'blur(10px)', padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '1rem' }}>
-        <h2 style={{ margin: 0, color: '#1e293b', fontSize: '1.15rem', display: 'flex', flexDirection: 'column', lineHeight: '1', flexShrink: 0 }}>
-          נושאים
-          <span style={{ fontSize: '0.6rem', color: '#3b82f6', marginTop: '2px' }}>{APP_VERSION}</span>
+        <h2 style={{ margin: 0, color: '#1e293b', fontSize: '1.1rem', display: 'flex', flexDirection: 'column', lineHeight: '1', flexShrink: 0 }}>
+          {(space as any)?.templateId === 'coparenting' ? 'תיקיות' : 'נושאים'}
+          {(space as any)?.templateId !== 'coparenting' && (
+            <span style={{ fontSize: '0.6rem', color: '#3b82f6', marginTop: '2px' }}>{APP_VERSION}</span>
+          )}
         </h2>
 
-        {/* Add New Shelf / Topic Button */}
-        <button
-          type="button"
-          onClick={() => {
-            setPromptInput('');
-            setCustomPrompt({
-              isOpen: true,
-              title: 'יצירת נושא (מדף) חדש',
-              placeholder: 'שם הנושא (לדוגמה: חוזים, תוכניות, קבלות)',
-              defaultValue: '',
-              onSave: (name) => {
-                const newId = `shelf_${Date.now()}`;
-                addShelf(space.id, {
-                  id: newId,
-                  name,
-                  icon: '🗂️',
-                  createdAt: new Date().toISOString()
-                });
-                setActiveShelfId(newId);
-              }
-            });
-          }}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.3rem',
-            padding: '0.5rem 0.8rem',
-            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '12px',
-            fontWeight: 800,
-            fontSize: '0.82rem',
-            cursor: 'pointer',
-            boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
-            whiteSpace: 'nowrap',
-            flexShrink: 0
-          }}
-          title="צור נושא / מדף חדש"
-        >
-          <span>➕</span>
-          <span>נושא חדש</span>
-        </button>
+        {/* Add New Shelf / Topic Button (hidden in Co-Parenting where '+ תיקייה' is already on the bottom Action Dock — zero duplication!) */}
+        {(space as any)?.templateId !== 'coparenting' && (
+          <button
+            type="button"
+            onClick={() => {
+              setPromptInput('');
+              setCustomPrompt({
+                isOpen: true,
+                title: 'יצירת נושא (מדף) חדש',
+                placeholder: 'שם הנושא (לדוגמה: חוזים, תוכניות, קבלות)',
+                defaultValue: '',
+                onSave: (name) => {
+                  const newId = `shelf_${Date.now()}`;
+                  addShelf(space.id, {
+                    id: newId,
+                    name,
+                    icon: '🗂️',
+                    createdAt: new Date().toISOString()
+                  });
+                  setActiveShelfId(newId);
+                }
+              });
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              padding: '0.5rem 0.8rem',
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '12px',
+              fontWeight: 800,
+              fontSize: '0.82rem',
+              cursor: 'pointer',
+              boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
+              whiteSpace: 'nowrap',
+              flexShrink: 0
+            }}
+            title="צור נושא / מדף חדש"
+          >
+            <span>➕</span>
+            <span>נושא חדש</span>
+          </button>
+        )}
 
         <input 
           type="text" 
-          placeholder="חיפוש נושאים..." 
+          placeholder="חיפוש..." 
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          style={{ flex: 1, minWidth: '90px', padding: '0.55rem 0.75rem', borderRadius: '12px', border: '1px solid #cbd5e1', outline: 'none', fontSize: '0.88rem' }}
+          style={{ flex: 1, minWidth: '100px', padding: '0.52rem 0.75rem', borderRadius: '12px', border: '1px solid #cbd5e1', outline: 'none', fontSize: '0.86rem' }}
         />
         {totalTrashCount > 0 && (
           <button 
@@ -6358,13 +6362,28 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           }}
           onTouchMove={handleContextTouchMove}
           onTouchEnd={cancelContextLongPress}
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '1rem', padding: '0 1rem', minHeight: '55vh', alignContent: 'start' }}
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '1rem', padding: '0 1rem 6.5rem 1rem', minHeight: '55vh', alignContent: 'start' }}
         >
           {filteredShelves.map(shelf => {
             const shelfDocs = activeDocuments.filter(d => d.shelfId === shelf.id);
             const hasNewRemoteDoc = shelfDocs.some(d => isDocUnread(d));
             const hasRecentDoc = shelfDocs.some(d => (Date.now() - new Date(d.createdAt).getTime() < 60000)); // Just added (1 min)
-            const highlightStyle = hasRecentDoc ? { border: '2px solid #3b82f6', boxShadow: '0 0 20px rgba(59,130,246,0.6)' } : (shelf.highlightColor ? { border: '2px solid ' + shelf.highlightColor, boxShadow: '0 0 15px ' + shelf.highlightColor + '40' } : { border: '1px solid #f1f5f9' });
+            const isBuiltInShelf = Boolean(shelf.id?.startsWith('shelf-coparent-') || (shelf as any).isSystemBuiltIn);
+            const builtInGradient =
+              shelf.id?.startsWith('shelf-coparent-agreements')
+                ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
+                : shelf.id?.startsWith('shelf-coparent-children')
+                  ? 'linear-gradient(135deg, #0891b2 0%, #0e7490 100%)'
+                  : shelf.id?.startsWith('shelf-coparent-receipts')
+                    ? 'linear-gradient(135deg, #059669 0%, #047857 100%)'
+                    : null;
+            const highlightStyle = hasRecentDoc
+              ? { border: '2px solid #3b82f6', boxShadow: '0 0 20px rgba(59,130,246,0.6)' }
+              : shelf.highlightColor
+                ? { border: '2px solid ' + shelf.highlightColor, boxShadow: '0 0 15px ' + shelf.highlightColor + '40' }
+                : isBuiltInShelf
+                  ? { border: '1.5px solid #cbd5e1', boxShadow: '0 4px 14px rgba(15,23,42,0.08)' }
+                  : { border: '1px solid #f1f5f9' };
 
             return (
               <div
@@ -6399,7 +6418,40 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                 )}
 
                 
-                <div onClick={() => { if (!shouldIgnorePostLongPressClick()) setActiveShelfId(shelf.id); }} style={{ height: '100px', background: '#e2e8f0', backgroundImage: shelf.coverImage ? 'url(' + shelf.coverImage + ')' : 'none', backgroundSize: 'cover', backgroundPosition: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
+                <div
+                  onClick={() => { if (!shouldIgnorePostLongPressClick()) setActiveShelfId(shelf.id); }}
+                  style={{
+                    height: '96px',
+                    background: !shelf.coverImage && builtInGradient ? builtInGradient : '#e2e8f0',
+                    backgroundImage: shelf.coverImage ? 'url(' + shelf.coverImage + ')' : undefined,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '2.2rem',
+                    position: 'relative',
+                  }}
+                >
+                  {isBuiltInShelf && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: '7px',
+                        left: '7px',
+                        background: 'rgba(15, 23, 42, 0.42)',
+                        backdropFilter: 'blur(4px)',
+                        color: '#ffffff',
+                        fontSize: '0.62rem',
+                        fontWeight: 800,
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        border: '1px solid rgba(255,255,255,0.28)',
+                      }}
+                    >
+                      🛡️ מובנה
+                    </span>
+                  )}
                   {!shelf.coverImage && (shelf.icon || '🗂️')}
                 </div>
                 <div style={{ padding: '0.7rem 0.75rem', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', position: 'relative' }}>
@@ -6521,11 +6573,13 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                       </>
                     )}
                     <button onClick={(e) => { e.stopPropagation(); setEditingShelfCoverId(shelf.id); }} style={{ background: '#f1f5f9', border: 'none', width: '28px', height: '28px', borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="עיצוב">🎨</button>
-                    <button onClick={(e) => {
-                      e.stopPropagation();
-                      const docCount = activeDocuments.filter(d => d.shelfId === shelf.id).length;
-                      setShelfToDelete({ id: shelf.id, name: shelf.name, count: docCount });
-                    }} style={{ background: '#fef2f2', border: 'none', width: '28px', height: '28px', borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }} title="מחק מדף">🗑️</button>
+                    {!isBuiltInShelf && (
+                      <button onClick={(e) => {
+                        e.stopPropagation();
+                        const docCount = activeDocuments.filter(d => d.shelfId === shelf.id).length;
+                        setShelfToDelete({ id: shelf.id, name: shelf.name, count: docCount });
+                      }} style={{ background: '#fef2f2', border: 'none', width: '28px', height: '28px', borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }} title="מחק מדף">🗑️</button>
+                    )}
                   </div>
                 </div>
               </div>
