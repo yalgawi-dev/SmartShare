@@ -120,6 +120,10 @@ export interface SpecialPeriodItem {
   childIds: string[] | 'all';
   /** Optional parent assignment when an event specifically belongs to Parent A or Parent B */
   assignedParent?: ParentRole;
+  /** Optional universal person tag (works in ALL calendars: Personal, Kids Layers, Work, Co-Parenting!) */
+  taggedPersonId?: string;
+  taggedPersonName?: string;
+  taggedPersonAvatar?: string;
   notes?: string;
   createdBy: string;
   createdByName?: string;
@@ -152,6 +156,10 @@ export interface SwapRequestItem {
   childIds: string[] | 'all';
   /** Optional parent assignment when an event specifically belongs to Parent A or Parent B */
   assignedParent?: ParentRole;
+  /** Optional universal person tag (works in ALL calendars: Personal, Kids Layers, Work, Co-Parenting!) */
+  taggedPersonId?: string;
+  taggedPersonName?: string;
+  taggedPersonAvatar?: string;
   reason?: string;
   status: 'pending' | 'approved' | 'declined' | 'recorded_solo';
   requestedBy: string;
@@ -181,6 +189,17 @@ export interface CustomCalendarCategory {
 }
 
 export type CalendarEventPriority = 'urgent' | 'high' | 'normal';
+
+export interface CalendarPersonProfile {
+  id: string;
+  name: string;
+  avatarUrl?: string;
+  emoji?: string;
+  color?: string;
+  /** Optional link to an existing Co-Parenting child ID so photos stay synced without duplication */
+  sourceChildId?: string;
+  createdAt: string;
+}
 
 export interface CalendarEventAttachment {
   id: string;
@@ -217,6 +236,10 @@ export interface CalendarEventItem {
   childIds: string[] | 'all';
   /** Optional parent assignment when an event specifically belongs to Parent A or Parent B */
   assignedParent?: ParentRole;
+  /** Optional universal person tag (works in ALL calendars: Personal, Kids Layers, Work, Co-Parenting!) */
+  taggedPersonId?: string;
+  taggedPersonName?: string;
+  taggedPersonAvatar?: string;
   location?: string;
   driverParent?: ParentRole | 'both';
   pickupParent?: ParentRole | 'both';

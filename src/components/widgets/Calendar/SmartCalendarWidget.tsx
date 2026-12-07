@@ -8,6 +8,7 @@ import { getSharedContactsForUser } from '@/utils/partnerUtils';
 import { triggerPushNotification } from '@/utils/notifications';
 import {
   CalendarEventItem,
+  CalendarPersonProfile,
   ParentRole,
   SmartCalendarConfig,
   SwapRequestItem,
@@ -39,6 +40,11 @@ import {
   toggleCalendarEventCompleted,
   updateCalendarEvent,
 } from '@/services/calendarService';
+import {
+  subscribeUserCalendarPeople,
+  syncChildrenToUserPeople,
+  upsertUserCalendarPerson,
+} from '@/services/calendarPeopleService';
 import {
   addDirectPartnerToCalendarLayer,
   createLayerCalendarEvent,
@@ -107,6 +113,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [configsBySpaceId, setConfigsBySpaceId] = useState<Record<string, SmartCalendarConfig | null>>({});
   const [eventsBySpaceId, setEventsBySpaceId] = useState<Record<string, CalendarEventItem[]>>({});
   const [personalEvents, setPersonalEvents] = useState<CalendarEventItem[]>([]);
+  const [userPeople, setUserPeople] = useState<CalendarPersonProfile[]>([]);
   const [swaps, setSwaps] = useState<SwapRequestItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -578,6 +585,21 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
     return baseCfg;
   }, [activeHostId, resolvedHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId, space]);
+
+  // Subscribe to user's private cross-calendar People Directory (users/{uid}/calendarPeople)
+  useEffect(() => {
+    if (!user?.id) {
+      setUserPeople([]);
+      return;
+    }
+    return subscribeUserCalendarPeople(user.id, setUserPeople);
+  }, [user?.id]);
+
+  // Auto-mirror existing children (e.g. הילי, איתי) into the user's private People Directory so they're reusable across ALL calendars!
+  useEffect(() => {
+    if (!user?.id || !effectiveConfig.children || effectiveConfig.children.length === 0) return;
+    void syncChildrenToUserPeople(user.id, effectiveConfig.children, userPeople);
+  }, [user?.id, effectiveConfig.children]);
 
   // Broadcast active mode to the decoupled Bottom Floating Bar (show 🔄 החלף יום ONLY in parenting mode!)
   useEffect(() => {
@@ -1562,6 +1584,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             currentUserAvatarUrl={user?.avatarUrl}
             lockToCurrentSpace={isCoParentingSpace}
             vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
+            userPeople={userPeople}
+            onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
             defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
             sharedSpaceOptions={sharedSpaceOptions}
             defaultTargetSpaceId={activeHostId || ''}
@@ -1606,6 +1630,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               currentUserAvatarUrl={user?.avatarUrl}
               lockToCurrentSpace={isCoParentingSpace}
               vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
+              userPeople={userPeople}
+              onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
               defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
               sharedSpaceOptions={sharedSpaceOptions}
               defaultTargetSpaceId={activeHostId || ''}
@@ -1739,6 +1765,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 currentUserAvatarUrl={user?.avatarUrl}
                 lockToCurrentSpace={isCoParentingSpace}
                 vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
+                userPeople={userPeople}
+                onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
                 knownContacts={knownContacts}
                 fullScreen={true}
                 defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}

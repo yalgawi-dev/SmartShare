@@ -8,6 +8,7 @@ import {
   CalendarEventItem,
   CalendarEventPriority,
   CalendarEventVisibility,
+  CalendarPersonProfile,
   CustomCalendarCategory,
   ParentRole,
   SmartCalendarConfig,
@@ -33,6 +34,7 @@ import {
   CalendarEventAttachmentsViewer,
   VaultDocOption,
 } from './CalendarEventAttachmentsBar';
+import { CalendarPersonPicker, SelectedPersonValue } from './CalendarPersonPicker';
 
 interface CalendarDayDrawerProps {
   selectedDate: string;
@@ -44,6 +46,8 @@ interface CalendarDayDrawerProps {
   currentUserAvatarUrl?: string;
   lockToCurrentSpace?: boolean;
   vaultDocuments?: VaultDocOption[];
+  userPeople?: CalendarPersonProfile[];
+  onCreateUserPerson?: (person: CalendarPersonProfile) => Promise<void>;
   knownContacts?: Array<{ id: string; name: string; phone?: string }>;
   fullScreen?: boolean;
   defaultVisibility?: CalendarEventVisibility;
@@ -104,6 +108,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   currentUserAvatarUrl,
   lockToCurrentSpace = false,
   vaultDocuments = [],
+  userPeople = [],
+  onCreateUserPerson,
   knownContacts = [],
   fullScreen = false,
   defaultVisibility = 'shared',
@@ -157,6 +163,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   }, [defaultVisibility, defaultTargetSpaceId, sharedSpaceOptions, targetSpaceId, editingEvent]);
   const [childScope, setChildScope] = useState<string>('all');
   const [assignedParentScope, setAssignedParentScope] = useState<ParentRole | ''>('');
+  const [taggedPerson, setTaggedPerson] = useState<{ id?: string; name?: string; avatarUrl?: string } | null>(null);
   const [attachments, setAttachments] = useState<CalendarEventAttachment[]>([]);
   const [location, setLocation] = useState('');
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
@@ -292,6 +299,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setVisibility(ev.visibility || defaultVisibility);
     setChildScope(Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : 'all');
     setAssignedParentScope(ev.assignedParent || '');
+    setTaggedPerson(
+      ev.taggedPersonName
+        ? { id: ev.taggedPersonId, name: ev.taggedPersonName, avatarUrl: ev.taggedPersonAvatar }
+        : null
+    );
     setAttachments(Array.isArray(ev.attachments) ? ev.attachments : []);
     setLocation(ev.location || '');
     setDriverParent(ev.driverParent || '');
@@ -321,6 +333,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         visibility: lockToCurrentSpace ? 'shared' : visibility,
         childIds: (visibility === 'private' || childScope === 'all' ? 'all' : [childScope]) as 'all' | string[],
         assignedParent: assignedParentScope || undefined,
+        taggedPersonId: taggedPerson?.id || undefined,
+        taggedPersonName: taggedPerson?.name || undefined,
+        taggedPersonAvatar: taggedPerson?.avatarUrl || undefined,
         location: location.trim() || undefined,
         driverParent: visibility === 'private' ? undefined : (driverParent || undefined),
         notes: notes.trim() || undefined,
@@ -344,6 +359,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       setPriority('normal');
       setChildScope('all');
       setAssignedParentScope('');
+      setTaggedPerson(null);
       setAttachments([]);
       setHasTime(false);
       setLocation('');
@@ -372,6 +388,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [loggingHandoff, setLoggingHandoff] = useState(false);
   const [showDeletedHistory, setShowDeletedHistory] = useState(false);
   const [authorFilter, setAuthorFilter] = useState<string>('all');
+  const [personFilter, setPersonFilter] = useState<string>('all');
   const [quickText, setQuickText] = useState('');
   const [quickSaving, setQuickSaving] = useState(false);
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
@@ -388,10 +405,52 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [dayEvents]);
 
+  const resolveEventPersonTag = (ev: CalendarEventItem): { key: string; name: string; avatar?: string } | null => {
+    if (Array.isArray(ev.childIds) && ev.childIds.length > 0) {
+      const ch = config.children.find((c) => c.id === ev.childIds[0]);
+      if (ch) return { key: `child_${ch.id}`, name: ch.name, avatar: resolveChildAvatar(ch, currentUserId) };
+    }
+    if (ev.taggedPersonName) {
+      return {
+        key: `person_${ev.taggedPersonId || ev.taggedPersonName}`,
+        name: ev.taggedPersonName,
+        avatar: ev.taggedPersonAvatar,
+      };
+    }
+    if (ev.assignedParent) {
+      const pr = config.parents[ev.assignedParent];
+      const pAvatar =
+        pr.avatarUrl ||
+        (pr.userId && pr.userId === currentUserId ? currentUserAvatarUrl : undefined) ||
+        (ev.assignedParent === 'parent_a' && !pr.userId ? currentUserAvatarUrl : undefined);
+      const shortName = (pr.name || (ev.assignedParent === 'parent_a' ? 'הורה א׳' : 'הורה ב׳')).split(' ')[0];
+      return { key: `parent_${ev.assignedParent}`, name: shortName, avatar: pAvatar };
+    }
+    return null;
+  };
+
+  const distinctTaggedPeople = React.useMemo(() => {
+    const map = new Map<string, { key: string; name: string; avatar?: string; count: number }>();
+    dayEvents.forEach((ev) => {
+      const tag = resolveEventPersonTag(ev);
+      if (!tag) return;
+      const prev = map.get(tag.key);
+      if (prev) prev.count += 1;
+      else map.set(tag.key, { ...tag, count: 1 });
+    });
+    return Array.from(map.values());
+  }, [dayEvents, config.children, config.parents, currentUserId, currentUserAvatarUrl]);
+
   const filteredDayEvents = React.useMemo(() => {
-    if (authorFilter === 'all') return dayEvents;
-    return dayEvents.filter((ev) => (ev.createdBy || resolveAuthorName(ev)) === authorFilter);
-  }, [dayEvents, authorFilter]);
+    return dayEvents.filter((ev) => {
+      if (authorFilter !== 'all' && (ev.createdBy || resolveAuthorName(ev)) !== authorFilter) return false;
+      if (personFilter !== 'all') {
+        const tag = resolveEventPersonTag(ev);
+        if (!tag || tag.key !== personFilter) return false;
+      }
+      return true;
+    });
+  }, [dayEvents, authorFilter, personFilter]);
 
   const handleCyclePriority = async (ev: CalendarEventItem) => {
     if (!onUpdateEvent) return;
@@ -1111,153 +1170,42 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </div>
           )}
 
-          {/* 3.2 VISUAL AVATAR SELECTOR — WHO DOES THIS EVENT BELONG TO? (Kids + Parents + All) */}
-          {config.mode === 'parenting' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
-              <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#64748b' }}>
-                👤 למי שייך האירוע?
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                {/* General / No specific person */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChildScope('all');
-                    setAssignedParentScope('');
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.3rem',
-                    padding: '0.26rem 0.58rem',
-                    borderRadius: '999px',
-                    border: childScope === 'all' && !assignedParentScope ? '2px solid #4f46e5' : '1px solid #cbd5e1',
-                    background: childScope === 'all' && !assignedParentScope ? '#eef2ff' : '#ffffff',
-                    color: childScope === 'all' && !assignedParentScope ? '#3730a3' : '#475569',
-                    fontSize: '0.73rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span>📌</span>
-                  <span>כללי</span>
-                </button>
-
-                {/* Children Avatars */}
-                {config.children.map((ch) => {
-                  const active = childScope === ch.id && !assignedParentScope;
-                  const av = resolveChildAvatar(ch, currentUserId);
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => {
-                        setChildScope(ch.id);
-                        setAssignedParentScope('');
-                      }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.32rem',
-                        padding: '0.2rem 0.55rem 0.2rem 0.28rem',
-                        borderRadius: '999px',
-                        border: active ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                        background: active ? '#e0f2fe' : '#ffffff',
-                        color: active ? '#0369a1' : '#334155',
-                        fontSize: '0.73rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {av ? (
-                        <img
-                          src={av}
-                          alt={ch.name}
-                          style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                        />
-                      ) : (
-                        <span
-                          style={{
-                            width: '22px',
-                            height: '22px',
-                            borderRadius: '50%',
-                            background: '#bae6fd',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.72rem',
-                          }}
-                        >
-                          {ch.emoji || '🧒'}
-                        </span>
-                      )}
-                      <span>{ch.name}</span>
-                    </button>
-                  );
-                })}
-
-                {/* Parent A & Parent B Avatars */}
-                {(['parent_a', 'parent_b'] as ParentRole[]).map((role) => {
-                  const pr = config.parents[role];
-                  const active = assignedParentScope === role;
-                  const pAvatar =
-                    pr.avatarUrl ||
-                    (pr.userId && pr.userId === currentUserId ? currentUserAvatarUrl : undefined) ||
-                    (role === 'parent_a' && !pr.userId ? currentUserAvatarUrl : undefined);
-                  const shortName = (pr.name || (role === 'parent_a' ? 'הורה א׳' : 'הורה ב׳')).split(' ')[0];
-                  return (
-                    <button
-                      key={role}
-                      type="button"
-                      onClick={() => {
-                        setAssignedParentScope(role);
-                        setChildScope('all');
-                      }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.32rem',
-                        padding: '0.2rem 0.55rem 0.2rem 0.28rem',
-                        borderRadius: '999px',
-                        border: active ? `2px solid ${pr.color}` : '1px solid #cbd5e1',
-                        background: active ? `${pr.color}1c` : '#ffffff',
-                        color: active ? pr.color : '#334155',
-                        fontSize: '0.73rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {pAvatar ? (
-                        <img
-                          src={pAvatar}
-                          alt={shortName}
-                          style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                        />
-                      ) : (
-                        <span
-                          style={{
-                            width: '22px',
-                            height: '22px',
-                            borderRadius: '50%',
-                            background: `${pr.color}22`,
-                            color: pr.color,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.7rem',
-                            fontWeight: 900,
-                          }}
-                        >
-                          {shortName.charAt(0)}
-                        </span>
-                      )}
-                      <span>{shortName}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {/* 3.2 UNIVERSAL VISUAL AVATAR PICKER — WORKS IN ALL CALENDARS (Kids + My Private People + Parents + General) */}
+          <CalendarPersonPicker
+            config={config}
+            currentUserId={currentUserId}
+            currentUserAvatarUrl={currentUserAvatarUrl}
+            userPeople={userPeople}
+            value={
+              assignedParentScope
+                ? { kind: 'parent', id: assignedParentScope }
+                : childScope !== 'all'
+                  ? { kind: 'child', id: childScope }
+                  : taggedPerson?.name
+                    ? { kind: 'person', id: taggedPerson.id, name: taggedPerson.name, avatarUrl: taggedPerson.avatarUrl }
+                    : { kind: 'general' }
+            }
+            onChange={(next: SelectedPersonValue) => {
+              if (next.kind === 'child' && next.id) {
+                setChildScope(next.id);
+                setAssignedParentScope('');
+                setTaggedPerson({ id: next.id, name: next.name, avatarUrl: next.avatarUrl });
+              } else if (next.kind === 'parent' && (next.id === 'parent_a' || next.id === 'parent_b')) {
+                setAssignedParentScope(next.id);
+                setChildScope('all');
+                setTaggedPerson(null);
+              } else if (next.kind === 'person' && next.name) {
+                setChildScope('all');
+                setAssignedParentScope('');
+                setTaggedPerson({ id: next.id, name: next.name, avatarUrl: next.avatarUrl });
+              } else {
+                setChildScope('all');
+                setAssignedParentScope('');
+                setTaggedPerson(null);
+              }
+            }}
+            onCreatePerson={onCreateUserPerson}
+          />
 
           {/* 3.5 ONE-TAP PRIORITY SELECTOR (Normal / Important / Urgent) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -1409,6 +1357,56 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>
               📋 משימות, פגישות והודעות ({filteredDayEvents.length})
             </div>
+            {distinctTaggedPeople.length >= 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap', width: '100%' }}>
+                <button
+                  type="button"
+                  onClick={() => setPersonFilter('all')}
+                  style={{
+                    border: personFilter === 'all' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                    background: personFilter === 'all' ? '#eef2ff' : '#ffffff',
+                    color: personFilter === 'all' ? '#3730a3' : '#475569',
+                    borderRadius: '999px',
+                    padding: '2px 8px',
+                    fontSize: '0.68rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  הכל ({dayEvents.length})
+                </button>
+                {distinctTaggedPeople.map((tp) => {
+                  const active = personFilter === tp.key;
+                  return (
+                    <button
+                      key={tp.key}
+                      type="button"
+                      onClick={() => setPersonFilter(active ? 'all' : tp.key)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.24rem',
+                        border: active ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                        background: active ? '#e0f2fe' : '#ffffff',
+                        color: active ? '#0369a1' : '#334155',
+                        borderRadius: '999px',
+                        padding: '1px 7px 1px 2px',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tp.avatar ? (
+                        <img src={tp.avatar} alt={tp.name} style={{ width: '17px', height: '17px', borderRadius: '50%', objectFit: 'cover' }} />
+                      ) : (
+                        <span>👤</span>
+                      )}
+                      <span>{tp.name} ({tp.count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {distinctAuthors.length >= 2 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
                 <button
@@ -1640,6 +1638,33 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                                 <span>{shortName.charAt(0)}</span>
                               )}
                               <span>{shortName}</span>
+                            </span>
+                          );
+                        }
+                        if (ev.taggedPersonName) {
+                          return (
+                            <span
+                              title={ev.taggedPersonName}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.24rem',
+                                padding: '1px 6px 1px 2px',
+                                borderRadius: '999px',
+                                background: '#e0f2fe',
+                                border: '1px solid #bae6fd',
+                                fontSize: '0.68rem',
+                                fontWeight: 800,
+                                color: '#0369a1',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {ev.taggedPersonAvatar ? (
+                                <img src={ev.taggedPersonAvatar} alt={ev.taggedPersonName} style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} />
+                              ) : (
+                                <span>👤</span>
+                              )}
+                              <span>{ev.taggedPersonName}</span>
                             </span>
                           );
                         }

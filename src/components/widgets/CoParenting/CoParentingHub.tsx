@@ -27,6 +27,7 @@ import { TwoHomesStageCard } from './TwoHomesStageCard';
 import { CoParentingHeaderShell, CoParentingTabId } from './CoParentingHeaderShell';
 import { AgendaItemView, CoParentingAgendaCard } from './CoParentingAgendaCard';
 import { formatReminderLabel, useCalendarEventReminders } from '@/hooks/useCalendarEventReminders';
+import { syncChildrenToUserPeople } from '@/services/calendarPeopleService';
 
 interface CoParentingHubProps {
   space: Space;
@@ -337,6 +338,9 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       mode: 'parenting',
       children: nextChildren,
     });
+    if (user?.id) {
+      void syncChildrenToUserPeople(user.id, [enrichedChild]);
+    }
     showToast(exists ? `✅ הכרטיס של ${enrichedChild.name} עודכן!` : `🎉 ${enrichedChild.name} נוסף/ה ונפתחה תיקיית מסמכים אוטומטית!`);
   };
 
