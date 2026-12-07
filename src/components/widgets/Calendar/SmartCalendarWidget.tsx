@@ -355,9 +355,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   // Completely decoupled Settings Sheet target (editing another layer's name/color NEVER alters calendar custody background!)
   const [settingsLayerId, setSettingsLayerId] = useState<string | null>(null);
 
-  // Subscribe to all standalone Calendar Layers where user is owner or partner
+  // Subscribe to all standalone Calendar Layers where user is owner or partner (skipped in dedicated Co-Parenting space for instant load!)
+  const isDedicatedCoParenting = (space as any)?.templateId === 'coparenting';
   useEffect(() => {
-    if (!user?.id) {
+    if (!user?.id || isDedicatedCoParenting) {
       setStandaloneLayers([]);
       return;
     }
@@ -373,11 +374,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         });
       }
     });
-  }, [user?.id, space?.id]);
+  }, [user?.id, space?.id, isDedicatedCoParenting]);
 
-  // Subscribe to Space Calendars where current user is an external Calendar-Only Guest
+  // Subscribe to Space Calendars where current user is an external Calendar-Only Guest (skipped in dedicated Co-Parenting space!)
   useEffect(() => {
-    if (!user?.id) {
+    if (!user?.id || isDedicatedCoParenting) {
       setGuestSpaceCalendars([]);
       return;
     }
@@ -391,11 +392,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         });
       }
     });
-  }, [user?.id, space?.id]);
+  }, [user?.id, space?.id, isDedicatedCoParenting]);
 
-  // Subscribe to external Calendar-Only Guest docs for spaces the user belongs to
-  const memberSpaceIdsKey = useMemo(() => calendarSpaces.map((s) => s.id).join(','), [calendarSpaces]);
+  // Subscribe to external Calendar-Only Guest docs for spaces the user belongs to (in Co-Parenting, ONLY subscribe to this space!)
+  const memberSpaceIdsKey = useMemo(
+    () => (isDedicatedCoParenting && space?.id ? space.id : calendarSpaces.map((s) => s.id).join(',')),
+    [calendarSpaces, isDedicatedCoParenting, space?.id]
+  );
   useEffect(() => {
+    if (isDedicatedCoParenting) return;
     const unsubs: Array<() => void> = [];
     calendarSpaces.forEach((sp) => {
       const unsub = subscribeSpaceCalendarGuestDoc(sp.id, (docData) => {
@@ -404,7 +409,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       unsubs.push(unsub);
     });
     return () => unsubs.forEach((fn) => fn());
-  }, [memberSpaceIdsKey]);
+  }, [memberSpaceIdsKey, isDedicatedCoParenting]);
 
   // Only expose guest space calendars that the user is NOT already a full Space member of
   const guestSpaceCalendarsOnly = useMemo(() => {
@@ -1104,7 +1109,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         : isTwoWay
           ? `${myName} ביקש/ה להחליף את ${dateDesc} (שינוי נקודתי בלבד — לאחר מכן הרוטציה הרגילה חוזרת כרגיל).`
           : `${myName} ביקש/ה להעביר את ${details.targetDate} (שינוי נקודתי ללא תמורה וללא שינוי בסבב השבתות בהמשך).`;
-      void triggerPushNotification(targets, title, body, { tag: 'calendar_swap_request' });
+      void triggerPushNotification(targets, title, body, {
+        tag: 'calendar_swap_request',
+        icon: '/icons/calendar-192x192.png',
+      });
     } else if (kind === 'approved') {
       void triggerPushNotification(
         targets,
@@ -1112,14 +1120,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         isShiftForward
           ? `${myName} אישר/ה את היפוך סבב השבתות החל מ-${details.targetDate}.`
           : `${myName} אישר/ה את בקשת ההחלפה לתאריך ${dateDesc}.`,
-        { tag: 'calendar_swap_response' }
+        { tag: 'calendar_swap_response', icon: '/icons/calendar-192x192.png' }
       );
     } else {
       void triggerPushNotification(
         targets,
         '❌ בקשת החלפת היום נדחתה',
         `${myName} דחה/תה את בקשת ההחלפה לתאריך ${dateDesc}.`,
-        { tag: 'calendar_swap_response' }
+        { tag: 'calendar_swap_response', icon: '/icons/calendar-192x192.png' }
       );
     }
   };
@@ -1197,7 +1205,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             Array.from(targetIds),
             `📅 אירוע חדש ביומן: ${enrichedEv.title}`,
             `${authorName} הוסיף/ה ל-${enrichedEv.date}${timePart}${enrichedEv.location ? ` • 📍 ${enrichedEv.location}` : ''}.`,
-            { tag: `cal_new_event_${destId}` }
+            { tag: `cal_new_event_${destId}`, icon: '/icons/calendar-192x192.png' }
           );
         }
       }

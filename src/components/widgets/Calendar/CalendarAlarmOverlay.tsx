@@ -318,9 +318,28 @@ export const CalendarAlarmOverlay: React.FC<CalendarAlarmOverlayProps> = ({
               </span>
             )}
             {reminder.location && (
-              <span style={{ fontSize: '0.75rem', fontWeight: 700, background: 'rgba(255,255,255,0.1)', color: '#e2e8f0', padding: '2px 9px', borderRadius: '999px' }}>
-                📍 {reminder.location}
-              </span>
+              <a
+                href={`https://waze.com/ul?q=${encodeURIComponent(reminder.location)}&navigate=yes`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  background: 'rgba(56,189,248,0.22)',
+                  border: '1px solid rgba(125,211,252,0.45)',
+                  color: '#e0f2fe',
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                }}
+                title="פתח ניווט ב-Waze"
+              >
+                <span>📍 {reminder.location}</span>
+                <span style={{ fontSize: '0.68rem', color: '#7dd3fc' }}>• נווט 🧭</span>
+              </a>
             )}
             {reminder.driverName && (
               <span style={{ fontSize: '0.75rem', fontWeight: 700, background: 'rgba(255,255,255,0.1)', color: '#e2e8f0', padding: '2px 9px', borderRadius: '999px' }}>

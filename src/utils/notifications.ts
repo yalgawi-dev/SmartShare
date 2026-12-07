@@ -74,15 +74,16 @@ import { playNotificationChime } from './soundEffects';
 export const showSystemNotification = async (
   title: string,
   body: string,
-  options?: { tag?: string; url?: string }
+  options?: { tag?: string; url?: string; icon?: string }
 ): Promise<boolean> => {
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
 
+  const resolvedIcon = options?.icon || '/myspace_logo.png';
   const notifOptions: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
     body,
-    icon: '/myspace_logo.png',
-    badge: '/myspace_logo.png',
+    icon: resolvedIcon,
+    badge: resolvedIcon,
     vibrate: [240, 100, 240],
     requireInteraction: true,
     data: { url: options?.url || window.location.href },
@@ -123,7 +124,7 @@ export const setupForegroundFCM = async () => {
         void showSystemNotification(
           payload.notification.title || 'התראה',
           payload.notification.body || '',
-          { tag: payload.data?.tag, url: payload.data?.url }
+          { tag: payload.data?.tag, url: payload.data?.url, icon: payload.data?.icon }
         );
       }
     });

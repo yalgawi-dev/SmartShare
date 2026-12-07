@@ -202,3 +202,4 @@ exports.renderBlueprint = onRequest(
 );
 
 exports.compressVideo = require("./compressVideo").compressVideo;
+exports.calendarReminderCron = require("./calendarReminderCron").calendarReminderCron;

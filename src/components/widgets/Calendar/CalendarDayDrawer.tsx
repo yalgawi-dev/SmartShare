@@ -166,6 +166,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [taggedPerson, setTaggedPerson] = useState<{ id?: string; name?: string; avatarUrl?: string } | null>(null);
   const [attachments, setAttachments] = useState<CalendarEventAttachment[]>([]);
   const [location, setLocation] = useState('');
+  const [locatingGps, setLocatingGps] = useState(false);
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -1107,65 +1108,120 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 </div>
               )}
 
-              {/* Location / Extra Note */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <input
-                  type="text"
-                  placeholder="📍 מיקום / הערה נוספת (אופציונלי)"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  style={{ flex: 1, minWidth: 0, padding: '0.46rem 0.6rem', borderRadius: '10px', border: isListening && activeVoiceField === 'location' ? '2px solid #ef4444' : '1px solid #cbd5e1', fontSize: '0.8rem', background: '#ffffff' }}
-                />
-                {isVoiceSupported && (
-                  <button
-                    type="button"
-                    onClick={() => handleToggleVoiceForField('location')}
-                    title={isListening && activeVoiceField === 'location' ? 'עצור הכתבה קולית' : 'הכתבה קולית למיקום'}
-                    aria-label="הכתבה קולית למיקום"
-                    style={{
-                      border: 'none',
-                      borderRadius: '10px',
-                      width: '34px',
-                      height: '34px',
-                      flexShrink: 0,
-                      cursor: 'pointer',
-                      fontSize: '0.92rem',
-                      background: isListening && activeVoiceField === 'location' ? '#ef4444' : '#e2e8f0',
-                      color: isListening && activeVoiceField === 'location' ? '#ffffff' : '#475569',
-                    }}
-                  >
-                    {isListening && activeVoiceField === 'location' ? '⏹️' : '🎙️'}
-                  </button>
-                )}
+              {/* Location / Address with 1-Tap GPS & Waze Navigation */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.3rem' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569' }}>
+                    📍 מיקום / כתובת (לניווט ב-Waze)
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem' }}>
+                    <button
+                      type="button"
+                      disabled={locatingGps}
+                      onClick={() => {
+                        if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+                        setLocatingGps(true);
+                        navigator.geolocation.getCurrentPosition(
+                          async (pos) => {
+                            const { latitude, longitude } = pos.coords;
+                            try {
+                              const r = await fetch(
+                                `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=he`
+                              );
+                              const data = await r.json();
+                              const addr = data?.address || {};
+                              const parts = [
+                                addr.road ? `${addr.road}${addr.house_number ? ` ${addr.house_number}` : ''}` : '',
+                                addr.city || addr.town || addr.village || '',
+                              ].filter(Boolean);
+                              setLocation(parts.join(', ') || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+                            } catch {
+                              setLocation(`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+                            } finally {
+                              setLocatingGps(false);
+                            }
+                          },
+                          () => setLocatingGps(false),
+                          { enableHighAccuracy: true, timeout: 8000 }
+                        );
+                      }}
+                      style={{
+                        border: '1px solid #bae6fd',
+                        background: '#e0f2fe',
+                        color: '#0369a1',
+                        borderRadius: '999px',
+                        padding: '2px 8px',
+                        fontSize: '0.66rem',
+                        fontWeight: 800,
+                        cursor: locatingGps ? 'wait' : 'pointer',
+                      }}
+                    >
+                      {locatingGps ? 'מאתר...' : '🎯 המיקום שלי'}
+                    </button>
+                    {location.trim() && (
+                      <a
+                        href={`https://waze.com/ul?q=${encodeURIComponent(location.trim())}&navigate=yes`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          border: '1px solid #c7d2fe',
+                          background: '#eef2ff',
+                          color: '#3730a3',
+                          borderRadius: '999px',
+                          padding: '2px 8px',
+                          fontSize: '0.66rem',
+                          fontWeight: 800,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        🧭 בדוק ב-Waze
+                      </a>
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                  <input
+                    type="text"
+                    placeholder="הקלד כתובת או שם מקום (למשל: מתנ״ס חדרה)"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, padding: '0.46rem 0.6rem', borderRadius: '10px', border: isListening && activeVoiceField === 'location' ? '2px solid #ef4444' : '1px solid #cbd5e1', fontSize: '0.8rem', background: '#ffffff' }}
+                  />
+                  {isVoiceSupported && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleVoiceForField('location')}
+                      title={isListening && activeVoiceField === 'location' ? 'עצור הכתבה קולית' : 'הכתבה קולית למיקום'}
+                      aria-label="הכתבה קולית למיקום"
+                      style={{
+                        border: 'none',
+                        borderRadius: '10px',
+                        width: '34px',
+                        height: '34px',
+                        flexShrink: 0,
+                        cursor: 'pointer',
+                        fontSize: '0.92rem',
+                        background: isListening && activeVoiceField === 'location' ? '#ef4444' : '#e2e8f0',
+                        color: isListening && activeVoiceField === 'location' ? '#ffffff' : '#475569',
+                      }}
+                    >
+                      {isListening && activeVoiceField === 'location' ? '⏹️' : '🎙️'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {visibility === 'shared' && config.mode === 'parenting' && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-                  {config.children.length > 0 && (
-                    <select
-                      value={childScope}
-                      onChange={(e) => setChildScope(e.target.value)}
-                      style={{ padding: '0.45rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.78rem' }}
-                    >
-                      <option value="all">👨‍👩‍👧‍👦 כל הילדים</option>
-                      {config.children.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.emoji || '🧒'} {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <select
-                    value={driverParent}
-                    onChange={(e) => setDriverParent(e.target.value as any)}
-                    style={{ padding: '0.45rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.78rem' }}
-                  >
-                    <option value="">🚗 מי מסיע/מלווה?</option>
-                    <option value="parent_a">{pA.name}</option>
-                    <option value="parent_b">{pB.name}</option>
-                    <option value="both">שני ההורים</option>
-                  </select>
-                </div>
+                <select
+                  value={driverParent}
+                  onChange={(e) => setDriverParent(e.target.value as any)}
+                  style={{ width: '100%', padding: '0.45rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.78rem' }}
+                >
+                  <option value="">🚗 מי מסיע / מלווה?</option>
+                  <option value="parent_a">{pA.name}</option>
+                  <option value="parent_b">{pB.name}</option>
+                  <option value="both">שני ההורים</option>
+                </select>
               )}
             </div>
           )}
@@ -1697,11 +1753,24 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       </div>
                     )}
                     {(ev.location || ev.driverParent) && (
-                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '3px' }}>
-                        {ev.location ? `📍 ${ev.location} ` : ''}
-                        {ev.driverParent
-                          ? `• 🚗 ${ev.driverParent === 'both' ? 'שני ההורים' : config.parents[ev.driverParent]?.name}`
-                          : ''}
+                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        {ev.location && (
+                          <a
+                            href={`https://waze.com/ul?q=${encodeURIComponent(ev.location)}&navigate=yes`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            style={{ color: '#0369a1', fontWeight: 700, textDecoration: 'none' }}
+                            title="פתח ניווט ב-Waze"
+                          >
+                            📍 {ev.location} 🧭
+                          </a>
+                        )}
+                        {ev.driverParent && (
+                          <span>
+                            • 🚗 {ev.driverParent === 'both' ? 'שני ההורים' : config.parents[ev.driverParent]?.name}
+                          </span>
+                        )}
                       </div>
                     )}
                     <CalendarEventAttachmentsViewer attachments={ev.attachments} />

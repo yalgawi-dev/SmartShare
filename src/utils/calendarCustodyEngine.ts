@@ -524,15 +524,22 @@ export interface ExpandedSchoolBreakItem extends SchoolBreakItem {
   isAutoProjected?: boolean;
 }
 
+const expandedBreaksCache = new WeakMap<SchoolBreakItem[], ExpandedSchoolBreakItem[]>();
+
 /**
  * Single Source of Truth for multi-year Israeli holidays & school breaks:
  * - Expands saved breaks across 2026-2027, 2027-2028, 2028-2029
  * - Automatically alternates Parent A <-> Parent B (and split segments!) when `rotateYearly` is enabled
  * - Respects `isOneTimeOverride` so a single-year waiver/exception NEVER breaks future years' rotation
+ * - WeakMap-memoized by array reference so calling `resolveDayCustody` 100x on a month grid is instantaneous!
  */
 export function expandSchoolBreaksWithRotation(
   savedBreaks: SchoolBreakItem[]
 ): ExpandedSchoolBreakItem[] {
+  if (Array.isArray(savedBreaks)) {
+    const cached = expandedBreaksCache.get(savedBreaks);
+    if (cached) return cached;
+  }
   const result: ExpandedSchoolBreakItem[] = [];
   const customBreaks: ExpandedSchoolBreakItem[] = [];
   const bySeriesAndYear = new Map<string, SchoolBreakItem>();
@@ -650,7 +657,11 @@ export function expandSchoolBreaksWithRotation(
     });
   });
 
-  return [...result, ...customBreaks];
+  const combined = [...result, ...customBreaks];
+  if (Array.isArray(savedBreaks)) {
+    expandedBreaksCache.set(savedBreaks, combined);
+  }
+  return combined;
 }
 
 /**

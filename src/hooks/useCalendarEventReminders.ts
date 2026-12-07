@@ -87,12 +87,18 @@ export function useCalendarEventReminders(params: {
     const title = `⏰ תזכורת יומן (${rem.time}): ${rem.title}`;
     const body = `${whenTxt}${rem.personName ? ` • ${rem.personName}` : ''}${rem.location ? ` • 📍 ${rem.location}` : ''}${spaceTitle ? ` (${spaceTitle})` : ''}`;
 
-    // 1. Immediate local ServiceWorker notification -> guaranteed to appear in Android Notification Shade!
-    void showSystemNotification(title, body, { tag: `cal_rem_${rem.eventId}` });
+    // 1. Immediate local ServiceWorker notification with real Calendar icon -> guaranteed in Android Notification Shade!
+    void showSystemNotification(title, body, {
+      tag: `cal_rem_${rem.eventId}`,
+      icon: '/icons/calendar-192x192.png',
+    });
 
-    // 2. Server-side FCM Push -> delivers to all registered devices of this user!
+    // 2. Server-side FCM Push -> delivers to all registered devices of this user with Calendar icon!
     if (currentUserId) {
-      void triggerPushNotification([currentUserId], title, body, { tag: `cal_rem_${rem.eventId}` });
+      void triggerPushNotification([currentUserId], title, body, {
+        tag: `cal_rem_${rem.eventId}`,
+        icon: '/icons/calendar-192x192.png',
+      });
     }
   };
 
