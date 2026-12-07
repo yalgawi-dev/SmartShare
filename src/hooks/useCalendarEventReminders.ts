@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CalendarEventItem } from '@/types/calendar';
-import { triggerPushNotification } from '@/utils/notifications';
+import { showSystemNotification, triggerPushNotification } from '@/utils/notifications';
 
 const FIRED_REMINDERS_KEY = 'smartshare_fired_cal_reminders_v1';
 
@@ -82,15 +82,18 @@ export function useCalendarEventReminders(params: {
   }, []);
 
   const firePush = (rem: ActiveCalendarReminder) => {
-    if (!currentUserId) return;
     const diffMin = Math.max(0, Math.round((rem.eventTimestampMs - Date.now()) / 60_000));
     const whenTxt = diffMin <= 1 ? 'עכשיו!' : `בעוד ${diffMin} דק׳`;
-    void triggerPushNotification(
-      [currentUserId],
-      `⏰ תזכורת יומן (${rem.time}): ${rem.title}`,
-      `${whenTxt}${rem.personName ? ` • ${rem.personName}` : ''}${rem.location ? ` • 📍 ${rem.location}` : ''}${spaceTitle ? ` (${spaceTitle})` : ''}`,
-      { tag: `cal_rem_${rem.eventId}` }
-    );
+    const title = `⏰ תזכורת יומן (${rem.time}): ${rem.title}`;
+    const body = `${whenTxt}${rem.personName ? ` • ${rem.personName}` : ''}${rem.location ? ` • 📍 ${rem.location}` : ''}${spaceTitle ? ` (${spaceTitle})` : ''}`;
+
+    // 1. Immediate local ServiceWorker notification -> guaranteed to appear in Android Notification Shade!
+    void showSystemNotification(title, body, { tag: `cal_rem_${rem.eventId}` });
+
+    // 2. Server-side FCM Push -> delivers to all registered devices of this user!
+    if (currentUserId) {
+      void triggerPushNotification([currentUserId], title, body, { tag: `cal_rem_${rem.eventId}` });
+    }
   };
 
   useEffect(() => {

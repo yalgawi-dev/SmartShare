@@ -65,6 +65,51 @@ export const triggerPushNotification = async (userIds: string[], title: string, 
 
 import { playNotificationChime } from './soundEffects';
 
+/**
+ * DRY System Notification Dispatcher (Android Chrome PWA + Desktop Compatible!):
+ * On Android Chrome/PWA, `new Notification()` THROWS a TypeError (`Illegal constructor`).
+ * Using `ServiceWorkerRegistration.showNotification()` guarantees the notification
+ * appears in the Android Notification Shade with sound & vibration!
+ */
+export const showSystemNotification = async (
+  title: string,
+  body: string,
+  options?: { tag?: string; url?: string }
+): Promise<boolean> => {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  const notifOptions: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
+    body,
+    icon: '/myspace_logo.png',
+    badge: '/myspace_logo.png',
+    vibrate: [240, 100, 240],
+    requireInteraction: true,
+    data: { url: options?.url || window.location.href },
+    ...(options?.tag ? { tag: options.tag, renotify: true } : {}),
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, notifOptions);
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn('[Notifications] SW showNotification failed, trying desktop fallback:', err);
+  }
+
+  try {
+    new Notification(title, notifOptions);
+    return true;
+  } catch (err) {
+    console.warn('[Notifications] Direct Notification constructor blocked:', err);
+    return false;
+  }
+};
+
 export const setupForegroundFCM = async () => {
   try {
     if (!('Notification' in window)) return;
@@ -75,14 +120,11 @@ export const setupForegroundFCM = async () => {
       playNotificationChime();
 
       if (Notification.permission === 'granted' && payload.notification) {
-        const tag = payload.data?.tag;
-        // renotify is only valid together with tag (otherwise the browser throws a TypeError)
-        const options: NotificationOptions & { renotify?: boolean } = {
-          body: payload.notification.body,
-          icon: '/icon-192x192.png',
-          ...(tag ? { tag, renotify: true } : {})
-        };
-        new Notification(payload.notification.title || 'התראה', options);
+        void showSystemNotification(
+          payload.notification.title || 'התראה',
+          payload.notification.body || '',
+          { tag: payload.data?.tag, url: payload.data?.url }
+        );
       }
     });
   } catch (err) {

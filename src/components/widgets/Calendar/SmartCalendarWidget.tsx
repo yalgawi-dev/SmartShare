@@ -1415,95 +1415,134 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         </button>
       )}
 
-      {/* VISUAL INTERACTIVE SWAP BANNER (only visible when Swap Mode is active!) */}
-      {visualSwapMode && (
-        <div
-          style={{
-            padding: '0.6rem 0.75rem',
-            borderRadius: '14px',
-            background: 'linear-gradient(135deg, #eef2ff 0%, #ecfdf5 100%)',
-            border: '2px solid #818cf8',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.45rem',
-            boxShadow: '0 6px 16px rgba(79,70,229,0.14)',
-          }}
-        >
-          <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#1e1b4b' }}>
-            {!swapFirstDate
-              ? '1️⃣ לחץ על היום הראשון על הלוח שרוצים להעביר/להחליף'
-              : !swapSecondDate
-                ? `1️⃣ נבחר ${formatShortDate(swapFirstDate)} — עכשיו לחץ על יום תמורה (או אשר העברה חד-פעמית)`
-                : `🔄 החלפה בין ${formatShortDate(swapFirstDate)} לבין ${formatShortDate(swapSecondDate)}`}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+      {/* APPLE-STYLE FIXED BOTTOM VISUAL SWAP ACTION SHEET (Always right under the user's thumb — ZERO scrolling up!) */}
+      {visualSwapMode &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            dir="rtl"
+            style={{
+              position: 'fixed',
+              bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: 'calc(100vw - 1.25rem)',
+              maxWidth: '460px',
+              zIndex: 960,
+              padding: '0.75rem 0.85rem',
+              borderRadius: '20px',
+              backgroundColor: 'rgba(15, 23, 42, 0.96)',
+              backdropFilter: 'blur(14px)',
+              border: '1.5px solid rgba(129, 140, 248, 0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.55rem',
+              boxShadow: '0 18px 46px rgba(15, 23, 42, 0.55)',
+              color: '#ffffff',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+              <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#f8fafc' }}>
+                {!swapFirstDate
+                  ? '👆 לחץ בלוח על היום הראשון להחלפה'
+                  : !swapSecondDate
+                    ? `1️⃣ נבחר ${formatShortDate(swapFirstDate)} — לחץ על יום התמורה`
+                    : `🔄 החלפה: ${formatShortDate(swapFirstDate)} ↔ ${formatShortDate(swapSecondDate)}`}
+              </span>
+              <button
+                type="button"
+                onClick={exitVisualSwap}
+                style={{
+                  border: 'none',
+                  background: 'rgba(255,255,255,0.14)',
+                  color: '#f8fafc',
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '50%',
+                  fontSize: '0.82rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+                title="בטל מצב החלפה"
+              >
+                ✕
+              </button>
+            </div>
+
             {swapFirstDate && (
               <button
                 type="button"
                 disabled={visualSwapSaving}
                 onClick={handleConfirmVisualSwap}
                 style={{
-                  padding: '0.38rem 0.8rem',
-                  borderRadius: '9px',
+                  width: '100%',
+                  padding: '0.72rem 1rem',
+                  borderRadius: '13px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #059669, #10b981)',
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
                   color: '#ffffff',
-                  fontSize: '0.76rem',
+                  fontSize: '0.92rem',
                   fontWeight: 900,
                   cursor: visualSwapSaving ? 'wait' : 'pointer',
+                  boxShadow: '0 6px 18px rgba(16, 185, 129, 0.42)',
                 }}
               >
                 {visualSwapSaving
-                  ? 'מעדכן...'
+                  ? 'שומר ושולח...'
                   : swapSecondDate
-                    ? '✅ אשר החלפת ימים'
-                    : '✅ אשר העברה חד-פעמית'}
+                    ? `✅ אשר החלפה (${formatShortDate(swapFirstDate)} ↔ ${formatShortDate(swapSecondDate)})`
+                    : `✅ אשר העברה חד-פעמית של ${formatShortDate(swapFirstDate)}`}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                const target = swapFirstDate || selectedDate;
-                const res = resolveDayCustody(target, effectiveConfig, swaps);
-                setSwapModalState({
-                  fromParent: res.overallParent === 'parent_b' ? 'parent_b' : 'parent_a',
-                  initialDate: target,
-                  initialReturnDate: swapSecondDate || undefined,
-                });
-                exitVisualSwap();
-              }}
-              style={{
-                padding: '0.38rem 0.65rem',
-                borderRadius: '9px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#334155',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              📅 בחירת תאריכים ידנית / טווח
-            </button>
-            <button
-              type="button"
-              onClick={exitVisualSwap}
-              style={{
-                padding: '0.38rem 0.6rem',
-                borderRadius: '9px',
-                border: 'none',
-                background: '#fee2e2',
-                color: '#dc2626',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              ביטול
-            </button>
-          </div>
-        </div>
-      )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = swapFirstDate || selectedDate;
+                  const res = resolveDayCustody(target, effectiveConfig, swaps);
+                  setSwapModalState({
+                    fromParent: res.overallParent === 'parent_b' ? 'parent_b' : 'parent_a',
+                    initialDate: target,
+                    initialReturnDate: swapSecondDate || undefined,
+                  });
+                  exitVisualSwap();
+                }}
+                style={{
+                  flex: 1,
+                  padding: '0.44rem 0.65rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  background: 'rgba(255,255,255,0.09)',
+                  color: '#e2e8f0',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                📅 טווח ימים / היפוך מחזור
+              </button>
+              <button
+                type="button"
+                onClick={exitVisualSwap}
+                style={{
+                  padding: '0.44rem 0.8rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(248,113,113,0.45)',
+                  background: 'rgba(239,68,68,0.2)',
+                  color: '#fecaca',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ביטול
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR (hidden inside dedicated Co-Parenting spaces so unrelated calendars never clutter the view) */}
       {(space as any)?.templateId !== 'coparenting' && (

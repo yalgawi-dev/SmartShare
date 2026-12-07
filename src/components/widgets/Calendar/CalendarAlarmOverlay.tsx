@@ -1,9 +1,41 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ActiveCalendarReminder } from '@/hooks/useCalendarEventReminders';
 import { playNotificationChime } from '@/utils/soundEffects';
+
+/** Plays a distinctive 4-note ascending melodic Apple-style alarm bell (Web Audio API, zero external files). */
+function playCalendarAlarmMelody() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) {
+      playNotificationChime();
+      return;
+    }
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 -> E5 -> G5 -> C6 bright crystal chord
+    const now = ctx.currentTime;
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.24, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.6);
+    });
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 1500);
+  } catch {
+    playNotificationChime();
+  }
+}
 
 interface CalendarAlarmOverlayProps {
   reminder: ActiveCalendarReminder;
@@ -16,7 +48,7 @@ interface CalendarAlarmOverlayProps {
  * - Full-screen glassmorphic Midnight Obsidian backdrop
  * - Animated SVG Radial Countdown Clock + Live Ticking Countdown
  * - Real Circular Child/Person Photo with Glowing Halo
- * - Synthesized Chime + Soft Device Vibration
+ * - Distinctive 4-Note Melodic Alarm Chime + AI Assistant Hebrew Voice Announcement (`/api/assistant/tts` + Web Speech fallback)
  * - 1-Tap Snooze (5m / 10m) & Dismiss
  */
 export const CalendarAlarmOverlay: React.FC<CalendarAlarmOverlayProps> = ({
@@ -25,21 +57,92 @@ export const CalendarAlarmOverlay: React.FC<CalendarAlarmOverlayProps> = ({
   onSnooze,
 }) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const speakAnnouncement = useCallback(async () => {
+    const diffMin = Math.max(0, Math.round((reminder.eventTimestampMs - Date.now()) / 60_000));
+    const whenPhrase = diffMin <= 1 ? 'עכשיו' : `בעוד ${diffMin} דקות`;
+    const speechText = `תזכורת מהיומן: ${reminder.title}, בשעה ${reminder.time}, ${whenPhrase}.${reminder.location ? ` מיקום: ${reminder.location}.` : ''}`;
+
+    setIsSpeaking(true);
+    try {
+      // Stop any previous audio
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      // 1. Try our natural Hebrew AI Assistant TTS voice first!
+      const res = await fetch('/api/assistant/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: speechText }),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size > 200) {
+          const objUrl = URL.createObjectURL(blob);
+          const audio = new Audio(objUrl);
+          audioRef.current = audio;
+          audio.onended = () => {
+            setIsSpeaking(false);
+            URL.revokeObjectURL(objUrl);
+          };
+          audio.onerror = () => {
+            setIsSpeaking(false);
+            URL.revokeObjectURL(objUrl);
+          };
+          await audio.play();
+          return;
+        }
+      }
+    } catch {
+      // Fall through to native browser Hebrew TTS
+    }
+
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(speechText);
+        utter.lang = 'he-IL';
+        utter.rate = 1.02;
+        utter.onend = () => setIsSpeaking(false);
+        utter.onerror = () => setIsSpeaking(false);
+        window.speechSynthesis.speak(utter);
+        return;
+      }
+    } catch {}
+    setIsSpeaking(false);
+  }, [reminder.eventTimestampMs, reminder.title, reminder.time, reminder.location]);
 
   useEffect(() => {
-    // Gentle chime + soft vibration on alarm open
-    try {
-      playNotificationChime();
-    } catch {}
+    playCalendarAlarmMelody();
     try {
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate([220, 100, 220, 100, 300]);
+        navigator.vibrate([240, 100, 240, 100, 320]);
       }
     } catch {}
 
+    // Wake up the Hebrew Voice Assistant right after the chime!
+    const speakTimer = window.setTimeout(() => {
+      void speakAnnouncement();
+    }, 650);
+
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [reminder.eventId]);
+    return () => {
+      window.clearTimeout(speakTimer);
+      window.clearInterval(id);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {}
+    };
+  }, [reminder.eventId, speakAnnouncement]);
 
   const remainingSec = Math.max(0, Math.floor((reminder.eventTimestampMs - nowMs) / 1000));
   const totalWindowSec = Math.max(60, (reminder.minutesBefore || 30) * 60);
@@ -93,23 +196,41 @@ export const CalendarAlarmOverlay: React.FC<CalendarAlarmOverlayProps> = ({
           color: '#ffffff',
         }}
       >
-        {/* Top Live Alarm Pill */}
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.4rem',
-            background: 'rgba(245, 158, 11, 0.2)',
-            border: '1px solid rgba(251, 191, 36, 0.55)',
-            color: '#fde68a',
-            padding: '0.26rem 0.85rem',
-            borderRadius: '999px',
-            fontSize: '0.76rem',
-            fontWeight: 900,
-          }}
-        >
-          <span>⏰</span>
-          <span>תזכורת פעילה מהיומן</span>
+        {/* Top Live Alarm Pill + Voice Assistant Replay Button */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              background: 'rgba(245, 158, 11, 0.2)',
+              border: '1px solid rgba(251, 191, 36, 0.55)',
+              color: '#fde68a',
+              padding: '0.26rem 0.85rem',
+              borderRadius: '999px',
+              fontSize: '0.76rem',
+              fontWeight: 900,
+            }}
+          >
+            <span>⏰</span>
+            <span>תזכורת פעילה מהיומן</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void speakAnnouncement()}
+            style={{
+              border: '1px solid rgba(125, 211, 252, 0.45)',
+              background: isSpeaking ? 'rgba(56, 189, 248, 0.28)' : 'rgba(255, 255, 255, 0.1)',
+              color: '#bae6fd',
+              borderRadius: '999px',
+              padding: '0.26rem 0.7rem',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            {isSpeaking ? '🔊 הסוכן מדבר...' : '🗣️ הקרא שוב'}
+          </button>
         </div>
 
         {/* Animated Radial Countdown Clock */}
