@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarEventItem } from '@/types/calendar';
 import { triggerPushNotification } from '@/utils/notifications';
 
@@ -11,7 +11,11 @@ export interface ActiveCalendarReminder {
   title: string;
   time: string;
   date: string;
+  eventTimestampMs: number;
   location?: string;
+  driverName?: string;
+  personName?: string;
+  personAvatar?: string;
   minutesBefore: number;
 }
 
@@ -32,7 +36,6 @@ function markReminderFired(key: string) {
   try {
     const map = loadFiredMap();
     const now = Date.now();
-    // Prune entries older than 7 days
     Object.keys(map).forEach((k) => {
       if (now - map[k] > 7 * 24 * 60 * 60 * 1000) delete map[k];
     });
@@ -53,17 +56,42 @@ export function formatReminderLabel(minutes?: number | null): string {
 
 /**
  * DRY Active Calendar Reminder Engine:
- * Checks upcoming timed events every 25s and triggers both:
- * 1. An unmistakable high-contrast In-App Reminder Banner
- * 2. A real Device Push Notification via `triggerPushNotification` (FCM / Web Push)
+ * Checks upcoming timed events every 20s and triggers BOTH:
+ * 1. Full-screen Apple StandBy-style Alarm Clock Overlay (`CalendarAlarmOverlay`)
+ * 2. Real Device Push Notification via `triggerPushNotification` (FCM / Web Push)
+ * Also supports Snooze (5/10 min) and 1-tap Preview/Test Alarm!
  */
 export function useCalendarEventReminders(params: {
   events: CalendarEventItem[];
   currentUserId?: string;
   spaceTitle?: string;
+  resolveMeta?: (ev: CalendarEventItem) => {
+    personName?: string;
+    personAvatar?: string;
+    driverName?: string;
+  };
 }) {
-  const { events, currentUserId, spaceTitle } = params;
+  const { events, currentUserId, spaceTitle, resolveMeta } = params;
   const [activeReminder, setActiveReminder] = useState<ActiveCalendarReminder | null>(null);
+  const snoozeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (snoozeTimerRef.current) clearTimeout(snoozeTimerRef.current);
+    };
+  }, []);
+
+  const firePush = (rem: ActiveCalendarReminder) => {
+    if (!currentUserId) return;
+    const diffMin = Math.max(0, Math.round((rem.eventTimestampMs - Date.now()) / 60_000));
+    const whenTxt = diffMin <= 1 ? 'עכשיו!' : `בעוד ${diffMin} דק׳`;
+    void triggerPushNotification(
+      [currentUserId],
+      `⏰ תזכורת יומן (${rem.time}): ${rem.title}`,
+      `${whenTxt}${rem.personName ? ` • ${rem.personName}` : ''}${rem.location ? ` • 📍 ${rem.location}` : ''}${spaceTitle ? ` (${spaceTitle})` : ''}`,
+      { tag: `cal_rem_${rem.eventId}` }
+    );
+  };
 
   useEffect(() => {
     if (!events || events.length === 0) return;
@@ -86,39 +114,53 @@ export function useCalendarEventReminders(params: {
         const triggerMs = eventMs - minutesBefore * 60_000;
         const firedKey = `${ev.id}_${ev.date}_${ev.time}_${minutesBefore}`;
 
-        // Fire if we are inside [triggerMs, eventMs + 15min] and haven't fired yet
         if (now >= triggerMs && now <= eventMs + 15 * 60_000 && !fired[firedKey]) {
           markReminderFired(firedKey);
-          setActiveReminder({
+          const meta = resolveMeta ? resolveMeta(ev) : {};
+          const rem: ActiveCalendarReminder = {
             eventId: ev.id,
             title: ev.title,
             time: ev.time,
             date: ev.date,
+            eventTimestampMs: eventMs,
             location: ev.location,
+            driverName: meta.driverName,
+            personName: meta.personName || ev.taggedPersonName,
+            personAvatar: meta.personAvatar || ev.taggedPersonAvatar,
             minutesBefore,
-          });
-
-          if (currentUserId) {
-            const whenTxt = minutesBefore === 0 ? 'עכשיו' : `בעוד ${formatReminderLabel(minutesBefore).replace(' לפני', '')}`;
-            void triggerPushNotification(
-              [currentUserId],
-              `🔔 תזכורת יומן (${ev.time}): ${ev.title}`,
-              `${whenTxt}${ev.location ? ` • 📍 ${ev.location}` : ''}${spaceTitle ? ` (${spaceTitle})` : ''}`,
-              { tag: `cal_rem_${ev.id}` }
-            );
-          }
-          break; // Show one alert at a time cleanly
+          };
+          setActiveReminder(rem);
+          firePush(rem);
+          break;
         }
       }
     };
 
     checkReminders();
-    const interval = window.setInterval(checkReminders, 25_000);
+    const interval = window.setInterval(checkReminders, 20_000);
     return () => window.clearInterval(interval);
   }, [events, currentUserId, spaceTitle]);
+
+  const snoozeReminder = (minutes: number) => {
+    if (!activeReminder) return;
+    const saved = activeReminder;
+    setActiveReminder(null);
+    if (snoozeTimerRef.current) clearTimeout(snoozeTimerRef.current);
+    snoozeTimerRef.current = setTimeout(() => {
+      setActiveReminder(saved);
+      firePush(saved);
+    }, minutes * 60_000);
+  };
+
+  const triggerPreviewAlarm = (rem: ActiveCalendarReminder, sendPush = true) => {
+    setActiveReminder(rem);
+    if (sendPush) firePush(rem);
+  };
 
   return {
     activeReminder,
     dismissReminder: () => setActiveReminder(null),
+    snoozeReminder,
+    triggerPreviewAlarm,
   };
 }

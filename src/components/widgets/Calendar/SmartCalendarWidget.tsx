@@ -78,6 +78,8 @@ import { ActivitiesAndAlimonyTab } from './ActivitiesAndAlimonyTab';
 import { CalendarLayersDrawer, CalendarLayerDescriptor } from './CalendarLayersDrawer';
 import { CalendarSettingsSheet } from './CalendarSettingsSheet';
 import { CalendarQuickToolbar } from './CalendarQuickToolbar';
+import { CalendarAlarmOverlay } from './CalendarAlarmOverlay';
+import { useCalendarEventReminders } from '@/hooks/useCalendarEventReminders';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 
 type CalendarResolution = 'month' | 'week' | 'day';
@@ -1124,6 +1126,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const isCoParentingSpace = (space as any)?.templateId === 'coparenting';
 
+  // Active Calendar Alarm Clock Engine for all non-CoParenting calendars (CoParentingHub runs its own)
+  const {
+    activeReminder: calActiveReminder,
+    dismissReminder: dismissCalReminder,
+    snoozeReminder: snoozeCalReminder,
+  } = useCalendarEventReminders({
+    events: isCoParentingSpace ? [] : events,
+    currentUserId: user?.id,
+    spaceTitle: space?.title || 'היומן שלי',
+  });
+
   const sharedSpaceOptions = useMemo(() => {
     if (isCoParentingSpace && space?.id) {
       return [{ id: space.id, title: space.title || 'הורות משותפת', icon: space.icon || '👨‍👩‍👧‍👦' }];
@@ -2048,6 +2061,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           </div>,
           document.body
         )}
+
+      {calActiveReminder && (
+        <CalendarAlarmOverlay
+          reminder={calActiveReminder}
+          onDismiss={dismissCalReminder}
+          onSnooze={(mins) => {
+            snoozeCalReminder(mins);
+            showToast(`⏰ ההתראה נדחתה ב-${mins} דקות!`);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -26,7 +26,8 @@ import { CoParentingSettingsModal } from './CoParentingSettingsModal';
 import { TwoHomesStageCard } from './TwoHomesStageCard';
 import { CoParentingHeaderShell, CoParentingTabId } from './CoParentingHeaderShell';
 import { AgendaItemView, CoParentingAgendaCard } from './CoParentingAgendaCard';
-import { formatReminderLabel, useCalendarEventReminders } from '@/hooks/useCalendarEventReminders';
+import { useCalendarEventReminders } from '@/hooks/useCalendarEventReminders';
+import { CalendarAlarmOverlay } from '@/components/widgets/Calendar/CalendarAlarmOverlay';
 import { syncChildrenToUserPeople } from '@/services/calendarPeopleService';
 
 interface CoParentingHubProps {
@@ -75,11 +76,25 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
   const [returnToSettingsAfterChild, setReturnToSettingsAfterChild] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Active Event Reminders Engine (In-App Alert Banner + Device Push Notification)
-  const { activeReminder, dismissReminder } = useCalendarEventReminders({
+  // Active Event Reminders Engine (Apple StandBy Alarm Clock Overlay + Real Device Push Notification)
+  const { activeReminder, dismissReminder, snoozeReminder, triggerPreviewAlarm } = useCalendarEventReminders({
     events,
     currentUserId: user?.id,
     spaceTitle: space.title || 'הורות משותפת',
+    resolveMeta: (ev) => {
+      const cid = Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : (ev as any).childId;
+      const ch = cid ? (config?.children || []).find((c) => c.id === cid) : undefined;
+      const driverName = ev.driverParent
+        ? ev.driverParent === 'both'
+          ? 'שני ההורים'
+          : (config?.parents?.[ev.driverParent]?.name || '').split(' ')[0]
+        : undefined;
+      return {
+        personName: ch?.name || ev.taggedPersonName,
+        personAvatar: resolveChildAvatar(ch, user?.id) || ev.taggedPersonAvatar,
+        driverName,
+      };
+    },
   });
 
   const showToast = (msg: string) => {
@@ -751,62 +766,41 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               await toggleCalendarEventCompleted(space.id, user?.id || 'me', ev, completed);
               showToast(completed ? '✅ המשימה סומנה כהושלמה!' : '↩️ סימון המשימה בוטל.');
             }}
+            onPreviewAlarm={(item) => {
+              if (!item.time) return;
+              const [y, m, d] = item.date.split('-').map(Number);
+              const [hh, mm] = item.time.split(':').map(Number);
+              const eventMs = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0).getTime();
+              triggerPreviewAlarm(
+                {
+                  eventId: item.rawEvent?.id || item.id,
+                  title: item.title,
+                  time: item.time,
+                  date: item.date,
+                  eventTimestampMs: isNaN(eventMs) ? Date.now() + 30 * 60_000 : eventMs,
+                  location: item.location,
+                  driverName: item.driverName,
+                  personName: item.personName,
+                  personAvatar: item.personAvatar,
+                  minutesBefore: item.rawEvent?.reminderMinutesBefore ?? 30,
+                },
+                true
+              );
+            }}
           />
         </div>
       )}
 
-      {/* Active Calendar Event Reminder Banner (In-App High-Contrast Alert!) */}
+      {/* Full-Screen Apple StandBy Alarm Clock Overlay */}
       {activeReminder && (
-        <div
-          style={{
-            position: 'fixed',
-            top: '5.8rem',
-            left: '0.75rem',
-            right: '0.75rem',
-            maxWidth: '520px',
-            margin: '0 auto',
-            zIndex: 999998,
-            background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
-            color: '#ffffff',
-            borderRadius: '16px',
-            border: '1.5px solid #818cf8',
-            padding: '0.7rem 0.85rem',
-            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.42)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.6rem',
+        <CalendarAlarmOverlay
+          reminder={activeReminder}
+          onDismiss={dismissReminder}
+          onSnooze={(mins) => {
+            snoozeReminder(mins);
+            showToast(`⏰ ההתראה נדחתה ב-${mins} דקות!`);
           }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#fde68a' }}>
-              🔔 תזכורת יומן • {formatReminderLabel(activeReminder.minutesBefore)} ({activeReminder.time})
-            </span>
-            <span style={{ fontSize: '0.86rem', fontWeight: 900, color: '#ffffff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {activeReminder.title}
-            </span>
-            {activeReminder.location && (
-              <span style={{ fontSize: '0.7rem', color: '#c7d2fe' }}>📍 {activeReminder.location}</span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={dismissReminder}
-            style={{
-              border: 'none',
-              background: '#ffffff',
-              color: '#312e81',
-              borderRadius: '10px',
-              padding: '0.35rem 0.7rem',
-              fontSize: '0.74rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            הבנתי ✓
-          </button>
-        </div>
+        />
       )}
 
       {toastMsg && (

@@ -180,8 +180,8 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
       </div>
         </div>
       </div>
-      {/* Exact-height spacer so page content starts cleanly right below the fixed top bar with ZERO wasted gap */}
-      <div style={{ height: '106px', width: '100%' }} aria-hidden="true" />
+      {/* Exact-height spacer (+ safe-area) so TwoHomesStageCard top pill is NEVER clipped under the fixed header */}
+      <div style={{ height: 'calc(124px + env(safe-area-inset-top, 0px))', width: '100%' }} aria-hidden="true" />
     </>
   );
 };

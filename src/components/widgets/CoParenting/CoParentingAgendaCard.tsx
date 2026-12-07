@@ -33,6 +33,7 @@ interface CoParentingAgendaCardProps {
   onOpenCalendar: () => void;
   onOpenAlimonySettings: () => void;
   onToggleTaskComplete?: (ev: CalendarEventItem, completed: boolean) => Promise<void>;
+  onPreviewAlarm?: (item: AgendaItemView) => void;
 }
 
 export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
@@ -46,6 +47,7 @@ export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
   onOpenCalendar,
   onOpenAlimonySettings,
   onToggleTaskComplete,
+  onPreviewAlarm,
 }) => {
   const [selectedPersonFilter, setSelectedPersonFilter] = useState<string>('all');
   const [expandedAll, setExpandedAll] = useState(false);
@@ -401,24 +403,48 @@ export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
                   </div>
                 </div>
 
-                {/* High-Contrast Time Pill on Left */}
-                <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+                {/* High-Contrast Time Pill + Armed Alarm Bell on Left */}
+                <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
                   {item.time ? (
-                    <span
-                      style={{
-                        background: `${item.accent}18`,
-                        color: item.accent,
-                        border: `1px solid ${item.accent}44`,
-                        borderRadius: '8px',
-                        padding: '3px 7px',
-                        fontSize: '0.76rem',
-                        fontWeight: 900,
-                        fontVariantNumeric: 'tabular-nums',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      🕒 {item.time}
-                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      {onPreviewAlarm && item.rawEvent && item.rawEvent.reminderMinutesBefore !== null && !item.completed && (
+                        <button
+                          type="button"
+                          title="תזכורת פעילה — לחץ לתצוגה ובדיקת שעון ההתראה + Push"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onPreviewAlarm(item);
+                          }}
+                          style={{
+                            border: '1px solid #fcd34d',
+                            background: '#fffbeb',
+                            color: '#b45309',
+                            borderRadius: '8px',
+                            padding: '3px 5px',
+                            fontSize: '0.72rem',
+                            cursor: 'pointer',
+                            lineHeight: 1,
+                          }}
+                        >
+                          🔔
+                        </button>
+                      )}
+                      <span
+                        style={{
+                          background: `${item.accent}18`,
+                          color: item.accent,
+                          border: `1px solid ${item.accent}44`,
+                          borderRadius: '8px',
+                          padding: '3px 8px',
+                          fontSize: '0.76rem',
+                          fontWeight: 900,
+                          fontVariantNumeric: 'tabular-nums',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        🕒 {item.time}
+                      </span>
+                    </div>
                   ) : (
                     <span
                       style={{
