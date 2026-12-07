@@ -144,15 +144,13 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       childName?: string;
     }> = [];
 
-    const next7Set = new Set(weekDays.slice(0, 7).map((w) => w.ymd));
-    next7Set.add(selectedDateYMD);
     const findChildById = (cid?: string) =>
       cid ? effectiveConfig.children.find((c) => c.id === cid) : undefined;
 
-    // 1. Calendar Events in the selected day + next 7 days
+    // 1. Calendar Events STRICTLY for the selected day (so tapping Tue/Wed shows ONLY Tue/Wed!)
     (events || []).forEach((ev) => {
       if ((ev as any).deletedAt) return;
-      if (!next7Set.has(ev.date)) return;
+      if (ev.date !== selectedDateYMD) return;
       const cat = String(ev.category || '');
       const linkedChildId = Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : (ev as any).childId;
       const linkedChild = findChildById(linkedChildId);
@@ -199,43 +197,41 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       }
     });
 
-    // 3. Birthdays & Alimony due reminders in the next 7 days
-    weekDays.slice(0, 7).forEach((w) => {
-      const bdays = getBirthdaysForDate(w.ymd, effectiveConfig);
-      bdays.forEach((b, idx) => {
-        items.push({
-          id: `bday_${w.ymd}_${idx}`,
-          date: w.ymd,
-          icon: '🎂',
-          title: `יום הולדת שמח ל${b.name}!`,
-          accent: '#db2777',
-        });
+    // 3. Birthdays & Alimony due reminder STRICTLY for the selected day
+    const bdays = getBirthdaysForDate(selectedDateYMD, effectiveConfig);
+    bdays.forEach((b, idx) => {
+      items.push({
+        id: `bday_${selectedDateYMD}_${idx}`,
+        date: selectedDateYMD,
+        icon: '🎂',
+        title: `יום הולדת שמח ל${b.name}!`,
+        accent: '#db2777',
       });
-
-      // 4. Alimony Due Reminder when falling inside the upcoming 7 days and not yet marked paid
-      if (effectiveConfig.alimony?.enabled && effectiveConfig.alimony?.monthlyAmount) {
-        const dueDay = effectiveConfig.alimony.dueDayOfMonth || 10;
-        const ym = w.ymd.slice(0, 7);
-        const alreadyPaid = Boolean(effectiveConfig.alimony.paidMonths?.[ym]);
-        if (w.dayNum === dueDay && !alreadyPaid) {
-          const myRole: 'parent_a' | 'parent_b' =
-            effectiveConfig.parents.parent_b?.userId && effectiveConfig.parents.parent_b.userId === user?.id
-              ? 'parent_b'
-              : 'parent_a';
-          const isPayer = effectiveConfig.alimony.payingParent === myRole;
-          items.push({
-            id: `alimony_${w.ymd}`,
-            date: w.ymd,
-            icon: '💳',
-            title: isPayer
-              ? `תשלום מזונות חודשי: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`
-              : `מזונות צפויים להתקבל: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`,
-            subtitle: effectiveConfig.alimony.notes || `יום תשלום קבוע (${dueDay} לחודש)`,
-            accent: isPayer ? '#d97706' : '#059669',
-          });
-        }
-      }
     });
+
+    if (effectiveConfig.alimony?.enabled && effectiveConfig.alimony?.monthlyAmount) {
+      const dueDay = effectiveConfig.alimony.dueDayOfMonth || 10;
+      const ym = selectedDateYMD.slice(0, 7);
+      const selDayNum = Number(selectedDateYMD.slice(8, 10));
+      const alreadyPaid = Boolean(effectiveConfig.alimony.paidMonths?.[ym]);
+      if (selDayNum === dueDay && !alreadyPaid) {
+        const myRole: 'parent_a' | 'parent_b' =
+          effectiveConfig.parents.parent_b?.userId && effectiveConfig.parents.parent_b.userId === user?.id
+            ? 'parent_b'
+            : 'parent_a';
+        const isPayer = effectiveConfig.alimony.payingParent === myRole;
+        items.push({
+          id: `alimony_${selectedDateYMD}`,
+          date: selectedDateYMD,
+          icon: '💳',
+          title: isPayer
+            ? `תשלום מזונות חודשי: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`
+            : `מזונות צפויים להתקבל: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`,
+          subtitle: effectiveConfig.alimony.notes || `יום תשלום קבוע (${dueDay} לחודש)`,
+          accent: isPayer ? '#d97706' : '#059669',
+        });
+      }
+    }
 
     // Sort: selectedDate first, then chronological
     items.sort((a, b) => {
@@ -599,7 +595,9 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
-                ✨ מה קורה היום והשבוע
+                {selectedDateYMD === todayYMD
+                  ? '✨ מה קורה היום'
+                  : `✨ מה קורה ב-${HEBREW_DAYS_SHORT[new Date(`${selectedDateYMD}T12:00:00`).getDay()]} ${selectedDateYMD.slice(5).split('-').reverse().join('.')}`}
               </span>
               <button
                 type="button"
@@ -631,7 +629,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
 
             {upcomingAgenda.length === 0 ? (
               <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '0.75rem', fontSize: '0.78rem', color: '#64748b', textAlign: 'center', lineHeight: 1.5, whiteSpace: 'normal', wordBreak: 'break-word' }}>
-                אין עדיין חוגים, תורי רופא או אירועים לשבוע הקרוב. לחץ על <strong>➕ הוסף אירוע / חוג</strong> כדי לתעד.
+                אין אירועים או חוגים רשומים ליום זה. לחץ על <strong>➕ הוסף אירוע / חוג</strong> כדי לתעד.
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
