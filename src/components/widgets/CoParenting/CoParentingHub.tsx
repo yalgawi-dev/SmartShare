@@ -18,12 +18,14 @@ import {
   subscribeCalendarConfig,
   subscribeCalendarEvents,
   subscribeCalendarSwaps,
+  toggleCalendarEventCompleted,
 } from '@/services/calendarService';
 import { triggerPushNotification } from '@/utils/notifications';
 import { ChildProfileModal } from './ChildProfileModal';
 import { CoParentingSettingsModal } from './CoParentingSettingsModal';
 import { TwoHomesStageCard } from './TwoHomesStageCard';
 import { CoParentingHeaderShell, CoParentingTabId } from './CoParentingHeaderShell';
+import { AgendaItemView, CoParentingAgendaCard } from './CoParentingAgendaCard';
 
 interface CoParentingHubProps {
   space: Space;
@@ -130,33 +132,27 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     return list;
   }, [todayYMD]);
 
-  // Build Smart Agenda Feed for the selected day + next 7 days (with miniature child avatar so you instantly know which child!)
-  const upcomingAgenda = useMemo(() => {
-    const items: Array<{
-      id: string;
-      date: string;
-      time?: string;
-      icon: string;
-      title: string;
-      subtitle?: string;
-      accent: string;
-      childAvatar?: string;
-      childName?: string;
-    }> = [];
+  // Build Smart Agenda Feed strictly for the selected day (with real child/parent avatars, filter keys, driver & location)
+  const upcomingAgenda = useMemo<AgendaItemView[]>(() => {
+    const items: AgendaItemView[] = [];
 
     const findChildById = (cid?: string) =>
       cid ? effectiveConfig.children.find((c) => c.id === cid) : undefined;
 
-    // 1. Calendar Events STRICTLY for the selected day (so tapping Tue/Wed shows ONLY Tue/Wed!)
+    // 1. Calendar Events STRICTLY for the selected day
     (events || []).forEach((ev) => {
       if ((ev as any).deletedAt) return;
       if (ev.date !== selectedDateYMD) return;
       const cat = String(ev.category || '');
       const linkedChildId = Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : (ev as any).childId;
       const linkedChild = findChildById(linkedChildId);
+      let personKey = 'all';
       let personAvatar = resolveChildAvatar(linkedChild, user?.id);
       let personName = linkedChild?.name;
-      if (!linkedChild && ev.assignedParent) {
+      if (linkedChild) {
+        personKey = linkedChild.id;
+      } else if (ev.assignedParent) {
+        personKey = ev.assignedParent;
         const pr = effectiveConfig.parents[ev.assignedParent];
         personAvatar =
           pr.avatarUrl ||
@@ -164,16 +160,36 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           (ev.assignedParent === 'parent_a' && !pr.userId ? user?.avatarUrl : undefined);
         personName = (pr.name || (ev.assignedParent === 'parent_a' ? 'הורה א׳' : 'הורה ב׳')).split(' ')[0];
       }
+      const driverName = ev.driverParent
+        ? ev.driverParent === 'both'
+          ? 'שני ההורים'
+          : (effectiveConfig.parents[ev.driverParent]?.name || '').split(' ')[0]
+        : undefined;
+      const categoryLabel =
+        cat === 'health' || cat === 'medical' || cat === 'doctor'
+          ? 'רופא / תור'
+          : cat === 'activity'
+            ? 'חוג / שיעור'
+            : cat === 'school'
+              ? 'מסגרת'
+              : cat === 'meeting'
+                ? 'פגישה'
+                : 'משימה';
       items.push({
         id: `ev_${ev.id}`,
+        rawEvent: ev,
         date: ev.date,
         time: ev.time || (ev as any).startTime,
         icon: cat === 'health' || cat === 'medical' || cat === 'doctor' ? '🩺' : cat === 'activity' ? '🏅' : cat === 'school' ? '🏫' : cat === 'handover' ? '🔄' : '📌',
+        categoryLabel,
         title: ev.title,
-        subtitle: [personName, (ev as any).location].filter(Boolean).join(' • ') || (ev.date === todayYMD ? 'היום' : undefined),
-        accent: cat === 'health' || cat === 'medical' || cat === 'doctor' ? '#dc2626' : cat === 'activity' ? '#059669' : '#4f46e5',
-        childAvatar: personAvatar,
-        childName: personName,
+        location: (ev as any).location,
+        driverName,
+        accent: cat === 'health' || cat === 'medical' || cat === 'doctor' ? '#dc2626' : cat === 'activity' ? '#059669' : cat === 'school' ? '#2563eb' : '#4f46e5',
+        personKey,
+        personName,
+        personAvatar,
+        completed: Boolean(ev.completed),
       });
     });
 
@@ -188,11 +204,13 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           date: selectedDateYMD,
           time: (act as any).startTime || (act as any).time,
           icon: '🏅',
-          title: `${act.title}${linkedChild?.name ? ` (${linkedChild.name})` : ''}`,
-          subtitle: (act as any).location || 'חוג קבוע',
+          categoryLabel: 'חוג קבוע',
+          title: act.title,
+          location: (act as any).location,
           accent: '#0891b2',
-          childAvatar: resolveChildAvatar(linkedChild, user?.id),
-          childName: linkedChild?.name,
+          personKey: linkedChild?.id || 'all',
+          personName: linkedChild?.name,
+          personAvatar: resolveChildAvatar(linkedChild, user?.id),
         });
       }
     });
@@ -204,8 +222,10 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
         id: `bday_${selectedDateYMD}_${idx}`,
         date: selectedDateYMD,
         icon: '🎂',
+        categoryLabel: 'יום הולדת',
         title: `יום הולדת שמח ל${b.name}!`,
         accent: '#db2777',
+        personKey: 'all',
       });
     });
 
@@ -224,25 +244,26 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           id: `alimony_${selectedDateYMD}`,
           date: selectedDateYMD,
           icon: '💳',
+          categoryLabel: 'מזונות',
           title: isPayer
-            ? `תשלום מזונות חודשי: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`
+            ? `תשלום מזונות: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`
             : `מזונות צפויים להתקבל: ₪${effectiveConfig.alimony.monthlyAmount.toLocaleString('he-IL')}`,
-          subtitle: effectiveConfig.alimony.notes || `יום תשלום קבוע (${dueDay} לחודש)`,
+          location: effectiveConfig.alimony.notes || `ב-${dueDay} לחודש`,
           accent: isPayer ? '#d97706' : '#059669',
+          personKey: 'all',
+          isAlimony: true,
         });
       }
     }
 
-    // Sort: selectedDate first, then chronological
+    // Sort: incomplete first, then timed chronologically
     items.sort((a, b) => {
-      if (a.date === selectedDateYMD && b.date !== selectedDateYMD) return -1;
-      if (b.date === selectedDateYMD && a.date !== selectedDateYMD) return 1;
-      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
       return (a.time || '99:99').localeCompare(b.time || '99:99');
     });
 
-    return items.slice(0, 5);
-  }, [events, effectiveConfig, weekDays, selectedDateYMD, todayYMD]);
+    return items;
+  }, [events, effectiveConfig, selectedDateYMD, user?.id, user?.avatarUrl]);
 
   // Live Summary Counts (Documents & Monthly Expenses)
   const docsCount = useMemo(
@@ -391,11 +412,11 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               gap: '0.5rem',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
-                📅 הימים הקרובים <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748b' }}>(גלול קדימה ⇠)</span>
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.3rem', flexWrap: 'nowrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', minWidth: 0 }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                  📅 הימים הקרובים
+                </span>
                 {selectedDateYMD !== todayYMD && (
                   <button
                     type="button"
@@ -405,33 +426,37 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
                       background: '#e0f2fe',
                       color: '#0369a1',
                       borderRadius: '999px',
-                      padding: '2px 8px',
-                      fontSize: '0.7rem',
-                      fontWeight: 800,
+                      padding: '2px 7px',
+                      fontSize: '0.66rem',
+                      fontWeight: 900,
                       cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                     }}
                   >
-                    ↩️ להיום
+                    ↩️ היום
                   </button>
                 )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
                 <label
                   style={{
                     position: 'relative',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '0.25rem',
+                    gap: '0.2rem',
                     border: '1px solid #cbd5e1',
                     background: '#f8fafc',
                     color: '#334155',
                     borderRadius: '999px',
-                    padding: '2px 9px',
-                    fontSize: '0.7rem',
+                    padding: '2px 8px',
+                    fontSize: '0.68rem',
                     fontWeight: 800,
                     cursor: 'pointer',
                     overflow: 'hidden',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  <span>🔍 בדוק תאריך</span>
+                  <span>🔍 תאריך</span>
                   <input
                     type="date"
                     value={selectedDateYMD}
@@ -456,10 +481,11 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
                     background: '#eef2ff',
                     color: '#4338ca',
                     borderRadius: '999px',
-                    padding: '2px 9px',
-                    fontSize: '0.7rem',
+                    padding: '2px 8px',
+                    fontSize: '0.68rem',
                     fontWeight: 800,
                     cursor: 'pointer',
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   יומן ←
@@ -580,158 +606,37 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
             </div>
           </div>
 
-          {/* 3. Smart Agenda Feed: "What's happening today & this week" */}
-          <div
-            style={{
-              background: '#ffffff',
-              borderRadius: '18px',
-              border: '1px solid #cbd5e1',
-              padding: '0.8rem 0.85rem',
-              boxShadow: '0 4px 14px rgba(15, 23, 42, 0.05)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.55rem',
+          {/* 3. Flagship Daily Agenda Timeline Card (High Contrast, Avatars, Person Filter, 1-Tap Checkboxes) */}
+          <CoParentingAgendaCard
+            selectedDateYMD={selectedDateYMD}
+            todayYMD={todayYMD}
+            items={upcomingAgenda}
+            config={effectiveConfig}
+            currentUserId={user?.id}
+            currentUserAvatarUrl={user?.avatarUrl}
+            onAddEvent={() => {
+              try {
+                window.sessionStorage.setItem('smartshare_pending_add_event_date', selectedDateYMD);
+              } catch {}
+              onSelectTab('smart_calendar');
+              window.setTimeout(() => {
+                window.dispatchEvent(
+                  new CustomEvent('smartshare:calendar_quick_add', { detail: { date: selectedDateYMD } })
+                );
+              }, 60);
             }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
-                {selectedDateYMD === todayYMD
-                  ? '✨ מה קורה היום'
-                  : `✨ מה קורה ב-${HEBREW_DAYS_SHORT[new Date(`${selectedDateYMD}T12:00:00`).getDay()]} ${selectedDateYMD.slice(5).split('-').reverse().join('.')}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    window.sessionStorage.setItem('smartshare_pending_add_event_date', selectedDateYMD);
-                  } catch {}
-                  onSelectTab('smart_calendar');
-                  window.setTimeout(() => {
-                    window.dispatchEvent(
-                      new CustomEvent('smartshare:calendar_quick_add', { detail: { date: selectedDateYMD } })
-                    );
-                  }, 60);
-                }}
-                style={{
-                  border: '1px solid #c7d2fe',
-                  background: '#eef2ff',
-                  color: '#3730a3',
-                  borderRadius: '999px',
-                  padding: '3px 10px',
-                  fontSize: '0.72rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                ➕ הוסף אירוע / חוג
-              </button>
-            </div>
+            onOpenCalendar={() => onSelectTab('smart_calendar')}
+            onOpenAlimonySettings={() => {
+              setFamilySettingsTab('alimony');
+              setShowFamilySettings(true);
+            }}
+            onToggleTaskComplete={async (ev, completed) => {
+              await toggleCalendarEventCompleted(space.id, user?.id || 'me', ev, completed);
+              showToast(completed ? '✅ המשימה סומנה כהושלמה!' : '↩️ סימון המשימה בוטל.');
+            }}
+          />
 
-            {upcomingAgenda.length === 0 ? (
-              <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '0.75rem', fontSize: '0.78rem', color: '#64748b', textAlign: 'center', lineHeight: 1.5, whiteSpace: 'normal', wordBreak: 'break-word' }}>
-                אין אירועים או חוגים רשומים ליום זה. לחץ על <strong>➕ הוסף אירוע / חוג</strong> כדי לתעד.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                {upcomingAgenda.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectTab('smart_calendar')}
-                    style={{
-                      width: '100%',
-                      textAlign: 'right',
-                      border: '1px solid #e2e8f0',
-                      borderRight: `4px solid ${item.accent}`,
-                      borderRadius: '12px',
-                      padding: '0.5rem 0.65rem',
-                      background: '#f8fafc',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '0.5rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
-                      {item.childAvatar ? (
-                        <img
-                          src={item.childAvatar}
-                          alt={item.childName || ''}
-                          style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover', border: `1.5px solid ${item.accent}`, flexShrink: 0 }}
-                        />
-                      ) : (
-                        <span style={{ fontSize: '1rem', flexShrink: 0 }}>{item.icon}</span>
-                      )}
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {item.title}
-                        </div>
-                        {item.subtitle && (
-                          <div style={{ fontSize: '0.7rem', color: '#64748b' }}>{item.subtitle}</div>
-                        )}
-                      </div>
-                    </div>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                      {item.time ? `${item.time} • ` : ''}
-                      {item.date === todayYMD ? 'היום' : item.date.slice(5).split('-').reverse().join('.')}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 4. Two Clean Summary Tiles (Documents & Monthly Expenses) */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
-            <button
-              type="button"
-              onClick={() => onSelectTab('documents')}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderTop: '4px solid #0891b2',
-                borderRadius: '16px',
-                padding: '0.75rem',
-                textAlign: 'right',
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.2rem',
-              }}
-            >
-              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0891b2' }}>📁 מסמכים והסכמים</span>
-              <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a' }}>{docsCount} קבצים</span>
-              <span style={{ fontSize: '0.68rem', color: '#64748b' }}>תיקיות ילדים + פסקי דין ←</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelectTab('summary')}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderTop: '4px solid #059669',
-                borderRadius: '16px',
-                padding: '0.75rem',
-                textAlign: 'right',
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.2rem',
-              }}
-            >
-              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>💰 הוצאות החודש</span>
-              <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                ₪{monthlyExpensesTotal.toLocaleString('he-IL')}
-              </span>
-              <span style={{ fontSize: '0.68rem', color: '#64748b' }}>קבלות וחלוקה בין הורים ←</span>
-            </button>
-          </div>
-
-          {/* 5. Alimony Monthly Status / Quick Setup Bar */}
+          {/* 4. 3-Column Apple Bento KPI Strip: Alimony | Monthly Expenses | Documents (Always Visible, Never Buried!) */}
           {(() => {
             const al = effectiveConfig.alimony;
             const currentYM = todayYMD.slice(0, 7);
@@ -743,61 +648,99 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
             const isPayer = (al?.payingParent || 'parent_a') === myRole;
 
             return (
-              <button
-                type="button"
-                onClick={() => {
-                  setFamilySettingsTab('alimony');
-                  setShowFamilySettings(true);
-                }}
-                style={{
-                  width: '100%',
-                  background: al?.enabled ? (isPaid ? '#ecfdf5' : '#fffbeb') : '#ffffff',
-                  border: al?.enabled
-                    ? isPaid
-                      ? '1px solid #6ee7b7'
-                      : '1px solid #fcd34d'
-                    : '1px dashed #cbd5e1',
-                  borderRadius: '14px',
-                  padding: '0.6rem 0.85rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.5rem',
-                  cursor: 'pointer',
-                  textAlign: 'right',
-                }}
-              >
-                {al?.enabled && al?.monthlyAmount ? (
-                  <>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 900, color: isPaid ? '#065f46' : '#92400e' }}>
-                        💳 מזונות חודשיים: ₪{al.monthlyAmount.toLocaleString('he-IL')}
-                      </span>
-                      <span style={{ fontSize: '0.69rem', fontWeight: 700, color: isPaid ? '#047857' : '#b45309' }}>
-                        {isPaid
-                          ? isPayer
-                            ? '✅ סומן ששולם החודש'
-                            : '✅ סומן שהתקבל החודש'
-                          : isPayer
-                            ? `לתשלום ב-${al.dueDayOfMonth || 10} לחודש`
-                            : `צפוי להתקבל ב-${al.dueDayOfMonth || 10} לחודש`}
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#4f46e5', flexShrink: 0 }}>
-                      ערוך / סמן ←
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569' }}>
-                      💳 הגדר מעקב מזונות חודשי ויום תשלום
-                    </span>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#4f46e5', flexShrink: 0 }}>
-                      הגדר ←
-                    </span>
-                  </>
-                )}
-              </button>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.45rem' }}>
+                {/* Tile 1: Alimony (Front-and-center!) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFamilySettingsTab('alimony');
+                    setShowFamilySettings(true);
+                  }}
+                  style={{
+                    background: al?.enabled ? (isPaid ? '#ecfdf5' : '#fffbeb') : '#ffffff',
+                    border: al?.enabled ? (isPaid ? '1px solid #6ee7b7' : '1px solid #fcd34d') : '1px solid #cbd5e1',
+                    borderTop: `4px solid ${al?.enabled ? (isPaid ? '#10b981' : '#f59e0b') : '#6366f1'}`,
+                    borderRadius: '16px',
+                    padding: '0.62rem 0.55rem',
+                    textAlign: 'right',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.7rem', fontWeight: 900, color: al?.enabled ? (isPaid ? '#047857' : '#b45309') : '#4f46e5' }}>
+                    💳 מזונות
+                  </span>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {al?.enabled && al?.monthlyAmount ? `₪${al.monthlyAmount.toLocaleString('he-IL')}` : 'הגדר ←'}
+                  </span>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {al?.enabled && al?.monthlyAmount
+                      ? isPaid
+                        ? '✅ שולם החודש'
+                        : isPayer
+                          ? `לתשלום ב-${al.dueDayOfMonth || 10}`
+                          : `צפוי ב-${al.dueDayOfMonth || 10}`
+                      : 'סכום ותאריך'}
+                  </span>
+                </button>
+
+                {/* Tile 2: Monthly Expenses */}
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('summary')}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderTop: '4px solid #059669',
+                    borderRadius: '16px',
+                    padding: '0.62rem 0.55rem',
+                    textAlign: 'right',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.7rem', fontWeight: 900, color: '#059669' }}>💰 הוצאות</span>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    ₪{monthlyExpensesTotal.toLocaleString('he-IL')}
+                  </span>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
+                    החודש ←
+                  </span>
+                </button>
+
+                {/* Tile 3: Documents */}
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('documents')}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderTop: '4px solid #0891b2',
+                    borderRadius: '16px',
+                    padding: '0.62rem 0.55rem',
+                    textAlign: 'right',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.7rem', fontWeight: 900, color: '#0891b2' }}>📁 מסמכים</span>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                    {docsCount} קבצים
+                  </span>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
+                    תיקיות ←
+                  </span>
+                </button>
+              </div>
             );
           })()}
         </div>
