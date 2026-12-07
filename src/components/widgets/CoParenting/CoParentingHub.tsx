@@ -107,18 +107,24 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     };
   }, [config, user?.realName, user?.nickname, user?.id, user?.avatarUrl]);
 
-  // Build 7-day rolling strip starting today
+  // Build 30-day forward-only horizontal scroll strip starting strictly from today (never backward!)
   const weekDays = useMemo(() => {
     const base = new Date(`${todayYMD}T12:00:00`);
-    const list: Array<{ ymd: string; dayNum: number; dow: number; dowShort: string }> = [];
-    for (let i = 0; i < 7; i++) {
+    const list: Array<{ ymd: string; dayNum: number; dow: number; dowShort: string; monthTag?: string }> = [];
+    let prevMonth = base.getMonth();
+    const shortMonths = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+    for (let i = 0; i < 30; i++) {
       const d = new Date(base);
       d.setDate(base.getDate() + i);
+      const m = d.getMonth();
+      const monthTag = i > 0 && m !== prevMonth ? shortMonths[m] : undefined;
+      prevMonth = m;
       list.push({
         ymd: toYMD(d),
         dayNum: d.getDate(),
         dow: d.getDay(),
         dowShort: HEBREW_DAYS_SHORT[d.getDay()],
+        monthTag,
       });
     }
     return list;
@@ -138,14 +144,15 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       childName?: string;
     }> = [];
 
-    const weekSet = new Set(weekDays.map((w) => w.ymd));
+    const next7Set = new Set(weekDays.slice(0, 7).map((w) => w.ymd));
+    next7Set.add(selectedDateYMD);
     const findChildById = (cid?: string) =>
       cid ? effectiveConfig.children.find((c) => c.id === cid) : undefined;
 
-    // 1. Calendar Events in the next 7 days
+    // 1. Calendar Events in the selected day + next 7 days
     (events || []).forEach((ev) => {
       if ((ev as any).deletedAt) return;
-      if (!weekSet.has(ev.date)) return;
+      if (!next7Set.has(ev.date)) return;
       const cat = String(ev.category || '');
       const linkedChildId = Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : (ev as any).childId;
       const linkedChild = findChildById(linkedChildId);
@@ -192,8 +199,8 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
       }
     });
 
-    // 3. Birthdays in the next 7 days
-    weekDays.forEach((w) => {
+    // 3. Birthdays & Alimony due reminders in the next 7 days
+    weekDays.slice(0, 7).forEach((w) => {
       const bdays = getBirthdaysForDate(w.ymd, effectiveConfig);
       bdays.forEach((b, idx) => {
         items.push({
@@ -390,7 +397,7 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
-                📅 השבוע הקרוב
+                📅 הימים הקרובים <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748b' }}>(גלול קדימה ⇠)</span>
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                 {selectedDateYMD !== todayYMD && (
@@ -464,7 +471,18 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '0.28rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'stretch',
+                gap: '0.32rem',
+                overflowX: 'auto',
+                paddingBottom: '4px',
+                scrollSnapType: 'x proximity',
+                WebkitOverflowScrolling: 'touch',
+                scrollbarWidth: 'none',
+              }}
+            >
               {weekDays.map((w) => {
                 const res = resolveDayCustody(w.ymd, effectiveConfig, swaps);
                 const isSelected = w.ymd === selectedDateYMD;
@@ -485,60 +503,82 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
                 const isWeekend = w.dow === 5 || w.dow === 6;
 
                 return (
-                  <button
-                    key={w.ymd}
-                    type="button"
-                    onClick={() => setSelectedDateYMD(w.ymd)}
-                    style={{
-                      border: isSelected
-                        ? `2px solid ${dotColor}`
-                        : isWeekend
-                          ? '1px solid #fcd34d'
-                          : '1px solid #e2e8f0',
-                      borderRadius: '12px',
-                      padding: '0.38rem 0.1rem',
-                      background: isSelected
-                        ? `${dotColor}18`
-                        : isWeekend
-                          ? 'linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%)'
-                          : '#f8fafc',
-                      boxShadow: isSelected ? `0 2px 8px ${dotColor}30` : 'none',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '3px',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <span
+                  <React.Fragment key={w.ymd}>
+                    {w.monthTag && (
+                      <div
+                        style={{
+                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '0 0.35rem',
+                          borderRadius: '10px',
+                          background: '#eef2ff',
+                          color: '#4338ca',
+                          fontSize: '0.66rem',
+                          fontWeight: 900,
+                        }}
+                      >
+                        {w.monthTag}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDateYMD(w.ymd)}
                       style={{
-                        fontSize: '0.66rem',
-                        fontWeight: isWeekend || isSelected ? 900 : 700,
-                        color: isWeekend ? '#b45309' : '#64748b',
+                        minWidth: '46px',
+                        flexShrink: 0,
+                        scrollSnapAlign: 'start',
+                        border: isSelected
+                          ? `2px solid ${dotColor}`
+                          : isWeekend
+                            ? '1px solid #fcd34d'
+                            : '1px solid #e2e8f0',
+                        borderRadius: '12px',
+                        padding: '0.38rem 0.25rem',
+                        background: isSelected
+                          ? `${dotColor}18`
+                          : isWeekend
+                            ? 'linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%)'
+                            : '#f8fafc',
+                        boxShadow: isSelected ? `0 2px 8px ${dotColor}30` : 'none',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '3px',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
                       }}
                     >
-                      {w.dowShort}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '0.84rem',
-                        fontWeight: 900,
-                        color: isWeekend && !isSelected ? '#78350f' : '#0f172a',
-                        lineHeight: 1,
-                      }}
-                    >
-                      {w.dayNum}
-                    </span>
-                    <span
-                      style={{
-                        width: hasEvent ? '12px' : '7px',
-                        height: '5px',
-                        borderRadius: '999px',
-                        background: dotColor,
-                      }}
-                    />
-                  </button>
+                      <span
+                        style={{
+                          fontSize: '0.66rem',
+                          fontWeight: isWeekend || isSelected ? 900 : 700,
+                          color: isWeekend ? '#b45309' : '#64748b',
+                        }}
+                      >
+                        {w.dowShort}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.84rem',
+                          fontWeight: 900,
+                          color: isWeekend && !isSelected ? '#78350f' : '#0f172a',
+                          lineHeight: 1,
+                        }}
+                      >
+                        {w.dayNum}
+                      </span>
+                      <span
+                        style={{
+                          width: hasEvent ? '12px' : '7px',
+                          height: '5px',
+                          borderRadius: '999px',
+                          background: dotColor,
+                        }}
+                      />
+                    </button>
+                  </React.Fragment>
                 );
               })}
             </div>

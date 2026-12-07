@@ -135,7 +135,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [defaultOpenMode, setDefaultOpenMode] = useState<string>('last');
 
   const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>(() => {
-    if (space?.id) return ['personal', space.id];
+    if (space?.id) {
+      return (space as any)?.templateId === 'coparenting' ? [space.id] : ['personal', space.id];
+    }
     const spaceIds = (Array.isArray(allCalendarSpaces) ? allCalendarSpaces : [])
       .map((s: any) => s?.id)
       .filter(Boolean);

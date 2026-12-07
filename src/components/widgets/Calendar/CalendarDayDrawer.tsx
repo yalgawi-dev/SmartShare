@@ -205,15 +205,29 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     });
 
   const resolveAuthorName = (ev: CalendarEventItem): string => {
-    if (ev.createdByName && ev.createdByName.trim()) return ev.createdByName.trim();
     if (ev.createdBy) {
-      if (ev.createdBy === currentUserId && currentUserName) return currentUserName;
       if (config.parents.parent_a.userId === ev.createdBy && config.parents.parent_a.name) return config.parents.parent_a.name;
       if (config.parents.parent_b.userId === ev.createdBy && config.parents.parent_b.name) return config.parents.parent_b.name;
+      if (ev.createdBy === currentUserId && config.mode === 'parenting' && config.parents.parent_a.name && !config.parents.parent_a.userId) {
+        return config.parents.parent_a.name;
+      }
+      if (ev.createdBy === currentUserId && currentUserName) return currentUserName;
       const match = knownContacts.find((c) => c.id === ev.createdBy);
       if (match?.name) return match.name;
     }
+    if (ev.createdByName && ev.createdByName.trim()) return ev.createdByName.trim();
     return '';
+  };
+
+  const resolveAuthorAvatar = (ev: CalendarEventItem): string | undefined => {
+    if (ev.createdBy) {
+      if (config.parents.parent_a.userId === ev.createdBy && config.parents.parent_a.avatarUrl) return config.parents.parent_a.avatarUrl;
+      if (config.parents.parent_b.userId === ev.createdBy && config.parents.parent_b.avatarUrl) return config.parents.parent_b.avatarUrl;
+      if (ev.createdBy === currentUserId) {
+        return config.parents.parent_a.avatarUrl || currentUserAvatarUrl;
+      }
+    }
+    return undefined;
   };
   const deletedDayEvents = events.filter((e) => e.date === selectedDate && Boolean(e.deletedAt));
   const conflictIds = detectDayTimeConflicts(dayEvents);
@@ -1445,28 +1459,36 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   opacity: ev.completed ? 0.62 : 1,
                 }}
               >
-                {/* TOP META ROW: Unmistakable Author Attribution + Priority Badge */}
-                {(authorName || evPriority !== 'normal') && (
+                {/* TOP META ROW: Unmistakable Author Attribution (with real photo!) + Priority Badge only when non-editable */}
+                {(authorName || (!onUpdateEvent && evPriority !== 'normal')) && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
                     {authorName ? (
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.38rem' }}>
-                        <span
-                          style={{
-                            width: '20px',
-                            height: '20px',
-                            borderRadius: '50%',
-                            background: authorBadgeBg,
-                            color: '#ffffff',
-                            fontSize: '0.68rem',
-                            fontWeight: 900,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {authorInitial}
-                        </span>
+                        {resolveAuthorAvatar(ev) ? (
+                          <img
+                            src={resolveAuthorAvatar(ev)}
+                            alt={authorName}
+                            style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', border: `1.5px solid ${authorBadgeBg}`, flexShrink: 0 }}
+                          />
+                        ) : (
+                          <span
+                            style={{
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '50%',
+                              background: authorBadgeBg,
+                              color: '#ffffff',
+                              fontSize: '0.68rem',
+                              fontWeight: 900,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {authorInitial}
+                          </span>
+                        )}
                         <span style={{ fontSize: '0.74rem', color: '#0f172a', fontWeight: 900 }}>
                           {authorName}
                           {isSelfAuthor && <span style={{ color: '#64748b', fontWeight: 700 }}> (אתה)</span>}
@@ -1479,7 +1501,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       </div>
                     ) : <span />}
 
-                    {evPriority !== 'normal' && (
+                    {!onUpdateEvent && evPriority !== 'normal' && (
                       <span
                         style={{
                           fontSize: '0.68rem',
