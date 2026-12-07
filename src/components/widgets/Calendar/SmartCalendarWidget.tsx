@@ -1146,7 +1146,26 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       if (!selectedLayerIds.includes(destId)) {
         updateSelectedLayers((prev) => (prev.includes(destId) ? prev : [...prev, destId]));
       }
-      const destTitle = calendarSpaces.find((s) => s.id === destId)?.title;
+      const destSpace = calendarSpaces.find((s) => s.id === destId) || (space?.id === destId ? space : undefined);
+      const destTitle = destSpace?.title;
+      // Notify other space members / co-parent immediately about the new shared calendar event!
+      if (destSpace) {
+        const myUid = user?.id || '';
+        const targetIds = new Set<string>();
+        if (destSpace.creatorId && destSpace.creatorId !== myUid) targetIds.add(destSpace.creatorId);
+        (destSpace.members || []).forEach((m: any) => {
+          if (m?.userId && m.userId !== myUid && m.status !== 'inactive') targetIds.add(m.userId);
+        });
+        if (targetIds.size > 0) {
+          const timePart = enrichedEv.time ? ` בשעה ${enrichedEv.time}` : '';
+          void triggerPushNotification(
+            Array.from(targetIds),
+            `📅 אירוע חדש ביומן: ${enrichedEv.title}`,
+            `${authorName} הוסיף/ה ל-${enrichedEv.date}${timePart}${enrichedEv.location ? ` • 📍 ${enrichedEv.location}` : ''}.`,
+            { tag: `cal_new_event_${destId}` }
+          );
+        }
+      }
       showToast(destTitle ? `🌐 נשמר ביומן "${destTitle}"!` : '🌐 נשמר ביומן המשותף!');
     }
   };

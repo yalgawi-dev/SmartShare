@@ -26,6 +26,7 @@ import {
 } from '@/utils/calendarCustodyEngine';
 import { HebrewTimeSelect } from './HebrewTimeSelect';
 import { getIsraeliHoliday } from '@/utils/israeliHolidays';
+import { formatReminderLabel } from '@/hooks/useCalendarEventReminders';
 
 interface CalendarDayDrawerProps {
   selectedDate: string;
@@ -120,6 +121,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [title, setTitle] = useState('');
   const [hasTime, setHasTime] = useState(false);
   const [time, setTime] = useState('16:00');
+  const [reminderMinutes, setReminderMinutes] = useState<number | null>(30);
   const [category, setCategory] = useState<CalendarEventCategory>('task');
   const [priority, setPriority] = useState<CalendarEventPriority>('normal');
   const [selectedCustomCat, setSelectedCustomCat] = useState<CustomCalendarCategory | null>(null);
@@ -270,6 +272,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setTitle(ev.title || '');
     setHasTime(Boolean(ev.time));
     setTime(ev.time || '16:00');
+    setReminderMinutes(ev.reminderMinutesBefore === undefined ? 30 : ev.reminderMinutesBefore);
     setCategory(ev.category || 'task');
     setPriority(ev.priority || 'normal');
     setSelectedCustomCat(
@@ -295,6 +298,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         title: title.trim(),
         date: selectedDate,
         time: hasTime ? time : '',
+        reminderMinutesBefore: hasTime ? reminderMinutes : null,
         category,
         priority,
         ...(selectedCustomCat
@@ -834,8 +838,30 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 🕒 שעה
               </button>
             ) : (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', background: '#f8fafc', padding: '0.22rem 0.42rem', borderRadius: '10px', border: '1px solid #c7d2fe' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', background: '#f8fafc', padding: '0.22rem 0.42rem', borderRadius: '10px', border: '1px solid #c7d2fe', flexWrap: 'wrap' }}>
                 <HebrewTimeSelect value={time} onChange={setTime} compact />
+                <select
+                  aria-label="תזכורת לפני האירוע"
+                  value={reminderMinutes === null ? 'none' : String(reminderMinutes)}
+                  onChange={(e) => setReminderMinutes(e.target.value === 'none' ? null : Number(e.target.value))}
+                  style={{
+                    border: '1px solid #c7d2fe',
+                    background: reminderMinutes !== null ? '#eef2ff' : '#ffffff',
+                    color: reminderMinutes !== null ? '#3730a3' : '#64748b',
+                    borderRadius: '8px',
+                    padding: '0.22rem 0.35rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="0">🔔 בזמן האירוע</option>
+                  <option value="15">🔔 15 דק׳ לפני</option>
+                  <option value="30">🔔 30 דק׳ לפני</option>
+                  <option value="60">🔔 שעה לפני</option>
+                  <option value="1440">🔔 יום לפני</option>
+                  <option value="none">🔕 ללא תזכורת</option>
+                </select>
                 <button
                   type="button"
                   onClick={() => setHasTime(false)}
@@ -1610,6 +1636,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         {ev.time && (
                           <span style={{ fontSize: '0.72rem', fontWeight: 900, color: hasConflict ? '#dc2626' : '#4338ca', background: hasConflict ? '#fee2e2' : '#eef2ff', padding: '1px 6px', borderRadius: '6px' }}>
                             🕒 {ev.time}
+                          </span>
+                        )}
+                        {ev.time && ev.reminderMinutesBefore !== null && (
+                          <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', padding: '1px 6px', borderRadius: '999px' }}>
+                            🔔 {formatReminderLabel(ev.reminderMinutesBefore)}
                           </span>
                         )}
                         {hasConflict && (

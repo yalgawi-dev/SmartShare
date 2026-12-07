@@ -188,6 +188,8 @@ export interface CalendarEventItem {
   date: string;       // YYYY-MM-DD
   time?: string;      // HH:mm
   endTime?: string;   // HH:mm
+  /** Minutes before event start to trigger active reminder alert (e.g. 0, 15, 30, 60, 1440; null = disabled) */
+  reminderMinutesBefore?: number | null;
   category: CalendarEventCategory;
   /** Optional custom category label & icon when user defines their own category */
   customCategoryLabel?: string;

@@ -49,7 +49,7 @@ export const AlimonySettingsCard: React.FC<AlimonySettingsCardProps> = ({
           💳 הגדרות מזונות חודשיים
         </div>
         <div style={{ fontSize: '0.73rem', color: '#64748b', lineHeight: 1.45, marginTop: '2px' }}>
-          הגדר את גובה המזונות ויום התשלום החודשי — המערכת תציג תזכורת אוטומטית בדשבורד (`לתשלום` למשלם ו-`צפוי להתקבל` למקבל) עם אפשרות לסמן ששולם בכל חודש.
+          הגדר את גובה המזונות ויום התשלום החודשי — המערכת תציג תזכורת אוטומטית בדשבורד (&quot;לתשלום&quot; למשלם ו-&quot;צפוי להתקבל&quot; למקבל) עם אפשרות לסמן ששולם בכל חודש.
         </div>
       </div>
 
@@ -133,10 +133,10 @@ export const AlimonySettingsCard: React.FC<AlimonySettingsCardProps> = ({
             </div>
           </div>
 
-          {/* Monthly Amount + Due Day */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '0.55rem' }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#334155' }}>💰 סכום חודשי (₪):</span>
+          {/* Monthly Amount + Due Day (strict minmax(0, 1fr) + boxSizing so zero horizontal clipping on any phone!) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '0.5rem', width: '100%' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', minWidth: 0 }}>
+              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', whiteSpace: 'nowrap' }}>💰 סכום חודשי (₪):</span>
               <input
                 type="number"
                 inputMode="numeric"
@@ -152,35 +152,41 @@ export const AlimonySettingsCard: React.FC<AlimonySettingsCardProps> = ({
                 }}
                 placeholder="למשל: 3500"
                 style={{
-                  padding: '0.55rem 0.7rem',
+                  width: '100%',
+                  minWidth: 0,
+                  boxSizing: 'border-box',
+                  padding: '0.52rem 0.6rem',
                   borderRadius: '10px',
                   border: '1.5px solid #cbd5e1',
                   background: '#ffffff',
-                  fontSize: '0.9rem',
+                  fontSize: '0.88rem',
                   fontWeight: 800,
                   color: '#0f172a',
                 }}
               />
             </label>
 
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#334155' }}>📅 יום תשלום בחודש:</span>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', minWidth: 0 }}>
+              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', whiteSpace: 'nowrap' }}>📅 יום תשלום:</span>
               <select
                 value={alimony.dueDayOfMonth || 10}
                 onChange={(e) => onChange({ ...alimony, dueDayOfMonth: Number(e.target.value) })}
                 style={{
-                  padding: '0.55rem 0.6rem',
+                  width: '100%',
+                  minWidth: 0,
+                  boxSizing: 'border-box',
+                  padding: '0.52rem 0.5rem',
                   borderRadius: '10px',
                   border: '1.5px solid #cbd5e1',
                   background: '#ffffff',
-                  fontSize: '0.86rem',
+                  fontSize: '0.84rem',
                   fontWeight: 800,
                   color: '#0f172a',
                 }}
               >
                 {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
                   <option key={day} value={day}>
-                    ב-{day} לכל חודש
+                    ב-{day} לחודש
                   </option>
                 ))}
               </select>
@@ -188,7 +194,7 @@ export const AlimonySettingsCard: React.FC<AlimonySettingsCardProps> = ({
           </div>
 
           {/* Optional notes */}
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#475569' }}>📝 הערה (אופציונלי):</span>
             <input
               type="text"
@@ -196,6 +202,9 @@ export const AlimonySettingsCard: React.FC<AlimonySettingsCardProps> = ({
               onChange={(e) => onChange({ ...alimony, notes: e.target.value })}
               placeholder="למשל: כולל מדור / צמוד מדד / העברה בנקאית"
               style={{
+                width: '100%',
+                minWidth: 0,
+                boxSizing: 'border-box',
                 padding: '0.5rem 0.65rem',
                 borderRadius: '10px',
                 border: '1px solid #cbd5e1',

@@ -26,6 +26,7 @@ import { CoParentingSettingsModal } from './CoParentingSettingsModal';
 import { TwoHomesStageCard } from './TwoHomesStageCard';
 import { CoParentingHeaderShell, CoParentingTabId } from './CoParentingHeaderShell';
 import { AgendaItemView, CoParentingAgendaCard } from './CoParentingAgendaCard';
+import { formatReminderLabel, useCalendarEventReminders } from '@/hooks/useCalendarEventReminders';
 
 interface CoParentingHubProps {
   space: Space;
@@ -72,6 +73,13 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
   const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'parents' | 'custody' | 'holidays' | 'alimony'>('children');
   const [returnToSettingsAfterChild, setReturnToSettingsAfterChild] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Active Event Reminders Engine (In-App Alert Banner + Device Push Notification)
+  const { activeReminder, dismissReminder } = useCalendarEventReminders({
+    events,
+    currentUserId: user?.id,
+    spaceTitle: space.title || 'הורות משותפת',
+  });
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -743,6 +751,60 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               </div>
             );
           })()}
+        </div>
+      )}
+
+      {/* Active Calendar Event Reminder Banner (In-App High-Contrast Alert!) */}
+      {activeReminder && (
+        <div
+          style={{
+            position: 'fixed',
+            top: '5.8rem',
+            left: '0.75rem',
+            right: '0.75rem',
+            maxWidth: '520px',
+            margin: '0 auto',
+            zIndex: 999998,
+            background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
+            color: '#ffffff',
+            borderRadius: '16px',
+            border: '1.5px solid #818cf8',
+            padding: '0.7rem 0.85rem',
+            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.42)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#fde68a' }}>
+              🔔 תזכורת יומן • {formatReminderLabel(activeReminder.minutesBefore)} ({activeReminder.time})
+            </span>
+            <span style={{ fontSize: '0.86rem', fontWeight: 900, color: '#ffffff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {activeReminder.title}
+            </span>
+            {activeReminder.location && (
+              <span style={{ fontSize: '0.7rem', color: '#c7d2fe' }}>📍 {activeReminder.location}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={dismissReminder}
+            style={{
+              border: 'none',
+              background: '#ffffff',
+              color: '#312e81',
+              borderRadius: '10px',
+              padding: '0.35rem 0.7rem',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            הבנתי ✓
+          </button>
         </div>
       )}
 

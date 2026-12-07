@@ -257,23 +257,23 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
           </button>
         </div>
 
-        {/* 5 Short, Bite-Sized Apple-Style Tabs */}
+        {/* 5 Short, Bite-Sized Apple-Style Tabs (stacked icon+label so ZERO truncation like "משמ..."!) */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-            gap: '0.2rem',
-            padding: '0.5rem 0.55rem',
+            gap: '0.22rem',
+            padding: '0.45rem 0.5rem',
             background: '#ffffff',
             borderBottom: '1px solid #e2e8f0',
           }}
         >
           {[
-            { id: 'children', label: '👧 ילדים' },
-            { id: 'parents', label: '👥 הורים' },
-            { id: 'custody', label: '🗓️ משמורת' },
-            { id: 'holidays', label: '🏖️ חגים' },
-            { id: 'alimony', label: '💳 מזונות' },
+            { id: 'children', icon: '👧', label: 'ילדים' },
+            { id: 'parents', icon: '👥', label: 'הורים' },
+            { id: 'custody', icon: '🗓️', label: 'משמורת' },
+            { id: 'holidays', icon: '🏖️', label: 'חגים' },
+            { id: 'alimony', icon: '💳', label: 'מזונות' },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -282,27 +282,31 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
                 style={{
-                  padding: '0.48rem 0.2rem',
+                  padding: '0.38rem 0.15rem',
                   borderRadius: '10px',
                   border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
                   background: active ? '#eef2ff' : '#f8fafc',
                   color: active ? '#3730a3' : '#475569',
-                  fontSize: '0.73rem',
+                  fontSize: '0.67rem',
                   fontWeight: 800,
                   cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '2px',
                   whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
                 }}
               >
-                {tab.label}
+                <span style={{ fontSize: '0.92rem', lineHeight: 1 }}>{tab.icon}</span>
+                <span>{tab.label}</span>
               </button>
             );
           })}
         </div>
 
         {/* Body */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+        <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
           {activeTab === 'children' && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
