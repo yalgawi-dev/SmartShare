@@ -28,6 +28,7 @@ import { sortSpacesByUsagePriority, recordSpaceVisit, getSpaceUsageMetrics } fro
 import VersionBadge from '../components/common/VersionBadge';
 import SavedSharedLinksHub from '../components/share/SavedSharedLinksHub';
 import { SpaceQuickMenuSheet } from '../components/dashboard/SpaceQuickMenuSheet';
+import { LinkedContractsHomeSection } from '../components/widgets/Rental/LinkedContractsHomeSection';
 
 
 
@@ -577,6 +578,7 @@ export default function Dashboard() {
             externalOpenEditor={isGlobalAnnouncementEditorOpen}
             onCloseExternalEditor={() => setIsGlobalAnnouncementEditorOpen(false)}
           />
+          <LinkedContractsHomeSection userId={user?.id} />
           {visibleSpaces.length === 0 ? (
             <WelcomeEmptyState />
           ) : (

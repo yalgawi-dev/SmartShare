@@ -1,6 +1,9 @@
 'use client';
 
 import React, { use, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/app/context/AuthContext';
+import { saveLinkedContract } from '@/services/linkedContractsService';
 import { uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
 import { compressImage } from '@/utils/imageOptimizer';
 import UniversalViewerModal from '@/components/common/ViewerEngine/UniversalViewerModal';
@@ -44,9 +47,16 @@ export default function CounterpartyContractPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = use(params);
+  const router = useRouter();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [ledger, setLedger] = useState<ContractLedger | null>(null);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(false);
+  const [isIosDevice, setIsIosDevice] = useState(false);
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
+  const [savedToApp, setSavedToApp] = useState(false);
   const [viewerDoc, setViewerDoc] = useState<{ url: string; title: string; type?: string; thumbnailUrl?: string } | null>(null);
   const [activeTab, setActiveTab] = useState<'payments' | 'messages' | 'milestones' | 'docs' | 'utilities'>('payments');
   const [messagesCount, setMessagesCount] = useState(0);
@@ -85,6 +95,7 @@ export default function CounterpartyContractPage({
         }
         setLedger(docData);
         setLoading(false);
+        void saveLinkedContract(docData, user?.id).then(() => setSavedToApp(true));
         if (!docData.counterpartyJoinedAt) {
           void markCounterpartyConnected(
             resolved.spaceId,
@@ -99,7 +110,52 @@ export default function CounterpartyContractPage({
       active = false;
       if (unsub) unsub();
     };
-  }, [code]);
+  }, [code, user?.id]);
+
+  // Detect standalone PWA / native wrapper + Android 1-Tap install prompt vs iOS guide (Rules 19 & 22)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ua = navigator.userAgent || '';
+    const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true ||
+      Boolean((window as any).Capacitor?.isNativePlatform?.());
+    setIsIosDevice(isIos);
+    setIsStandaloneApp(isStandalone);
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, []);
+
+  const handleInstallOrSaveApp = async () => {
+    if (ledger) {
+      await saveLinkedContract(ledger, user?.id);
+      setSavedToApp(true);
+    }
+    if (deferredInstallPrompt) {
+      // Android 1-Tap Native Install Dialog (Rule 19)
+      deferredInstallPrompt.prompt();
+      try {
+        const res = await deferredInstallPrompt.userChoice;
+        if (res?.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          flash('✅ האפליקציה מותקנת! הדירה שלך כבר שמורה במסך הבית.');
+        }
+      } catch {}
+      return;
+    }
+    if (isIosDevice) {
+      // Apple iOS guided instructions (Rule 19)
+      setShowIosInstallGuide((prev) => !prev);
+      return;
+    }
+    flash('✅ הדירה נשמרה באפליקציה שלך! ניתן להיכנס אליה תמיד ממסך הבית.');
+  };
 
   useEffect(() => {
     if (!ledger?.spaceId || !ledger?.id) return;
@@ -255,6 +311,79 @@ export default function CounterpartyContractPage({
           <div style={{ height: '8px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
             <div style={{ width: `${totals.percentPaid}%`, height: '100%', background: 'linear-gradient(90deg, #10b981, #059669)' }} />
           </div>
+
+          {/* Direct App Access Bar — lets the tenant/counterparty save & open directly from the App Home without links */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+              flexWrap: 'wrap',
+              paddingTop: '0.45rem',
+              borderTop: '1px solid #f1f5f9',
+            }}
+          >
+            <span style={{ fontSize: '0.73rem', fontWeight: 800, color: savedToApp ? '#047857' : '#475569' }}>
+              {savedToApp ? '✓ שמור באפליקציה שלך לגישה ישירה' : '📲 שמור גישה ישירה ללא לינקים'}
+            </span>
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+              {!isStandaloneApp && (deferredInstallPrompt || isIosDevice) && (
+                <button
+                  type="button"
+                  onClick={handleInstallOrSaveApp}
+                  style={{
+                    padding: '0.35rem 0.7rem',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #0f766e, #0284c7)',
+                    color: '#ffffff',
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 10px rgba(15, 118, 110, 0.25)',
+                  }}
+                >
+                  📲 התקן כאפליקציה
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => router.push('/')}
+                style={{
+                  padding: '0.35rem 0.7rem',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                🏠 למסך הבית
+              </button>
+            </div>
+          </div>
+
+          {showIosInstallGuide && isIosDevice && (
+            <div
+              style={{
+                background: '#f0f9ff',
+                border: '1px solid #bae6fd',
+                borderRadius: '12px',
+                padding: '0.7rem 0.85rem',
+                fontSize: '0.78rem',
+                color: '#0c4a6e',
+                lineHeight: 1.5,
+              }}
+            >
+              <div style={{ fontWeight: 900, marginBottom: '0.25rem' }}>🍏 הוספת האפליקציה למסך הבית ב-iPhone / iPad:</div>
+              1. לחץ על כפתור השיתוף <strong>🧭 (ריבוע עם חץ למעלה)</strong> בתחתית Safari.<br />
+              2. גלול מטה ובחר <strong>&quot;הוסף למסך הבית&quot; (Add to Home Screen)</strong>.<br />
+              3. בפתיחת האפליקציה, הדירה שלך כבר תמתין לך מיד במסך הבית!
+            </div>
+          )}
 
           {(ledger.contractUrl || ledger.entryVideoUrl) && (
             <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>

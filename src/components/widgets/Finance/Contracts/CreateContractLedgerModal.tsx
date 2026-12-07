@@ -22,6 +22,8 @@ interface CreateContractLedgerModalProps {
   space?: any;
   currentUser?: any;
   userId: string;
+  defaultProfile?: ContractLedgerProfile;
+  defaultDirection?: ContractLedgerDirection;
   onCreated: (ledger: ContractLedger) => void;
   onClose: () => void;
 }
@@ -31,11 +33,26 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
   space,
   currentUser,
   userId,
+  defaultProfile,
+  defaultDirection,
   onCreated,
   onClose,
 }) => {
-  const [profile, setProfile] = useState<ContractLedgerProfile>('vendor');
-  const [direction, setDirection] = useState<ContractLedgerDirection>('expense');
+  const isRentalSpace = space?.templateId === 'rental';
+  const resolvedDefaultProfile: ContractLedgerProfile = defaultProfile || (isRentalSpace ? 'rental' : 'vendor');
+  const resolvedDefaultDirection: ContractLedgerDirection =
+    defaultDirection ||
+    (isRentalSpace
+      ? space?.settings?.rentalRole === 'tenant'
+        ? 'expense'
+        : 'income'
+      : resolvedDefaultProfile === 'client'
+        ? 'income'
+        : 'expense');
+
+  const [profile, setProfile] = useState<ContractLedgerProfile>(resolvedDefaultProfile);
+  const [direction, setDirection] = useState<ContractLedgerDirection>(resolvedDefaultDirection);
+  const [formError, setFormError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [counterpartyName, setCounterpartyName] = useState('');
   const [counterpartyPhone, setCounterpartyPhone] = useState('');
@@ -88,11 +105,12 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
       if (useCustomShares) {
         const sumPct = Object.values(customShares).reduce((s, v) => s + (Number(v) || 0), 0);
         if (Math.abs(sumPct - 100) > 0.2) {
-          alert(`סכום אחוזי השותפים בכרטיסייה חייב להיות 100% (כרגע ${sumPct.toFixed(1)}%).`);
+          setFormError(`סכום אחוזי השותפים בכרטיסייה חייב להיות 100% (כרגע ${sumPct.toFixed(1)}%).`);
           setSaving(false);
           return;
         }
       }
+      setFormError(null);
 
       const created = await createContractLedger(spaceId, {
         title: title.trim(),
@@ -110,7 +128,7 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
       onClose();
     } catch (err) {
       console.error('Failed creating contract ledger:', err);
-      alert('שגיאה ביצירת הכרטיסייה. אנא נסה שנית.');
+      setFormError('שגיאה ביצירת הכרטיסייה. אנא נסה שנית.');
     } finally {
       setSaving(false);
     }
@@ -475,6 +493,23 @@ export const CreateContractLedgerModal: React.FC<CreateContractLedgerModalProps>
               </span>
             </label>
           </div>
+
+          {formError && (
+            <div
+              role="alert"
+              style={{
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                borderRadius: '10px',
+                padding: '0.6rem 0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+              }}
+            >
+              ⚠️ {formError}
+            </div>
+          )}
 
           <button
             type="submit"

@@ -287,6 +287,8 @@ export interface SpaceSettings {
   monthlyRollingDefault?: boolean;
   /** Enables the decoupled Vendors, Clients & Rental Sub-Ledgers tab inside Finance (OFF by default) */
   enableContractLedgers?: boolean;
+  /** Role preset for the `rental` template ('landlord' = income/multi-unit, 'tenant' = expense/single-home) */
+  rentalRole?: 'landlord' | 'tenant';
   announcementText?: string;
   announcementEnabled?: boolean;
   announcementId?: string;
@@ -1262,7 +1264,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       createdAt: new Date().toISOString(),
       date: new Date().toLocaleDateString('he-IL'),
       updatedAt: '\u05e2\u05d5\u05d3\u05db\u05df \u05e2\u05db\u05e9\u05d9\u05d5',
-      settings: defaultSettings,
+      settings: { ...defaultSettings, ...((spaceData as any)?.settings || {}) },
       invoices: [],
       members: [],
       /* masterKey: masterKey, */

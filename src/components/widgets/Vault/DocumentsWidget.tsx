@@ -6368,15 +6368,25 @@ const handleDeleteDocument = (docId: string, title?: string) => {
             const shelfDocs = activeDocuments.filter(d => d.shelfId === shelf.id);
             const hasNewRemoteDoc = shelfDocs.some(d => isDocUnread(d));
             const hasRecentDoc = shelfDocs.some(d => (Date.now() - new Date(d.createdAt).getTime() < 60000)); // Just added (1 min)
-            const isBuiltInShelf = Boolean(shelf.id?.startsWith('shelf-coparent-') || (shelf as any).isSystemBuiltIn);
+            const isBuiltInShelf = Boolean(
+              shelf.id?.startsWith('shelf-coparent-') ||
+              shelf.id?.startsWith('shelf-rental-') ||
+              (shelf as any).isSystemBuiltIn
+            );
             const builtInGradient =
               shelf.id?.startsWith('shelf-coparent-agreements')
                 ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
                 : shelf.id?.startsWith('shelf-coparent-children')
                   ? 'linear-gradient(135deg, #0891b2 0%, #0e7490 100%)'
-                  : shelf.id?.startsWith('shelf-coparent-receipts')
+                  : shelf.id?.startsWith('shelf-coparent-receipts') || shelf.id?.startsWith('shelf-coparent-expenses')
                     ? 'linear-gradient(135deg, #059669 0%, #047857 100%)'
-                    : null;
+                    : shelf.id?.startsWith('shelf-rental-contracts')
+                      ? 'linear-gradient(135deg, #0f766e 0%, #115e59 100%)'
+                      : shelf.id?.startsWith('shelf-rental-utilities')
+                        ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'
+                        : shelf.id?.startsWith('shelf-rental-maintenance')
+                          ? 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'
+                          : null;
             const highlightStyle = hasRecentDoc
               ? { border: '2px solid #3b82f6', boxShadow: '0 0 20px rgba(59,130,246,0.6)' }
               : shelf.highlightColor

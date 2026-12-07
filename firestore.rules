@@ -75,6 +75,9 @@ service cloud.firestore {
       match /calendarPeople/{personId} {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
       }
+      match /linkedContracts/{inviteCode} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
       match /{sub=**} {
         allow read, write: if isSignedIn();
       }

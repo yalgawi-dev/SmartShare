@@ -24,6 +24,22 @@ const TEMPLATES = [
       { id: 'shelf-coparent-expenses', name: 'קבלות והוצאות חריגות', icon: '🧾', color: '#059669', allowedPartners: [] },
     ],
   },
+  {
+    id: 'rental',
+    title: 'שכירות ונכסים',
+    desc: 'ניהול שכירות חכם למשכיר או שוכר: כרטיסי דירות וחוזים, אחוזי שותפים נפרדים לכל נכס, פורטל ישיר לשוכר באפליקציה, חשבונות ותחזוקה.',
+    icon: '🏠',
+    badge: 'ייעודי ✨',
+    accent: '#0f766e',
+    accentSoft: '#f0fdfa',
+    gradient: 'linear-gradient(135deg, #0f766e 0%, #0284c7 100%)',
+    features: ['finance', 'vault', 'scanner', 'partners', 'smart_calendar', 'chat'],
+    seedShelves: [
+      { id: 'shelf-rental-contracts', name: 'חוזים וערבויות', icon: '📄', color: '#0f766e', allowedPartners: [], isSystemBuiltIn: true },
+      { id: 'shelf-rental-utilities', name: 'חשבונות ומונים', icon: '⚡', color: '#0284c7', allowedPartners: [], isSystemBuiltIn: true },
+      { id: 'shelf-rental-maintenance', name: 'תיקונים ותחזוקה', icon: '🔧', color: '#d97706', allowedPartners: [], isSystemBuiltIn: true },
+    ],
+  },
   { 
     id: 'scanner', 
     title: 'סורק ומחסן מסמכים חכם', 
@@ -100,6 +116,7 @@ function CreateSpaceContent() {
   const { addSpace } = useSpaces();
   
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [rentalRole, setRentalRole] = useState<'landlord' | 'tenant'>('landlord');
   const [spaceName, setSpaceName] = useState('');
   const [nameError, setNameError] = useState('');
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([]); // Only used for custom
@@ -163,6 +180,14 @@ function CreateSpaceContent() {
       icon: template.icon,
       features: selectedFeatures,
       templateId: template.id,
+      ...(template.id === 'rental'
+        ? {
+            settings: {
+              enableContractLedgers: true,
+              rentalRole,
+            },
+          }
+        : {}),
       ...(seededShelves ? { shelves: seededShelves } : {}),
     } as any);
 
@@ -272,6 +297,56 @@ function CreateSpaceContent() {
                 </div>
               )}
             </div>
+
+            {template?.id === 'rental' && (
+              <div>
+                <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1e293b', marginBottom: '0.5rem' }}>
+                  מה התפקיד שלך במרחב הזה?
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setRentalRole('landlord')}
+                    style={{
+                      padding: '0.85rem 0.75rem',
+                      borderRadius: '14px',
+                      border: rentalRole === 'landlord' ? '2px solid #0f766e' : '1.5px solid #cbd5e1',
+                      background: rentalRole === 'landlord' ? 'linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%)' : '#f8fafc',
+                      color: '#0f172a',
+                      textAlign: 'right',
+                      cursor: 'pointer',
+                      boxShadow: rentalRole === 'landlord' ? '0 6px 16px rgba(15, 118, 110, 0.16)' : 'none',
+                    }}
+                  >
+                    <div style={{ fontSize: '1.35rem', marginBottom: '0.2rem' }}>🔑</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>אני משכיר</div>
+                    <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '0.15rem', lineHeight: 1.35 }}>
+                      נכס אחד או יותר, גביית שכ״ד, שותפים ואחוזים לכל דירה
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRentalRole('tenant')}
+                    style={{
+                      padding: '0.85rem 0.75rem',
+                      borderRadius: '14px',
+                      border: rentalRole === 'tenant' ? '2px solid #0284c7' : '1.5px solid #cbd5e1',
+                      background: rentalRole === 'tenant' ? 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)' : '#f8fafc',
+                      color: '#0f172a',
+                      textAlign: 'right',
+                      cursor: 'pointer',
+                      boxShadow: rentalRole === 'tenant' ? '0 6px 16px rgba(2, 132, 199, 0.16)' : 'none',
+                    }}
+                  >
+                    <div style={{ fontSize: '1.35rem', marginBottom: '0.2rem' }}>🏡</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>אני שוכר</div>
+                    <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '0.15rem', lineHeight: 1.35 }}>
+                      מעקב תשלומים למשכיר, חוזה, ארנונה/חשמל ותיעוד תקלות
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {template?.id === 'custom' ? (
               <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '14px', border: '1px dashed #94a3b8', textAlign: 'center' }}>
