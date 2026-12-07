@@ -1,8 +1,14 @@
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const admin = require("firebase-admin");
 
-if (!admin.apps.length) {
-  admin.initializeApp();
+let adminSdk = null;
+function getAdmin() {
+  if (!adminSdk) {
+    adminSdk = require("firebase-admin");
+  }
+  if (!adminSdk.apps.length) {
+    adminSdk.initializeApp();
+  }
+  return adminSdk;
 }
 
 const PROD_ORIGIN = "https://smart-share-tvwn-delta.vercel.app";
@@ -108,6 +114,7 @@ exports.calendarReminderCron = onSchedule(
     timeoutSeconds: 60,
   },
   async () => {
+    const admin = getAdmin();
     const db = admin.firestore();
     const messaging = admin.messaging();
     const { ymd, tomorrowYmd, nowWallMs } = getIsraelClockNow();
