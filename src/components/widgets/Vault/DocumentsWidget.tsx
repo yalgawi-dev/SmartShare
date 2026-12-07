@@ -33,6 +33,7 @@ import {
   VaultContextMenuState,
 } from './VaultTransferClipboard';
 import { useGlobalTransferClipboard } from '@/utils/globalTransferClipboard';
+import { prepareDocumentsForNativeShare } from '@/utils/batchShareUtils';
 import { useActionHistory } from '@/hooks/useActionHistory';
 import { UndoRedoBar } from '@/components/common/UndoRedoBar';
 
@@ -555,7 +556,14 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
     contextTouchStartPosRef.current = { x, y };
     contextLongPressTimerRef.current = setTimeout(() => {
       contextLongPressFiredAtRef.current = Date.now();
-      setContextMenu({ itemType, id, title, x, y });
+      if (itemType === 'document') {
+        // Go straight into Multi-Select Mode with this document checked (#1) — zero extra tap!
+        setContextMenu(null);
+        setIsMultiSelect(true);
+        setSelectedDocIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      } else {
+        setContextMenu({ itemType, id, title, x, y });
+      }
       try {
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate(45);
@@ -1383,32 +1391,26 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
 
   
 const shareMultipleDocuments = async (docIds: string[]) => {
-  const docsToShare = documents.filter(d => docIds.includes(d.id));
+  // Preserve exact user selection order (#1, #2, ...)
+  const docsToShare = docIds
+    .map((id) => documents.find((d) => d.id === id))
+    .filter((d): d is SpaceDocument => Boolean(d));
   if (docsToShare.length === 0) return;
   setIsSharingBatch(true);
   try {
-    const files: File[] = [];
-    for (let i = 0; i < docsToShare.length; i++) {
-      const doc = docsToShare[i];
-      try {
-        const res = await fetch(doc.url);
-        const blob = await res.blob();
-        const isPdf = doc.url.includes('.pdf') || blob.type === 'application/pdf' || doc.type === 'pdf';
-        const ext = isPdf ? 'pdf' : 'jpg';
-        const mime = isPdf ? 'application/pdf' : 'image/jpeg';
-        const cleanTitle = (doc.title || `doc_${i+1}`).replace(/[/\\?%*:|"<>]/g, '-');
-        files.push(new File([blob], `${cleanTitle}.${ext}`, { type: mime }));
-      } catch (err) {
-        console.error('Failed to load file for share', doc.title, err);
-      }
-    }
+    const { files } = await prepareDocumentsForNativeShare(
+      docsToShare.map((d) => ({ url: d.url, title: d.title, type: d.type }))
+    );
 
-    if (files.length === 0) return;
+    if (files.length === 0) {
+      showFeedbackToast('לא ניתן היה לטעון את הקבצים לשיתוף. נסה שוב בעוד רגע.', 'info');
+      return;
+    }
 
     if (navigator.canShare && navigator.canShare({ files })) {
       await navigator.share({
         files,
-        title: `שיתוף ${files.length} מסמכים מ-MySpace`
+        title: `שיתוף ${files.length} מסמכים מ-MySpace`,
       });
     } else {
       for (const f of files) {
@@ -1420,8 +1422,11 @@ const shareMultipleDocuments = async (docIds: string[]) => {
         URL.revokeObjectURL(objUrl);
       }
     }
-  } catch (e) {
-    console.error('Error batch sharing', e);
+  } catch (e: any) {
+    if (e?.name !== 'AbortError') {
+      console.error('Error batch sharing', e);
+      showFeedbackToast('השיתוף נקטע או לא נתמך באפליקציה שנבחרה.', 'info');
+    }
   } finally {
     setIsSharingBatch(false);
   }
