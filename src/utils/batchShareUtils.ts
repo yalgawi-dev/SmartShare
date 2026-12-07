@@ -1,17 +1,86 @@
 /**
  * DRY Native Binary Multi-Document Share Engine (Zero Base64 — Rule 21).
+ * Supports ALL Vault formats: Images (WEBP/JPG/PNG), PDF, CAD (DWF/DWFX/DWG/DXF), Office (DOCX/XLSX/PPTX), Video/Audio/ZIP.
  * Fixes Android WhatsApp "לא ניתן לשלוח הודעה ללא תוכן" caused by:
  * 1. Direct cross-origin fetch failures on Firebase Storage URLs (falls back to /api/pdf-proxy)
  * 2. WebP bytes mislabeled as `image/jpeg` (.jpg)
- * 3. Mixed MIME types (`image/*` + `application/pdf`) in a single Android `ACTION_SEND_MULTIPLE` intent
- *    -> Automatically converts images in a mixed batch to clean 1-page PDFs so all shared files are
+ * 3. Mixed `image/*` + `application/pdf` in a single Android `ACTION_SEND_MULTIPLE` intent
+ *    -> Automatically converts images in an Image+PDF batch to clean 1-page PDFs so all shared files are
  *       homogeneous `application/pdf`, accepted 100% by WhatsApp Android & iOS!
+ * 4. Non-standard CAD/Office MIME types (e.g. `.dwf`) rejected by `navigator.canShare`
+ *    -> Automatically falls back to `application/octet-stream` while preserving the exact `.dwf` extension!
  */
 
 export interface ShareableDocInput {
   url: string;
   title?: string;
   type?: string;
+}
+
+type DocKind = 'pdf' | 'image' | 'other';
+
+const KNOWN_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif']);
+const KNOWN_OTHER_MIME: Record<string, string> = {
+  dwf: 'model/vnd.dwf',
+  dwfx: 'model/vnd.dwfx+xps',
+  dwg: 'application/acad',
+  dxf: 'application/dxf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  csv: 'text/csv',
+  txt: 'text/plain',
+  zip: 'application/zip',
+  rar: 'application/x-rar-compressed',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+};
+
+function extractExtension(url?: string, title?: string): string {
+  const tryStr = (raw?: string) => {
+    if (!raw) return '';
+    try {
+      const clean = decodeURIComponent(raw.split('?')[0].split('#')[0]);
+      const match = clean.match(/\.([a-zA-Z0-9]{2,6})$/);
+      return match ? match[1].toLowerCase() : '';
+    } catch {
+      const match = raw.split('?')[0].match(/\.([a-zA-Z0-9]{2,6})$/);
+      return match ? match[1].toLowerCase() : '';
+    }
+  };
+  return tryStr(url) || tryStr(title) || '';
+}
+
+function classifyDocument(doc: ShareableDocInput, blob: Blob): { kind: DocKind; ext: string; mime: string } {
+  const ext = extractExtension(doc.url, doc.title);
+  const blobMime = (blob.type || '').toLowerCase();
+
+  if (blobMime === 'application/pdf' || doc.type === 'pdf' || ext === 'pdf') {
+    return { kind: 'pdf', ext: 'pdf', mime: 'application/pdf' };
+  }
+
+  if (
+    blobMime.startsWith('image/') ||
+    KNOWN_IMAGE_EXTS.has(ext) ||
+    (doc.type === 'image' && !KNOWN_OTHER_MIME[ext])
+  ) {
+    return { kind: 'image', ext: ext || 'webp', mime: blobMime || 'image/webp' };
+  }
+
+  const finalExt = ext || 'bin';
+  const finalMime =
+    (blobMime && blobMime !== 'application/octet-stream' ? blobMime : '') ||
+    KNOWN_OTHER_MIME[finalExt] ||
+    'application/octet-stream';
+
+  return { kind: 'other', ext: finalExt, mime: finalMime };
 }
 
 /** Fetches a document as a genuine binary Blob, automatically falling back to /api/pdf-proxy if CORS blocks direct fetch. */
@@ -93,25 +162,34 @@ async function convertImageBlobToPdfBlob(blob: Blob): Promise<Blob> {
 
 function sanitizeFileName(raw: string, fallback: string): string {
   const cleaned = (raw || fallback)
-    .replace(/\.(pdf|jpg|jpeg|png|webp)$/i, '')
+    .replace(/\.(pdf|jpg|jpeg|png|webp|dwf|dwfx|dwg|dxf|docx|doc|xlsx|xls|pptx|ppt|zip|mp4|mp3)$/i, '')
     .replace(/[/\\?%*:|"<>]/g, '-')
     .trim();
   return cleaned || fallback;
 }
 
 /**
- * Prepares an array of genuine `File` objects ready for `navigator.share({ files })` on Android & iOS.
+ * Prepares an array of genuine `File` objects ready for `navigator.share({ files })` on Android & iOS:
  * - All PDFs -> native `.pdf` (`application/pdf`)
  * - All Images -> genuine `.jpg` (`image/jpeg`, never mislabeled WebP bytes!)
  * - Mixed PDF + Images -> images wrapped cleanly into 1-page `.pdf` so WhatsApp receives homogeneous `application/pdf` files!
+ * - CAD (`DWF`, `DWFX`, `DWG`, `DXF`), Office (`DOCX`, `XLSX`, `PPTX`), Video/Audio/ZIP -> preserved in exact native format & extension!
+ * - Also computes a safe `application/octet-stream` fallback array when `navigator.canShare` rejects obscure MIME types like `model/vnd.dwf`.
  */
 export async function prepareDocumentsForNativeShare(
   docs: ShareableDocInput[]
-): Promise<{ files: File[]; convertedImagesToPdf: boolean; failedCount: number }> {
+): Promise<{
+  files: File[];
+  octetStreamFallbackFiles: File[];
+  convertedImagesToPdf: boolean;
+  failedCount: number;
+}> {
   const loaded: Array<{
     doc: ShareableDocInput;
     blob: Blob;
-    isPdf: boolean;
+    kind: DocKind;
+    ext: string;
+    mime: string;
     index: number;
   }> = [];
   let failedCount = 0;
@@ -120,12 +198,8 @@ export async function prepareDocumentsForNativeShare(
     const doc = docs[i];
     try {
       const blob = await fetchDocumentBinaryBlob(doc.url);
-      const lowerUrl = (doc.url || '').toLowerCase();
-      const isPdf =
-        blob.type === 'application/pdf' ||
-        doc.type === 'pdf' ||
-        lowerUrl.includes('.pdf');
-      loaded.push({ doc, blob, isPdf, index: i });
+      const { kind, ext, mime } = classifyDocument(doc, blob);
+      loaded.push({ doc, blob, kind, ext, mime, index: i });
     } catch (err) {
       console.error('[batchShareUtils] Failed to fetch doc:', doc.title, err);
       failedCount++;
@@ -133,41 +207,57 @@ export async function prepareDocumentsForNativeShare(
   }
 
   if (loaded.length === 0) {
-    return { files: [], convertedImagesToPdf: false, failedCount };
+    return { files: [], octetStreamFallbackFiles: [], convertedImagesToPdf: false, failedCount };
   }
 
-  const hasPdf = loaded.some((item) => item.isPdf);
-  const hasImage = loaded.some((item) => !item.isPdf);
-  const isMixedBatch = hasPdf && hasImage;
+  const hasPdf = loaded.some((item) => item.kind === 'pdf');
+  const hasImage = loaded.some((item) => item.kind === 'image');
+  const hasOther = loaded.some((item) => item.kind === 'other');
+  // Convert images to PDF whenever mixed with PDFs or other document files (e.g. DWF + WEBP -> DWF + PDF!)
+  const convertImagesToPdf = hasImage && (hasPdf || hasOther);
 
   const files: File[] = [];
+  const octetStreamFallbackFiles: File[] = [];
+
   for (const item of loaded) {
     const baseName = sanitizeFileName(item.doc.title || '', `document_${item.index + 1}`);
     try {
-      if (item.isPdf) {
-        files.push(new File([item.blob], `${baseName}.pdf`, { type: 'application/pdf' }));
-      } else if (isMixedBatch) {
-        // Mixed PDF + Image batch -> wrap image in a 1-page PDF so Android WhatsApp accepts ALL files cleanly!
-        const pdfBlob = await convertImageBlobToPdfBlob(item.blob);
-        files.push(new File([pdfBlob], `${baseName}.pdf`, { type: 'application/pdf' }));
+      if (item.kind === 'pdf') {
+        const f = new File([item.blob], `${baseName}.pdf`, { type: 'application/pdf' });
+        files.push(f);
+        octetStreamFallbackFiles.push(f);
+      } else if (item.kind === 'image') {
+        if (convertImagesToPdf) {
+          const pdfBlob = await convertImageBlobToPdfBlob(item.blob);
+          const f = new File([pdfBlob], `${baseName}.pdf`, { type: 'application/pdf' });
+          files.push(f);
+          octetStreamFallbackFiles.push(f);
+        } else {
+          const { blob: jpegBlob } = await convertImageBlobToJpeg(item.blob);
+          const f = new File([jpegBlob], `${baseName}.jpg`, { type: 'image/jpeg' });
+          files.push(f);
+          octetStreamFallbackFiles.push(f);
+        }
       } else {
-        // All-images batch -> encode genuine JPEG bytes so WhatsApp never rejects mislabeled WebP bytes!
-        const { blob: jpegBlob } = await convertImageBlobToJpeg(item.blob);
-        files.push(new File([jpegBlob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+        // CAD (DWF/DWFX/DWG/DXF), Office, Audio/Video, ZIP -> keep exact native binary bytes & extension!
+        const nativeFile = new File([item.blob], `${baseName}.${item.ext}`, { type: item.mime });
+        const safeFallback = new File([item.blob], `${baseName}.${item.ext}`, {
+          type: 'application/octet-stream',
+        });
+        files.push(nativeFile);
+        octetStreamFallbackFiles.push(safeFallback);
       }
     } catch (err) {
       console.error('[batchShareUtils] Conversion failed, falling back to raw blob:', item.doc.title, err);
-      const fallbackMime = item.blob.type || (item.isPdf ? 'application/pdf' : 'image/webp');
-      const fallbackExt = fallbackMime.includes('pdf')
-        ? 'pdf'
-        : fallbackMime.includes('png')
-          ? 'png'
-          : fallbackMime.includes('webp')
-            ? 'webp'
-            : 'jpg';
-      files.push(new File([item.blob], `${baseName}.${fallbackExt}`, { type: fallbackMime }));
+      const rawFile = new File([item.blob], `${baseName}.${item.ext}`, {
+        type: item.mime || 'application/octet-stream',
+      });
+      files.push(rawFile);
+      octetStreamFallbackFiles.push(
+        new File([item.blob], `${baseName}.${item.ext}`, { type: 'application/octet-stream' })
+      );
     }
   }
 
-  return { files, convertedImagesToPdf: isMixedBatch, failedCount };
+  return { files, octetStreamFallbackFiles, convertedImagesToPdf: convertImagesToPdf, failedCount };
 }

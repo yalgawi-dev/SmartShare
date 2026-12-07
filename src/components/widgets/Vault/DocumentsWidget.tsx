@@ -1398,7 +1398,7 @@ const shareMultipleDocuments = async (docIds: string[]) => {
   if (docsToShare.length === 0) return;
   setIsSharingBatch(true);
   try {
-    const { files } = await prepareDocumentsForNativeShare(
+    const { files, octetStreamFallbackFiles } = await prepareDocumentsForNativeShare(
       docsToShare.map((d) => ({ url: d.url, title: d.title, type: d.type }))
     );
 
@@ -1407,10 +1407,17 @@ const shareMultipleDocuments = async (docIds: string[]) => {
       return;
     }
 
-    if (navigator.canShare && navigator.canShare({ files })) {
+    const shareableFiles =
+      navigator.canShare && navigator.canShare({ files })
+        ? files
+        : navigator.canShare && navigator.canShare({ files: octetStreamFallbackFiles })
+          ? octetStreamFallbackFiles
+          : null;
+
+    if (shareableFiles) {
       await navigator.share({
-        files,
-        title: `שיתוף ${files.length} מסמכים מ-MySpace`,
+        files: shareableFiles,
+        title: `שיתוף ${shareableFiles.length} מסמכים מ-MySpace`,
       });
     } else {
       for (const f of files) {
@@ -1421,6 +1428,7 @@ const shareMultipleDocuments = async (docIds: string[]) => {
         a.click();
         URL.revokeObjectURL(objUrl);
       }
+      showFeedbackToast('הדפדפן לא תומך בשיתוף ישיר של סוג קובץ זה — הקבצים הורדו למכשיר לשליחה ידנית.', 'info');
     }
   } catch (e: any) {
     if (e?.name !== 'AbortError') {
@@ -2636,6 +2644,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
               : activeShelf.name
           }
           onTouchStart={(e) => {
+            if (isMultiSelect) return;
             const targetEl = e.target as HTMLElement | null;
             if (targetEl?.closest('button, a, input, select, [data-doc-id], [data-folder-id]')) return;
             const locName = currentFolderId
@@ -2647,7 +2656,10 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           onTouchEnd={cancelContextLongPress}
           onContextMenu={(e) => {
             const targetEl = e.target as HTMLElement | null;
-            if (targetEl?.closest('button, a, input, select, [data-doc-id], [data-folder-id]')) return;
+            if (isMultiSelect || shouldIgnorePostLongPressClick() || targetEl?.closest('button, a, input, select, [data-doc-id], [data-folder-id]')) {
+              e.preventDefault();
+              return;
+            }
             e.preventDefault();
             const locName = currentFolderId
               ? ((space.documentFolders || []).find((f) => f.id === currentFolderId)?.name || activeShelf.name)
@@ -3746,7 +3758,10 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                 onTouchEnd={cancelContextLongPress}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
-                                  setContextMenu({ itemType: 'document', id: doc.id, title: doc.title || 'מסמך', x: e.clientX, y: e.clientY });
+                                  e.stopPropagation();
+                                  setContextMenu(null);
+                                  setIsMultiSelect(true);
+                                  setSelectedDocIds((prev) => (prev.includes(doc.id) ? prev : [...prev, doc.id]));
                                 }}
                                 onClick={() => {
                                   if (isMultiSelect) {
@@ -4511,7 +4526,10 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                 onTouchEnd={cancelContextLongPress}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
-                                  setContextMenu({ itemType: 'document', id: doc.id, title: doc.title || 'מסמך', x: e.clientX, y: e.clientY });
+                                  e.stopPropagation();
+                                  setContextMenu(null);
+                                  setIsMultiSelect(true);
+                                  setSelectedDocIds((prev) => (prev.includes(doc.id) ? prev : [...prev, doc.id]));
                                 }}
                                 onClick={() => {
                                   if (isMultiSelect) {
