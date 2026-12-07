@@ -699,8 +699,41 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
           initialTab={familySettingsTab}
           onClose={() => setShowFamilySettings(false)}
           onSaveConfig={async (next) => {
+            const patternChanged = JSON.stringify(effectiveConfig.custodyPattern) !== JSON.stringify(next.custodyPattern);
+            const holidaysChanged = JSON.stringify(effectiveConfig.schoolBreaks) !== JSON.stringify(next.schoolBreaks);
             await saveCalendarConfig(space.id, next);
-            showToast('✅ הגדרות המשמורת נשמרו!');
+
+            // Notify the other parent with full transparency whenever custody pattern or holiday rotations changed!
+            if (patternChanged || holidaysChanged) {
+              const myUid = user?.id || '';
+              const myName = user?.nickname || user?.realName || 'ההורה השני';
+              const targetIds = new Set<string>();
+              if (space.creatorId && space.creatorId !== myUid) targetIds.add(space.creatorId);
+              (space.members || []).forEach((m: any) => {
+                if (m?.userId && m.userId !== myUid && m.status !== 'inactive') targetIds.add(m.userId);
+              });
+              if (targetIds.size > 0) {
+                const rotatingCount = (next.schoolBreaks || []).filter((b) => b.rotateYearly && b.assignedParent !== 'regular').length;
+                const what =
+                  patternChanged && holidaysChanged
+                    ? 'זמני השהות וחלוקת החגים'
+                    : patternChanged
+                      ? 'מחזור זמני השהות והשבתות'
+                      : `חלוקת החגים${rotatingCount > 0 ? ' (כולל רוטציה אוטומטית לשנים הבאות)' : ''}`;
+                void triggerPushNotification(
+                  Array.from(targetIds),
+                  '📅 עדכון חשוב בהגדרות המשמורת / חגים',
+                  `${myName} עדכן/ה את ${what} במרחב "${space.title || 'הורות משותפת'}". כנס/י ליומן לצפייה בתמונה המלאה.`,
+                  { tag: 'coparent_schedule_update' }
+                );
+              }
+            }
+
+            showToast(
+              patternChanged || holidaysChanged
+                ? '✅ ההגדרות נשמרו והשינויים עודכנו ביומן!'
+                : '✅ הגדרות המשפחה נשמרו!'
+            );
           }}
           onSelectChild={(child) => {
             setShowFamilySettings(false);

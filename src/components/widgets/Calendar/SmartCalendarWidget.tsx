@@ -1007,6 +1007,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         notifyOtherParentOfSwap('requested', {
           targetDate: swapFirstDate,
           returnDate: swapSecondDate || undefined,
+          type: isTwoWay ? 'two_way' : 'one_time',
         });
       }
       showToast(
@@ -1022,10 +1023,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
-  /** DRY Push Notification dispatcher for Custody Swap requests & responses */
+  /** DRY Push Notification dispatcher for Custody Swap requests & responses (Full-Picture Transparency!) */
   const notifyOtherParentOfSwap = (
     kind: 'requested' | 'approved' | 'declined',
-    details: { targetDate: string; returnDate?: string; requestedBy?: string }
+    details: { targetDate: string; returnDate?: string; requestedBy?: string; type?: SwapRequestItem['type'] }
   ) => {
     const myUid = user?.id || '';
     const myName = user?.realName || user?.nickname || 'הורה';
@@ -1063,19 +1064,28 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     const dateDesc = details.returnDate
       ? `${details.targetDate} תמורת ${details.returnDate}`
       : details.targetDate;
+    const isShiftForward = details.type === 'shift_forward';
+    const isTwoWay = details.type === 'two_way' || Boolean(details.returnDate);
 
     if (kind === 'requested') {
-      void triggerPushNotification(
-        targets,
-        '🔄 בקשת החלפת יום ביומן (ממתין לאישור)',
-        `${myName} ביקש/ה להחליף את ${dateDesc}. לחץ לפתיחת היומן ולאישור.`,
-        { tag: 'calendar_swap_request' }
-      );
+      const title = isShiftForward
+        ? '⚠️ בקשה להיפוך מחזור השבתות קדימה (ממתין לאישור)'
+        : isTwoWay
+          ? '🔄 בקשת החלפת יום הדדית נקודתית (ממתין לאישור)'
+          : '📌 בקשה להעברת יום נקודתית (ממתין לאישור)';
+      const body = isShiftForward
+        ? `${myName} מבקש/ת להפוך את כל סבב השבתות מכאן והלאה החל מ-${details.targetDate}. שימו לב: אישור הבקשה ישנה את כל השבתות העתידיות!`
+        : isTwoWay
+          ? `${myName} ביקש/ה להחליף את ${dateDesc} (שינוי נקודתי בלבד — לאחר מכן הרוטציה הרגילה חוזרת כרגיל).`
+          : `${myName} ביקש/ה להעביר את ${details.targetDate} (שינוי נקודתי ללא תמורה וללא שינוי בסבב השבתות בהמשך).`;
+      void triggerPushNotification(targets, title, body, { tag: 'calendar_swap_request' });
     } else if (kind === 'approved') {
       void triggerPushNotification(
         targets,
-        '✅ החלפת היום אושרה!',
-        `${myName} אישר/ה את בקשת ההחלפה לתאריך ${dateDesc}.`,
+        isShiftForward ? '✅ היפוך מחזור השבתות אושר!' : '✅ החלפת היום אושרה!',
+        isShiftForward
+          ? `${myName} אישר/ה את היפוך סבב השבתות החל מ-${details.targetDate}.`
+          : `${myName} אישר/ה את בקשת ההחלפה לתאריך ${dateDesc}.`,
         { tag: 'calendar_swap_response' }
       );
     } else {
@@ -1866,8 +1876,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               notifyOtherParentOfSwap('requested', {
                 targetDate: payload.targetDate,
                 returnDate: payload.returnDate,
+                type: payload.type,
               });
-              showToast('⏳ בקשת ההחלפה נשלחה להורה השני ומסומנת כממתינה לאישור!');
+              showToast(
+                payload.type === 'shift_forward'
+                  ? '⚠️ בקשת היפוך מחזור השבתות נשלחה להורה השני עם פירוט מלא לאישור!'
+                  : '⏳ בקשת ההחלפה נשלחה להורה השני ומסומנת כממתינה לאישור!'
+              );
             } else {
               showToast('🔄 ההחלפה נשמרה ועודכנה בלוח!');
             }
@@ -1911,8 +1926,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                           </span>
                         </div>
                         <div style={{ fontSize: '0.78rem', color: '#334155', fontWeight: 700 }}>
-                          {sw.type === 'shift_forward' ? '🔁 היפוך רצף מכאן והלאה' : `עובר מ-${fromName} אל ${toName}`}
-                          {sw.type === 'two_way' && sw.returnDate ? ` • בתמורה: ${sw.returnDate}` : ''}
+                          {sw.type === 'shift_forward' ? '⚠️ היפוך מחזור השבתות קדימה (משנה את כל השבתות העתידיות!)' : `עובר מ-${fromName} אל ${toName}`}
+                          {sw.type === 'two_way' && sw.returnDate ? ` • בתמורה: ${sw.returnDate} (נקודתי — הרוטציה הרגילה חוזרת בהמשך)` : ''}
+                          {sw.type === 'one_time' ? ' • שינוי נקודתי בלבד (ללא שינוי ברוטציה בהמשך)' : ''}
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.35rem' }}>
                           {sw.status === 'pending' && (

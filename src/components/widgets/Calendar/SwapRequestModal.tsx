@@ -374,6 +374,49 @@ export const SwapRequestModal: React.FC<SwapRequestModalProps> = ({
           style={{ padding: '0.65rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }}
         />
 
+        {/* Live Downstream Impact Warning / Summary Box (Full Transparency before sending!) */}
+        <div
+          style={{
+            padding: '0.6rem 0.75rem',
+            borderRadius: '12px',
+            border:
+              swapType === 'shift_forward'
+                ? '1.5px solid #f59e0b'
+                : swapType === 'two_way'
+                  ? '1.5px solid #a5b4fc'
+                  : '1px solid #cbd5e1',
+            background:
+              swapType === 'shift_forward'
+                ? '#fffbeb'
+                : swapType === 'two_way'
+                  ? '#eef2ff'
+                  : '#f8fafc',
+            color:
+              swapType === 'shift_forward'
+                ? '#92400e'
+                : swapType === 'two_way'
+                  ? '#3730a3'
+                  : '#334155',
+            fontSize: '0.76rem',
+            fontWeight: 800,
+            lineHeight: 1.45,
+          }}
+        >
+          {swapType === 'shift_forward' ? (
+            <>
+              ⚠️ <strong>שים לב — שינוי מחזורי קדימה!</strong> החל מ-{targetDate || 'התאריך שנבחר'} כל סבב השבתות העתידיות יתהפך בין {pA.name} ל-{pB.name}. ההורה השני יקבל התראה ברורה על ההיפוך המחזורי לפני האישור.
+            </>
+          ) : swapType === 'two_way' ? (
+            <>
+              🔄 <strong>החלפה הדדית נקודתית:</strong> {targetDate || 'תאריך א׳'} עובר אל {toParent === 'parent_a' ? pA.name : pB.name}, ובתמורה {returnDate || 'תאריך התמורה'} עובר אל {fromParent === 'parent_a' ? pA.name : pB.name}. לאחר מכן סבב השבתות הרגיל חוזר אוטומטית כרגיל.
+            </>
+          ) : (
+            <>
+              📌 <strong>שינוי נקודתי בלבד:</strong> רק {targetDate || 'התאריך שנבחר'} עובר אל {toParent === 'parent_a' ? pA.name : pB.name} ללא תמורה. סבב השבתות והימים בהמשך נשאר ללא שינוי.
+            </>
+          )}
+        </div>
+
         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
           <button
             type="submit"

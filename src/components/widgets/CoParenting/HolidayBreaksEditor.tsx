@@ -48,6 +48,7 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
 
   const [selectedYear, setSelectedYear] = useState<HolidaySchoolYear>('2026-2027');
   const [expandedSplitIds, setExpandedSplitIds] = useState<Record<string, boolean>>({});
+  const [rotationNotice, setRotationNotice] = useState<string | null>(null);
   const [showAddCustom, setShowAddCustom] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [customStart, setCustomStart] = useState('');
@@ -133,6 +134,18 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
       }));
       setExpandedSplitIds((prev) => ({ ...prev, [brk.id]: false }));
     }
+
+    if (!brk.isCustom && brk.rotateYearly && mode !== 'regular' && selectedYear === '2026-2027') {
+      const nextWho =
+        mode === 'parent_a'
+          ? shortB
+          : mode === 'parent_b'
+            ? shortA
+            : 'היפוך אוטומטי של חלקי הפיצול';
+      setRotationNotice(
+        `⚠️ שים לב — שינוי המשפיע קדימה: ל-"${brk.title}" מופעלת רוטציה שנתית, לכן ב-2027-2028 החג יעבור אוטומטית אל ${nextWho} (וב-2028-2029 יחזור). ניתן לכבות רוטציה לחג זה בכל רגע.`
+      );
+    }
   };
 
   const handleToggleRotateYearly = (brk: ExpandedSchoolBreakItem) => {
@@ -141,6 +154,15 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
       ...item,
       rotateYearly: nextVal,
     }));
+    if (nextVal) {
+      setRotationNotice(
+        `🔄 הופעלה רוטציה אוטומטית עבור "${brk.title}" — החג יתהפך אוטומטית בין ${shortA} ל-${shortB} בשנים 2027-2028 ו-2028-2029.`
+      );
+    } else {
+      setRotationNotice(
+        `⏸️ בוטלה הרוטציה האוטומטית עבור "${brk.title}" — ההגדרה תחול לשנת ${selectedYear} בלבד.`
+      );
+    }
   };
 
   const handleToggleOverrideScope = (brk: ExpandedSchoolBreakItem, isOneTime: boolean) => {
@@ -148,6 +170,15 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
       ...item,
       isOneTimeOverride: isOneTime,
     }));
+    if (!isOneTime) {
+      setRotationNotice(
+        `⚠️ שינוי מחזורי קדימה: העדכון ב-"${brk.title}" (${selectedYear}) ימשיך את הרוטציה מכאן והלאה גם לשנים הבאות!`
+      );
+    } else {
+      setRotationNotice(
+        `📌 שינוי נקודתי בלבד: העדכון ב-"${brk.title}" יחול על ${selectedYear} בלבד בלי לשנות את השנים שאחריה.`
+      );
+    }
   };
 
   const handleResetToAutoRotation = (brk: ExpandedSchoolBreakItem) => {
@@ -299,6 +330,45 @@ export const HolidayBreaksEditor: React.FC<HolidayBreaksEditorProps> = ({
           );
         })}
       </div>
+
+      {/* Live Rotation / Future Impact Notice Banner */}
+      {rotationNotice && (
+        <div
+          style={{
+            background: '#fffbeb',
+            border: '1.5px solid #f59e0b',
+            borderRadius: '12px',
+            padding: '0.55rem 0.7rem',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            fontSize: '0.74rem',
+            fontWeight: 800,
+            color: '#92400e',
+            lineHeight: 1.45,
+          }}
+        >
+          <span>{rotationNotice}</span>
+          <button
+            type="button"
+            onClick={() => setRotationNotice(null)}
+            style={{
+              border: 'none',
+              background: '#fef3c7',
+              color: '#92400e',
+              borderRadius: '8px',
+              padding: '2px 8px',
+              fontSize: '0.68rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            הבנתי ✓
+          </button>
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         {visibleBreaks.map((brk) => {

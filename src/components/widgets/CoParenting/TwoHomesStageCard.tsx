@@ -440,26 +440,55 @@ export const TwoHomesStageCard: React.FC<TwoHomesStageCardProps> = ({
         >
           {pendingSwaps.slice(0, 2).map((sw) => {
             const toName = config.parents[sw.toParent]?.name || sw.toParent;
+            const isShiftForward = sw.type === 'shift_forward';
+            const isTwoWay = sw.type === 'two_way';
             return (
-              <div key={sw.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#fef3c7' }}>
-                  ⏳ בקשת החלפה: {sw.targetDate}{sw.returnDate ? ` ↔ ${sw.returnDate}` : ''} (אל {toName})
-                </span>
-                <div style={{ display: 'flex', gap: '0.35rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => onRespondSwap(sw, 'approved')}
-                    style={{ border: 'none', background: '#10b981', color: '#fff', borderRadius: '8px', padding: '0.26rem 0.62rem', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer' }}
-                  >
-                    ✅ אשר
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRespondSwap(sw, 'declined')}
-                    style={{ border: 'none', background: '#ef4444', color: '#fff', borderRadius: '8px', padding: '0.26rem 0.62rem', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer' }}
-                  >
-                    ❌ דחה
-                  </button>
+              <div
+                key={sw.id}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.35rem',
+                  padding: isShiftForward ? '0.45rem 0.55rem' : '0',
+                  borderRadius: isShiftForward ? '10px' : undefined,
+                  background: isShiftForward ? 'rgba(220, 38, 38, 0.22)' : 'transparent',
+                  border: isShiftForward ? '1px solid rgba(252, 165, 165, 0.55)' : 'none',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1, minWidth: '160px' }}>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#fef3c7' }}>
+                      {isShiftForward
+                        ? `⚠️ בקשה להיפוך מחזור השבתות קדימה החל מ-${sw.targetDate}!`
+                        : isTwoWay
+                          ? `🔄 החלפה הדדית נקודתית: ${sw.targetDate} ↔ ${sw.returnDate || ''} (אל ${toName})`
+                          : `📌 העברת יום נקודתית: ${sw.targetDate} (אל ${toName})`}
+                    </span>
+                    <span style={{ fontSize: '0.67rem', fontWeight: 700, color: isShiftForward ? '#fecaca' : '#fde68a', lineHeight: 1.35 }}>
+                      {isShiftForward
+                        ? 'שימו לב: אישור יהפוך את כל השבתות העתידיות בין ההורים מכאן והלאה!'
+                        : isTwoWay
+                          ? 'שינוי נקודתי בלבד — לאחר מכן הרוטציה הרגילה חוזרת כרגיל.'
+                          : 'שינוי נקודתי ללא תמורה — ללא שינוי בסבב השבתות בהמשך.'}
+                      {sw.reason ? ` • סיבה: ${sw.reason}` : ''}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => onRespondSwap(sw, 'approved')}
+                      style={{ border: 'none', background: '#10b981', color: '#fff', borderRadius: '8px', padding: '0.26rem 0.62rem', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer' }}
+                    >
+                      ✅ אשר
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRespondSwap(sw, 'declined')}
+                      style={{ border: 'none', background: '#ef4444', color: '#fff', borderRadius: '8px', padding: '0.26rem 0.62rem', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer' }}
+                    >
+                      ❌ דחה
+                    </button>
+                  </div>
                 </div>
               </div>
             );
