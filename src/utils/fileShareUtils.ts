@@ -101,6 +101,66 @@ export function sanitizeFirestoreData<T = any>(data: T): T {
   return clean as T;
 }
 
+/**
+ * Single Source of Truth (Rule 2 & 4 DRY) for active, truly reachable Sharing Wall items.
+ * Guarantees 100% sync between the "📤 קיר שיתוף (N)" badge and what is actually visible on the wall by excluding:
+ * 1. Soft-deleted items (`deletedAt`)
+ * 2. Orphaned items whose parent folder was deleted or purged
+ * 3. Vault-linked shortcuts whose original Vault doc/folder/shelf was deleted
+ */
+export function getReachableFileShareItems(
+  rawItems: FileShareItem[] | undefined | null,
+  vaultContext?: {
+    documents?: Array<{ id: string; deletedAt?: any }>;
+    documentFolders?: Array<{ id: string; deletedAt?: any }>;
+    shelves?: Array<{ id: string; deletedAt?: any }>;
+  }
+): FileShareItem[] {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+
+  const nonDeleted = rawItems.filter((i) => i && !i.deletedAt);
+  const activeFolderMap = new Map<string, FileShareItem>();
+  nonDeleted.forEach((i) => {
+    if (i.type === 'folder') activeFolderMap.set(i.id, i);
+  });
+
+  const activeVaultDocIds =
+    vaultContext?.documents
+      ? new Set(vaultContext.documents.filter((d) => !d.deletedAt).map((d) => d.id))
+      : null;
+  const activeVaultFolderIds =
+    vaultContext?.documentFolders || vaultContext?.shelves
+      ? new Set([
+          ...(vaultContext.documentFolders || []).filter((f) => !f.deletedAt).map((f) => f.id),
+          ...(vaultContext.shelves || []).filter((s) => !s.deletedAt).map((s) => s.id),
+        ])
+      : null;
+
+  const isReachableFromRoot = (item: FileShareItem): boolean => {
+    let currParentId = item.parentId;
+    const visited = new Set<string>([item.id]);
+    while (currParentId) {
+      if (visited.has(currParentId)) return false;
+      visited.add(currParentId);
+      const parentFolder = activeFolderMap.get(currParentId);
+      if (!parentFolder) return false; // Orphaned under deleted/missing folder!
+      currParentId = parentFolder.parentId;
+    }
+    return true;
+  };
+
+  return nonDeleted.filter((item) => {
+    if (!isReachableFromRoot(item)) return false;
+    if (item.linkedSourceId && item.linkedSourceType === 'vault_doc' && activeVaultDocIds) {
+      if (!activeVaultDocIds.has(item.linkedSourceId)) return false;
+    }
+    if (item.linkedSourceId && item.linkedSourceType === 'vault_folder' && activeVaultFolderIds) {
+      if (!activeVaultFolderIds.has(item.linkedSourceId)) return false;
+    }
+    return true;
+  });
+}
+
 export interface BusinessCardShareData {
   businessName?: string;
   slogan?: string;

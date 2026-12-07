@@ -27,6 +27,7 @@ import { recordSpaceVisit } from '../../../utils/spaceSorting';
 import { getSpaceUnreadSummary } from '../../../utils/chatUnreadUtils';
 import { useTelemetryTracker } from '../../../hooks/useTelemetryTracker';
 import { useAssistant } from '../../../components/common/AssistantEngine/AssistantContext';
+import { getReachableFileShareItems } from '@/utils/fileShareUtils';
 
 import TopGuestsWidget from '../../../components/widgets/TopGuestsWidget';
 import WelcomeGate from '../../../components/widgets/Partners/WelcomeGate';
@@ -1345,19 +1346,27 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
                 >
                   <span>📤</span>
                   <span>קיר שיתוף</span>
-                  {Array.isArray(space.fileShareItems) && space.fileShareItems.filter((i: any) => !i.deletedAt).length > 0 && (
-                    <span style={{
-                      background: '#eff6ff',
-                      color: '#2563eb',
-                      border: '1px solid #bfdbfe',
-                      padding: '0 5px',
-                      borderRadius: '6px',
-                      fontSize: '0.68rem',
-                      fontWeight: 800
-                    }}>
-                      {space.fileShareItems.filter((i: any) => !i.deletedAt).length}
-                    </span>
-                  )}
+                  {(() => {
+                    const wallCount = getReachableFileShareItems(space.fileShareItems, {
+                      documents: space.documents,
+                      documentFolders: space.documentFolders,
+                      shelves: space.shelves,
+                    }).length;
+                    if (wallCount <= 0) return null;
+                    return (
+                      <span style={{
+                        background: '#eff6ff',
+                        color: '#2563eb',
+                        border: '1px solid #bfdbfe',
+                        padding: '0 5px',
+                        borderRadius: '6px',
+                        fontSize: '0.68rem',
+                        fontWeight: 800
+                      }}>
+                        {wallCount}
+                      </span>
+                    );
+                  })()}
                 </button>
               )}
             </div>

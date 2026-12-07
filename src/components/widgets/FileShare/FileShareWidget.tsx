@@ -8,7 +8,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { useChat } from '@/app/context/ChatContext';
 import { compressImage, analyzePdfStructure, isTrueOriginalPdf, convertPdfToOptimizedImage, generatePdfFirstPageThumbnail, extractPdfPages, dataUrlBytes } from '@/utils/imageOptimizer';
-import { FileShareItem, formatFileSize, ShareLinkConfig, revokePublicShare, FolderPartnerPermission, sanitizeFirestoreData, syncPublicFolderShares } from '@/utils/fileShareUtils';
+import { FileShareItem, formatFileSize, ShareLinkConfig, revokePublicShare, FolderPartnerPermission, sanitizeFirestoreData, syncPublicFolderShares, getReachableFileShareItems } from '@/utils/fileShareUtils';
 import { FileShareItemCard } from './FileShareItemCard';
 import { IncomingSenderCardBanner } from './IncomingSenderCardBanner';
 import { CreateShareLinkModal } from './CreateShareLinkModal';
@@ -160,8 +160,12 @@ export function FileShareWidget({
 
   // Active items (not deleted)
   const activeItems = useMemo(() => {
-    return allItems.filter(i => !i.deletedAt);
-  }, [allItems]);
+    return getReachableFileShareItems(allItems, {
+      documents: space?.documents,
+      documentFolders: space?.documentFolders,
+      shelves: space?.shelves,
+    });
+  }, [allItems, space?.documents, space?.documentFolders, space?.shelves]);
 
   // Deleted items in recycle bin (deleted within 12 hours)
   const deletedItems = useMemo(() => {
