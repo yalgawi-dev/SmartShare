@@ -407,7 +407,112 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
             onRespondSwap={handleRespondPendingSwap}
           />
 
-          {/* 2. Interactive 7-Day Scrubber Strip + Instant Future Date Checker */}
+          {/* 2. STATIC 3-Column Apple Bento KPI Strip: Alimony | Monthly Expenses | Documents (ALWAYS above the agenda, NEVER pushed down!) */}
+          {(() => {
+            const al = effectiveConfig.alimony;
+            const currentYM = todayYMD.slice(0, 7);
+            const isPaid = Boolean(al?.paidMonths?.[currentYM]);
+            const myRole: 'parent_a' | 'parent_b' =
+              effectiveConfig.parents.parent_b?.userId && effectiveConfig.parents.parent_b.userId === user?.id
+                ? 'parent_b'
+                : 'parent_a';
+            const isPayer = (al?.payingParent || 'parent_a') === myRole;
+
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.45rem' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFamilySettingsTab('alimony');
+                    setShowFamilySettings(true);
+                  }}
+                  style={{
+                    background: al?.enabled ? (isPaid ? '#ecfdf5' : '#fffbeb') : '#ffffff',
+                    border: al?.enabled ? (isPaid ? '1px solid #6ee7b7' : '1px solid #fcd34d') : '1px solid #cbd5e1',
+                    borderTop: `4px solid ${al?.enabled ? (isPaid ? '#10b981' : '#f59e0b') : '#6366f1'}`,
+                    borderRadius: '16px',
+                    padding: '0.58rem 0.55rem',
+                    textAlign: 'right',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.68rem', fontWeight: 900, color: al?.enabled ? (isPaid ? '#047857' : '#b45309') : '#4f46e5' }}>
+                    💳 מזונות
+                  </span>
+                  <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {al?.enabled && al?.monthlyAmount ? `₪${al.monthlyAmount.toLocaleString('he-IL')}` : 'הגדר ←'}
+                  </span>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {al?.enabled && al?.monthlyAmount
+                      ? isPaid
+                        ? '✅ שולם החודש'
+                        : isPayer
+                          ? `לתשלום ב-${al.dueDayOfMonth || 10}`
+                          : `צפוי ב-${al.dueDayOfMonth || 10}`
+                      : 'סכום ותאריך'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('summary')}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderTop: '4px solid #059669',
+                    borderRadius: '16px',
+                    padding: '0.58rem 0.55rem',
+                    textAlign: 'right',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#059669' }}>💰 הוצאות</span>
+                  <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    ₪{monthlyExpensesTotal.toLocaleString('he-IL')}
+                  </span>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
+                    החודש ←
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('documents')}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderTop: '4px solid #0891b2',
+                    borderRadius: '16px',
+                    padding: '0.58rem 0.55rem',
+                    textAlign: 'right',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px',
+                  }}
+                >
+                  <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#0891b2' }}>📁 מסמכים</span>
+                  <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                    {docsCount} קבצים
+                  </span>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
+                    תיקיות ←
+                  </span>
+                </button>
+              </div>
+            );
+          })()}
+
+          {/* 3. Interactive 30-Day Forward Scrubber Strip + Instant Future Date Checker */}
           <div
             style={{
               background: '#ffffff',
@@ -643,114 +748,6 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
               showToast(completed ? '✅ המשימה סומנה כהושלמה!' : '↩️ סימון המשימה בוטל.');
             }}
           />
-
-          {/* 4. 3-Column Apple Bento KPI Strip: Alimony | Monthly Expenses | Documents (Always Visible, Never Buried!) */}
-          {(() => {
-            const al = effectiveConfig.alimony;
-            const currentYM = todayYMD.slice(0, 7);
-            const isPaid = Boolean(al?.paidMonths?.[currentYM]);
-            const myRole: 'parent_a' | 'parent_b' =
-              effectiveConfig.parents.parent_b?.userId && effectiveConfig.parents.parent_b.userId === user?.id
-                ? 'parent_b'
-                : 'parent_a';
-            const isPayer = (al?.payingParent || 'parent_a') === myRole;
-
-            return (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.45rem' }}>
-                {/* Tile 1: Alimony (Front-and-center!) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFamilySettingsTab('alimony');
-                    setShowFamilySettings(true);
-                  }}
-                  style={{
-                    background: al?.enabled ? (isPaid ? '#ecfdf5' : '#fffbeb') : '#ffffff',
-                    border: al?.enabled ? (isPaid ? '1px solid #6ee7b7' : '1px solid #fcd34d') : '1px solid #cbd5e1',
-                    borderTop: `4px solid ${al?.enabled ? (isPaid ? '#10b981' : '#f59e0b') : '#6366f1'}`,
-                    borderRadius: '16px',
-                    padding: '0.62rem 0.55rem',
-                    textAlign: 'right',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '3px',
-                  }}
-                >
-                  <span style={{ fontSize: '0.7rem', fontWeight: 900, color: al?.enabled ? (isPaid ? '#047857' : '#b45309') : '#4f46e5' }}>
-                    💳 מזונות
-                  </span>
-                  <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {al?.enabled && al?.monthlyAmount ? `₪${al.monthlyAmount.toLocaleString('he-IL')}` : 'הגדר ←'}
-                  </span>
-                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {al?.enabled && al?.monthlyAmount
-                      ? isPaid
-                        ? '✅ שולם החודש'
-                        : isPayer
-                          ? `לתשלום ב-${al.dueDayOfMonth || 10}`
-                          : `צפוי ב-${al.dueDayOfMonth || 10}`
-                      : 'סכום ותאריך'}
-                  </span>
-                </button>
-
-                {/* Tile 2: Monthly Expenses */}
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('summary')}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderTop: '4px solid #059669',
-                    borderRadius: '16px',
-                    padding: '0.62rem 0.55rem',
-                    textAlign: 'right',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '3px',
-                  }}
-                >
-                  <span style={{ fontSize: '0.7rem', fontWeight: 900, color: '#059669' }}>💰 הוצאות</span>
-                  <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    ₪{monthlyExpensesTotal.toLocaleString('he-IL')}
-                  </span>
-                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
-                    החודש ←
-                  </span>
-                </button>
-
-                {/* Tile 3: Documents */}
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('documents')}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderTop: '4px solid #0891b2',
-                    borderRadius: '16px',
-                    padding: '0.62rem 0.55rem',
-                    textAlign: 'right',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '3px',
-                  }}
-                >
-                  <span style={{ fontSize: '0.7rem', fontWeight: 900, color: '#0891b2' }}>📁 מסמכים</span>
-                  <span style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                    {docsCount} קבצים
-                  </span>
-                  <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
-                    תיקיות ←
-                  </span>
-                </button>
-              </div>
-            );
-          })()}
         </div>
       )}
 

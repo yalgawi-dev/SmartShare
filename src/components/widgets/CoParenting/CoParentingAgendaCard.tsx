@@ -89,8 +89,8 @@ export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
     return items.filter((it) => it.personKey === activeFilter || it.personKey === 'all');
   }, [items, activeFilter]);
 
-  const visibleItems = expandedAll ? filteredItems : filteredItems.slice(0, 5);
-  const hiddenCount = Math.max(0, filteredItems.length - visibleItems.length);
+  const visibleItems = filteredItems;
+  const isScrollableList = !expandedAll && filteredItems.length > 3;
 
   return (
     <div
@@ -128,24 +128,47 @@ export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onAddEvent}
-          style={{
-            border: 'none',
-            background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-            color: '#ffffff',
-            borderRadius: '999px',
-            padding: '0.32rem 0.78rem',
-            fontSize: '0.74rem',
-            fontWeight: 900,
-            cursor: 'pointer',
-            boxShadow: '0 3px 10px rgba(79, 70, 229, 0.28)',
-            flexShrink: 0,
-          }}
-        >
-          ➕ הוסף אירוע
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexShrink: 0 }}>
+          {filteredItems.length > 3 && (
+            <button
+              type="button"
+              onClick={() => setExpandedAll((v) => !v)}
+              style={{
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#334155',
+                borderRadius: '999px',
+                padding: '0.28rem 0.58rem',
+                fontSize: '0.7rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {expandedAll ? '▲ כווץ' : '⤢ הרחב'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onAddEvent}
+            style={{
+              border: 'none',
+              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+              color: '#ffffff',
+              borderRadius: '999px',
+              padding: '0.32rem 0.78rem',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              boxShadow: '0 3px 10px rgba(79, 70, 229, 0.28)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.26rem',
+            }}
+          >
+            <span style={{ fontSize: '1rem', fontWeight: 900, lineHeight: 1 }}>+</span>
+            <span>הוסף אירוע</span>
+          </button>
+        </div>
       </div>
 
       {/* 1-Tap Child / Person Filter Chips (auto-shown when multiple items exist so busy days stay crystal clear!) */}
@@ -237,6 +260,9 @@ export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
             display: 'flex',
             flexDirection: 'column',
             gap: '0.42rem',
+            maxHeight: isScrollableList ? '290px' : undefined,
+            overflowY: isScrollableList ? 'auto' : undefined,
+            WebkitOverflowScrolling: 'touch',
           }}
         >
           {visibleItems.map((item) => {
@@ -392,44 +418,6 @@ export const CoParentingAgendaCard: React.FC<CoParentingAgendaCardProps> = ({
               </div>
             );
           })}
-
-          {/* Expand / Collapse for Busy Days */}
-          {hiddenCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setExpandedAll(true)}
-              style={{
-                border: 'none',
-                background: '#e0e7ff',
-                color: '#3730a3',
-                borderRadius: '10px',
-                padding: '0.42rem',
-                fontSize: '0.75rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              ▼ הצג עוד {hiddenCount} משימות ליום זה
-            </button>
-          )}
-          {expandedAll && filteredItems.length > 5 && (
-            <button
-              type="button"
-              onClick={() => setExpandedAll(false)}
-              style={{
-                border: 'none',
-                background: '#e2e8f0',
-                color: '#475569',
-                borderRadius: '10px',
-                padding: '0.36rem',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              ▲ הצג פחות
-            </button>
-          )}
         </div>
       )}
     </div>

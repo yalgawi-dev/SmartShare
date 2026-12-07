@@ -1105,7 +1105,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 👤 למי שייך האירוע?
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                {/* Everyone / General */}
+                {/* General / No specific person */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1126,8 +1126,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     cursor: 'pointer',
                   }}
                 >
-                  <span>👨‍👩‍👧‍👦</span>
-                  <span>כולם</span>
+                  <span>📌</span>
+                  <span>כללי</span>
                 </button>
 
                 {/* Children Avatars */}
