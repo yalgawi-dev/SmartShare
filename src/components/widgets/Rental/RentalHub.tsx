@@ -107,8 +107,8 @@ export const RentalHub: React.FC<RentalHubProps> = ({
       { id: 'rental_home', label: 'בית', icon: '🏠' },
     ];
     if (hasFinance) {
-      list.push({ id: 'contracts', label: isLandlord ? 'נכסים וחוזים' : 'החוזה שלי', icon: '📑' });
-      list.push({ id: 'summary', label: isLandlord ? 'התחשבנות' : 'הוצאות', icon: '💰' });
+      list.push({ id: 'contracts', label: isLandlord ? 'חוזים' : 'החוזה', icon: '📑' });
+      list.push({ id: 'summary', label: isLandlord ? 'כספים' : 'הוצאות', icon: '💰' });
     }
     if (hasVault) list.push({ id: 'shelves', label: 'מסמכים', icon: '📁' });
     if (hasCalendar) list.push({ id: 'smart_calendar', label: 'יומן', icon: '📅' });
@@ -160,174 +160,192 @@ export const RentalHub: React.FC<RentalHubProps> = ({
 
   return (
     <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      {/* Fixed Apple-Grade Rental Header */}
+      {/* Fixed Frozen Apple-Grade Rental Header (Identical stability to CoParentingHeaderShell — zero scroll clipping!) */}
       <div
         style={{
-          position: 'sticky',
-          top: 'env(safe-area-inset-top, 0px)',
-          zIndex: 45,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.55rem',
-          paddingTop: '0.2rem',
-          background: 'rgba(241, 245, 249, 0.92)',
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 95,
+          background: 'rgba(248, 250, 252, 0.96)',
           backdropFilter: 'blur(12px)',
-          paddingBottom: '0.35rem',
+          paddingTop: 'max(0.3rem, env(safe-area-inset-top))',
+          paddingBottom: '0.45rem',
+          paddingLeft: '0.75rem',
+          paddingRight: '0.75rem',
+          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)',
         }}
       >
         <div
           style={{
-            background: 'linear-gradient(135deg, #0f172a 0%, #134e4a 58%, #0f766e 100%)',
-            borderRadius: '20px',
-            padding: '0.75rem 0.95rem',
-            color: '#ffffff',
-            boxShadow: '0 10px 26px rgba(15, 23, 42, 0.2)',
+            maxWidth: '1200px',
+            margin: '0 auto',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.6rem',
+            flexDirection: 'column',
+            gap: '0.4rem',
+            width: '100%',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
-            <div
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '12px',
-                background: 'rgba(255, 255, 255, 0.14)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '1.25rem',
-                flexShrink: 0,
-              }}
-            >
-              {isLandlord ? '🔑' : '🏡'}
-            </div>
-            <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #0f172a 0%, #134e4a 58%, #0f766e 100%)',
+              borderRadius: '16px',
+              padding: '0.55rem 0.8rem',
+              color: '#ffffff',
+              boxShadow: '0 6px 18px rgba(15, 23, 42, 0.16)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
               <div
-                style={{
-                  fontSize: '0.98rem',
-                  fontWeight: 900,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {space?.title || 'שכירות ונכסים'}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.68rem', color: '#99f6e4', fontWeight: 700 }}>
-                <span>{isLandlord ? 'מצב משכיר' : 'מצב שוכר'}</span>
-                <span>•</span>
-                <span>{APP_VERSION}</span>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
-            {hasChat && (
-              <button
-                type="button"
-                onClick={onOpenChat}
-                title="צ׳אט מרחב"
                 style={{
                   width: '34px',
                   height: '34px',
+                  borderRadius: '10px',
+                  background: 'rgba(255, 255, 255, 0.14)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '1.15rem',
+                  flexShrink: 0,
+                }}
+              >
+                {isLandlord ? '🔑' : '🏡'}
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: '0.94rem',
+                    fontWeight: 900,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {space?.title || 'שכירות ונכסים'}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.64rem', color: '#99f6e4', fontWeight: 700, lineHeight: 1.1 }}>
+                  <span>{isLandlord ? 'מצב משכיר' : 'מצב שוכר'}</span>
+                  <span>•</span>
+                  <span>{APP_VERSION}</span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+              {hasChat && (
+                <button
+                  type="button"
+                  onClick={onOpenChat}
+                  title="צ׳אט מרחב"
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    background: 'rgba(255,255,255,0.12)',
+                    color: '#ffffff',
+                    fontSize: '0.9rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  💬
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                title="הגדרות וניהול כלים"
+                style={{
+                  width: '32px',
+                  height: '32px',
                   borderRadius: '50%',
                   border: '1px solid rgba(255,255,255,0.2)',
                   background: 'rgba(255,255,255,0.12)',
                   color: '#ffffff',
-                  fontSize: '0.95rem',
+                  fontSize: '0.9rem',
                   cursor: 'pointer',
                 }}
               >
-                💬
+                ⚙️
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowSettings(true)}
-              title="הגדרות וניהול כלים"
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '50%',
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.12)',
-                color: '#ffffff',
-                fontSize: '0.95rem',
-                cursor: 'pointer',
-              }}
-            >
-              ⚙️
-            </button>
-            <button
-              type="button"
-              onClick={onGoHome}
-              title="למסך הבית"
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '50%',
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.12)',
-                color: '#ffffff',
-                fontSize: '0.95rem',
-                cursor: 'pointer',
-              }}
-            >
-              🏠
-            </button>
+              <button
+                type="button"
+                onClick={onGoHome}
+                title="למסך הבית"
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '50%',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  background: 'rgba(255,255,255,0.12)',
+                  color: '#ffffff',
+                  fontSize: '0.9rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🏠
+              </button>
+            </div>
+          </div>
+
+          {/* Apple Equal-Width Grid Segmented Bar — ZERO horizontal overflow or cropped Hebrew text on 360px phones */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: `repeat(${navTabs.length}, minmax(0, 1fr))`,
+              gap: '0.25rem',
+              padding: '0.22rem',
+              background: '#e2e8f0',
+              borderRadius: '13px',
+            }}
+          >
+            {navTabs.map((tab) => {
+              const isActive =
+                activeTab === tab.id ||
+                (tab.id === 'shelves' && activeTab === 'documents') ||
+                (tab.id === 'summary' && (activeTab === 'transactions' || activeTab === 'inbox'));
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onSelectTab(tab.id)}
+                  style={{
+                    padding: '0.32rem 0.15rem',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: isActive ? '#ffffff' : 'transparent',
+                    color: isActive ? '#0f172a' : '#475569',
+                    fontSize: '0.7rem',
+                    fontWeight: isActive ? 900 : 700,
+                    cursor: 'pointer',
+                    boxShadow: isActive ? '0 2px 8px rgba(15, 23, 42, 0.08)' : 'none',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '1px',
+                    lineHeight: 1.15,
+                  }}
+                >
+                  <span style={{ fontSize: '0.92rem', lineHeight: 1 }}>{tab.icon}</span>
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
-
-        {/* Dynamic Apple Segmented Pill Navigation */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '0.35rem',
-            overflowX: 'auto',
-            padding: '0.25rem',
-            background: '#e2e8f0',
-            borderRadius: '14px',
-            scrollbarWidth: 'none',
-          }}
-        >
-          {navTabs.map((tab) => {
-            const isActive =
-              activeTab === tab.id ||
-              (tab.id === 'shelves' && activeTab === 'documents') ||
-              (tab.id === 'summary' && (activeTab === 'transactions' || activeTab === 'inbox'));
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectTab(tab.id)}
-                style={{
-                  flex: '1 0 auto',
-                  padding: '0.48rem 0.72rem',
-                  borderRadius: '11px',
-                  border: 'none',
-                  background: isActive ? '#ffffff' : 'transparent',
-                  color: isActive ? '#0f172a' : '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: isActive ? 900 : 700,
-                  cursor: 'pointer',
-                  boxShadow: isActive ? '0 3px 10px rgba(15, 23, 42, 0.08)' : 'none',
-                  whiteSpace: 'nowrap',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.3rem',
-                }}
-              >
-                <span>{tab.icon}</span>
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
+
+      {/* Exact Fixed Header Spacer so content starts cleanly below the frozen header */}
+      <div style={{ height: 'calc(114px + env(safe-area-inset-top, 0px))', flexShrink: 0 }} />
 
       {toast && (
         <div

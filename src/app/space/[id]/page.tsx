@@ -15,6 +15,7 @@ import { SmartCalendarWidget } from '../../../components/widgets/Calendar/SmartC
 import { CoParentingHub } from '../../../components/widgets/CoParenting/CoParentingHub';
 import { CoParentingActionDock } from '../../../components/widgets/CoParenting/CoParentingActionDock';
 import { RentalHub } from '../../../components/widgets/Rental/RentalHub';
+import { RentalActionDock } from '../../../components/widgets/Rental/RentalActionDock';
 import { IncomeWidget } from '../../../components/widgets/Income/IncomeWidget';
 import FinanceWidget from '../../../components/widgets/FinanceWidget';
 import AlbumWidget from '../../../components/widgets/AlbumWidget';
@@ -1691,7 +1692,29 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
       )}
 
       {/* Floating Scanner & AppShare & Generic Setup Button (standard spaces only) */}
-      {spaceFeatures.length > 0 && !isRestricted && !isCoParentingSpace && (
+      {/* Context-Only Rental Action Pill (replaces generic FloatingActionBar so there are ZERO duplicate nav tabs!) */}
+      {isRentalSpace && !isRestricted && (
+        <RentalActionDock
+          activeTab={financeTab}
+          isLandlord={(space as any)?.settings?.rentalRole !== 'tenant'}
+          onAddExpense={() => handleRestrictedAction(() => setIsAddingExpense(true))}
+          onOpenScanner={(mode = 'camera', category = 'document') =>
+            handleRestrictedAction(() => {
+              setScannerMode(mode);
+              setScannerCategory(category);
+              setIsScannerOpen(true);
+            })
+          }
+          onAddShelf={() =>
+            handleRestrictedAction(() => {
+              window.dispatchEvent(new CustomEvent('smartshare:open_new_shelf_prompt'));
+            })
+          }
+        />
+      )}
+
+      {/* Hide generic FloatingActionBar inside Flagship Co-Parenting & Rental shells (they use their own context-only ActionDock) */}
+      {spaceFeatures.length > 0 && !isRestricted && !isCustomShellSpace && (
         <>
           <FloatingActionBar 
             hasFinance={hasFinance}

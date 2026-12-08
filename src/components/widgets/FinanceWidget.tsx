@@ -137,6 +137,16 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
     }
   }, [isContractLedgersEnabled]);
 
+  // Sync internal financeViewMode when parent template shell (e.g. RentalHub) switches between 'contracts' and 'summary'
+  useEffect(() => {
+    if (!isContractLedgersEnabled) return;
+    if ((activeTab as string) === 'contracts') {
+      setFinanceViewMode('contracts');
+    } else if (activeTab === 'summary' || activeTab === 'transactions' || activeTab === 'inbox') {
+      setFinanceViewMode('partners');
+    }
+  }, [activeTab, isContractLedgersEnabled]);
+
   // Broadcast active finance mode to FloatingActionBar so the bottom dock adapts cleanly (Rule 16)
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1030,7 +1040,7 @@ const [isMounted, setIsMounted] = useState(false);
       
         {/* TABS - Handled by Bottom Nav Bar */}
         <div style={{ padding: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem 1rem 0' : '1.5rem', paddingTop: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem' : '0' }}>
-          {isContractLedgersEnabled && (
+          {isContractLedgersEnabled && (space as any)?.templateId !== 'rental' && (
             <div
               dir="rtl"
               style={{

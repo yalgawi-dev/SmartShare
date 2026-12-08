@@ -145,7 +145,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>(() => {
     if (space?.id) {
-      return (space as any)?.templateId === 'coparenting' ? [space.id] : ['personal', space.id];
+      const tpl = (space as any)?.templateId;
+      return tpl === 'coparenting' || tpl === 'rental' ? [space.id] : ['personal', space.id];
     }
     const spaceIds = (Array.isArray(allCalendarSpaces) ? allCalendarSpaces : [])
       .map((s: any) => s?.id)
@@ -355,10 +356,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   // Completely decoupled Settings Sheet target (editing another layer's name/color NEVER alters calendar custody background!)
   const [settingsLayerId, setSettingsLayerId] = useState<string | null>(null);
 
-  // Subscribe to all standalone Calendar Layers where user is owner or partner (skipped in dedicated Co-Parenting space for instant load!)
+  // Subscribe to all standalone Calendar Layers where user is owner or partner (skipped in dedicated Co-Parenting / Rental spaces for instant load & isolation!)
   const isDedicatedCoParenting = (space as any)?.templateId === 'coparenting';
+  const isDedicatedRental = (space as any)?.templateId === 'rental';
+  const isDedicatedIsolatedSpace = isDedicatedCoParenting || isDedicatedRental;
   useEffect(() => {
-    if (!user?.id || isDedicatedCoParenting) {
+    if (!user?.id || isDedicatedIsolatedSpace) {
       setStandaloneLayers([]);
       return;
     }
@@ -374,11 +377,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         });
       }
     });
-  }, [user?.id, space?.id, isDedicatedCoParenting]);
+  }, [user?.id, space?.id, isDedicatedIsolatedSpace]);
 
-  // Subscribe to Space Calendars where current user is an external Calendar-Only Guest (skipped in dedicated Co-Parenting space!)
+  // Subscribe to Space Calendars where current user is an external Calendar-Only Guest (skipped in dedicated Co-Parenting / Rental spaces!)
   useEffect(() => {
-    if (!user?.id || isDedicatedCoParenting) {
+    if (!user?.id || isDedicatedIsolatedSpace) {
       setGuestSpaceCalendars([]);
       return;
     }
@@ -392,15 +395,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         });
       }
     });
-  }, [user?.id, space?.id, isDedicatedCoParenting]);
+  }, [user?.id, space?.id, isDedicatedIsolatedSpace]);
 
-  // Subscribe to external Calendar-Only Guest docs for spaces the user belongs to (in Co-Parenting, ONLY subscribe to this space!)
+  // Subscribe to external Calendar-Only Guest docs for spaces the user belongs to (in Co-Parenting / Rental, ONLY subscribe to this space!)
   const memberSpaceIdsKey = useMemo(
-    () => (isDedicatedCoParenting && space?.id ? space.id : calendarSpaces.map((s) => s.id).join(',')),
-    [calendarSpaces, isDedicatedCoParenting, space?.id]
+    () => (isDedicatedIsolatedSpace && space?.id ? space.id : calendarSpaces.map((s) => s.id).join(',')),
+    [calendarSpaces, isDedicatedIsolatedSpace, space?.id]
   );
   useEffect(() => {
-    if (isDedicatedCoParenting) return;
+    if (isDedicatedIsolatedSpace) return;
     const unsubs: Array<() => void> = [];
     calendarSpaces.forEach((sp) => {
       const unsub = subscribeSpaceCalendarGuestDoc(sp.id, (docData) => {
@@ -409,7 +412,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       unsubs.push(unsub);
     });
     return () => unsubs.forEach((fn) => fn());
-  }, [memberSpaceIdsKey, isDedicatedCoParenting]);
+  }, [memberSpaceIdsKey, isDedicatedIsolatedSpace]);
 
   // Only expose guest space calendars that the user is NOT already a full Space member of
   const guestSpaceCalendarsOnly = useMemo(() => {
@@ -589,6 +592,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
     if ((space as any)?.templateId === 'coparenting') {
       return { ...baseCfg, isSoloMode: false };
+    }
+    if ((space as any)?.templateId === 'rental') {
+      return { ...baseCfg, mode: 'general', isSoloMode: true };
     }
     return baseCfg;
   }, [activeHostId, resolvedHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId, space]);
@@ -1146,8 +1152,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   });
 
   const sharedSpaceOptions = useMemo(() => {
-    if (isCoParentingSpace && space?.id) {
-      return [{ id: space.id, title: space.title || 'הורות משותפת', icon: space.icon || '👨‍👩‍👧‍👦' }];
+    if ((isCoParentingSpace || isDedicatedRental) && space?.id) {
+      return [{ id: space.id, title: space.title || (isDedicatedRental ? 'שכירות ונכסים' : 'הורות משותפת'), icon: space.icon || (isDedicatedRental ? '🏠' : '👨‍👩‍👧‍👦') }];
     }
     const opts: Array<{ id: string; title: string; icon?: string }> = [];
     // Put currently checked layers FIRST so the active layer is always pre-selected, followed by any other layers
@@ -1399,8 +1405,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         </div>
       )}
 
-      {/* Subtle 1-Line First-Time Setup Nudge (only if activeHostId exists and is unconfigured in parenting mode, not inside Co-Parenting Hub) */}
-      {loaded && activeHostId && !config && effectiveConfig.mode === 'parenting' && (space as any)?.templateId !== 'coparenting' && (
+      {/* Subtle 1-Line First-Time Setup Nudge (only if activeHostId exists and is unconfigured in parenting mode, not inside Co-Parenting or Rental Hub) */}
+      {loaded && activeHostId && !config && effectiveConfig.mode === 'parenting' && (space as any)?.templateId !== 'coparenting' && (space as any)?.templateId !== 'rental' && (
         <button
           type="button"
           onClick={() => setShowSetupModal(true)}
@@ -1552,8 +1558,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           document.body
         )}
 
-      {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR (hidden inside dedicated Co-Parenting spaces so unrelated calendars never clutter the view) */}
-      {(space as any)?.templateId !== 'coparenting' && (
+      {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR (hidden inside dedicated Co-Parenting & Rental spaces so unrelated calendars never clutter the view) */}
+      {!isDedicatedIsolatedSpace && (
         <CalendarQuickToolbar
           layers={layerDescriptors}
           selectedLayerIds={selectedLayerIds}
@@ -1642,7 +1648,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             swaps={swaps}
             currentUserId={user?.id || 'me'}
             currentUserAvatarUrl={user?.avatarUrl}
-            lockToCurrentSpace={isCoParentingSpace}
+            lockToCurrentSpace={isDedicatedIsolatedSpace}
             vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
             userPeople={userPeople}
             onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
@@ -1688,7 +1694,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               swaps={swaps}
               currentUserId={user?.id || 'me'}
               currentUserAvatarUrl={user?.avatarUrl}
-              lockToCurrentSpace={isCoParentingSpace}
+              lockToCurrentSpace={isDedicatedIsolatedSpace}
               vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
               userPeople={userPeople}
               onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
@@ -1823,7 +1829,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 currentUserId={user?.id || 'me'}
                 currentUserName={user?.realName || user?.nickname || ''}
                 currentUserAvatarUrl={user?.avatarUrl}
-                lockToCurrentSpace={isCoParentingSpace}
+                lockToCurrentSpace={isDedicatedIsolatedSpace}
                 vaultDocuments={(space?.documents || []).filter((d: any) => !d.deletedAt && d.url).map((d: any) => ({ id: d.id, title: d.title, url: d.url, type: d.type, fileSize: d.fileSize }))}
                 userPeople={userPeople}
                 onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
