@@ -1228,7 +1228,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     } else {
       await updateCalendarEvent(activeHostSpace?.id || '', user?.id || 'me', ev, patch);
     }
-    showToast('✅ הפרטים עודכנו ונשמרו ביומן!');
+    if (patch.date && patch.date !== ev.date) {
+      const targetDt = parseYMD(patch.date);
+      const niceDate = `${targetDt.getDate()} ב${HEBREW_MONTHS[targetDt.getMonth()]}`;
+      showToast(`📅 ההודעה הועברה בהצלחה ל-${niceDate}!`);
+    } else {
+      showToast('✅ הפרטים עודכנו ונשמרו ביומן!');
+    }
   };
 
   const handleDeleteCalendarEvent = async (ev: CalendarEventItem) => {

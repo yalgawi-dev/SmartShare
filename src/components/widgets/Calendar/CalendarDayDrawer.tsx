@@ -460,6 +460,43 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     await onUpdateEvent(ev, { priority: next });
   };
 
+  const [movingEventId, setMovingEventId] = useState<string | null>(null);
+  const [moveTargetDate, setMoveTargetDate] = useState<string>('');
+  const [movingBusy, setMovingBusy] = useState(false);
+
+  const shiftYMD = (baseYmd: string, deltaDays: number): string => {
+    const dt = parseYMD(baseYmd || selectedDate);
+    dt.setDate(dt.getDate() + deltaDays);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  const handleOpenMovePanel = (ev: CalendarEventItem) => {
+    if (!onUpdateEvent) return;
+    if (movingEventId === ev.id) {
+      setMovingEventId(null);
+      return;
+    }
+    setMovingEventId(ev.id);
+    setMoveTargetDate(shiftYMD(ev.date || selectedDate, 1));
+  };
+
+  const handleConfirmMoveEvent = async (ev: CalendarEventItem, nextDateYMD: string) => {
+    if (!onUpdateEvent || !nextDateYMD || nextDateYMD === ev.date) {
+      setMovingEventId(null);
+      return;
+    }
+    setMovingBusy(true);
+    try {
+      await onUpdateEvent(ev, { date: nextDateYMD });
+      setMovingEventId(null);
+    } finally {
+      setMovingBusy(false);
+    }
+  };
+
   const handleQuickAddSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const txt = quickText.trim();
@@ -1632,7 +1669,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       style={{ accentColor: '#059669', width: '18px', height: '18px', marginTop: '2px', cursor: 'pointer', flexShrink: 0 }}
                     />
                   )}
-                  <div style={{ fontSize: '0.9rem', flex: 1, minWidth: 0 }}>
+                  <div
+                    onClick={() => handleOpenMovePanel(ev)}
+                    title={onUpdateEvent ? 'לחץ להעברת ההודעה לתאריך אחר' : undefined}
+                    style={{ fontSize: '0.9rem', flex: 1, minWidth: 0, cursor: onUpdateEvent ? 'pointer' : 'default' }}
+                  >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap', fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', lineHeight: 1.45, wordBreak: 'break-word' }}>
                       {(() => {
                         if (Array.isArray(ev.childIds) && ev.childIds.length > 0) {
@@ -1885,6 +1926,25 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     {onUpdateEvent && (
                       <button
                         type="button"
+                        onClick={() => handleOpenMovePanel(ev)}
+                        aria-label={`העבר תאריך עבור ${ev.title}`}
+                        style={{
+                          border: 'none',
+                          background: movingEventId === ev.id ? '#0284c7' : '#e0f2fe',
+                          color: movingEventId === ev.id ? '#ffffff' : '#0369a1',
+                          borderRadius: '8px',
+                          padding: '0.24rem 0.5rem',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        📅 העבר
+                      </button>
+                    )}
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
                         onClick={() => handleStartEditEvent(ev)}
                         aria-label={`ערוך ${ev.title}`}
                         style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.24rem 0.5rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
@@ -1901,6 +1961,96 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Apple-Style Inline Reschedule Bar (1-Tap +1 / +2 / +7 Days or Custom Date) */}
+                {movingEventId === ev.id && onUpdateEvent && (
+                  <div
+                    style={{
+                      marginTop: '0.35rem',
+                      padding: '0.6rem 0.65rem',
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%)',
+                      border: '1.5px solid #bae6fd',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0369a1' }}>
+                        📅 העברת ההודעה לתאריך אחר:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMovingEventId(null)}
+                        style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      {[
+                        { label: 'יום קודם', delta: -1 },
+                        { label: 'יום הבא (+1)', delta: 1 },
+                        { label: 'עוד יומיים (+2)', delta: 2 },
+                        { label: 'עוד שבוע (+7)', delta: 7 },
+                      ].map((q) => (
+                        <button
+                          key={q.delta}
+                          type="button"
+                          disabled={movingBusy}
+                          onClick={() => void handleConfirmMoveEvent(ev, shiftYMD(ev.date || selectedDate, q.delta))}
+                          style={{
+                            padding: '0.32rem 0.58rem',
+                            borderRadius: '9px',
+                            border: '1px solid #93c5fd',
+                            background: '#ffffff',
+                            color: '#1e3a8a',
+                            fontSize: '0.74rem',
+                            fontWeight: 800,
+                            cursor: movingBusy ? 'wait' : 'pointer',
+                          }}
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                      <input
+                        type="date"
+                        value={moveTargetDate}
+                        onChange={(e) => setMoveTargetDate(e.target.value)}
+                        style={{
+                          flex: 1,
+                          padding: '0.38rem 0.55rem',
+                          borderRadius: '9px',
+                          border: '1.5px solid #93c5fd',
+                          background: '#ffffff',
+                          color: '#0f172a',
+                          fontSize: '0.82rem',
+                          fontWeight: 800,
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={movingBusy || !moveTargetDate || moveTargetDate === ev.date}
+                        onClick={() => void handleConfirmMoveEvent(ev, moveTargetDate)}
+                        style={{
+                          padding: '0.42rem 0.8rem',
+                          borderRadius: '9px',
+                          border: 'none',
+                          background: 'linear-gradient(135deg, #0284c7, #4f46e5)',
+                          color: '#ffffff',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          cursor: movingBusy ? 'wait' : 'pointer',
+                        }}
+                      >
+                        {movingBusy ? 'מעביר...' : '✓ העבר'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
