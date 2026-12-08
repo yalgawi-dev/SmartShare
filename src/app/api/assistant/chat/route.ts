@@ -25,6 +25,45 @@ function checkUserRateLimit(userKey: string): boolean {
  * crashes on Vercel cold start). Verifies Firebase ID token via Google Identity
  * Toolkit REST API and queries Gemini Flash-Lite with the user's live data.
  */
+function buildUniversalTimeAnchor(timeZone = 'Asia/Jerusalem'): string {
+  const safeTz = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : 'Asia/Jerusalem';
+  const now = new Date();
+  const fmtParts = (d: Date) => {
+    try {
+      const weekday = new Intl.DateTimeFormat('he-IL', { timeZone: safeTz, weekday: 'long' }).format(d);
+      const dayMonth = new Intl.DateTimeFormat('he-IL', { timeZone: safeTz, day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+      const iso = new Intl.DateTimeFormat('en-CA', { timeZone: safeTz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+      return { weekday, dayMonth, iso };
+    } catch {
+      const iso = d.toISOString().slice(0, 10);
+      return { weekday: '', dayMonth: iso, iso };
+    }
+  };
+  let nowTime = '';
+  try {
+    nowTime = new Intl.DateTimeFormat('he-IL', { timeZone: safeTz, hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+  } catch {
+    nowTime = now.toISOString().slice(11, 16);
+  }
+  const addDays = (days: number) => new Date(now.getTime() + days * 86_400_000);
+  const d0 = fmtParts(now);
+  const d1 = fmtParts(addDays(1));
+  const d2 = fmtParts(addDays(2));
+  const upcoming = [3, 4, 5, 6].map((offset) => {
+    const p = fmtParts(addDays(offset));
+    return `${p.weekday} ${p.dayMonth} (${p.iso})`;
+  });
+
+  return [
+    `עוגן זמן אוניברסלי מדויק (אזור זמן: ${safeTz}) — חובה לתרגם כל ביטוי זמן יחסי ("היום", "מחר", "מחרתיים", שם יום בשבוע) אך ורק לפי הטבלה הזו:`,
+    `- עכשיו: ${d0.weekday}, ${d0.dayMonth}, שעה ${nowTime} (ISO: ${d0.iso})`,
+    `- היום = ${d0.weekday}, ${d0.dayMonth} (${d0.iso})`,
+    `- מחר = ${d1.weekday}, ${d1.dayMonth} (${d1.iso})`,
+    `- מחרתיים = ${d2.weekday}, ${d2.dayMonth} (${d2.iso})`,
+    `- הימים הבאים: ${upcoming.join(' | ')}`,
+  ].join('\n');
+}
+
 export async function POST(request: Request) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -100,9 +139,12 @@ export async function POST(request: Request) {
       : 'אין הודעות קודמות בשיחה.';
 
     const activeToolsList = followUp?.availableActionTools || liveData?.availableActionTools || [];
+    const clientTimeZone = context?.timeZone || liveData?.callerIdentity?.timeZone || 'Asia/Jerusalem';
+    const universalTimeAnchor = buildUniversalTimeAnchor(clientTimeZone);
 
     const systemPrompt = followUp
       ? `אתה הסוכן האוטונומי האוניברסלי של האפליקציה (שלב ${followUp.stepNumber} מתוך 6 בלולאת ביצוע ואימות עצמי).
+${universalTimeAnchor}
 מטרת המשתמש הנוכחית: ${securityCheck.sanitizedText}
 היסטוריית השיחה האחרונה (קריטי — אם ההודעה הנוכחית היא תשובה לשאלת הבהרה כמו "בנוכחי"/"בזה", חובה לשלב את הפריט, התאריך והתוכן מההודעה הקודמת!):
 ${formattedHistory}
@@ -117,7 +159,10 @@ ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').starts
 חוקי אימות עצמי וניקיון מסך אוניברסליים (חובה בכל אפליקציה):
 1. לפני שאתה מסיים, בדוק את visibleScreenText ואת interactiveElements מול מטרת המשתמש המקורית!
    - חוק אפס הזיות (Anti-Hallucination): לעולם אל תכתוב ב-answer "מילאתי", "הוספתי" או "שמרתי" אם הפריט שביקש המשתמש אינו מופיע בפועל ב-visibleScreenText או אם הטופס עדיין פתוח והשדות ריקים!
-   - חוק הקשר שגוי במודאל (Wrong-Context Modal Guard): אם פתוח כרגע על המסך מודאל/חלון של פריט או תאריך שונה ממה שהמשתמש ביקש (למשל פתוח יום/פריט אחר מהמבוקש) — לחץ קודם על כפתור הסגירה של המודאל ("סגור חלון (×)") עם "continueExploring": true כדי שתוכל לנווט לפריט/תאריך הנכון בשלב הבא!
+   - חוק הקשר שגוי במודאל ואימות תאריך/יעד לפני שמירה (Universal Pre-Save Context Match Gate — קריטי למניעת טעויות!):
+     * לפני שאתה לוחץ על הוספה/מילוי/שמירה, הצלב תמיד את הכותרת/תאריך/יעד המופיעים בפועל ב-visibleScreenText מול עוגן הזמן האוניברסלי למעלה!
+     * דוגמה: אם המשתמש ביקש "מחר" (שהוא התאריך שמופיע בשורת "מחר =" בעוגן הזמן) אך ב-visibleScreenText מופיע תאריך של "היום" או תאריך אחר — **חל איסור מוחלט לשמור על התאריך השגוי!** נווט קודם לתאריך היעד הנכון (לחיצה על כפתור "יום הבא" אם קיים, או סגירת המודאל ולחיצה על היום הנכון בלוח) עם "continueExploring": true, ורק בשלב הבא לאחר שראית ב-visibleScreenText את תאריך היעד הנכון — מלא ושמור!
+     * בתשובת הסיום (answer), ציין תמיד את **התאריך המפורש** כפי שהוא מופיע בפועל על המסך (למשל "יום רביעי, 9 בדצמבר בשעה 19:00") — לעולם אל תכתוב "מחר" אם הפריט נשמר בפועל בתאריך אחר!
    - חוק צמתים מהותיים וראיית אפשרויות אוניברסלי (Smart Decision-Point Gate — ללא תלות באפליקציה!):
      * בדוק תמיד את מערך options[] בכל שדה select, את כפתורי הבחירה בטופס, ואת learnedDecisionPoints (בקרים שמשתמשים אמיתיים מחליפים בהם בחירות באופן אקטיבי!).
      * בקר נחשב "צומת החלטה מהותי" אם הוא קובע **מי רואה את הפריט** (פרטיות/שיתוף/נמענים), **איפה הפריט נשמר/נשלח** (יעד/מרחב/חשבון/תיקייה/שכבה), השלכה כספית/בלתי-הפיכה, **או** שהוא מופיע ב-learnedDecisionPoints עם 2+ אפשרויות.
@@ -141,6 +186,7 @@ ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').starts
   "proposedAction": null | { "tool": "...", "title": "...", "summary": "...", "details": [], "params": { ... } }
 }`
       : `אתה הסוכן החכם והארכיטקט הפנימי של אפליקציית MySpace (מיי ספייס - פלטפורמת שיתוף, גרסה ${caller.appVersion || 'v3.5.246'}).
+${universalTimeAnchor}
 אימות זהות ממעטפת חומת האש (Zero-Trust Identity):
 - שם האפליקציה שבה אתה פועל: MySpace (מיי ספייס)
 - שם המשתמש המחובר: ${effectiveUserName}

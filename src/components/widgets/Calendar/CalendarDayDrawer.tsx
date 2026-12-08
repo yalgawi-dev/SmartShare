@@ -571,6 +571,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 type="button"
                 onClick={() => onNavigateDay(-1)}
                 title="יום קודם"
+                aria-label="יום קודם"
                 style={{
                   width: '26px',
                   height: '26px',
@@ -598,6 +599,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 type="button"
                 onClick={() => onNavigateDay(1)}
                 title="יום הבא"
+                aria-label="יום הבא"
                 style={{
                   width: '26px',
                   height: '26px',
