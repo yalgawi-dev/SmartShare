@@ -259,13 +259,29 @@ export default function SharedFileHandler() {
     if (files.length === 0) return;
 
     // Immediately remove from persistent stores so interval checks never re-trigger
+    hasHandledShareRef.current = true;
     clearAllShareStores();
+    setIsReceivingShare(false);
 
     // Instant Modal Launch: Open modal immediately (<10ms) without running CPU extraction on open!
     setSharedAllPages(null);
     setSharedFiles(files);
     setRouteDestination(files.length > 1 ? 'personal' : 'direct');
     setIsModalOpen(true);
+  }, []);
+
+  const handleCancelShare = React.useCallback(() => {
+    hasHandledShareRef.current = true;
+    isCancelledRef.current = true;
+    setIsReceivingShare(false);
+    setIsModalOpen(false);
+    setSharedFiles([]);
+    setSharedBlobs([]);
+    setSharedAllPages(null);
+    clearAllShareStores();
+    if (typeof window !== 'undefined' && window.location.search.includes('shared=')) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
   }, []);
 
   useEffect(() => {
@@ -275,9 +291,12 @@ export default function SharedFileHandler() {
 
     if (hasSharedParam) {
       if (hasSharedParam === 'empty') {
+        setIsReceivingShare(false);
         setShowChromeUpdateModal(true);
       } else {
-        // Immediate visual HUD response (<50ms) so user never sees an empty screen
+        // Fresh share arrived — reset cancel/handled guards and show HUD
+        isCancelledRef.current = false;
+        hasHandledShareRef.current = false;
         setIsReceivingShare(true);
       }
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -433,12 +452,14 @@ export default function SharedFileHandler() {
     }, 300);
 
     return () => {
+      clearInterval(pollInterval);
+      clearTimeout(safetyTimeout);
       clearInterval(interval);
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
     };
-  }, [processFoundFiles, user, spaces, activeSpaces]);
+  }, [processFoundFiles, processFoundBlobs]);
 
   const currentSelectedSpace = React.useMemo(() => {
     return activeSpaces.find((s: any) => s.id === selectedSpaceId) || displayedSpaces[0] || null;
@@ -1651,14 +1672,7 @@ export default function SharedFileHandler() {
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  hasHandledShareRef.current = true;
-                  isCancelledRef.current = true;
-                  setIsModalOpen(false);
-                  setSharedFiles([]);
-                  setSharedAllPages(null);
-                  clearAllShareStores();
-                }}
+                onClick={handleCancelShare}
                 title="סגור ללא שמירה"
                 style={{
                   background: 'rgba(255,255,255,0.2)',
@@ -2879,14 +2893,7 @@ export default function SharedFileHandler() {
           <div style={{ display: 'flex', gap: '0.65rem', marginTop: '1.25rem' }}>
             <button 
               type="button"
-              onClick={() => { 
-                hasHandledShareRef.current = true;
-                isCancelledRef.current = true;
-                setIsModalOpen(false); 
-                setSharedFiles([]);
-                setSharedAllPages(null);
-                clearAllShareStores();
-              }}
+              onClick={handleCancelShare}
               style={{ flex: 1, padding: '0.8rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontWeight: '800', fontSize: '0.9rem', cursor: 'pointer' }}
             >
               ביטול
