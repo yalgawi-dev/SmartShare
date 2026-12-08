@@ -8,6 +8,13 @@
 
 export type ContractLedgerProfile = 'vendor' | 'client' | 'rental';
 export type ContractLedgerDirection = 'expense' | 'income';
+
+/**
+ * DRY Single Source of Truth for all supported document/CAD/Office/image file types
+ * across Contract Ledgers and the isolated Counterparty Portal (`/contract/[code]`).
+ */
+export const CONTRACT_DOCUMENT_ACCEPT =
+  'image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.dwg,.dwf,.dwfx,.dxf,.txt,.csv,.zip';
 export type ContractPaymentMethod = 'transfer' | 'cash' | 'check' | 'bit' | 'credit';
 export type UtilityBillType = 'arnona' | 'electricity' | 'water' | 'vaad' | 'gas' | 'other';
 export type ContractPropertyExpenseCategory =

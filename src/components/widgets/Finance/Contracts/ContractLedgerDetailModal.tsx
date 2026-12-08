@@ -24,11 +24,12 @@ import {
   updateContractLedger,
   updateContractPayment,
 } from '@/services/contractLedgerService';
-import type {
-  ContractLedger,
-  ContractMilestone,
-  ContractPaymentMethod,
-  UtilityBillType,
+import {
+  CONTRACT_DOCUMENT_ACCEPT,
+  type ContractLedger,
+  type ContractMilestone,
+  type ContractPaymentMethod,
+  type UtilityBillType,
 } from '@/types/contractLedger';
 import {
   buildEqualSharesMap,
@@ -1384,7 +1385,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     </div>
                     <input
                       type="file"
-                      accept="image/*,application/pdf,.pdf"
+                      accept={CONTRACT_DOCUMENT_ACCEPT}
                       onChange={(e) => setClaimFile(e.target.files?.[0] || null)}
                       style={{ fontSize: '0.75rem', width: '100%', boxSizing: 'border-box' }}
                     />
@@ -1502,7 +1503,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     <input
                       ref={payDirectInputRef}
                       type="file"
-                      accept="image/*,application/pdf,.pdf"
+                      accept={CONTRACT_DOCUMENT_ACCEPT}
                       style={{ display: 'none' }}
                       onChange={(e) => {
                         const f = e.target.files?.[0] || null;
@@ -1987,9 +1988,9 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             {/* TAB 3: CONTRACT PDF, MOVE-IN VIDEOS (Firebase FFmpeg!), CHECKS — MULTI-FILE SUPPORT */}
             {innerTab === 'docs' && (
               <>
-                <input ref={contractInputRef} type="file" multiple accept="application/pdf,.pdf,image/*" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'contract'); e.target.value = ''; }} />
+                <input ref={contractInputRef} type="file" multiple accept={CONTRACT_DOCUMENT_ACCEPT} style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'contract'); e.target.value = ''; }} />
                 <input ref={videoInputRef} type="file" multiple accept="video/*,.mp4,.mov,.webm,.m4v" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'entry_video'); e.target.value = ''; }} />
-                <input ref={checkInputRef} type="file" multiple accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'check'); e.target.value = ''; }} />
+                <input ref={checkInputRef} type="file" multiple accept={CONTRACT_DOCUMENT_ACCEPT} style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'check'); e.target.value = ''; }} />
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.45rem' }}>
                   <button
@@ -2077,7 +2078,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             {/* TAB 4: RENTAL UTILITY BILLS (Arnona, Electricity, Water, Vaad Bayit) */}
             {innerTab === 'utilities' && (
               <>
-                <input ref={utilityInputRef} type="file" multiple accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'utility'); e.target.value = ''; }} />
+                <input ref={utilityInputRef} type="file" multiple accept={CONTRACT_DOCUMENT_ACCEPT} style={{ display: 'none' }} onChange={(e) => { void handleDirectUploadMany(e.target.files, 'utility'); e.target.value = ''; }} />
                 <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                   <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
                     ⚡ צרף אישור תשלום חשבון שוטף (מעקב היעדר חובות)

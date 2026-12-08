@@ -18,10 +18,11 @@ import {
   subscribeContractMessages,
   subscribeSingleContractLedger,
 } from '@/services/contractLedgerService';
-import type {
-  ContractLedger,
-  ContractPaymentMethod,
-  UtilityBillType,
+import {
+  CONTRACT_DOCUMENT_ACCEPT,
+  type ContractLedger,
+  type ContractPaymentMethod,
+  type UtilityBillType,
 } from '@/types/contractLedger';
 
 const METHOD_LABELS: Record<ContractPaymentMethod, string> = {
@@ -477,7 +478,7 @@ export default function CounterpartyContractPage({
                   <form onSubmit={handleSubmitClaim} style={{ background: '#ffffff', border: '1px solid #fde68a', borderRadius: '14px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                     <input type="text" required placeholder="תיאור העבודה / החשבונית..." value={claimTitle} onChange={(e) => setClaimTitle(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }} />
                     <input type="number" required min={1} placeholder="סכום מבוקש (₪)" value={claimAmount} onChange={(e) => setClaimAmount(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }} />
-                    <input type="file" accept="image/*,application/pdf,.pdf" onChange={(e) => setClaimFile(e.target.files?.[0] || null)} style={{ fontSize: '0.76rem' }} />
+                    <input type="file" accept={CONTRACT_DOCUMENT_ACCEPT} onChange={(e) => setClaimFile(e.target.files?.[0] || null)} style={{ fontSize: '0.76rem' }} />
                     <button type="submit" disabled={submitting} style={{ padding: '0.58rem', borderRadius: '10px', border: 'none', background: '#d97706', color: '#fff', fontWeight: 900, cursor: 'pointer' }}>
                       {submitting ? 'שולח...' : 'שלח דרישת תשלום'}
                     </button>
@@ -612,7 +613,7 @@ export default function CounterpartyContractPage({
         {/* Tab 4: Utility Bills Upload (Rental) */}
         {activeTab === 'utilities' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            <input ref={utilityInputRef} type="file" accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => { void handleUploadUtility(e.target.files?.[0]); e.target.value = ''; }} />
+            <input ref={utilityInputRef} type="file" accept={CONTRACT_DOCUMENT_ACCEPT} style={{ display: 'none' }} onChange={(e) => { void handleUploadUtility(e.target.files?.[0]); e.target.value = ''; }} />
             <div style={{ background: '#fff', borderRadius: '14px', padding: '0.85rem', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>⚡ העלה אישור תשלום (ארנונה / חשמל / מים / ועד בית)</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
