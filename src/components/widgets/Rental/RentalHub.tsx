@@ -10,6 +10,8 @@ import {
 } from '@/services/contractLedgerService';
 import type { ContractLedger } from '@/types/contractLedger';
 import { filterVisibleContractLedgers } from '@/utils/contractPrivacy';
+import { extractSpaceShareMembers } from '@/components/widgets/Finance/Contracts/ContractPartnerSharesEditor';
+import { DueRentApprovalsCard } from './DueRentApprovalsCard';
 import { RentalSettingsModal } from './RentalSettingsModal';
 
 interface RentalHubProps {
@@ -445,6 +447,15 @@ export const RentalHub: React.FC<RentalHubProps> = ({
             </div>
           </div>
 
+          {/* 1-Tap Approval Queue for Due Monthly Rent Payments (Checks / Bank Transfers) */}
+          <DueRentApprovalsCard
+            space={space}
+            currentUser={user}
+            activeLedgers={activeLedgers}
+            isLandlord={isLandlord}
+            onApprovedToast={showToast}
+          />
+
           {/* Lease Expiry Alert Banner (≤ 90 days) */}
           {summary.expiringSoon.length > 0 && (
             <div
@@ -681,6 +692,27 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                           יתרה: {t.remaining.toLocaleString('he-IL')} ₪
                         </span>
                       </div>
+
+                      {isLandlord && (() => {
+                        const members = extractSpaceShareMembers(space, user);
+                        const hasCustom = l.partnerShares && Object.keys(l.partnerShares).length > 0;
+                        const sharesSummary = hasCustom
+                          ? Object.entries(l.partnerShares!)
+                              .filter(([, pct]) => Number(pct) > 0)
+                              .map(([uid, pct]) => {
+                                const m = members.find((x) => x.userId === uid);
+                                return `${(m?.name || 'שותף').split(' ')[0]} ${pct}%`;
+                              })
+                              .join(' • ')
+                          : members.length > 1
+                            ? 'חלוקה לפי ברירת המחדל של המרחב'
+                            : '100% בבעלותך';
+                        return (
+                          <div style={{ fontSize: '0.71rem', color: '#0369a1', fontWeight: 800 }}>
+                            👥 שותפות בנכס: {sharesSummary}
+                          </div>
+                        );
+                      })()}
 
                       <div style={{ height: '6px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
                         <div

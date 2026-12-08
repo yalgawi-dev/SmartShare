@@ -77,8 +77,47 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
     [space, currentUser]
   );
 
-  // Only show when there are 2+ members in the Space (otherwise 100% automatically belongs to the single user)
-  if (members.length < 2) return null;
+  const pendingInvites = useMemo(
+    () =>
+      (space?.pendingInvites || []).filter(
+        (inv: any) => inv && inv.status !== 'declined' && inv.status !== 'accepted'
+      ),
+    [space?.pendingInvites]
+  );
+
+  // When fewer than 2 confirmed members exist yet, still show a clear informative card so the landlord
+  // ALWAYS knows where per-property partner percentages live (never mysteriously hidden!).
+  if (members.length < 2) {
+    return (
+      <div
+        style={{
+          background: '#f8fafc',
+          border: '1px dashed #cbd5e1',
+          borderRadius: '12px',
+          padding: '0.6rem 0.72rem',
+          fontSize: '0.74rem',
+          color: '#475569',
+          lineHeight: 1.45,
+        }}
+      >
+        <div style={{ fontWeight: 900, color: '#0f172a', marginBottom: '2px' }}>
+          👥 אחוזי שותפים לנכס / כרטיסייה זו (100% בבעלותך כרגע)
+        </div>
+        {pendingInvites.length > 0 ? (
+          <span>
+            ⏳ ממתינים לאישור הצטרפות:{' '}
+            <strong>{pendingInvites.map((p: any) => p.name || p.email || 'שותף').join(', ')}</strong>. מיד לאחר
+            שיאשרו, יופיעו כאן שדות לקביעת אחוז מדויק (0%–100%) לכל שותף בנכס זה בנפרד.
+          </span>
+        ) : (
+          <span>
+            כדי להגדיר אחוזי בעלות שונים לכל נכס בנפרד (למשל 50/50 בדירה א׳ ו-90/10 בדירה ב׳), הזמן תחילה
+            שותפים בספריית השותפים של המרחב.
+          </span>
+        )}
+      </div>
+    );
+  }
 
   const totalPct = members.reduce((sum, m) => sum + (Number(shares[m.userId]) || 0), 0);
   const isValidSum = Math.abs(totalPct - 100) <= 0.2;
