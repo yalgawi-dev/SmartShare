@@ -622,7 +622,17 @@ export default function SharedFileHandler() {
     }
 
     // Auto-create folder if user typed a new folder name without clicking "צור"
+    // Sanitize effectiveFolderId: ensure a stale localStorage folderId from another space/shelf is NEVER written to the wrong shelf!
     let effectiveFolderId = selectedFolderId;
+    if (effectiveFolderId && routeDestination === 'direct' && effectiveShelfId && effectiveShelfId !== '__new__') {
+      const targetSp = spaces?.find((s: any) => s.id === selectedSpaceId);
+      const validFolder = (targetSp?.documentFolders || []).some(
+        (f: any) => f.id === effectiveFolderId && f.shelfId === effectiveShelfId && !f.deletedAt
+      );
+      if (!validFolder) {
+        effectiveFolderId = null;
+      }
+    }
     if (isCreatingFolder && newFolderName.trim() && selectedSpaceId && effectiveShelfId && effectiveShelfId !== '__new__') {
       try {
         const createdId = addDocumentFolder(selectedSpaceId, {

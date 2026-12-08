@@ -3312,12 +3312,17 @@ const handleDeleteDocument = (docId: string, title?: string) => {
               });
             });
             const currentLevelFolders = allShelfFolders.filter(f => currentFolderId ? f.parentId === currentFolderId : !f.parentId);
+            const activeShelfFolderIds = new Set(allShelfFolders.map(f => f.id));
 
             let filteredDocs = shelfDocs.filter(doc => {
               // If showRecentFeedOnly is active, show all accessible docs in this shelf regardless of folder hierarchy
               if (!showRecentFeedOnly) {
-                // Explorer Hierarchy check: document must reside in the current folder level
-                const matchesFolder = currentFolderId ? doc.folderId === currentFolderId : !doc.folderId;
+                // Explorer Hierarchy check: document must reside in the current folder level.
+                // Self-healing guard: if at shelf root and doc.folderId points to a deleted/non-existent/other-shelf folder,
+                // surface it at shelf root so no document is ever counted on the badge yet invisible inside!
+                const matchesFolder = currentFolderId
+                  ? doc.folderId === currentFolderId
+                  : (!doc.folderId || !activeShelfFolderIds.has(doc.folderId));
                 if (!matchesFolder) return false;
               }
 
