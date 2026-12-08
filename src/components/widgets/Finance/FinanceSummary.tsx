@@ -763,15 +763,15 @@ export function FinanceSummary({
         </div>
           
           <div style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.85rem' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.78rem' }}>
               <thead>
                 <tr style={{ background: 'var(--bg-main)', borderBottom: '1px solid var(--border-light)', whiteSpace: 'nowrap' }}>
-                  <th style={{ padding: '0.75rem' }}>שם</th>
-                  {!isSharedOnly && <th style={{ padding: '0.75rem', textAlign: 'center' }}>%</th>}
-                  {hasIncomes && <th style={{ padding: '0.75rem', color: '#047857' }}>גבה</th>}
-                  {hasIncomes && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.75rem', color: '#334155' }}>חלקו</th>}
-                  {(!hasIncomes || hasExpenses) && <th style={{ padding: '0.75rem' }}>שולם</th>}
-                  {hasPartners && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.75rem' }}>מאזן</th>}
+                  <th style={{ padding: '0.5rem 0.4rem' }}>שם</th>
+                  {!isSharedOnly && <th style={{ padding: '0.5rem 0.25rem', textAlign: 'center' }}>%</th>}
+                  {hasIncomes && <th style={{ padding: '0.5rem 0.3rem', color: '#047857' }}>גבה</th>}
+                  {hasIncomes && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.5rem 0.3rem', color: '#334155' }}>חלקו</th>}
+                  {(!hasIncomes || hasExpenses) && <th style={{ padding: '0.5rem 0.3rem' }}>שולם</th>}
+                  {hasPartners && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.5rem 0.35rem' }}>מאזן</th>}
                 </tr>
               </thead>
               <tbody>
@@ -905,6 +905,34 @@ export function FinanceSummary({
               )}
             </p>
           ) : null}
+
+          {(() => {
+            const pendingList = (space?.pendingInvites || []).filter(
+              (inv: any) => inv && inv.status !== 'declined' && inv.status !== 'accepted'
+            );
+            if (pendingList.length === 0) return null;
+            return (
+              <div
+                style={{
+                  marginTop: '0.65rem',
+                  padding: '0.6rem 0.75rem',
+                  borderRadius: '10px',
+                  background: '#fdf4ff',
+                  border: '1px solid #e9d5ff',
+                  color: '#6b21a8',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  lineHeight: 1.45,
+                }}
+              >
+                ⏳ <strong>ממתינים לאישור הצטרפות:</strong>{' '}
+                {pendingList
+                  .map((p: any) => `${p.name || p.email || 'שותף'}${p.sharePercentage ? ` (${p.sharePercentage}%)` : ''}`)
+                  .join(', ')}{' '}
+                — יצטרפו לטבלת המאזנים ולחלוקת אחוזי הנכסים מיד עם אישור ההזמנה.
+              </div>
+            );
+          })()}
         </div>
 
       <div style={{ height: '4.5rem' }} />

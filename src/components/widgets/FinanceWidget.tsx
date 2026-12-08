@@ -19,7 +19,7 @@ import { FinanceTransactions } from './Finance/FinanceTransactions';
 import { FinanceAddExpenseForm } from './Finance/FinanceAddExpenseForm';
 import { FinanceTransferModal } from './Finance/FinanceTransferModal';
 import { ContractLedgersHub } from './Finance/Contracts/ContractLedgersHub';
-import { subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
+import { isLedgerActive, recordContractPropertyExpense, subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
 import type { ContractLedger } from '@/types/contractLedger';
 import {
   filterVisibleContractLedgers,
@@ -595,7 +595,7 @@ const [isMounted, setIsMounted] = useState(false);
     validMembers.push(createVirtualTreasury());
   }
 
-  const handleAddExpense = async (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string, customPayerId?: string, attachmentUrl?: string | null, rawPdfUrl?: string | null, targetSpaceId?: string }) => {
+  const handleAddExpense = async (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string, customPayerId?: string, attachmentUrl?: string | null, rawPdfUrl?: string | null, targetSpaceId?: string, linkedContractLedgerId?: string }) => {
     e.preventDefault();
     const destinationSpace =
       options?.targetSpaceId && options.targetSpaceId !== space.id
@@ -803,6 +803,55 @@ const [isMounted, setIsMounted] = useState(false);
       updateInvoice(space.id, retroInvoiceToEdit.id, newInvoice, payerName, "צורפה חשבונית דרך הסורק ועודכנו פרטים");
       setRetroInvoiceToEdit(null);
       if(setIsAddingExpense) setIsAddingExpense(false);
+    } else if (options?.linkedContractLedgerId && !isMovingToOtherSpace && !isTransfer && !isIncome) {
+      const targetLedger = liveContractLedgers.find((l) => l.id === options.linkedContractLedgerId);
+      if (targetLedger) {
+        const mappedCat =
+          category?.includes('ביטוח')
+            ? 'insurance'
+            : category?.includes('ניהול')
+              ? 'management'
+              : category?.includes('משפטי') || category?.includes('עו״ד')
+                ? 'legal'
+                : category?.includes('ציוד')
+                  ? 'equipment'
+                  : 'repair';
+        await recordContractPropertyExpense({
+          spaceId: space.id,
+          ledger: targetLedger,
+          title: supplier || category || 'הוצאת נכס',
+          supplier: supplier || undefined,
+          category: mappedCat,
+          amount,
+          date,
+          payerId,
+          payerName,
+          actorId: user?.id || myEffectiveId || 'me',
+          shareMode: 'card_shares',
+          attachmentUrl: finalAttachmentUrl || undefined,
+          note: note || undefined,
+          isTaxDeductible: true,
+          onRollupToMainFinance: (payload) => {
+            const linkedInv: any = {
+              ...newInvoice,
+              supplier: payload.supplier || newInvoice.supplier,
+              note: payload.note || newInvoice.note,
+              linkedContractLedgerId: payload.linkedContractLedgerId,
+              linkedContractPaymentId: payload.linkedContractPaymentId,
+              ...(payload.linkedContractExpenseId ? { linkedContractExpenseId: payload.linkedContractExpenseId } : {}),
+              ...(payload.sharesSnapshot && Object.keys(payload.sharesSnapshot).length > 0
+                ? { sharesSnapshot: payload.sharesSnapshot }
+                : {}),
+            };
+            addInvoice(space.id, linkedInv);
+            recordTelemetryAction('invoiceCreate');
+            return payload.linkedContractPaymentId;
+          },
+        });
+      } else {
+        addInvoice(destinationSpace.id, newInvoice);
+        recordTelemetryAction('invoiceCreate');
+      }
     } else {
       addInvoice(destinationSpace.id, newInvoice);
       recordTelemetryAction('invoiceCreate');
@@ -1284,6 +1333,11 @@ const [isMounted, setIsMounted] = useState(false);
       {isMounted && isAddingExpense && selectedCategory !== 'העברה/קיזוז' && createPortal(
         <FinanceAddExpenseForm 
           space={space}
+          contractLedgers={
+            isContractLedgersEnabled
+              ? filterVisibleContractLedgers(liveContractLedgers, user?.id, isCreatorMe).filter((l) => isLedgerActive(l))
+              : []
+          }
           retroInvoiceToEdit={retroInvoiceToEdit}
           user={user}
           validMembers={validMembers}

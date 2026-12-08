@@ -107,7 +107,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
       { id: 'rental_home', label: 'בית', icon: '🏠' },
     ];
     if (hasFinance) {
-      list.push({ id: 'contracts', label: isLandlord ? 'חוזים' : 'החוזה', icon: '📑' });
+      list.push({ id: 'contracts', label: isLandlord ? 'נכסים' : 'הדירה', icon: isLandlord ? '🏘️' : '🏡' });
       list.push({ id: 'summary', label: isLandlord ? 'כספים' : 'הוצאות', icon: '💰' });
     }
     if (hasVault) list.push({ id: 'shelves', label: 'מסמכים', icon: '📁' });

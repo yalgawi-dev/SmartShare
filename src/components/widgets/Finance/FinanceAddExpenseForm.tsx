@@ -21,7 +21,8 @@ interface FinanceAddExpenseFormProps {
   isAnalyzing: boolean;
   ocrElapsedTime: number;
   ocrDebugMessage: string | null;
-  handleAddExpense: (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string; customPayerId?: string; attachmentUrl?: string | null; rawPdfUrl?: string | null; targetSpaceId?: string }) => void;
+  handleAddExpense: (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string; customPayerId?: string; attachmentUrl?: string | null; rawPdfUrl?: string | null; targetSpaceId?: string; linkedContractLedgerId?: string }) => void;
+  contractLedgers?: Array<{ id: string; title: string; counterpartyName?: string; profile?: string; partnerShares?: Record<string, number> }>;
   handleCloseForm: () => void;
   isScanning: boolean;
   setIsScanning: (val: boolean) => void;
@@ -56,9 +57,13 @@ export function FinanceAddExpenseForm({
   setSelectedPayerId,
   selectedCategory,
   setSelectedCategory,
-  onAttachToExisting
+  onAttachToExisting,
+  contractLedgers = [],
 }: FinanceAddExpenseFormProps) {
   const [isCredit, setIsCredit] = React.useState(ocrData?.isCreditInvoice || false);
+  const [selectedContractLedgerId, setSelectedContractLedgerId] = React.useState<string>(() =>
+    contractLedgers.length === 1 && space?.templateId === 'rental' ? contractLedgers[0].id : ''
+  );
   // Manual-only direct attachment WITHOUT OCR (Rule 21: Native Binary Blob upload, 0 OCR calls!)
   const manualFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [manualAttachmentUrl, setManualAttachmentUrl] = React.useState<string | null>(null);
@@ -394,6 +399,7 @@ export function FinanceAddExpenseForm({
               e,
               {
                 targetSpaceId: currentSpace?.id,
+                ...(selectedContractLedgerId ? { linkedContractLedgerId: selectedContractLedgerId } : {}),
                 ...(manualAttachmentUrl
                   ? { attachmentUrl: manualAttachmentUrl, rawPdfUrl: manualAttachmentRawPdfUrl }
                   : {}),
@@ -402,6 +408,63 @@ export function FinanceAddExpenseForm({
           }
           style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%', maxWidth: '100%' }}
         >
+
+          {/* Property / Project Assignment Selector (when Contract Ledgers are active in this Space) */}
+          {!retroInvoiceToEdit && contractLedgers.length > 0 && currentSpace?.id === space?.id && (
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #f0fdfa 0%, #eff6ff 100%)',
+                border: '1.5px solid #99f6e4',
+                borderRadius: '14px',
+                padding: '0.8rem 0.9rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.4rem',
+              }}
+            >
+              <label
+                style={{
+                  fontSize: '0.82rem',
+                  fontWeight: 900,
+                  color: '#0f172a',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                }}
+              >
+                <span>🏘️</span>
+                <span>שיוך לנכס / פרויקט (מומלץ כשיש מספר נכסים):</span>
+              </label>
+              <select
+                value={selectedContractLedgerId}
+                onChange={(e) => setSelectedContractLedgerId(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.62rem 0.75rem',
+                  borderRadius: '10px',
+                  border: '1.5px solid #0f766e',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '0.88rem',
+                  fontWeight: 800,
+                  outline: 'none',
+                }}
+              >
+                <option value="">🌐 הוצאה כללית למרחב (ללא שיוך לנכס ספציפי)</option>
+                {contractLedgers.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.profile === 'rental' ? '🏠' : l.profile === 'client' ? '💼' : '👷'} {l.title}
+                    {l.counterpartyName ? ` (${l.counterpartyName})` : ''}
+                  </option>
+                ))}
+              </select>
+              {selectedContractLedgerId && (
+                <div style={{ fontSize: '0.73rem', color: '#0f766e', fontWeight: 700, lineHeight: 1.4 }}>
+                  ✓ ההוצאה תיכנס ישירות לכרטיסיית הנכס, תשתמש באחוזי השותפים שלו ותיכלל בדוח המס השנתי.
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Smart Match Warning (Top Priority): If an unattached existing expense already matches this invoice */}
           {effectiveUnattachedMatch && onAttachToExisting && !retroInvoiceToEdit && (

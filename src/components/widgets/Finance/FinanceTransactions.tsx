@@ -1255,7 +1255,7 @@ export function FinanceTransactions({
                 <span style={{ background: typeFilter === 'expense' ? 'rgba(255,255,255,0.2)' : 'rgba(239,68,68,0.1)', color: typeFilter === 'expense' ? 'white' : '#ef4444', padding: '0.1rem 0.4rem', borderRadius: '12px', fontSize: '0.75rem' }}>{pendingExpenses}</span>
               )}
             </button>
-            {showIncome && (
+            {(showIncome || (space?.templateId === 'rental' && space?.settings?.rentalRole !== 'tenant')) && (
               <button 
                 onClick={() => { setTypeFilter('income'); setFilter('all'); }} 
                 style={{ flex: 1, padding: '0.6rem', borderRadius: '10px', border: 'none', background: typeFilter === 'income' ? '#10b981' : 'transparent', color: typeFilter === 'income' ? 'white' : 'var(--text-secondary)', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s', boxShadow: typeFilter === 'income' ? 'var(--shadow-sm)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
