@@ -666,7 +666,13 @@ export function CreateShareLinkModal({
         return;
       }
     }
-    await copyTextSafe(shareUrl);
+    // Append a trailing space so Facebook/WhatsApp immediately trigger link-preview card fetch on paste!
+    await copyTextSafe(`${shareUrl} `);
+    // Silently pre-warm the OG banner on Vercel Edge CDN so Facebook fetches it in ~0.3s (zero cold-start!)
+    if (token) {
+      const ogWarmUrl = `/api/og/share?token=${encodeURIComponent(token)}${resolvedCampaign.code ? `&c=${encodeURIComponent(resolvedCampaign.code)}` : ''}&v=3`;
+      fetch(ogWarmUrl).catch(() => {});
+    }
     setCopiedUrlOnly(true);
     setTimeout(() => setCopiedUrlOnly(false), 2500);
   };
@@ -1063,6 +1069,8 @@ export function CreateShareLinkModal({
             <ShareQuickLinkTab
               isEnabled={isEnabled}
               shareUrl={shareUrl}
+              projectTitle={spaceTitle || item.name}
+              filesCount={item.type === 'folder' ? effectiveFolderFiles.length : 1}
               shareSubject={shareSubject}
               onChangeShareSubject={setShareSubject}
               shareAdText={shareAdText}

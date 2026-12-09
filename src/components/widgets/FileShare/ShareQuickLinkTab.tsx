@@ -2,10 +2,13 @@
 
 import React from 'react';
 import { SHARE_AD_MAX_CHARS, SHARE_CARD_CTA_PRESETS } from '@/utils/fileShareUtils';
+import { ShareCardLivePreview } from './ShareCardLivePreview';
 
 interface ShareQuickLinkTabProps {
   isEnabled: boolean;
   shareUrl: string;
+  projectTitle: string;
+  filesCount: number;
   shareSubject: string;
   onChangeShareSubject: (val: string) => void;
   shareAdText: string;
@@ -27,6 +30,8 @@ interface ShareQuickLinkTabProps {
 export function ShareQuickLinkTab({
   isEnabled,
   shareUrl,
+  projectTitle,
+  filesCount,
   shareSubject,
   onChangeShareSubject,
   shareAdText,
@@ -249,6 +254,37 @@ export function ShareQuickLinkTab({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Live 1:1 Card Preview (0ms real-time updates as user types!) */}
+            <ShareCardLivePreview
+              projectTitle={projectTitle}
+              shareSubject={shareSubject}
+              shareAdText={shareAdText}
+              shareCtaText={activeCta}
+              filesCount={filesCount}
+            />
+
+            {/* Clean 1-line Apple Tip for Facebook publishing */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.4rem',
+                padding: '0.48rem 0.62rem',
+                borderRadius: '10px',
+                background: 'rgba(16, 185, 129, 0.08)',
+                border: '1px solid rgba(16, 185, 129, 0.25)',
+                fontSize: '0.71rem',
+                color: '#065f46',
+                lineHeight: 1.4,
+                fontWeight: 600,
+              }}
+            >
+              <span>💡</span>
+              <span>
+                <strong>טיפ לפרסום נקי בפייסבוק:</strong> הדבק את הקישור (רווח בסוף נוסף אוטומטית). ברגע שהכרטיס קופץ למטה — אפשר למחוק את כתובת הקישור מהטקסט והכרטיס הלחיץ יישאר נקי!
+              </span>
             </div>
           </div>
         );
