@@ -670,7 +670,7 @@ export function CreateShareLinkModal({
     await copyTextSafe(`${shareUrl} `);
     // Silently pre-warm the OG banner on Vercel Edge CDN so Facebook fetches it in ~0.3s (zero cold-start!)
     if (token) {
-      const ogWarmUrl = `/api/og/share?token=${encodeURIComponent(token)}${resolvedCampaign.code ? `&c=${encodeURIComponent(resolvedCampaign.code)}` : ''}&v=3`;
+      const ogWarmUrl = `/api/og/share?token=${encodeURIComponent(token)}${resolvedCampaign.code ? `&c=${encodeURIComponent(resolvedCampaign.code)}` : ''}&v=4`;
       fetch(ogWarmUrl).catch(() => {});
     }
     setCopiedUrlOnly(true);

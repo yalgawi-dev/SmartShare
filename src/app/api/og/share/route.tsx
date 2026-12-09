@@ -4,7 +4,6 @@ import fs from 'fs';
 import path from 'path';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { toSatoriRtlLine, wrapSatoriRtlLines } from '@/utils/ogRtlHelper';
-
 import { SHARE_CARD_CTA_PRESETS } from '@/utils/fileShareUtils';
 
 export const runtime = 'nodejs';
@@ -115,13 +114,21 @@ export async function GET(request: NextRequest) {
     Promise.resolve(loadMySpaceLogoDataUri()),
   ]);
 
-  // Strict center 566px safe-zone wrapping so Facebook Mobile's 1:1 square crop (630x630)
-  // AND Facebook Desktop / WhatsApp 1.91:1 wide view BOTH show 100% of the content with ZERO clipping!
+  // Apple 1-Second Stop-Scroll Hierarchy inside Universal 566x558 Center Safe-Zone:
+  // When user writes an Ad, the Ad is the BOLD HERO HEADLINE and Subject + Project sit cleanly above as a context pill.
+  const brandSubVisual = toSatoriRtlLine('• שיתוף מאובטח');
+  const rawContextPill = customAdText
+    ? [subjectLabel ? `תחום: ${subjectLabel}` : '', projectTitle].filter(Boolean).join(' • ')
+    : subjectLabel
+    ? `תחום: ${subjectLabel}`
+    : '';
+  const contextPillVisual = rawContextPill
+    ? toSatoriRtlLine(rawContextPill.length > 34 ? `${rawContextPill.slice(0, 33).trim()}...` : rawContextPill)
+    : '';
+
+  const heroAdLines = customAdText ? wrapSatoriRtlLines(customAdText, 22, 3) : [];
   const titleLines = wrapSatoriRtlLines(projectTitle, 18, 2);
-  const adLines = customAdText
-    ? wrapSatoriRtlLines(customAdText, 30, 3)
-    : [toSatoriRtlLine('מסמכים, תוכניות ושרטוטים מאובטחים')];
-  const subjectVisual = subjectLabel ? toSatoriRtlLine(`תחום: ${subjectLabel}`) : '';
+  const defaultSubVisual = toSatoriRtlLine('מסמכים, תוכניות ושרטוטים מאובטחים');
   const ctaVisual = toSatoriRtlLine(customCtaText);
   const filesPillVisual =
     filesCount > 1
@@ -173,7 +180,7 @@ export async function GET(request: NextRequest) {
           }}
         />
 
-        {/* UNIVERSAL CENTER SAFE-ZONE CARD (566 x 558 — 100% visible inside both 630x630 Mobile Square & 1200x630 Wide!) */}
+        {/* UNIVERSAL CENTER SAFE-ZONE CARD (566 x 558) */}
         <div
           style={{
             width: '566px',
@@ -182,81 +189,72 @@ export async function GET(request: NextRequest) {
             background: 'rgba(255, 255, 255, 0.08)',
             border: '1.5px solid rgba(255, 255, 255, 0.22)',
             boxShadow: '0 28px 70px rgba(0, 0, 0, 0.42)',
-            padding: '34px 36px',
+            padding: '32px 34px',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'space-between',
           }}
         >
-          {/* TOP BRAND HEADER: MySpace Logo + Name */}
+          {/* TOP COMPACT BRAND BAR: Subtle Luxury MySpace Branding */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '16px',
+              gap: '12px',
             }}
           >
             <div
               style={{
-                width: '76px',
-                height: '76px',
-                borderRadius: '22px',
+                fontSize: '19px',
+                fontWeight: 500,
+                color: '#93c5fd',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+              }}
+            >
+              {brandSubVisual}
+            </div>
+            <div
+              style={{
+                fontSize: '28px',
+                fontWeight: 800,
+                color: '#ffffff',
+                letterSpacing: '-0.02em',
+                display: 'flex',
+              }}
+            >
+              MySpace
+            </div>
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '15px',
                 background: '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 10px 26px rgba(0, 0, 0, 0.28)',
+                boxShadow: '0 8px 20px rgba(0, 0, 0, 0.28)',
                 overflow: 'hidden',
               }}
             >
               {logoDataUri ? (
                 <img
                   src={logoDataUri}
-                  width={70}
-                  height={70}
-                  style={{ objectFit: 'contain', borderRadius: '18px' }}
+                  width={46}
+                  height={46}
+                  style={{ objectFit: 'contain', borderRadius: '11px' }}
                 />
               ) : (
-                <div style={{ fontSize: '28px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
               )}
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-start',
-              }}
-            >
-              <div
-                style={{
-                  fontSize: '34px',
-                  fontWeight: 800,
-                  color: '#ffffff',
-                  letterSpacing: '-0.02em',
-                  lineHeight: 1.05,
-                  display: 'flex',
-                }}
-              >
-                MySpace
-              </div>
-              <div
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 500,
-                  color: '#93c5fd',
-                  marginTop: '3px',
-                  display: 'flex',
-                }}
-              >
-                Smart Document Sharing
-              </div>
             </div>
           </div>
 
-          {/* CENTER HERO: Subject Pill + Project Title + Subtitle */}
+          {/* CENTER HERO: Context Pill + Bold Ad Copy (or Project Title) */}
           <div
             style={{
               display: 'flex',
@@ -264,10 +262,10 @@ export async function GET(request: NextRequest) {
               alignItems: 'center',
               justifyContent: 'center',
               width: '100%',
-              gap: '12px',
+              gap: '16px',
             }}
           >
-            {subjectVisual ? (
+            {contextPillVisual ? (
               <div
                 style={{
                   display: 'flex',
@@ -275,15 +273,15 @@ export async function GET(request: NextRequest) {
                   gap: '10px',
                   padding: '8px 22px',
                   borderRadius: '999px',
-                  background: 'rgba(56, 189, 248, 0.22)',
-                  border: '1.5px solid rgba(125, 211, 252, 0.55)',
+                  background: 'rgba(56, 189, 248, 0.2)',
+                  border: '1.5px solid rgba(125, 211, 252, 0.5)',
                   color: '#e0f2fe',
-                  fontSize: '23px',
+                  fontSize: '21px',
                   fontWeight: 800,
                   whiteSpace: 'nowrap',
                 }}
               >
-                <span>{subjectVisual}</span>
+                <span>{contextPillVisual}</span>
                 <div
                   style={{
                     width: '10px',
@@ -296,59 +294,71 @@ export async function GET(request: NextRequest) {
               </div>
             ) : null}
 
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '2px',
-              }}
-            >
-              {titleLines.map((line, idx) => (
+            {heroAdLines.length > 0 ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                {heroAdLines.map((line, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      fontSize: heroAdLines.length >= 3 ? '36px' : '42px',
+                      fontWeight: 800,
+                      color: '#ffffff',
+                      lineHeight: 1.24,
+                      textAlign: 'center',
+                      display: 'flex',
+                    }}
+                  >
+                    {line}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                {titleLines.map((line, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      fontSize: titleLines.length > 1 ? '46px' : '54px',
+                      fontWeight: 800,
+                      color: '#ffffff',
+                      lineHeight: 1.15,
+                      textAlign: 'center',
+                      display: 'flex',
+                    }}
+                  >
+                    {line}
+                  </div>
+                ))}
                 <div
-                  key={idx}
                   style={{
-                    fontSize: customAdText ? '42px' : titleLines.length > 1 ? '46px' : '54px',
-                    fontWeight: 800,
-                    color: '#ffffff',
-                    lineHeight: 1.15,
-                    textAlign: 'center',
-                    display: 'flex',
-                  }}
-                >
-                  {line}
-                </div>
-              ))}
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '4px',
-                marginTop: customAdText ? '4px' : '0px',
-              }}
-            >
-              {adLines.map((line, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    fontSize: customAdText ? '25px' : '23px',
+                    fontSize: '23px',
                     fontWeight: 500,
-                    color: customAdText ? '#f8fafc' : '#cbd5e1',
-                    lineHeight: 1.32,
+                    color: '#cbd5e1',
                     textAlign: 'center',
                     display: 'flex',
                   }}
                 >
-                  {line}
+                  {defaultSubVisual}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
 
-          {/* BOTTOM FOOTER: CTA Button + File Count */}
+          {/* BOTTOM FOOTER: High-Conversion White CTA Button with Arrow + Trust Line */}
           <div
             style={{
               display: 'flex',
@@ -361,19 +371,22 @@ export async function GET(request: NextRequest) {
             <div
               style={{
                 display: 'flex',
+                flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '14px 34px',
+                gap: '12px',
+                padding: '15px 32px',
                 borderRadius: '20px',
                 background: '#ffffff',
                 color: '#0f172a',
-                fontSize: '23px',
+                fontSize: '24px',
                 fontWeight: 800,
                 whiteSpace: 'nowrap',
-                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.28)',
+                boxShadow: '0 12px 32px rgba(56, 189, 248, 0.35)',
               }}
             >
-              {ctaVisual}
+              <span style={{ color: '#2563eb', fontWeight: 800 }}>←</span>
+              <span>{ctaVisual}</span>
             </div>
 
             <div

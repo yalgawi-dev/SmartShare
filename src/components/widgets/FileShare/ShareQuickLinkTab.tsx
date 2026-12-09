@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { SHARE_AD_MAX_CHARS, SHARE_CARD_CTA_PRESETS } from '@/utils/fileShareUtils';
+import { SHARE_AD_MAX_CHARS, SHARE_CTA_MAX_CHARS, SHARE_CARD_CTA_PRESETS } from '@/utils/fileShareUtils';
 import { ShareCardLivePreview } from './ShareCardLivePreview';
 
 interface ShareQuickLinkTabProps {
@@ -224,12 +224,48 @@ export function ShareQuickLinkTab({
               />
             </div>
 
-            {/* 1-Tap CTA Button Selector inside the preview image */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.1rem' }}>
-              <span style={{ fontSize: '0.71rem', fontWeight: 700, color: '#475569' }}>
-                🔘 כפתור הקריאה לפעולה בתוך התמונה:
-              </span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
+            {/* Editable CTA Button Text + Single-Row Horizontal Quick Presets (Apple iOS style) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.15rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                <label style={{ fontSize: '0.73rem', fontWeight: 800, color: '#1e293b' }}>
+                  🔘 טקסט הכפתור בתוך התמונה (ניתן לעריכה חופשית):
+                </label>
+                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>
+                  {Math.max(0, SHARE_CTA_MAX_CHARS - activeCta.length)} נותרו
+                </span>
+              </div>
+
+              <input
+                type="text"
+                maxLength={SHARE_CTA_MAX_CHARS}
+                value={shareCtaText}
+                onChange={(e) => onChangeShareCtaText(e.target.value.slice(0, SHARE_CTA_MAX_CHARS))}
+                placeholder={SHARE_CARD_CTA_PRESETS[0]}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '0.48rem 0.7rem',
+                  borderRadius: '10px',
+                  border: '1.5px solid #2563eb',
+                  background: '#ffffff',
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  color: '#0f172a',
+                }}
+              />
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  flexWrap: 'nowrap',
+                  overflowX: 'auto',
+                  gap: '0.35rem',
+                  paddingBottom: '2px',
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                }}
+              >
                 {SHARE_CARD_CTA_PRESETS.map((preset) => {
                   const isSelected = activeCta === preset;
                   return (
@@ -238,15 +274,16 @@ export function ShareQuickLinkTab({
                       type="button"
                       onClick={() => onChangeShareCtaText(preset)}
                       style={{
-                        padding: '0.32rem 0.62rem',
+                        flexShrink: 0,
+                        padding: '0.28rem 0.62rem',
                         borderRadius: '999px',
                         border: isSelected ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
                         background: isSelected ? '#eff6ff' : '#ffffff',
-                        color: isSelected ? '#1d4ed8' : '#334155',
-                        fontSize: '0.72rem',
+                        color: isSelected ? '#1d4ed8' : '#475569',
+                        fontSize: '0.7rem',
                         fontWeight: isSelected ? 800 : 600,
                         cursor: 'pointer',
-                        transition: 'all 0.12s ease',
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       {isSelected ? '✓ ' : ''}{preset}

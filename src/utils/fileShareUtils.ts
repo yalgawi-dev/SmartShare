@@ -25,6 +25,7 @@ export interface RecipientShareLink {
 }
 
 export const SHARE_AD_MAX_CHARS = 75;
+export const SHARE_CTA_MAX_CHARS = 34;
 
 export const SHARE_CARD_CTA_PRESETS = [
   'לחץ כאן למפרט והתוכניות',

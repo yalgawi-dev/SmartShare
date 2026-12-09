@@ -12,7 +12,7 @@ interface ShareCardLivePreviewProps {
 }
 
 /**
- * 1:1 live client-side mirror of `/api/og/share` (Apple Safe-Zone Card).
+ * 1:1 live client-side mirror of `/api/og/share` (Apple Keynote Safe-Zone Card).
  * Updates instantaneously (0ms) as the user types so they see the exact
  * Facebook / WhatsApp card before pasting the link.
  */
@@ -33,6 +33,14 @@ export function ShareCardLivePreview({
       : filesCount === 1
       ? 'קישור מאובטח ללא הרשמה • מסמך זמין'
       : 'קישור מאובטח ללא הרשמה';
+
+  // Apple 1-Second Hook hierarchy: when ad copy exists, the ad IS the bold Hero Headline
+  // and projectTitle + subject sit cleanly above as a sleek context pill!
+  const contextPill = cleanAd
+    ? [cleanSubject ? `תחום: ${cleanSubject}` : '', cleanTitle].filter(Boolean).join(' • ')
+    : cleanSubject
+    ? `תחום: ${cleanSubject}`
+    : '';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem', marginTop: '0.15rem' }}>
@@ -73,7 +81,7 @@ export function ShareCardLivePreview({
           <div
             style={{
               width: '100%',
-              maxWidth: '280px',
+              maxWidth: '290px',
               borderRadius: '20px',
               background: 'rgba(255, 255, 255, 0.08)',
               border: '1px solid rgba(255, 255, 255, 0.22)',
@@ -82,44 +90,40 @@ export function ShareCardLivePreview({
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '10px',
+              gap: '11px',
               textAlign: 'center',
             }}
           >
-            {/* Brand Header */}
-            <div style={{ display: 'flex', flexDirection: 'row-reverse', alignItems: 'center', gap: '8px' }}>
+            {/* Compact Apple Luxury Brand Header */}
+            <div style={{ display: 'flex', flexDirection: 'row-reverse', alignItems: 'center', gap: '7px' }}>
               <div
                 style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '9px',
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '7px',
                   background: '#ffffff',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   overflow: 'hidden',
-                  boxShadow: '0 4px 10px rgba(0,0,0,0.25)',
+                  boxShadow: '0 3px 8px rgba(0,0,0,0.25)',
                   flexShrink: 0,
                 }}
               >
                 <img
                   src="/myspace_logo.png"
                   alt="MySpace"
-                  style={{ width: '28px', height: '28px', objectFit: 'contain', borderRadius: '7px' }}
+                  style={{ width: '23px', height: '23px', objectFit: 'contain', borderRadius: '5px' }}
                 />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', direction: 'ltr' }}>
-                <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#ffffff', lineHeight: 1.05 }}>
-                  MySpace
-                </span>
-                <span style={{ fontSize: '0.55rem', fontWeight: 600, color: '#93c5fd' }}>
-                  Smart Document Sharing
-                </span>
-              </div>
+              <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#ffffff', letterSpacing: '-0.01em' }}>
+                MySpace
+              </span>
+              <span style={{ fontSize: '0.62rem', color: '#93c5fd', fontWeight: 600 }}>• שיתוף מאובטח</span>
             </div>
 
-            {/* Subject Pill */}
-            {cleanSubject && (
+            {/* Context Pill (Subject + Project when Ad is Hero) */}
+            {contextPill && (
               <div
                 style={{
                   display: 'inline-flex',
@@ -127,62 +131,84 @@ export function ShareCardLivePreview({
                   gap: '5px',
                   padding: '3px 10px',
                   borderRadius: '999px',
-                  background: 'rgba(56, 189, 248, 0.22)',
-                  border: '1px solid rgba(125, 211, 252, 0.55)',
+                  background: 'rgba(56, 189, 248, 0.2)',
+                  border: '1px solid rgba(125, 211, 252, 0.5)',
                   color: '#e0f2fe',
-                  fontSize: '0.68rem',
+                  fontSize: '0.67rem',
                   fontWeight: 800,
+                  maxWidth: '100%',
                 }}
               >
-                <span style={{ width: '6px', height: '6px', borderRadius: '999px', background: '#22c55e' }} />
-                <span>תחום: {cleanSubject}</span>
+                <span style={{ width: '6px', height: '6px', borderRadius: '999px', background: '#22c55e', flexShrink: 0 }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {contextPill}
+                </span>
               </div>
             )}
 
-            {/* Project Title + Custom Ad Text */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-              <div
-                style={{
-                  fontSize: cleanAd ? '1.05rem' : '1.22rem',
-                  fontWeight: 900,
-                  color: '#ffffff',
-                  lineHeight: 1.18,
-                  wordBreak: 'break-word',
-                }}
-              >
-                {cleanTitle}
-              </div>
-              <div
-                style={{
-                  fontSize: cleanAd ? '0.74rem' : '0.68rem',
-                  fontWeight: cleanAd ? 600 : 500,
-                  color: cleanAd ? '#f8fafc' : '#cbd5e1',
-                  lineHeight: 1.35,
-                  wordBreak: 'break-word',
-                }}
-              >
-                {cleanAd || 'מסמכים, תוכניות ושרטוטים מאובטחים'}
-              </div>
+            {/* Center Hero: Ad Copy takes center stage when present! */}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '2px 0' }}>
+              {cleanAd ? (
+                <div
+                  style={{
+                    fontSize: '1.04rem',
+                    fontWeight: 900,
+                    color: '#ffffff',
+                    lineHeight: 1.28,
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {cleanAd}
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      fontSize: '1.2rem',
+                      fontWeight: 900,
+                      color: '#ffffff',
+                      lineHeight: 1.18,
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {cleanTitle}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '0.69rem',
+                      fontWeight: 500,
+                      color: '#cbd5e1',
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    מסמכים, תוכניות ושרטוטים מאובטחים
+                  </div>
+                </>
+              )}
             </div>
 
-            {/* White CTA Pill + Trust Footer */}
+            {/* High-Contrast CTA Pill with Directional Arrow + Trust Footer */}
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px', width: '100%' }}>
               <div
                 style={{
-                  padding: '6px 14px',
-                  borderRadius: '10px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 16px',
+                  borderRadius: '11px',
                   background: '#ffffff',
                   color: '#0f172a',
-                  fontSize: '0.7rem',
+                  fontSize: '0.73rem',
                   fontWeight: 900,
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
+                  boxShadow: '0 4px 16px rgba(56, 189, 248, 0.35)',
                   maxWidth: '100%',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                 }}
               >
-                {activeCta}
+                <span>{activeCta}</span>
+                <span style={{ color: '#2563eb', fontWeight: 900 }}>←</span>
               </div>
               <div style={{ fontSize: '0.6rem', fontWeight: 600, color: '#93c5fd' }}>
                 {trustFooter}

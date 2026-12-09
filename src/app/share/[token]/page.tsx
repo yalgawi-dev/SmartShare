@@ -20,7 +20,7 @@ export async function generateMetadata({
   let title = 'MySpace — צפייה במסמך משותף';
   let description = 'צפייה מאובטחת במסמכים ותיקיות משותפות באפליקציית MySpace (ללא צורך בהרשמה).';
 
-  const ogParams = new URLSearchParams({ token, v: '3' });
+  const ogParams = new URLSearchParams({ token, v: '4' });
   if (campaignCode) ogParams.set('c', campaignCode);
   const ogBannerUrl = `${SITE_URL}/api/og/share?${ogParams.toString()}`;
 
