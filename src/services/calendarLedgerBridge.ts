@@ -12,6 +12,7 @@ export interface FinanceCalendarLogInput {
   spaceId: string;
   title: string;
   amount: number;
+  type?: 'expense' | 'income' | 'transfer';
   category?: string;
   date?: string; // YYYY-MM-DD (defaults to today)
   actorId: string;
@@ -32,15 +33,21 @@ export async function logFinanceEventToSpaceCalendar(input: FinanceCalendarLogIn
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
     const formattedAmount = Number(input.amount || 0).toLocaleString('he-IL');
-    const desc = input.title?.trim() || input.category?.trim() || 'הוצאה / תשלום';
+    const isIncome = input.type === 'income';
+    const isTransfer = input.type === 'transfer';
+    const desc = input.title?.trim() || input.category?.trim() || (isIncome ? 'הכנסה' : isTransfer ? 'העברה' : 'הוצאה / תשלום');
+
+    const icon = isIncome ? '💵' : isTransfer ? '🔄' : '💸';
+    const verb = isIncome ? 'קיבל' : isTransfer ? 'העביר' : 'שילם';
+    const catLabel = isIncome ? 'הכנסה / גבייה' : isTransfer ? 'העברה בין שותפים' : 'תשלום / הוצאה';
 
     await createCalendarEvent(input.spaceId, {
-      title: `💸 ${input.actorName} שילם ${formattedAmount} ₪ — ${desc}`,
+      title: `${icon} ${input.actorName} ${verb} ${formattedAmount} ₪ — ${desc}`,
       date: ymd,
       time: `${hh}:${mm}`,
       category: 'general',
-      customCategoryIcon: '💸',
-      customCategoryLabel: 'תשלום / הוצאה',
+      customCategoryIcon: icon,
+      customCategoryLabel: catLabel,
       visibility: 'shared',
       childIds: 'all',
       completed: true,

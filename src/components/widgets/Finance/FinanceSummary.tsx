@@ -679,8 +679,18 @@ export function FinanceSummary({
             return true; 
           }).length;
 
-          const showPendingCard = activePartnersCount > 0 || pendingCount > 0;
-          const showBalanceCard = activePartnersCount > 0 || Math.abs(myBalance) >= 0.5 || settlements.length > 0;
+          const confirmedOtherPartnersCount = (space?.members || []).filter(
+            (m: any) =>
+              m &&
+              m.userId &&
+              m.userId !== user?.id &&
+              m.userId !== myId &&
+              m.status !== 'removed' &&
+              m.isActive !== false
+          ).length;
+
+          const showPendingCard = confirmedOtherPartnersCount > 0 || pendingCount > 0;
+          const showBalanceCard = confirmedOtherPartnersCount > 0 || Math.abs(myBalance) >= 0.5 || settlements.length > 0;
 
           if (!showPendingCard && !showBalanceCard) return null;
 

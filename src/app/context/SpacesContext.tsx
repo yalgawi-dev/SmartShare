@@ -2725,7 +2725,8 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
         undefined;
       void logFinanceEventToSpaceCalendar({
         spaceId,
-        title: (invoiceData as any).vendor || (invoiceData as any).description || invoiceData.category || 'הוצאה',
+        type: (invoiceData as any).type,
+        title: (invoiceData as any).supplier || (invoiceData as any).vendor || (invoiceData as any).description || invoiceData.category || ((invoiceData as any).type === 'income' ? 'הכנסה' : 'הוצאה'),
         amount: Number(invoiceData.amount || 0),
         category: invoiceData.category,
         date: typeof invoiceData.date === 'string' ? invoiceData.date.slice(0, 10) : undefined,
