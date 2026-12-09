@@ -18,6 +18,7 @@ import {
   resolveOrAssignSubjectCode,
   revokePublicShare,
   generateShareToken,
+  generateShortCode,
   sanitizeFirestoreData,
   buildWhatsAppShareUrl,
 } from '@/utils/fileShareUtils';
@@ -94,6 +95,7 @@ export function CreateShareLinkModal({
   const [copied, setCopied] = useState(false);
   const [copiedUrlOnly, setCopiedUrlOnly] = useState(false);
   const [token, setToken] = useState<string>('');
+  const [shortCode, setShortCode] = useState<string>('');
 
   const [recipients, setRecipients] = useState<RecipientShareLink[]>([]);
   const [newRecipientName, setNewRecipientName] = useState('');
@@ -193,6 +195,7 @@ export function CreateShareLinkModal({
         setIsEnabled(link.enabled !== false);
         const activeToken = link.token || generateShareToken();
         setToken(activeToken);
+        setShortCode(link.shortCode || generateShortCode());
         setRequirePin(Boolean(link.requirePin));
         setRequireGuestIdentity(link.requireGuestIdentity !== false);
         setPin(link.pin || '');
@@ -244,6 +247,7 @@ export function CreateShareLinkModal({
       } else {
         setIsEnabled(true);
         setToken(generateShareToken());
+        setShortCode(generateShortCode());
         setRequirePin(false);
         setRequireGuestIdentity(true);
         setPin('');
@@ -304,8 +308,12 @@ export function CreateShareLinkModal({
   // Clean short campaign code (`?c=1`, `?c=2`, ...) mapped to `subjectTags` in Firestore:
   // Plain computation (NOT a hook after early return — zero React Error #310 risk!).
   const resolvedCampaign = resolveOrAssignSubjectCode(shareSubject, subjectTags, shareAdText);
+  // Ultra-clean short URL (`/s/k8m2p9` or `/s/k8m2p9-1`) — zero `?c=1` wrap, 100% backwards-compatible with `/share/<token>`!
+  const activeShortCode = shortCode || item.shareLink?.shortCode || '';
   const shareUrl = token
-    ? `${currentOrigin}/share/${token}${resolvedCampaign.code ? `?c=${resolvedCampaign.code}` : ''}`
+    ? activeShortCode
+      ? `${currentOrigin}/s/${activeShortCode}${resolvedCampaign.code ? `-${resolvedCampaign.code}` : ''}`
+      : `${currentOrigin}/share/${token}${resolvedCampaign.code ? `?c=${resolvedCampaign.code}` : ''}`
     : '';
 
   const calculateExpiryTimestamp = (opt: string): number | null => {
@@ -363,6 +371,7 @@ export function CreateShareLinkModal({
 
       const currentSig = JSON.stringify({
         t: tokenToUse,
+        sc: activeShortCode,
         p: requirePin,
         pin: requirePin ? pin : '',
         id: requireGuestIdentity,
@@ -405,6 +414,7 @@ export function CreateShareLinkModal({
       const newConfig: ShareLinkConfig = {
         enabled: true,
         token: tokenToUse,
+        ...(activeShortCode ? { shortCode: activeShortCode } : {}),
         requirePin,
         requireGuestIdentity,
         pin: requirePin && pin ? pin.trim() : '',

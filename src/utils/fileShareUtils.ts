@@ -43,6 +43,8 @@ export interface CampaignCardMeta {
 export interface ShareLinkConfig {
   enabled: boolean;
   token?: string;
+  /** Short 6-char code for clean `/s/<code>` and `/s/<code>-<c>` URLs */
+  shortCode?: string;
   requirePin: boolean;
   pin?: string;
   requireGuestIdentity?: boolean; // default true: אורח לא מוכר מלינק כללי מזדהה עם שם וטלפון פעם אחת
@@ -295,6 +297,7 @@ export interface BusinessCardShareData {
 
 export interface PublicSharedData {
   token: string;
+  shortCode?: string;
   spaceId: string;
   spaceTitle: string;
   spaceLogoUrl?: string;
@@ -367,6 +370,27 @@ export function generateShareToken(): string {
     }
   }
   return token;
+}
+
+/**
+ * Generate a clean 6-character lowercase alphanumeric short code (e.g. `k8m2p9`)
+ * for `/s/<code>` URLs (~32^6 = 1B+ unambiguous codes, excluding 0/o/1/l/i).
+ */
+export function generateShortCode(): string {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let code = '';
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const values = new Uint8Array(6);
+    crypto.getRandomValues(values);
+    for (let i = 0; i < 6; i++) {
+      code += chars[values[i] % chars.length];
+    }
+  } else {
+    for (let i = 0; i < 6; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+  }
+  return code;
 }
 
 /**
@@ -453,6 +477,7 @@ export async function createOrUpdatePublicShare(
 
   const payload: PublicSharedData = {
     token,
+    ...(config.shortCode ? { shortCode: config.shortCode } : {}),
     spaceId,
     spaceTitle: spaceTitle || 'מרחב משותף',
     spaceLogoUrl: spaceLogoUrl || undefined,

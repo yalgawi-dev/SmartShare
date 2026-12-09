@@ -24,9 +24,10 @@ import { getDocumentFormatInfo } from '@/utils/documentUtils';
 
 interface SharePageClientProps {
   token: string;
+  initialCampaignCode?: string;
 }
 
-export default function SharePageClient({ token }: SharePageClientProps) {
+export default function SharePageClient({ token, initialCampaignCode = '' }: SharePageClientProps) {
   const router = useRouter();
   const { user } = useAuth();
 
@@ -574,11 +575,16 @@ export default function SharePageClient({ token }: SharePageClientProps) {
   // Anonymous Guest Identification Gate (General link, not yet authorized on Share Wall)
   if (needsGuestIdentity && shareData) {
     const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const campaignCode = (sp?.get('c') || '').trim();
-    const campaignSubject =
-      campaignCode && shareData.subjectTags && typeof shareData.subjectTags === 'object'
-        ? String(shareData.subjectTags[campaignCode] || '').trim()
+    const campaignCode = (initialCampaignCode || sp?.get('c') || '').trim();
+    const cardSubject =
+      campaignCode && shareData.campaignCards && shareData.campaignCards[campaignCode]?.subject
+        ? String(shareData.campaignCards[campaignCode].subject || '').trim()
         : '';
+    const campaignSubject =
+      cardSubject ||
+      (campaignCode && shareData.subjectTags && typeof shareData.subjectTags === 'object'
+        ? String(shareData.subjectTags[campaignCode] || '').trim()
+        : '');
     const urlSubject = (sp?.get('subject') || '').trim();
     return (
       <GuestIdentityGateCard
