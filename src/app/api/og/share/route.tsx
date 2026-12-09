@@ -126,8 +126,8 @@ export async function GET(request: NextRequest) {
     ? toSatoriRtlLine(rawContextPill.length > 34 ? `${rawContextPill.slice(0, 33).trim()}...` : rawContextPill)
     : '';
 
-  const heroAdLines = customAdText ? wrapSatoriRtlLines(customAdText, 22, 3) : [];
-  const titleLines = wrapSatoriRtlLines(projectTitle, 18, 2);
+  const heroAdLines = customAdText ? wrapSatoriRtlLines(customAdText, 34, 2) : [];
+  const titleLines = wrapSatoriRtlLines(projectTitle, 28, 2);
   const defaultSubVisual = toSatoriRtlLine('מסמכים, תוכניות ושרטוטים מאובטחים');
   const ctaVisual = toSatoriRtlLine(customCtaText);
   const filesPillVisual =
@@ -141,8 +141,8 @@ export async function GET(request: NextRequest) {
     (
       <div
         style={{
-          width: '800px',
-          height: '800px',
+          width: '1200px',
+          height: '630px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -156,11 +156,11 @@ export async function GET(request: NextRequest) {
         <div
           style={{
             position: 'absolute',
-            top: '-160px',
+            top: '-150px',
             left: '50%',
-            marginLeft: '-340px',
-            width: '680px',
-            height: '460px',
+            marginLeft: '-400px',
+            width: '800px',
+            height: '420px',
             borderRadius: '999px',
             background: 'radial-gradient(circle, rgba(56,189,248,0.24) 0%, rgba(56,189,248,0) 70%)',
             display: 'flex',
@@ -171,98 +171,40 @@ export async function GET(request: NextRequest) {
             position: 'absolute',
             bottom: '-180px',
             left: '50%',
-            marginLeft: '-360px',
-            width: '720px',
-            height: '460px',
+            marginLeft: '-420px',
+            width: '840px',
+            height: '420px',
             borderRadius: '999px',
             background: 'radial-gradient(circle, rgba(99,102,241,0.28) 0%, rgba(99,102,241,0) 70%)',
             display: 'flex',
           }}
         />
 
-        {/* FULL-BLEED 1:1 APPLE HERO CARD (724 x 724 inside 800 x 800 — ZERO side margins, HUGE on Facebook & WhatsApp!) */}
+        {/* FULL-BLEED 1.91:1 WIDE APPLE HERO CARD (1104 x 554 inside 1200 x 630 — ZERO top/bottom crop & ZERO empty side margins in Facebook Feed!) */}
         <div
           style={{
-            width: '724px',
-            height: '724px',
-            borderRadius: '48px',
+            width: '1104px',
+            height: '554px',
+            borderRadius: '44px',
             background: 'rgba(255, 255, 255, 0.08)',
             border: '2px solid rgba(255, 255, 255, 0.22)',
             boxShadow: '0 32px 80px rgba(0, 0, 0, 0.45)',
-            padding: '46px 44px',
+            padding: '38px 54px',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'space-between',
           }}
         >
-          {/* TOP COMPACT BRAND BAR: Subtle Luxury MySpace Branding */}
+          {/* TOP BAR: Context Pill (left) + MySpace Brand (right) */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '14px',
-            }}
-          >
-            <div
-              style={{
-                fontSize: '24px',
-                fontWeight: 500,
-                color: '#93c5fd',
-                whiteSpace: 'nowrap',
-                display: 'flex',
-              }}
-            >
-              {brandSubVisual}
-            </div>
-            <div
-              style={{
-                fontSize: '36px',
-                fontWeight: 800,
-                color: '#ffffff',
-                letterSpacing: '-0.02em',
-                display: 'flex',
-              }}
-            >
-              MySpace
-            </div>
-            <div
-              style={{
-                width: '64px',
-                height: '64px',
-                borderRadius: '18px',
-                background: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 10px 24px rgba(0, 0, 0, 0.3)',
-                overflow: 'hidden',
-              }}
-            >
-              {logoDataUri ? (
-                <img
-                  src={logoDataUri}
-                  width={56}
-                  height={56}
-                  style={{ objectFit: 'contain', borderRadius: '13px' }}
-                />
-              ) : (
-                <div style={{ fontSize: '24px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
-              )}
-            </div>
-          </div>
-
-          {/* CENTER HERO: Context Pill + Bold Ad Copy (or Project Title) */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent: contextPillVisual ? 'space-between' : 'center',
               width: '100%',
-              gap: '22px',
+              gap: '20px',
             }}
           >
             {contextPillVisual ? (
@@ -273,10 +215,10 @@ export async function GET(request: NextRequest) {
                   gap: '12px',
                   padding: '10px 26px',
                   borderRadius: '999px',
-                  background: 'rgba(56, 189, 248, 0.2)',
-                  border: '1.5px solid rgba(125, 211, 252, 0.5)',
+                  background: 'rgba(56, 189, 248, 0.22)',
+                  border: '1.5px solid rgba(125, 211, 252, 0.55)',
                   color: '#e0f2fe',
-                  fontSize: '26px',
+                  fontSize: '25px',
                   fontWeight: 800,
                   whiteSpace: 'nowrap',
                 }}
@@ -294,6 +236,74 @@ export async function GET(request: NextRequest) {
               </div>
             ) : null}
 
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: '14px',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '22px',
+                  fontWeight: 500,
+                  color: '#93c5fd',
+                  whiteSpace: 'nowrap',
+                  display: 'flex',
+                }}
+              >
+                {brandSubVisual}
+              </div>
+              <div
+                style={{
+                  fontSize: '34px',
+                  fontWeight: 800,
+                  color: '#ffffff',
+                  letterSpacing: '-0.02em',
+                  display: 'flex',
+                }}
+              >
+                MySpace
+              </div>
+              <div
+                style={{
+                  width: '58px',
+                  height: '58px',
+                  borderRadius: '16px',
+                  background: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 8px 22px rgba(0, 0, 0, 0.3)',
+                  overflow: 'hidden',
+                }}
+              >
+                {logoDataUri ? (
+                  <img
+                    src={logoDataUri}
+                    width={52}
+                    height={52}
+                    style={{ objectFit: 'contain', borderRadius: '12px' }}
+                  />
+                ) : (
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* CENTER HERO: Huge Bold Wide Stop-Scroll Headline */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '100%',
+              gap: '12px',
+            }}
+          >
             {heroAdLines.length > 0 ? (
               <div
                 style={{
@@ -307,10 +317,10 @@ export async function GET(request: NextRequest) {
                   <div
                     key={idx}
                     style={{
-                      fontSize: heroAdLines.length >= 3 ? '46px' : '54px',
+                      fontSize: heroAdLines.length >= 2 ? '54px' : '62px',
                       fontWeight: 800,
                       color: '#ffffff',
-                      lineHeight: 1.24,
+                      lineHeight: 1.2,
                       textAlign: 'center',
                       display: 'flex',
                     }}
@@ -358,13 +368,13 @@ export async function GET(request: NextRequest) {
             )}
           </div>
 
-          {/* BOTTOM FOOTER: High-Conversion White CTA Button with Arrow + Trust Line */}
+          {/* BOTTOM FOOTER: Wide Glowing CTA Button + Trust Line */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '16px',
+              gap: '12px',
               width: '100%',
             }}
           >
@@ -374,15 +384,15 @@ export async function GET(request: NextRequest) {
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '14px',
-                padding: '20px 42px',
-                borderRadius: '24px',
+                gap: '16px',
+                padding: '18px 46px',
+                borderRadius: '22px',
                 background: '#ffffff',
                 color: '#0f172a',
                 fontSize: '30px',
                 fontWeight: 800,
                 whiteSpace: 'nowrap',
-                boxShadow: '0 14px 36px rgba(56, 189, 248, 0.35)',
+                boxShadow: '0 14px 36px rgba(56, 189, 248, 0.38)',
               }}
             >
               <span style={{ color: '#2563eb', fontWeight: 800 }}>←</span>
@@ -391,7 +401,7 @@ export async function GET(request: NextRequest) {
 
             <div
               style={{
-                fontSize: '24px',
+                fontSize: '22px',
                 fontWeight: 500,
                 color: '#93c5fd',
                 whiteSpace: 'nowrap',
@@ -405,8 +415,8 @@ export async function GET(request: NextRequest) {
       </div>
     ),
     {
-      width: 800,
-      height: 800,
+      width: 1200,
+      height: 630,
       fonts,
       headers: {
         'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
