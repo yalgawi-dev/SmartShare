@@ -6,13 +6,12 @@ interface Props {
 }
 
 const SITE_URL = 'https://smart-share-tvwn-delta.vercel.app';
-const DEFAULT_MYSPACE_LOGO = `${SITE_URL}/myspace_logo.png`;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
   let title = 'MySpace — צפייה במסמך משותף';
   let description = 'צפייה מאובטחת במסמכים ותיקיות משותפות באפליקציית MySpace.';
-  let previewImage = DEFAULT_MYSPACE_LOGO;
+  const ogBannerUrl = `${SITE_URL}/api/og/share?token=${encodeURIComponent(token)}`;
 
   try {
     const snap = await adminDb.collection('shared_links').doc(token).get();
@@ -27,9 +26,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       }
       if (data?.spaceTitle) {
         description = `צפייה מאובטחת במסמכים ושרטוטים מתוך "${data.spaceTitle}" • נשלח באמצעות אפליקציית MySpace (ללא צורך בהרשמה)`;
-      }
-      if (typeof data?.spaceLogoUrl === 'string' && data.spaceLogoUrl.startsWith('http')) {
-        previewImage = data.spaceLogoUrl;
       }
     }
   } catch (err) {
@@ -48,9 +44,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: 'MySpace',
       images: [
         {
-          url: previewImage,
-          width: 512,
-          height: 512,
+          url: ogBannerUrl,
+          width: 1200,
+          height: 630,
+          type: 'image/png',
           alt: title,
         },
       ],
@@ -61,7 +58,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       card: 'summary_large_image',
       title,
       description,
-      images: [previewImage],
+      images: [ogBannerUrl],
     },
   };
 }
