@@ -12,6 +12,7 @@ import {
   RecipientShareLink,
   RecipientRole,
   createOrUpdatePublicShare,
+  recoverCanonicalRecipientsForItem,
   revokePublicShare,
   generateShareToken,
   sanitizeFirestoreData,
@@ -191,7 +192,8 @@ export function CreateShareLinkModal({
         setAllowUploads(link.allowUploads !== false);
         setIncludeSubtree(Boolean(link.includeSubtree));
         setShareSubject(link.shareSubject || '');
-        setRecipients(Array.isArray(link.recipients) ? link.recipients : []);
+        const initialLocal = Array.isArray(link.recipients) ? link.recipients : [];
+        setRecipients(initialLocal);
 
         if (!link.expiresAt) {
           setExpiryOption('never');
@@ -202,37 +204,28 @@ export function CreateShareLinkModal({
           else setExpiryOption('30days');
         }
 
-        if (link.token) {
-          getDoc(doc(db, 'shared_links', link.token))
-            .then(async (snap) => {
-              if (snap.exists() && isMounted) {
-                const data = snap.data();
-                let canonicalRecipients = Array.isArray(data.recipients) ? data.recipients : [];
-                if (canonicalRecipients.length > 0) {
-                  canonicalRecipients = await Promise.all(
-                    canonicalRecipients.map(async (r: RecipientShareLink) => {
-                      if (!r.token) return r;
-                      try {
-                        const rSnap = await getDoc(doc(db, 'shared_links', r.token));
-                        if (rSnap.exists()) {
-                          const rData = rSnap.data();
-                          return {
-                            ...r,
-                            viewCount: rData.viewCount !== undefined ? rData.viewCount : r.viewCount,
-                            totalDurationSeconds: rData.totalDurationSeconds !== undefined ? rData.totalDurationSeconds : r.totalDurationSeconds,
-                            lastViewedAt: rData.lastViewedAt !== undefined ? rData.lastViewedAt : r.lastViewedAt,
-                          };
-                        }
-                      } catch (_) {}
-                      return r;
-                    })
-                  );
+        // Self-healing cloud recovery: pull ALL active personal recipient links for this item/wall from Firestore
+        // so previously sent recipients are NEVER lost due to stale local state or root wall ID splits!
+        if (item.spaceId) {
+          recoverCanonicalRecipientsForItem(item.spaceId, item.id, link.token, initialLocal)
+            .then((recovered) => {
+              if (!isMounted || recovered.length === 0) return;
+              setRecipients((prev) => {
+                // Merge any recipient the user may have just added while recovery was in flight
+                const map = new Map<string, RecipientShareLink>();
+                recovered.forEach((r) => map.set(r.token || r.id, r));
+                prev.forEach((r) => {
+                  const k = r.token || r.id;
+                  if (!map.has(k)) map.set(k, r);
+                });
+                const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                if (item.shareLink) item.shareLink.recipients = merged;
+                // If cloud had more recipients than local space doc, auto-heal the space doc silently!
+                if (merged.length > initialLocal.length && item.shareLink) {
+                  onSaved({ ...item.shareLink, recipients: merged });
                 }
-                if (canonicalRecipients.length > 0 && isMounted) {
-                  setRecipients(canonicalRecipients);
-                  if (item.shareLink) item.shareLink.recipients = canonicalRecipients;
-                }
-              }
+                return merged;
+              });
             })
             .catch(() => {});
         }
@@ -404,29 +397,8 @@ export function CreateShareLinkModal({
 
       lastPersistedSigRef.current = currentSig;
       item.shareLink = newConfig;
+      // Single Source of Truth persistence via SpacesContext transaction (eliminates racing concurrent `updateDoc` overwrite!)
       onSaved(newConfig);
-
-      // Step 2 (Secondary metadata mirror on `spaces/{spaceId}`): Run non-blocking AFTER the public link is 100% live!
-      if (item.spaceId) {
-        (async () => {
-          try {
-            const spaceDocRef = doc(db, 'spaces', item.spaceId);
-            const spaceSnap = await getDoc(spaceDocRef);
-            if (spaceSnap.exists()) {
-              const currentItems = Array.isArray(spaceSnap.data().fileShareItems) ? [...spaceSnap.data().fileShareItems] : [];
-              const idx = currentItems.findIndex((i: any) => i.id === item.id);
-              if (idx >= 0) {
-                currentItems[idx] = { ...currentItems[idx], shareLink: newConfig };
-              } else {
-                currentItems.push({ ...item, shareLink: newConfig });
-              }
-              await updateDoc(spaceDocRef, sanitizeFirestoreData({ fileShareItems: currentItems }));
-            }
-          } catch (dbErr) {
-            console.warn('Direct space update failed, falling back to onSaved:', dbErr);
-          }
-        })();
-      }
 
       return true;
     } catch (err) {

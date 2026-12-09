@@ -1,5 +1,5 @@
 import { db } from '@/lib/firebase';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, increment } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, query, where, setDoc, updateDoc, deleteDoc, increment } from 'firebase/firestore';
 
 export type RecipientRole = 'client' | 'provider' | 'general';
 
@@ -980,4 +980,95 @@ export async function syncPublicFolderShares(
   } catch (err) {
     console.warn('Failed to sync public folder shares:', err);
   }
+}
+
+/**
+ * DRY Self-Healing Recovery: Reconstructs the complete, non-duplicated list of active recipients
+ * for a shared item (or root wall, unifying both `__root_wall__` and `wall_${spaceId}`) directly
+ * from Firestore `shared_links` individual recipient docs + master doc so recipients are NEVER lost
+ * due to stale cache or concurrent writes.
+ */
+export async function recoverCanonicalRecipientsForItem(
+  spaceId: string,
+  itemId: string,
+  masterToken?: string,
+  localRecipients: RecipientShareLink[] = []
+): Promise<RecipientShareLink[]> {
+  const byKey = new Map<string, RecipientShareLink>();
+
+  const mergeOne = (r: RecipientShareLink) => {
+    if (!r || (!r.token && !r.id)) return;
+    const key = r.token || r.id;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, { ...r });
+      return;
+    }
+    byKey.set(key, {
+      ...prev,
+      ...r,
+      recipientName: r.recipientName || prev.recipientName,
+      phone: r.phone || prev.phone,
+      viewCount: Math.max(Number(prev.viewCount) || 0, Number(r.viewCount) || 0),
+      totalDurationSeconds: Math.max(Number(prev.totalDurationSeconds) || 0, Number(r.totalDurationSeconds) || 0),
+      lastViewedAt: Math.max(Number(prev.lastViewedAt) || 0, Number(r.lastViewedAt) || 0) || prev.lastViewedAt || r.lastViewedAt || null,
+      createdAt: Math.min(Number(prev.createdAt) || Date.now(), Number(r.createdAt) || Date.now()),
+    });
+  };
+
+  (localRecipients || []).forEach(mergeOne);
+
+  if (!spaceId) {
+    return Array.from(byKey.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  const isRootWall = itemId === '__root_wall__' || itemId === `wall_${spaceId}`;
+  const matchesTargetItem = (docItemId?: string) => {
+    if (!docItemId) return false;
+    if (isRootWall) {
+      return docItemId === '__root_wall__' || docItemId === `wall_${spaceId}`;
+    }
+    return docItemId === itemId;
+  };
+
+  try {
+    const q = query(collection(db, 'shared_links'), where('spaceId', '==', spaceId));
+    const snap = await getDocs(q);
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() as any;
+      if (!d) return;
+      const isSameTarget = matchesTargetItem(d.itemId) || (masterToken && docSnap.id === masterToken);
+      if (!isSameTarget) return;
+
+      // 1. If this doc is an individual personal recipient link, recover it directly
+      if (d.recipientName && (d.recipientId || docSnap.id !== masterToken)) {
+        mergeOne({
+          id: d.recipientId || `rcp_${docSnap.id.slice(0, 10)}`,
+          recipientName: d.recipientName,
+          role: d.recipientRole || 'client',
+          phone: d.recipientPhone || '',
+          token: docSnap.id,
+          enabled: d.enabled !== false,
+          createdAt: typeof d.createdAt === 'number' ? d.createdAt : Date.now(),
+          viewCount: typeof d.viewCount === 'number' ? d.viewCount : 0,
+          totalDurationSeconds: typeof d.totalDurationSeconds === 'number' ? d.totalDurationSeconds : 0,
+          lastViewedAt: d.lastViewedAt || null,
+          internalNote: d.internalNote || undefined,
+          publicMessage: d.publicMessage || undefined,
+          chatChannelId: d.chatChannelId || `guest_${docSnap.id}`,
+        });
+      }
+
+      // 2. Also merge any recipients array stored on matching master docs
+      if (Array.isArray(d.recipients)) {
+        d.recipients.forEach((r: RecipientShareLink) => {
+          if (r && r.enabled !== false) mergeOne(r);
+        });
+      }
+    });
+  } catch (err) {
+    console.warn('[recoverCanonicalRecipientsForItem] query failed:', err);
+  }
+
+  return Array.from(byKey.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
