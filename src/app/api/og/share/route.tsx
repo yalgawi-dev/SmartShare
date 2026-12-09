@@ -5,6 +5,8 @@ import path from 'path';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { toSatoriRtlLine, wrapSatoriRtlLines } from '@/utils/ogRtlHelper';
 
+import { SHARE_CARD_CTA_PRESETS } from '@/utils/fileShareUtils';
+
 export const runtime = 'nodejs';
 
 const HEEBO_MEDIUM_URL =
@@ -56,6 +58,8 @@ export async function GET(request: NextRequest) {
 
   let projectTitle = 'מסמכים ותוכניות משותפות';
   let subjectLabel = '';
+  let customAdText = '';
+  let customCtaText: string = SHARE_CARD_CTA_PRESETS[0];
   let filesCount = 0;
 
   if (token) {
@@ -66,11 +70,33 @@ export async function GET(request: NextRequest) {
         const rawTitle = (data?.spaceTitle || data?.name || '').toString().trim();
         if (rawTitle) projectTitle = rawTitle;
 
+        const cards = data?.campaignCards && typeof data.campaignCards === 'object' ? data.campaignCards : {};
+        const activeCard = campaignCode && cards[campaignCode] ? cards[campaignCode] : null;
         const tags = data?.subjectTags && typeof data.subjectTags === 'object' ? data.subjectTags : {};
-        if (campaignCode && typeof tags[campaignCode] === 'string' && tags[campaignCode].trim()) {
+
+        if (activeCard?.subject && typeof activeCard.subject === 'string' && activeCard.subject.trim()) {
+          subjectLabel = activeCard.subject.trim();
+        } else if (
+          campaignCode &&
+          typeof tags[campaignCode] === 'string' &&
+          tags[campaignCode].trim() &&
+          !tags[campaignCode].startsWith('מודעה:')
+        ) {
           subjectLabel = tags[campaignCode].trim();
         } else if (typeof data?.shareSubject === 'string' && data.shareSubject.trim()) {
           subjectLabel = data.shareSubject.trim();
+        }
+
+        if (activeCard?.adText && typeof activeCard.adText === 'string' && activeCard.adText.trim()) {
+          customAdText = activeCard.adText.trim();
+        } else if (typeof data?.shareAdText === 'string' && data.shareAdText.trim()) {
+          customAdText = data.shareAdText.trim();
+        }
+
+        if (activeCard?.ctaText && typeof activeCard.ctaText === 'string' && activeCard.ctaText.trim()) {
+          customCtaText = activeCard.ctaText.trim();
+        } else if (typeof data?.shareCtaText === 'string' && data.shareCtaText.trim()) {
+          customCtaText = data.shareCtaText.trim();
         }
 
         if (Array.isArray(data?.folderFiles)) {
@@ -89,18 +115,20 @@ export async function GET(request: NextRequest) {
     Promise.resolve(loadMySpaceLogoDataUri()),
   ]);
 
-  // Strict center 580px safe-zone wrapping so Facebook Mobile's 1:1 square crop (630x630)
+  // Strict center 566px safe-zone wrapping so Facebook Mobile's 1:1 square crop (630x630)
   // AND Facebook Desktop / WhatsApp 1.91:1 wide view BOTH show 100% of the content with ZERO clipping!
-  const titleLines = wrapSatoriRtlLines(projectTitle, 17, 2);
-  const subtitleVisual = toSatoriRtlLine('מסמכים, תוכניות ושרטוטים מאובטחים');
+  const titleLines = wrapSatoriRtlLines(projectTitle, 18, 2);
+  const adLines = customAdText
+    ? wrapSatoriRtlLines(customAdText, 30, 3)
+    : [toSatoriRtlLine('מסמכים, תוכניות ושרטוטים מאובטחים')];
   const subjectVisual = subjectLabel ? toSatoriRtlLine(`תחום: ${subjectLabel}`) : '';
-  const ctaVisual = toSatoriRtlLine('פתיחה מיידית • ללא הרשמה');
+  const ctaVisual = toSatoriRtlLine(customCtaText);
   const filesPillVisual =
     filesCount > 1
-      ? toSatoriRtlLine(`${filesCount} קבצים זמינים לצפייה`)
+      ? toSatoriRtlLine(`קישור מאובטח ללא הרשמה • ${filesCount} קבצים`)
       : filesCount === 1
-      ? toSatoriRtlLine('מסמך זמין לצפייה מיידית')
-      : toSatoriRtlLine('שיתוף מאובטח');
+      ? toSatoriRtlLine('קישור מאובטח ללא הרשמה • מסמך זמין')
+      : toSatoriRtlLine('קישור מאובטח ללא הרשמה');
 
   return new ImageResponse(
     (
@@ -280,7 +308,7 @@ export async function GET(request: NextRequest) {
                 <div
                   key={idx}
                   style={{
-                    fontSize: titleLines.length > 1 ? '46px' : '54px',
+                    fontSize: customAdText ? '42px' : titleLines.length > 1 ? '46px' : '54px',
                     fontWeight: 800,
                     color: '#ffffff',
                     lineHeight: 1.15,
@@ -295,15 +323,28 @@ export async function GET(request: NextRequest) {
 
             <div
               style={{
-                fontSize: '23px',
-                fontWeight: 500,
-                color: '#cbd5e1',
-                textAlign: 'center',
-                whiteSpace: 'nowrap',
                 display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '4px',
+                marginTop: customAdText ? '4px' : '0px',
               }}
             >
-              {subtitleVisual}
+              {adLines.map((line, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    fontSize: customAdText ? '25px' : '23px',
+                    fontWeight: 500,
+                    color: customAdText ? '#f8fafc' : '#cbd5e1',
+                    lineHeight: 1.32,
+                    textAlign: 'center',
+                    display: 'flex',
+                  }}
+                >
+                  {line}
+                </div>
+              ))}
             </div>
           </div>
 

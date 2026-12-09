@@ -24,6 +24,21 @@ export interface RecipientShareLink {
   acceptedTermsAt?: number; // חותמת זמן לאישור תנאי שימוש ומדיניות פרטיות (Audit Trail)
 }
 
+export const SHARE_AD_MAX_CHARS = 75;
+
+export const SHARE_CARD_CTA_PRESETS = [
+  'לחץ כאן למפרט והתוכניות',
+  'לחץ כאן לפרטים ודרישות',
+  'צפה במסמכים ללא הרשמה',
+  'פתח מפרט והגש הצעה',
+] as const;
+
+export interface CampaignCardMeta {
+  subject?: string;
+  adText?: string;
+  ctaText?: string;
+}
+
 export interface ShareLinkConfig {
   enabled: boolean;
   token?: string;
@@ -37,6 +52,11 @@ export interface ShareLinkConfig {
   shareSubject?: string; // optional topic/role tag (e.g. "קבלן שלד", "חשמלאי")
   /** Persistent short campaign codes (`"1" -> "חשמלאי"`, `"2" -> "אינסטלטור"`) for clean `?c=1` URLs */
   subjectTags?: Record<string, string>;
+  /** Optional ad copy & CTA button text rendered inside the Facebook/WhatsApp preview card */
+  shareAdText?: string;
+  shareCtaText?: string;
+  /** Per-campaign card metadata keyed by short code (`"1"`, `"2"`, ...) so every campaign keeps its own OG card */
+  campaignCards?: Record<string, CampaignCardMeta>;
   viewCount?: number;
   totalDurationSeconds?: number;
   lastViewedAt?: number | null;
@@ -303,6 +323,9 @@ export interface PublicSharedData {
   includeSubtree?: boolean;
   shareSubject?: string;
   subjectTags?: Record<string, string>;
+  shareAdText?: string;
+  shareCtaText?: string;
+  campaignCards?: Record<string, CampaignCardMeta>;
   viewCount: number;
   totalDurationSeconds?: number;
   lastViewedAt: number | null;
@@ -355,14 +378,17 @@ export function generateShareToken(): string {
  */
 export function resolveOrAssignSubjectCode(
   rawSubject: string,
-  existingTags?: Record<string, string>
+  existingTags?: Record<string, string>,
+  rawAdText?: string
 ): { code: string; nextTags: Record<string, string> } {
   const clean = (rawSubject || '').trim();
+  const cleanAd = (rawAdText || '').trim();
   const baseTags: Record<string, string> = existingTags && typeof existingTags === 'object' ? { ...existingTags } : {};
-  if (!clean) {
+  const lookupKey = clean || (cleanAd ? `מודעה: ${cleanAd.slice(0, 24)}` : '');
+  if (!lookupKey) {
     return { code: '', nextTags: baseTags };
   }
-  const normalized = clean.toLowerCase();
+  const normalized = lookupKey.toLowerCase();
   for (const [k, v] of Object.entries(baseTags)) {
     if (String(v || '').trim().toLowerCase() === normalized) {
       return { code: k, nextTags: baseTags };
@@ -374,7 +400,7 @@ export function resolveOrAssignSubjectCode(
     if (Number.isInteger(n) && n > maxNum) maxNum = n;
   });
   const nextCode = String(maxNum + 1);
-  baseTags[nextCode] = clean;
+  baseTags[nextCode] = lookupKey;
   return { code: nextCode, nextTags: baseTags };
 }
 
@@ -448,6 +474,9 @@ export async function createOrUpdatePublicShare(
     includeSubtree: Boolean(config.includeSubtree),
     ...(config.shareSubject ? { shareSubject: config.shareSubject } : {}),
     ...(config.subjectTags && Object.keys(config.subjectTags).length > 0 ? { subjectTags: config.subjectTags } : {}),
+    ...(config.shareAdText ? { shareAdText: config.shareAdText } : {}),
+    ...(config.shareCtaText ? { shareCtaText: config.shareCtaText } : {}),
+    ...(config.campaignCards && Object.keys(config.campaignCards).length > 0 ? { campaignCards: config.campaignCards } : {}),
     viewCount: config.viewCount || 0,
     lastViewedAt: config.lastViewedAt || null,
     createdAt: config.createdAt || now,

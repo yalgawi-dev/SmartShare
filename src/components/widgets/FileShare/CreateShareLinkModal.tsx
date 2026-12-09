@@ -11,6 +11,8 @@ import {
   ShareLinkConfig,
   RecipientShareLink,
   RecipientRole,
+  CampaignCardMeta,
+  SHARE_CARD_CTA_PRESETS,
   createOrUpdatePublicShare,
   recoverCanonicalRecipientsForItem,
   resolveOrAssignSubjectCode,
@@ -83,6 +85,9 @@ export function CreateShareLinkModal({
   const [includeSubtree, setIncludeSubtree] = useState(false);
   const [shareSubject, setShareSubject] = useState('');
   const [subjectTags, setSubjectTags] = useState<Record<string, string>>({});
+  const [shareAdText, setShareAdText] = useState('');
+  const [shareCtaText, setShareCtaText] = useState<string>(SHARE_CARD_CTA_PRESETS[0]);
+  const [campaignCards, setCampaignCards] = useState<Record<string, CampaignCardMeta>>({});
   const lastPersistedSigRef = React.useRef<string>('');
   const pendingPersistRef = React.useRef<Promise<boolean> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -196,6 +201,9 @@ export function CreateShareLinkModal({
         setIncludeSubtree(Boolean(link.includeSubtree));
         setShareSubject(link.shareSubject || '');
         setSubjectTags(link.subjectTags && typeof link.subjectTags === 'object' ? { ...link.subjectTags } : {});
+        setShareAdText(link.shareAdText || '');
+        setShareCtaText(link.shareCtaText || SHARE_CARD_CTA_PRESETS[0]);
+        setCampaignCards(link.campaignCards && typeof link.campaignCards === 'object' ? { ...link.campaignCards } : {});
         const initialLocal = Array.isArray(link.recipients) ? link.recipients : [];
         setRecipients(initialLocal);
 
@@ -245,6 +253,9 @@ export function CreateShareLinkModal({
         setIncludeSubtree(false);
         setShareSubject('');
         setSubjectTags({});
+        setShareAdText('');
+        setShareCtaText(SHARE_CARD_CTA_PRESETS[0]);
+        setCampaignCards({});
         setRecipients([]);
       }
       setCopied(false);
@@ -292,7 +303,7 @@ export function CreateShareLinkModal({
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
   // Clean short campaign code (`?c=1`, `?c=2`, ...) mapped to `subjectTags` in Firestore:
   // Plain computation (NOT a hook after early return — zero React Error #310 risk!).
-  const resolvedCampaign = resolveOrAssignSubjectCode(shareSubject, subjectTags);
+  const resolvedCampaign = resolveOrAssignSubjectCode(shareSubject, subjectTags, shareAdText);
   const shareUrl = token
     ? `${currentOrigin}/share/${token}${resolvedCampaign.code ? `?c=${resolvedCampaign.code}` : ''}`
     : '';
@@ -360,6 +371,8 @@ export function CreateShareLinkModal({
         ul: allowUploads,
         sub: activeSubtree,
         subj: shareSubject.trim(),
+        ad: shareAdText.trim(),
+        cta: shareCtaText.trim(),
         rc: activeRecipients.length,
         fc: filesToSave.length,
       });
@@ -379,6 +392,16 @@ export function CreateShareLinkModal({
         setSubjectTags(mergedSubjectTags);
       }
 
+      const mergedCampaignCards: Record<string, CampaignCardMeta> = { ...campaignCards };
+      if (resolvedCampaign.code) {
+        mergedCampaignCards[resolvedCampaign.code] = {
+          ...(shareSubject.trim() ? { subject: shareSubject.trim() } : {}),
+          ...(shareAdText.trim() ? { adText: shareAdText.trim() } : {}),
+          ...(shareCtaText.trim() ? { ctaText: shareCtaText.trim() } : {}),
+        };
+        setCampaignCards(mergedCampaignCards);
+      }
+
       const newConfig: ShareLinkConfig = {
         enabled: true,
         token: tokenToUse,
@@ -391,6 +414,9 @@ export function CreateShareLinkModal({
         includeSubtree: activeSubtree,
         ...(shareSubject.trim() ? { shareSubject: shareSubject.trim() } : {}),
         ...(Object.keys(mergedSubjectTags).length > 0 ? { subjectTags: mergedSubjectTags } : {}),
+        ...(shareAdText.trim() ? { shareAdText: shareAdText.trim() } : {}),
+        ...(shareCtaText.trim() ? { shareCtaText: shareCtaText.trim() } : {}),
+        ...(Object.keys(mergedCampaignCards).length > 0 ? { campaignCards: mergedCampaignCards } : {}),
         viewCount: item.shareLink?.viewCount || 0,
         totalDurationSeconds: item.shareLink?.totalDurationSeconds || 0,
         lastViewedAt: item.shareLink?.lastViewedAt || null,
@@ -1039,6 +1065,10 @@ export function CreateShareLinkModal({
               shareUrl={shareUrl}
               shareSubject={shareSubject}
               onChangeShareSubject={setShareSubject}
+              shareAdText={shareAdText}
+              onChangeShareAdText={setShareAdText}
+              shareCtaText={shareCtaText}
+              onChangeShareCtaText={setShareCtaText}
               copied={copied}
               copiedUrlOnly={copiedUrlOnly}
               scopeSummaryText={scopeSummaryText}

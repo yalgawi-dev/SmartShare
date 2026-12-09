@@ -1,12 +1,17 @@
 'use client';
 
 import React from 'react';
+import { SHARE_AD_MAX_CHARS, SHARE_CARD_CTA_PRESETS } from '@/utils/fileShareUtils';
 
 interface ShareQuickLinkTabProps {
   isEnabled: boolean;
   shareUrl: string;
   shareSubject: string;
   onChangeShareSubject: (val: string) => void;
+  shareAdText: string;
+  onChangeShareAdText: (val: string) => void;
+  shareCtaText: string;
+  onChangeShareCtaText: (val: string) => void;
   copied: boolean;
   copiedUrlOnly?: boolean;
   scopeSummaryText: string;
@@ -24,6 +29,10 @@ export function ShareQuickLinkTab({
   shareUrl,
   shareSubject,
   onChangeShareSubject,
+  shareAdText,
+  onChangeShareAdText,
+  shareCtaText,
+  onChangeShareCtaText,
   copied,
   copiedUrlOnly = false,
   scopeSummaryText,
@@ -133,6 +142,117 @@ export function ShareQuickLinkTab({
           }}
         />
       </div>
+
+      {/* Apple-Grade Social Ad Card Builder (Facebook / WhatsApp preview card) */}
+      {(() => {
+        const used = shareAdText.length;
+        const remaining = Math.max(0, SHARE_AD_MAX_CHARS - used);
+        const pct = Math.min(100, Math.round((used / SHARE_AD_MAX_CHARS) * 100));
+        const counterColor = remaining === 0 ? '#dc2626' : remaining <= 15 ? '#d97706' : '#059669';
+        const barColor = remaining === 0 ? '#ef4444' : remaining <= 15 ? '#f59e0b' : '#3b82f6';
+        const activeCta = shareCtaText || SHARE_CARD_CTA_PRESETS[0];
+
+        return (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+              padding: '0.68rem 0.78rem',
+              borderRadius: '13px',
+              background: 'linear-gradient(135deg, rgba(15,23,42,0.03), rgba(59,130,246,0.05))',
+              border: '1px solid rgba(59,130,246,0.18)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+              <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#1e293b' }}>
+                ✨ תוכן המודעה בתוך התמונה (פייסבוק / וואטסאפ):
+              </label>
+              <span
+                style={{
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  color: counterColor,
+                  background: '#ffffff',
+                  border: `1px solid ${counterColor}33`,
+                  padding: '2px 7px',
+                  borderRadius: '999px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {remaining === 0 ? 'הגעת למקסימום (0 נותרו)' : `נשארו ${remaining} תווים`}
+              </span>
+            </div>
+
+            <textarea
+              rows={2}
+              maxLength={SHARE_AD_MAX_CHARS}
+              value={shareAdText}
+              onChange={(e) => onChangeShareAdText(e.target.value.slice(0, SHARE_AD_MAX_CHARS))}
+              placeholder="למשל: מחפש חשמלאי בניין מנוסה לבניית וילה בחדרה — מפרט ותוכניות בפנים"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '0.52rem 0.7rem',
+                borderRadius: '10px',
+                border: shareAdText.trim() ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                background: '#ffffff',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                color: '#0f172a',
+                resize: 'none',
+                lineHeight: 1.4,
+                fontFamily: 'inherit',
+              }}
+            />
+
+            {/* Live progress bar */}
+            <div style={{ width: '100%', height: '3.5px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${pct}%`,
+                  height: '100%',
+                  background: barColor,
+                  borderRadius: '999px',
+                  transition: 'width 0.15s ease, background 0.15s ease',
+                }}
+              />
+            </div>
+
+            {/* 1-Tap CTA Button Selector inside the preview image */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.1rem' }}>
+              <span style={{ fontSize: '0.71rem', fontWeight: 700, color: '#475569' }}>
+                🔘 כפתור הקריאה לפעולה בתוך התמונה:
+              </span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
+                {SHARE_CARD_CTA_PRESETS.map((preset) => {
+                  const isSelected = activeCta === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => onChangeShareCtaText(preset)}
+                      style={{
+                        padding: '0.32rem 0.62rem',
+                        borderRadius: '999px',
+                        border: isSelected ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                        background: isSelected ? '#eff6ff' : '#ffffff',
+                        color: isSelected ? '#1d4ed8' : '#334155',
+                        fontSize: '0.72rem',
+                        fontWeight: isSelected ? 800 : 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.12s ease',
+                      }}
+                    >
+                      {isSelected ? '✓ ' : ''}{preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* URL Box + Big Copy CTA */}
       <div
