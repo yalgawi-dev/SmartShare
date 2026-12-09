@@ -8,9 +8,11 @@ interface ShareQuickLinkTabProps {
   shareSubject: string;
   onChangeShareSubject: (val: string) => void;
   copied: boolean;
+  copiedUrlOnly?: boolean;
   scopeSummaryText: string;
   onEnableSharing: () => void;
   onCopy: () => void;
+  onCopyUrlOnly?: () => void;
   onWhatsAppShare: () => void;
   onEmailShare: () => void;
   onNativeShare: () => void;
@@ -23,9 +25,11 @@ export function ShareQuickLinkTab({
   shareSubject,
   onChangeShareSubject,
   copied,
+  copiedUrlOnly = false,
   scopeSummaryText,
   onEnableSharing,
   onCopy,
+  onCopyUrlOnly,
   onWhatsAppShare,
   onEmailShare,
   onNativeShare,
@@ -159,23 +163,44 @@ export function ShareQuickLinkTab({
         >
           {shareUrl}
         </div>
-        <button
-          type="button"
-          onClick={onCopy}
-          style={{
-            width: '100%',
-            padding: '0.68rem 1rem',
-            borderRadius: '11px',
-            border: 'none',
-            background: copied ? '#16a34a' : 'linear-gradient(135deg, #4f46e5, #2563eb)',
-            color: '#fff',
-            fontWeight: 800,
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-          }}
-        >
-          {copied ? '✓ הקישור הועתק ללוח!' : '📋 העתק קישור לשליחה'}
-        </button>
+        <div style={{ display: 'grid', gridTemplateColumns: onCopyUrlOnly ? '1fr 1fr' : '1fr', gap: '0.45rem' }}>
+          {onCopyUrlOnly && (
+            <button
+              type="button"
+              onClick={onCopyUrlOnly}
+              style={{
+                width: '100%',
+                padding: '0.65rem 0.6rem',
+                borderRadius: '11px',
+                border: 'none',
+                background: copiedUrlOnly ? '#16a34a' : 'linear-gradient(135deg, #0f766e, #0284c7)',
+                color: '#fff',
+                fontWeight: 800,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+              }}
+            >
+              {copiedUrlOnly ? '✓ הקישור הועתק!' : '🔗 העתק קישור נקי'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCopy}
+            style={{
+              width: '100%',
+              padding: '0.65rem 0.6rem',
+              borderRadius: '11px',
+              border: 'none',
+              background: copied ? '#16a34a' : 'linear-gradient(135deg, #4f46e5, #2563eb)',
+              color: '#fff',
+              fontWeight: 800,
+              fontSize: '0.82rem',
+              cursor: 'pointer',
+            }}
+          >
+            {copied ? '✓ ההודעה הועתקה!' : '📋 העתק הודעה + קישור'}
+          </button>
+        </div>
       </div>
 
       {/* 3 Quick Share Actions in 1 Clean Row */}

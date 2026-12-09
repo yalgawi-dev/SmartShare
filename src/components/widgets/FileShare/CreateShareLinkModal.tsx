@@ -85,6 +85,7 @@ export function CreateShareLinkModal({
   const pendingPersistRef = React.useRef<Promise<boolean> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedUrlOnly, setCopiedUrlOnly] = useState(false);
   const [token, setToken] = useState<string>('');
 
   const [recipients, setRecipients] = useState<RecipientShareLink[]>([]);
@@ -285,9 +286,8 @@ export function CreateShareLinkModal({
   if (!isOpen || !item) return null;
 
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
-  const shareUrl = token
-    ? `${currentOrigin}/share/${token}${shareSubject.trim() ? `?subject=${encodeURIComponent(shareSubject.trim())}` : ''}`
-    : '';
+  // Always keep shareUrl clean & short (shareSubject is persisted directly on Firestore `shared_links/{token}` — zero ugly `%D7%...` Hebrew URL encoding!)
+  const shareUrl = token ? `${currentOrigin}/share/${token}` : '';
 
   const calculateExpiryTimestamp = (opt: string): number | null => {
     const now = Date.now();
@@ -615,6 +615,20 @@ export function CreateShareLinkModal({
       businessCard,
     });
     window.open(buildWhatsAppShareUrl(message, r.phone), '_blank');
+  };
+
+  const handleCopyUrlOnly = async () => {
+    if (!shareUrl) return;
+    if (token) {
+      const ok = await ensurePersisted(token, undefined, undefined, { skipRecipientsSync: true });
+      if (!ok) {
+        alert('שגיאה בשמירת הקישור לשרת. אנא בדוק חיבור לאינטרנט ונסה שוב.');
+        return;
+      }
+    }
+    await copyTextSafe(shareUrl);
+    setCopiedUrlOnly(true);
+    setTimeout(() => setCopiedUrlOnly(false), 2500);
   };
 
   const handleCopy = async () => {
@@ -1012,9 +1026,11 @@ export function CreateShareLinkModal({
               shareSubject={shareSubject}
               onChangeShareSubject={setShareSubject}
               copied={copied}
+              copiedUrlOnly={copiedUrlOnly}
               scopeSummaryText={scopeSummaryText}
               onEnableSharing={() => setIsEnabled(true)}
               onCopy={handleCopy}
+              onCopyUrlOnly={handleCopyUrlOnly}
               onWhatsAppShare={handleWhatsAppShare}
               onEmailShare={handleEmailShare}
               onNativeShare={handleNativeShare}

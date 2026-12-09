@@ -19,11 +19,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     if (snap.exists) {
       const data = snap.data() as any;
       const icon = data?.itemType === 'folder' ? '📁' : '📄';
+      const subjectPrefix = typeof data?.shareSubject === 'string' && data.shareSubject.trim() ? `${data.shareSubject.trim()} — ` : '';
       if (data?.name) {
-        title = `${icon} ${data.name} | MySpace`;
+        title = `${icon} ${subjectPrefix}${data.name} | MySpace`;
+      } else if (subjectPrefix) {
+        title = `${icon} ${data.shareSubject.trim()} | MySpace`;
       }
       if (data?.spaceTitle) {
-        description = `שיתוף מאובטח מתוך "${data.spaceTitle}" ב-MySpace`;
+        description = `צפייה מאובטחת במסמכים ושרטוטים מתוך "${data.spaceTitle}" • נשלח באמצעות אפליקציית MySpace (ללא צורך בהרשמה)`;
       }
       if (typeof data?.spaceLogoUrl === 'string' && data.spaceLogoUrl.startsWith('http')) {
         previewImage = data.spaceLogoUrl;
@@ -55,7 +58,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       locale: 'he_IL',
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       title,
       description,
       images: [previewImage],
