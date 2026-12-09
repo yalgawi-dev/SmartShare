@@ -120,7 +120,11 @@ export function getReachableFileShareItems(
 ): FileShareItem[] {
   if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
 
-  const nonDeleted = rawItems.filter((i) => i && !i.deletedAt);
+  // Exclude soft-deleted items AND synthetic root-wall metadata records (`__root_wall__`, `wall_<spaceId>`)
+  // so the Sharing Wall badge ALWAYS matches the exact visible items inside the wall!
+  const nonDeleted = rawItems.filter(
+    (i) => i && !i.deletedAt && i.id !== '__root_wall__' && !String(i.id || '').startsWith('wall_')
+  );
   const activeFolderMap = new Map<string, FileShareItem>();
   nonDeleted.forEach((i) => {
     if (i.type === 'folder') activeFolderMap.set(i.id, i);

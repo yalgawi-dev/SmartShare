@@ -291,11 +291,8 @@ export function CreateShareLinkModal({
 
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
   // Clean short campaign code (`?c=1`, `?c=2`, ...) mapped to `subjectTags` in Firestore:
-  // ZERO ugly `%D7%...` Hebrew encoding AND unlimited concurrent professions on the same wall without overwrites!
-  const resolvedCampaign = React.useMemo(
-    () => resolveOrAssignSubjectCode(shareSubject, subjectTags),
-    [shareSubject, subjectTags]
-  );
+  // Plain computation (NOT a hook after early return — zero React Error #310 risk!).
+  const resolvedCampaign = resolveOrAssignSubjectCode(shareSubject, subjectTags);
   const shareUrl = token
     ? `${currentOrigin}/share/${token}${resolvedCampaign.code ? `?c=${resolvedCampaign.code}` : ''}`
     : '';
