@@ -187,19 +187,26 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
         }}
       />
 
-      {/* Sleek Counterparty Row: Avatar + Name + 1-Tap Contact Icons */}
+      {/* Sleek Counterparty Card: Avatar + Name + 1-Tap Contact + Dedicated Portal Invite Strip */}
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.5rem',
-          background: 'rgba(255,255,255,0.88)',
+          flexDirection: 'column',
+          gap: '0.45rem',
+          background: 'rgba(255,255,255,0.92)',
           border: '1px solid #e2e8f0',
-          borderRadius: '13px',
-          padding: '0.45rem 0.6rem',
+          borderRadius: '14px',
+          padding: '0.52rem 0.65rem',
         }}
       >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+          }}
+        >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <button
@@ -374,6 +381,68 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
               ✉️
             </a>
           )}
+        </div>
+        </div>
+
+        {/* Dedicated Counterparty Portal Access Strip (100% separated from Property Co-Owners!) */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            paddingTop: '0.45rem',
+            borderTop: '1px solid #f1f5f9',
+          }}
+        >
+          <button
+            type="button"
+            onClick={onInviteWhatsApp}
+            style={{
+              flex: 1,
+              border: 'none',
+              borderRadius: '10px',
+              padding: '0.42rem 0.65rem',
+              background: ledger.counterpartyJoinedAt
+                ? '#ecfdf5'
+                : 'linear-gradient(135deg, #059669 0%, #0f766e 100%)',
+              color: ledger.counterpartyJoinedAt ? '#065f46' : '#ffffff',
+              fontSize: '0.75rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.3rem',
+            }}
+          >
+            <span>📲</span>
+            <span>
+              {ledger.profile === 'rental'
+                ? ledger.direction === 'income'
+                  ? ledger.counterpartyJoinedAt
+                    ? 'שלח שוב גישה לשוכר'
+                    : 'הזמן שוכר לאפליקציה'
+                  : 'שתף פורטל עם המשכיר'
+                : `הזמן ${roleLabel} לפורטל`}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onCopyInviteLink}
+            style={{
+              border: '1px solid #cbd5e1',
+              borderRadius: '10px',
+              padding: '0.42rem 0.65rem',
+              background: '#f8fafc',
+              color: '#334155',
+              fontSize: '0.73rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {copiedInvite ? '✓ הועתק' : '📋 קישור'}
+          </button>
         </div>
       </div>
 

@@ -619,60 +619,6 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     {ledger.direction === 'income' ? '💰 כסף נכנס' : '💸 כסף יוצא'}
                   </span>
                 </div>
-
-                {/* Single Clean Action Row (zero crowding! Always visible in Rental spaces so landlord knows where per-property shares live) */}
-                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
-                  {(spaceShareMembers.length >= 2 || space?.templateId === 'rental') && (
-                    <button
-                      type="button"
-                      onClick={() => setShowSharesPanel((v) => !v)}
-                      style={{
-                        border: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '1.5px solid #059669' : '1px solid #cbd5e1',
-                        borderRadius: '8px',
-                        padding: '4px 8px',
-                        background: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#ecfdf5' : '#ffffff',
-                        color: ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? '#065f46' : '#334155',
-                        fontSize: '0.7rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ⚖️ {ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? 'אחוזי נכס ✓' : 'אחוזי שותפים'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleWhatsAppCounterpartyInvite()}
-                    style={{
-                      border: 'none',
-                      borderRadius: '8px',
-                      padding: '4px 9px',
-                      background: '#16a34a',
-                      color: '#ffffff',
-                      fontSize: '0.7rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    🔗 הזמן לכרטיסייה
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyCounterpartyInvite()}
-                    style={{
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '8px',
-                      padding: '4px 9px',
-                      background: '#ffffff',
-                      color: '#334155',
-                      fontSize: '0.7rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {copiedInvite ? '✓ הועתק!' : '📋 העתק קישור'}
-                  </button>
-                </div>
               </div>
               <button
                 type="button"
@@ -694,7 +640,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
               </button>
             </div>
 
-            {/* Counterparty / Tenant Profile Strip + 1-Tap Contact + Expandable Multi-Tenant/Guarantors Card */}
+            {/* Counterparty / Tenant Profile Strip + 1-Tap Contact + Dedicated Tenant Portal Invite */}
             <CounterpartyProfileCard
               spaceId={space.id}
               ledger={ledger}
@@ -705,6 +651,72 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
               copiedInvite={copiedInvite}
               onUpdated={(msg) => flash(msg)}
             />
+
+            {/* Dedicated Property Ownership & Co-Partners Strip (100% separated from Tenant Portal!) */}
+            {(spaceShareMembers.length >= 2 || (space?.templateId === 'rental' && ledger.direction === 'income')) && (() => {
+              const hasCustom = Boolean(ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0);
+              const ownershipSummary = hasCustom
+                ? Object.entries(ledger.partnerShares!)
+                    .filter(([, pct]) => Number(pct) > 0)
+                    .map(([uid, pct]) => {
+                      const m = spaceShareMembers.find((x) => x.userId === uid);
+                      return `${(m?.name || 'שותף').split(' ')[0]} ${pct}%`;
+                    })
+                    .join(' • ')
+                : spaceShareMembers.length >= 2
+                  ? 'לפי ברירת המחדל'
+                  : '100% בבעלותך';
+              return (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    background: hasCustom ? '#f0fdf4' : '#f8fafc',
+                    border: hasCustom ? '1px solid #86efac' : '1px solid #e2e8f0',
+                    borderRadius: '13px',
+                    padding: '0.48rem 0.7rem',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.67rem', fontWeight: 800, color: '#64748b' }}>
+                      👥 בעלות ושותפים בנכס
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.78rem',
+                        fontWeight: 900,
+                        color: hasCustom ? '#065f46' : '#0f172a',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {ownershipSummary}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSharesPanel((v) => !v)}
+                    style={{
+                      border: hasCustom ? '1px solid #059669' : '1px solid #cbd5e1',
+                      borderRadius: '9px',
+                      padding: '0.35rem 0.65rem',
+                      background: '#ffffff',
+                      color: hasCustom ? '#065f46' : '#334155',
+                      fontSize: '0.73rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    ⚖️ {showSharesPanel ? 'סגור' : hasCustom ? 'ערוך אחוזים' : 'הגדר אחוזים'}
+                  </button>
+                </div>
+              );
+            })()}
 
             {/* Per-Card Partner Shares Panel (Fixed 0-partners empty state!) */}
             {showSharesPanel && (
