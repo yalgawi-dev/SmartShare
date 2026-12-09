@@ -69,6 +69,7 @@ function PartnerControlPanelInner({ member, space, onClose, viewMode = 'creator'
     rejectShareChange, 
     declinePendingInvite,
     togglePendingInviteRetroactive,
+    updatePendingInviteShare,
     toggleMemberRetroactive,
     updateFileShareItems,
     updateShelf,
@@ -77,6 +78,8 @@ function PartnerControlPanelInner({ member, space, onClose, viewMode = 'creator'
   const { user } = useAuth();
 
   const [mounted, setMounted] = useState(false);
+  const [pendingShareInput, setPendingShareInput] = useState<string>('');
+  const [pendingShareSaved, setPendingShareSaved] = useState(false);
   const [showParticipants, setShowParticipants] = useState(false);
   const [showFolderPermissionsModal, setShowFolderPermissionsModal] = useState(false);
   const [confirmModalConfig, setConfirmModalConfig] = useState<{
@@ -389,77 +392,149 @@ function PartnerControlPanelInner({ member, space, onClose, viewMode = 'creator'
           {/* Action Buttons */}
           {isInvite && viewMode === 'creator' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1.25rem' }}>
-              {/* Retroactive Toggle Button for Invite - Only show if space actually has past expenses */}
+              {/* Pending Invite Share Percentage Editor + Retroactive Toggle (includes BOTH expenses AND incomes!) */}
               {(() => {
-                const pastExpenses = (space.invoices || []).filter((inv: any) => inv.isActive !== false && inv.type !== 'transfer' && inv.type !== 'income');
-                if (pastExpenses.length === 0) return null;
-
                 const inviteObj = (space.pendingInvites || []).find((i: any) => i.token === member.userId);
+                const currentGuestShare = inviteObj?.guestShare ?? member.sharePercentage ?? 0;
+                const pastLedgerItems = (space.invoices || []).filter((inv: any) => inv.isActive !== false && inv.type !== 'transfer');
                 const isRetro = inviteObj ? inviteObj.isRetroactive : Boolean(member.isRetroactive);
+
                 return (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem' }}>
-                    <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700 }}>
-                      תחולת שותפות בהוצאות:
-                    </div>
-                    <div style={{
-                      display: 'inline-flex',
-                      background: '#f1f5f9',
-                      padding: '3px',
-                      borderRadius: '24px',
-                      border: '1px solid #cbd5e1',
-                      boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)'
-                    }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', alignItems: 'center' }}>
+                    {/* Editable Share Percentage for Pending Invite */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.45rem',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '14px',
+                        padding: '0.45rem 0.7rem',
+                        width: '100%',
+                        maxWidth: '300px',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155', whiteSpace: 'nowrap' }}>
+                        אחוז שותפות:
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        placeholder={String(currentGuestShare)}
+                        value={pendingShareInput !== '' ? pendingShareInput : String(currentGuestShare)}
+                        onChange={(e) => {
+                          setPendingShareInput(e.target.value);
+                          if (pendingShareSaved) setPendingShareSaved(false);
+                        }}
+                        style={{
+                          width: '62px',
+                          padding: '0.3rem 0.4rem',
+                          borderRadius: '8px',
+                          border: '1.5px solid #94a3b8',
+                          textAlign: 'center',
+                          fontWeight: 900,
+                          fontSize: '0.88rem',
+                          color: '#0f172a',
+                          background: '#ffffff',
+                        }}
+                      />
+                      <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#475569' }}>%</span>
                       <button
                         type="button"
                         onClick={() => {
-                          if (isRetro && typeof togglePendingInviteRetroactive === 'function') {
-                            togglePendingInviteRetroactive(space.id, member.userId, false);
+                          const parsed = Number(pendingShareInput !== '' ? pendingShareInput : currentGuestShare);
+                          if (Number.isFinite(parsed) && typeof updatePendingInviteShare === 'function') {
+                            updatePendingInviteShare(space.id, member.userId, parsed);
+                            setPendingShareSaved(true);
+                            window.setTimeout(() => setPendingShareSaved(false), 2200);
                           }
                         }}
                         style={{
-                          padding: '0.35rem 0.8rem',
-                          borderRadius: '20px',
+                          padding: '0.34rem 0.65rem',
+                          borderRadius: '8px',
                           border: 'none',
-                          background: !isRetro ? '#ffffff' : 'transparent',
-                          color: !isRetro ? '#1e293b' : '#64748b',
-                          fontWeight: !isRetro ? 800 : 600,
-                          fontSize: '0.78rem',
+                          background: pendingShareSaved ? '#10b981' : '#4f46e5',
+                          color: '#ffffff',
+                          fontSize: '0.74rem',
+                          fontWeight: 900,
                           cursor: 'pointer',
-                          boxShadow: !isRetro ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          transition: 'all 0.2s'
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        <span>📅 מכאן והלאה</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isRetro && typeof togglePendingInviteRetroactive === 'function') {
-                            togglePendingInviteRetroactive(space.id, member.userId, true);
-                          }
-                        }}
-                        style={{
-                          padding: '0.35rem 0.8rem',
-                          borderRadius: '20px',
-                          border: 'none',
-                          background: isRetro ? '#10b981' : 'transparent',
-                          color: isRetro ? '#ffffff' : '#64748b',
-                          fontWeight: isRetro ? 800 : 600,
-                          fontSize: '0.78rem',
-                          cursor: 'pointer',
-                          boxShadow: isRetro ? '0 1px 4px rgba(16,185,129,0.3)' : 'none',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          transition: 'all 0.2s'
-                        }}
-                      >
-                        <span>🛡️ רטרואקטיבי (כולל עבר)</span>
+                        {pendingShareSaved ? '✓ נשמר' : 'עדכן'}
                       </button>
                     </div>
+
+                    {pastLedgerItems.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem' }}>
+                        <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700 }}>
+                          תחולת שותפות בהכנסות והוצאות עבר:
+                        </div>
+                        <div style={{
+                          display: 'inline-flex',
+                          background: '#f1f5f9',
+                          padding: '3px',
+                          borderRadius: '24px',
+                          border: '1px solid #cbd5e1',
+                          boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)'
+                        }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isRetro && typeof togglePendingInviteRetroactive === 'function') {
+                                togglePendingInviteRetroactive(space.id, member.userId, false);
+                              }
+                            }}
+                            style={{
+                              padding: '0.35rem 0.8rem',
+                              borderRadius: '20px',
+                              border: 'none',
+                              background: !isRetro ? '#ffffff' : 'transparent',
+                              color: !isRetro ? '#1e293b' : '#64748b',
+                              fontWeight: !isRetro ? 800 : 600,
+                              fontSize: '0.78rem',
+                              cursor: 'pointer',
+                              boxShadow: !isRetro ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            <span>📅 מכאן והלאה</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!isRetro && typeof togglePendingInviteRetroactive === 'function') {
+                                togglePendingInviteRetroactive(space.id, member.userId, true);
+                              }
+                            }}
+                            style={{
+                              padding: '0.35rem 0.8rem',
+                              borderRadius: '20px',
+                              border: 'none',
+                              background: isRetro ? '#10b981' : 'transparent',
+                              color: isRetro ? '#ffffff' : '#64748b',
+                              fontWeight: isRetro ? 800 : 600,
+                              fontSize: '0.78rem',
+                              cursor: 'pointer',
+                              boxShadow: isRetro ? '0 1px 4px rgba(16,185,129,0.3)' : 'none',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            <span>🛡️ רטרואקטיבי (כולל עבר)</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -579,9 +654,9 @@ function PartnerControlPanelInner({ member, space, onClose, viewMode = 'creator'
             </div>
           ) : viewMode === 'creator' && member?.isActive !== false && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1.25rem' }}>
-              {/* Retroactive Toggle Button for Active Member - strictly with 3-day grace period */}
+              {/* Retroactive Toggle Button for Active Member - includes BOTH expenses AND incomes! */}
               {(() => {
-                const pastExpenses = (space.invoices || []).filter((inv: any) => inv.isActive !== false && inv.type !== 'transfer' && inv.type !== 'income');
+                const pastExpenses = (space.invoices || []).filter((inv: any) => inv.isActive !== false && inv.type !== 'transfer');
                 if (pastExpenses.length === 0 || member.role === 'creator') return null;
 
                 const joinedTime = member.joinedAt ? new Date(member.joinedAt).getTime() : (member.createdAt ? new Date(member.createdAt).getTime() : 0);

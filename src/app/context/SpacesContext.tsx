@@ -523,6 +523,7 @@ interface SpacesContextType {
   updateAtmospherePhoto: (spaceId: string, index: number, newUrl: string) => void;
   moveMediaItem: (spaceId: string, mediaId: string, newPageNumber: number, newSlotIndex: number) => void;
   togglePendingInviteRetroactive: (spaceId: string, token: string, isRetroactive: boolean) => void;
+  updatePendingInviteShare: (spaceId: string, token: string, sharePercentage: number) => void;
   toggleMemberRetroactive: (spaceId: string, userId: string, isRetroactive: boolean) => void;
   requestInvoiceDeletion: (spaceId: string, invoiceId: string, requestedBy: string, requestedById: string, reason?: string) => Promise<boolean>;
   respondToInvoiceDeletionRequest: (spaceId: string, invoiceId: string, approverId: string, approved: boolean, reason?: string) => Promise<void>;
@@ -1838,6 +1839,19 @@ const joinSpace = (spaceId: string, userId: string, name: string) => {
       const pendingInvites = (space.pendingInvites || []).map((inv: any) => {
         if (inv.token === token) {
           return { ...inv, isRetroactive };
+        }
+        return inv;
+      });
+      return { ...space, pendingInvites };
+    });
+  };
+
+  const updatePendingInviteShare = (spaceId: string, token: string, sharePercentage: number) => {
+    const clamped = Math.max(0, Math.min(100, Number(sharePercentage) || 0));
+    saveSpaceUpdate(spaceId, space => {
+      const pendingInvites = (space.pendingInvites || []).map((inv: any) => {
+        if (inv.token === token) {
+          return { ...inv, guestShare: clamped };
         }
         return inv;
       });
@@ -3589,6 +3603,7 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
       updateAtmospherePhoto,
       moveMediaItem,
       togglePendingInviteRetroactive,
+      updatePendingInviteShare,
       toggleMemberRetroactive,
       requestInvoiceDeletion,
       respondToInvoiceDeletionRequest,
