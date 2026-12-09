@@ -48,7 +48,7 @@ export async function buildSharePageMetadata(
   let title = 'MySpace — צפייה במסמך משותף';
   let description = 'צפייה מאובטחת במסמכים ותיקיות משותפות באפליקציית MySpace (ללא צורך בהרשמה).';
 
-  const ogParams = new URLSearchParams({ token, v: '4' });
+  const ogParams = new URLSearchParams({ token, v: '5' });
   if (campaignCode) ogParams.set('c', campaignCode);
   const ogBannerUrl = `${SITE_URL}/api/og/share?${ogParams.toString()}`;
 
@@ -107,8 +107,8 @@ export async function buildSharePageMetadata(
       images: [
         {
           url: ogBannerUrl,
-          width: 1200,
-          height: 630,
+          width: 800,
+          height: 800,
           type: 'image/png',
           alt: title,
         },

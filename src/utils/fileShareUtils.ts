@@ -27,6 +27,14 @@ export interface RecipientShareLink {
 export const SHARE_AD_MAX_CHARS = 75;
 export const SHARE_CTA_MAX_CHARS = 34;
 
+/**
+ * Single Source of Truth (DRY): checks whether a route is a public external share portal
+ * (`/share/[token]` or short `/s/[code]`) that must NEVER be blocked by AuthGuard.
+ */
+export function isPublicSharePath(pathname: string | null | undefined): boolean {
+  return Boolean(pathname && (pathname.startsWith('/share/') || pathname.startsWith('/s/')));
+}
+
 export const SHARE_CARD_CTA_PRESETS = [
   'לחץ כאן למפרט והתוכניות',
   'לחץ כאן לפרטים ודרישות',

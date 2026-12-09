@@ -5,13 +5,14 @@ import { useAuth } from './context/AuthContext';
 import AuthWall from '../components/widgets/Auth/AuthWall';
 import { PendingNameModal, isMissingProfileName } from '../components/auth/PendingNameModal';
 import { usePathname } from 'next/navigation';
+import { isPublicSharePath } from '../utils/fileShareUtils';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, isLoaded } = useAuth();
   const pathname = usePathname();
 
-  // Public routes (external recipient share links, etc.) must NEVER require login or phone auth
-  const isPublicRoute = Boolean(pathname && pathname.startsWith('/share/'));
+  // Public routes (external recipient share links `/share/` & `/s/`, counterparty `/contract/`) must NEVER require login
+  const isPublicRoute = isPublicSharePath(pathname) || Boolean(pathname && pathname.startsWith('/contract/'));
   if (isPublicRoute) {
     return <>{children}</>;
   }

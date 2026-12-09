@@ -141,8 +141,8 @@ export async function GET(request: NextRequest) {
     (
       <div
         style={{
-          width: '1200px',
-          height: '630px',
+          width: '800px',
+          height: '800px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -156,13 +156,13 @@ export async function GET(request: NextRequest) {
         <div
           style={{
             position: 'absolute',
-            top: '-140px',
+            top: '-160px',
             left: '50%',
-            marginLeft: '-320px',
-            width: '640px',
-            height: '420px',
+            marginLeft: '-340px',
+            width: '680px',
+            height: '460px',
             borderRadius: '999px',
-            background: 'radial-gradient(circle, rgba(56,189,248,0.22) 0%, rgba(56,189,248,0) 70%)',
+            background: 'radial-gradient(circle, rgba(56,189,248,0.24) 0%, rgba(56,189,248,0) 70%)',
             display: 'flex',
           }}
         />
@@ -173,23 +173,23 @@ export async function GET(request: NextRequest) {
             left: '50%',
             marginLeft: '-360px',
             width: '720px',
-            height: '420px',
+            height: '460px',
             borderRadius: '999px',
-            background: 'radial-gradient(circle, rgba(99,102,241,0.26) 0%, rgba(99,102,241,0) 70%)',
+            background: 'radial-gradient(circle, rgba(99,102,241,0.28) 0%, rgba(99,102,241,0) 70%)',
             display: 'flex',
           }}
         />
 
-        {/* UNIVERSAL CENTER SAFE-ZONE CARD (566 x 558) */}
+        {/* FULL-BLEED 1:1 APPLE HERO CARD (724 x 724 inside 800 x 800 — ZERO side margins, HUGE on Facebook & WhatsApp!) */}
         <div
           style={{
-            width: '566px',
-            height: '558px',
-            borderRadius: '40px',
+            width: '724px',
+            height: '724px',
+            borderRadius: '48px',
             background: 'rgba(255, 255, 255, 0.08)',
-            border: '1.5px solid rgba(255, 255, 255, 0.22)',
-            boxShadow: '0 28px 70px rgba(0, 0, 0, 0.42)',
-            padding: '32px 34px',
+            border: '2px solid rgba(255, 255, 255, 0.22)',
+            boxShadow: '0 32px 80px rgba(0, 0, 0, 0.45)',
+            padding: '46px 44px',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -203,12 +203,12 @@ export async function GET(request: NextRequest) {
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '12px',
+              gap: '14px',
             }}
           >
             <div
               style={{
-                fontSize: '19px',
+                fontSize: '24px',
                 fontWeight: 500,
                 color: '#93c5fd',
                 whiteSpace: 'nowrap',
@@ -219,7 +219,7 @@ export async function GET(request: NextRequest) {
             </div>
             <div
               style={{
-                fontSize: '28px',
+                fontSize: '36px',
                 fontWeight: 800,
                 color: '#ffffff',
                 letterSpacing: '-0.02em',
@@ -230,26 +230,26 @@ export async function GET(request: NextRequest) {
             </div>
             <div
               style={{
-                width: '52px',
-                height: '52px',
-                borderRadius: '15px',
+                width: '64px',
+                height: '64px',
+                borderRadius: '18px',
                 background: '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 8px 20px rgba(0, 0, 0, 0.28)',
+                boxShadow: '0 10px 24px rgba(0, 0, 0, 0.3)',
                 overflow: 'hidden',
               }}
             >
               {logoDataUri ? (
                 <img
                   src={logoDataUri}
-                  width={46}
-                  height={46}
-                  style={{ objectFit: 'contain', borderRadius: '11px' }}
+                  width={56}
+                  height={56}
+                  style={{ objectFit: 'contain', borderRadius: '13px' }}
                 />
               ) : (
-                <div style={{ fontSize: '20px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
               )}
             </div>
           </div>
@@ -262,7 +262,7 @@ export async function GET(request: NextRequest) {
               alignItems: 'center',
               justifyContent: 'center',
               width: '100%',
-              gap: '16px',
+              gap: '22px',
             }}
           >
             {contextPillVisual ? (
@@ -270,13 +270,13 @@ export async function GET(request: NextRequest) {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 22px',
+                  gap: '12px',
+                  padding: '10px 26px',
                   borderRadius: '999px',
                   background: 'rgba(56, 189, 248, 0.2)',
                   border: '1.5px solid rgba(125, 211, 252, 0.5)',
                   color: '#e0f2fe',
-                  fontSize: '21px',
+                  fontSize: '26px',
                   fontWeight: 800,
                   whiteSpace: 'nowrap',
                 }}
@@ -284,8 +284,8 @@ export async function GET(request: NextRequest) {
                 <span>{contextPillVisual}</span>
                 <div
                   style={{
-                    width: '10px',
-                    height: '10px',
+                    width: '12px',
+                    height: '12px',
                     borderRadius: '999px',
                     background: '#22c55e',
                     display: 'flex',
@@ -300,14 +300,14 @@ export async function GET(request: NextRequest) {
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  gap: '4px',
+                  gap: '6px',
                 }}
               >
                 {heroAdLines.map((line, idx) => (
                   <div
                     key={idx}
                     style={{
-                      fontSize: heroAdLines.length >= 3 ? '36px' : '42px',
+                      fontSize: heroAdLines.length >= 3 ? '46px' : '54px',
                       fontWeight: 800,
                       color: '#ffffff',
                       lineHeight: 1.24,
@@ -325,14 +325,14 @@ export async function GET(request: NextRequest) {
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  gap: '8px',
+                  gap: '10px',
                 }}
               >
                 {titleLines.map((line, idx) => (
                   <div
                     key={idx}
                     style={{
-                      fontSize: titleLines.length > 1 ? '46px' : '54px',
+                      fontSize: titleLines.length > 1 ? '58px' : '68px',
                       fontWeight: 800,
                       color: '#ffffff',
                       lineHeight: 1.15,
@@ -345,7 +345,7 @@ export async function GET(request: NextRequest) {
                 ))}
                 <div
                   style={{
-                    fontSize: '23px',
+                    fontSize: '28px',
                     fontWeight: 500,
                     color: '#cbd5e1',
                     textAlign: 'center',
@@ -364,7 +364,7 @@ export async function GET(request: NextRequest) {
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '12px',
+              gap: '16px',
               width: '100%',
             }}
           >
@@ -374,15 +374,15 @@ export async function GET(request: NextRequest) {
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '12px',
-                padding: '15px 32px',
-                borderRadius: '20px',
+                gap: '14px',
+                padding: '20px 42px',
+                borderRadius: '24px',
                 background: '#ffffff',
                 color: '#0f172a',
-                fontSize: '24px',
+                fontSize: '30px',
                 fontWeight: 800,
                 whiteSpace: 'nowrap',
-                boxShadow: '0 12px 32px rgba(56, 189, 248, 0.35)',
+                boxShadow: '0 14px 36px rgba(56, 189, 248, 0.35)',
               }}
             >
               <span style={{ color: '#2563eb', fontWeight: 800 }}>←</span>
@@ -391,7 +391,7 @@ export async function GET(request: NextRequest) {
 
             <div
               style={{
-                fontSize: '19px',
+                fontSize: '24px',
                 fontWeight: 500,
                 color: '#93c5fd',
                 whiteSpace: 'nowrap',
@@ -405,8 +405,8 @@ export async function GET(request: NextRequest) {
       </div>
     ),
     {
-      width: 1200,
-      height: 630,
+      width: 800,
+      height: 800,
       fonts,
       headers: {
         'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',

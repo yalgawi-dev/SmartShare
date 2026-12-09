@@ -195,7 +195,7 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Personalize initial welcome greeting with user's Hebrew first name once Auth loads (OR Guest's name on /share/[token]!)
   const personalizedWelcomeRef = React.useRef<string>('');
   useEffect(() => {
-    const isShareRoute = pathname.startsWith('/share/');
+    const isShareRoute = pathname.startsWith('/share/') || pathname.startsWith('/s/');
     const guestFirst = isShareRoute ? extractGuestFirstName(activeGuestSession?.guestName) : '';
     if (isShareRoute && !user && guestFirst) {
       const sig = `guest:${activeGuestSession?.token}:${guestFirst}`;
@@ -775,8 +775,8 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    // 0-Token Secure Guest Concierge on /share/[token] (Zero Data Leak + Personalized Conversion Engine!)
-    if (!user && pathname.startsWith('/share/')) {
+    // 0-Token Secure Guest Concierge on /share/[token] & /s/[code] (Zero Data Leak + Personalized Conversion Engine!)
+    if (!user && (pathname.startsWith('/share/') || pathname.startsWith('/s/'))) {
       const gFirst = extractGuestFirstName(activeGuestSession?.guestName);
       const namePrefix = gFirst ? `${gFirst}, ` : '';
       let guestReply = '';
