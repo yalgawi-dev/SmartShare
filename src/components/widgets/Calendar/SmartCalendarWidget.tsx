@@ -1237,6 +1237,80 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
+  const moveLayerOptions = useMemo(() => {
+    const opts: Array<{ id: string; title: string; icon?: string }> = [
+      { id: 'personal', title: 'היומן האישי שלי', icon: '🔒' },
+    ];
+    standaloneLayers.forEach((l) => {
+      opts.push({ id: `layer:${l.id}`, title: l.title || 'שכבה', icon: l.icon || '📅' });
+    });
+    const seen = new Set<string>(opts.map((o) => o.id));
+    calendarSpaces.forEach((sp) => {
+      if (sp?.id && !seen.has(sp.id)) {
+        seen.add(sp.id);
+        opts.push({ id: sp.id, title: sp.title || 'מרחב', icon: sp.icon || '🌐' });
+      }
+    });
+    if (space?.id && !seen.has(space.id)) {
+      opts.push({ id: space.id, title: space.title || 'מרחב נוכחי', icon: space.icon || '📅' });
+    }
+    return opts;
+  }, [standaloneLayers, calendarSpaces, space?.id, space?.title, space?.icon]);
+
+  const handleMoveCalendarEvent = async (
+    ev: CalendarEventItem,
+    targetDate: string,
+    targetLayerId?: string
+  ) => {
+    const currentLayerId = ev.visibility === 'private' ? 'personal' : (ev.spaceId || activeHostId || '');
+    const resolvedTarget = targetLayerId || currentLayerId;
+    const nextDate = targetDate || ev.date;
+
+    // Same layer: lightweight in-place date update
+    if (!resolvedTarget || resolvedTarget === currentLayerId) {
+      if (nextDate !== ev.date) {
+        await handleUpdateCalendarEvent(ev, { date: nextDate });
+      }
+      return;
+    }
+
+    // Cross-layer move: create safely in destination FIRST, then remove from source (Zero Data Loss — Rule 9)
+    const { id: _oldId, createdAt: _oldCreatedAt, deletedAt: _oldDel, spaceId: _oldSpaceId, ...rest } = ev as any;
+    const destPayload: Omit<CalendarEventItem, 'id' | 'createdAt'> = {
+      ...rest,
+      date: nextDate,
+      visibility: resolvedTarget === 'personal' ? 'private' : 'shared',
+    };
+
+    if (resolvedTarget === 'personal' && user?.id) {
+      await createPersonalCalendarEvent(user.id, destPayload);
+    } else if (resolvedTarget.startsWith('layer:')) {
+      await createLayerCalendarEvent(resolvedTarget.replace(/^layer:/, ''), destPayload);
+    } else {
+      await createCalendarEvent(resolvedTarget, destPayload);
+    }
+
+    // Destination confirmed — now delete from old layer
+    const deleterId = user?.id || 'me';
+    const deleterName = user?.realName || user?.nickname || (user as any)?.displayName || 'שותף';
+    if (ev.visibility === 'private' && user?.id) {
+      await deletePersonalCalendarEvent(user.id, ev.id);
+    } else if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
+      await softDeleteLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, deleterId, deleterName);
+    } else if (ev.spaceId || activeHostSpace?.id) {
+      await softDeleteCalendarEvent(ev.spaceId || activeHostSpace!.id, ev.id, deleterId, deleterName);
+    }
+
+    if (!selectedLayerIds.includes(resolvedTarget)) {
+      updateSelectedLayers((prev) => (prev.includes(resolvedTarget) ? prev : [...prev, resolvedTarget]));
+    }
+
+    const destLabel = moveLayerOptions.find((o) => o.id === resolvedTarget)?.title || 'השכבה שנבחרה';
+    const targetDt = parseYMD(nextDate);
+    const niceDate = `${targetDt.getDate()} ב${HEBREW_MONTHS[targetDt.getMonth()]}`;
+    showToast(`📚 הועבר בהצלחה אל "${destLabel}" (${niceDate})!`);
+  };
+
   const handleDeleteCalendarEvent = async (ev: CalendarEventItem) => {
     const deleterId = user?.id || 'me';
     const deleterName = user?.realName || user?.nickname || (user as any)?.displayName || 'שותף';
@@ -1660,10 +1734,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
             defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
             sharedSpaceOptions={sharedSpaceOptions}
+            moveLayerOptions={moveLayerOptions}
             defaultTargetSpaceId={activeHostId || ''}
             layerMetaMap={layerMetaMap}
             onAddEvent={handleAddCalendarEvent}
             onUpdateEvent={handleUpdateCalendarEvent}
+            onMoveEvent={handleMoveCalendarEvent}
             onDeleteEvent={handleDeleteCalendarEvent}
             onToggleComplete={handleToggleEventCompleted}
             onOpenSwapModal={(from) =>
@@ -1706,10 +1782,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               onCreateUserPerson={user?.id ? (p) => upsertUserCalendarPerson(user.id, p) : undefined}
               defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
               sharedSpaceOptions={sharedSpaceOptions}
+            moveLayerOptions={moveLayerOptions}
               defaultTargetSpaceId={activeHostId || ''}
             layerMetaMap={layerMetaMap}
               onAddEvent={handleAddCalendarEvent}
               onUpdateEvent={handleUpdateCalendarEvent}
+            onMoveEvent={handleMoveCalendarEvent}
               onDeleteEvent={handleDeleteCalendarEvent}
               onToggleComplete={handleToggleEventCompleted}
               onOpenSwapModal={(from) =>
@@ -1844,10 +1922,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
                 initialShowAddForm={daySheetAutoAdd}
                 sharedSpaceOptions={sharedSpaceOptions}
+            moveLayerOptions={moveLayerOptions}
                 defaultTargetSpaceId={activeHostId || ''}
                 layerMetaMap={layerMetaMap}
                 onAddEvent={handleAddCalendarEvent}
                 onUpdateEvent={handleUpdateCalendarEvent}
+            onMoveEvent={handleMoveCalendarEvent}
                 onDeleteEvent={handleDeleteCalendarEvent}
                 onToggleComplete={handleToggleEventCompleted}
                 onOpenSwapModal={() => {

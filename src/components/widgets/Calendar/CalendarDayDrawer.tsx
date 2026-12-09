@@ -53,10 +53,12 @@ interface CalendarDayDrawerProps {
   defaultVisibility?: CalendarEventVisibility;
   initialShowAddForm?: boolean;
   sharedSpaceOptions?: Array<{ id: string; title: string; icon?: string }>;
+  moveLayerOptions?: Array<{ id: string; title: string; icon?: string }>;
   defaultTargetSpaceId?: string;
   layerMetaMap?: Record<string, { title: string; color: string; icon: string }>;
   onAddEvent: (ev: Omit<CalendarEventItem, 'id' | 'createdAt'>, targetSpaceId?: string) => Promise<void>;
   onUpdateEvent?: (ev: CalendarEventItem, patch: Partial<Omit<CalendarEventItem, 'id' | 'createdAt'>>) => Promise<void>;
+  onMoveEvent?: (ev: CalendarEventItem, targetDate: string, targetLayerId?: string) => Promise<void>;
   onDeleteEvent: (ev: CalendarEventItem) => Promise<void>;
   onToggleComplete?: (ev: CalendarEventItem, completed: boolean) => Promise<void>;
   onOpenSwapModal: (defaultFrom: ParentRole) => void;
@@ -115,10 +117,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   defaultVisibility = 'shared',
   initialShowAddForm = false,
   sharedSpaceOptions,
+  moveLayerOptions = [],
   defaultTargetSpaceId,
   layerMetaMap = {},
   onAddEvent,
   onUpdateEvent,
+  onMoveEvent,
   onDeleteEvent,
   onToggleComplete,
   onOpenSwapModal,
@@ -462,7 +466,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 
   const [movingEventId, setMovingEventId] = useState<string | null>(null);
   const [moveTargetDate, setMoveTargetDate] = useState<string>('');
+  const [moveTargetLayerId, setMoveTargetLayerId] = useState<string>('');
   const [movingBusy, setMovingBusy] = useState(false);
+
+  const resolveEventLayerId = (ev: CalendarEventItem): string => {
+    if (ev.visibility === 'private') return 'personal';
+    return ev.spaceId || defaultTargetSpaceId || '';
+  };
 
   const shiftYMD = (baseYmd: string, deltaDays: number): string => {
     const dt = parseYMD(baseYmd || selectedDate);
@@ -474,23 +484,37 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   };
 
   const handleOpenMovePanel = (ev: CalendarEventItem) => {
-    if (!onUpdateEvent) return;
+    if (!onUpdateEvent && !onMoveEvent) return;
     if (movingEventId === ev.id) {
       setMovingEventId(null);
       return;
     }
     setMovingEventId(ev.id);
-    setMoveTargetDate(shiftYMD(ev.date || selectedDate, 1));
+    setMoveTargetDate(ev.date || selectedDate);
+    setMoveTargetLayerId(resolveEventLayerId(ev));
   };
 
-  const handleConfirmMoveEvent = async (ev: CalendarEventItem, nextDateYMD: string) => {
-    if (!onUpdateEvent || !nextDateYMD || nextDateYMD === ev.date) {
+  const handleConfirmMoveEvent = async (
+    ev: CalendarEventItem,
+    nextDateYMD: string,
+    nextLayerId?: string
+  ) => {
+    const curLayerId = resolveEventLayerId(ev);
+    const resolvedLayer = nextLayerId ?? moveTargetLayerId ?? curLayerId;
+    const dateChanged = Boolean(nextDateYMD && nextDateYMD !== ev.date);
+    const layerChanged = Boolean(resolvedLayer && resolvedLayer !== curLayerId);
+
+    if (!dateChanged && !layerChanged) {
       setMovingEventId(null);
       return;
     }
     setMovingBusy(true);
     try {
-      await onUpdateEvent(ev, { date: nextDateYMD });
+      if (onMoveEvent) {
+        await onMoveEvent(ev, nextDateYMD || ev.date, resolvedLayer);
+      } else if (onUpdateEvent && dateChanged) {
+        await onUpdateEvent(ev, { date: nextDateYMD });
+      }
       setMovingEventId(null);
     } finally {
       setMovingBusy(false);
@@ -1962,95 +1986,133 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Apple-Style Inline Reschedule Bar (1-Tap +1 / +2 / +7 Days or Custom Date) */}
-                {movingEventId === ev.id && onUpdateEvent && (
-                  <div
-                    style={{
-                      marginTop: '0.35rem',
-                      padding: '0.6rem 0.65rem',
-                      borderRadius: '12px',
-                      background: 'linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%)',
-                      border: '1.5px solid #bae6fd',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.45rem',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0369a1' }}>
-                        📅 העברת ההודעה לתאריך אחר:
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setMovingEventId(null)}
-                        style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                      {[
-                        { label: 'יום קודם', delta: -1 },
-                        { label: 'יום הבא (+1)', delta: 1 },
-                        { label: 'עוד יומיים (+2)', delta: 2 },
-                        { label: 'עוד שבוע (+7)', delta: 7 },
-                      ].map((q) => (
+                {/* Apple-Style Inline Reschedule & Cross-Layer Move Bar */}
+                {movingEventId === ev.id && (onUpdateEvent || onMoveEvent) && (() => {
+                  const curLayerId = resolveEventLayerId(ev);
+                  const canMoveLayer = Boolean(onMoveEvent && moveLayerOptions.length > 1);
+                  const hasAnyChange =
+                    Boolean(moveTargetDate && moveTargetDate !== ev.date) ||
+                    Boolean(canMoveLayer && moveTargetLayerId && moveTargetLayerId !== curLayerId);
+
+                  return (
+                    <div
+                      style={{
+                        marginTop: '0.35rem',
+                        padding: '0.6rem 0.65rem',
+                        borderRadius: '12px',
+                        background: 'linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%)',
+                        border: '1.5px solid #bae6fd',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.45rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0369a1' }}>
+                          📅 העברת ההודעה {canMoveLayer ? 'לתאריך או שכבה אחרת:' : 'לתאריך אחר:'}
+                        </span>
                         <button
-                          key={q.delta}
                           type="button"
-                          disabled={movingBusy}
-                          onClick={() => void handleConfirmMoveEvent(ev, shiftYMD(ev.date || selectedDate, q.delta))}
+                          onClick={() => setMovingEventId(null)}
+                          style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {canMoveLayer && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1e3a8a', whiteSpace: 'nowrap' }}>
+                            📚 שכבה:
+                          </span>
+                          <select
+                            value={moveTargetLayerId}
+                            onChange={(e) => setMoveTargetLayerId(e.target.value)}
+                            style={{
+                              flex: 1,
+                              padding: '0.36rem 0.55rem',
+                              borderRadius: '9px',
+                              border: '1.5px solid #93c5fd',
+                              background: '#ffffff',
+                              color: '#0f172a',
+                              fontSize: '0.8rem',
+                              fontWeight: 800,
+                            }}
+                          >
+                            {moveLayerOptions.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.icon || '📅'} {opt.title}
+                                {opt.id === curLayerId ? ' (נוכחי)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        {[
+                          { label: 'יום קודם', delta: -1 },
+                          { label: 'יום הבא (+1)', delta: 1 },
+                          { label: 'עוד יומיים (+2)', delta: 2 },
+                          { label: 'עוד שבוע (+7)', delta: 7 },
+                        ].map((q) => (
+                          <button
+                            key={q.delta}
+                            type="button"
+                            disabled={movingBusy}
+                            onClick={() => void handleConfirmMoveEvent(ev, shiftYMD(ev.date || selectedDate, q.delta), moveTargetLayerId)}
+                            style={{
+                              padding: '0.32rem 0.58rem',
+                              borderRadius: '9px',
+                              border: '1px solid #93c5fd',
+                              background: '#ffffff',
+                              color: '#1e3a8a',
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              cursor: movingBusy ? 'wait' : 'pointer',
+                            }}
+                          >
+                            {q.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                        <input
+                          type="date"
+                          value={moveTargetDate}
+                          onChange={(e) => setMoveTargetDate(e.target.value)}
                           style={{
-                            padding: '0.32rem 0.58rem',
+                            flex: 1,
+                            padding: '0.38rem 0.55rem',
                             borderRadius: '9px',
-                            border: '1px solid #93c5fd',
+                            border: '1.5px solid #93c5fd',
                             background: '#ffffff',
-                            color: '#1e3a8a',
-                            fontSize: '0.74rem',
+                            color: '#0f172a',
+                            fontSize: '0.82rem',
                             fontWeight: 800,
-                            cursor: movingBusy ? 'wait' : 'pointer',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={movingBusy || !hasAnyChange}
+                          onClick={() => void handleConfirmMoveEvent(ev, moveTargetDate, moveTargetLayerId)}
+                          style={{
+                            padding: '0.42rem 0.8rem',
+                            borderRadius: '9px',
+                            border: 'none',
+                            background: hasAnyChange ? 'linear-gradient(135deg, #0284c7, #4f46e5)' : '#94a3b8',
+                            color: '#ffffff',
+                            fontSize: '0.78rem',
+                            fontWeight: 900,
+                            cursor: movingBusy ? 'wait' : hasAnyChange ? 'pointer' : 'not-allowed',
                           }}
                         >
-                          {q.label}
+                          {movingBusy ? 'מעביר...' : '✓ העבר'}
                         </button>
-                      ))}
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                      <input
-                        type="date"
-                        value={moveTargetDate}
-                        onChange={(e) => setMoveTargetDate(e.target.value)}
-                        style={{
-                          flex: 1,
-                          padding: '0.38rem 0.55rem',
-                          borderRadius: '9px',
-                          border: '1.5px solid #93c5fd',
-                          background: '#ffffff',
-                          color: '#0f172a',
-                          fontSize: '0.82rem',
-                          fontWeight: 800,
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={movingBusy || !moveTargetDate || moveTargetDate === ev.date}
-                        onClick={() => void handleConfirmMoveEvent(ev, moveTargetDate)}
-                        style={{
-                          padding: '0.42rem 0.8rem',
-                          borderRadius: '9px',
-                          border: 'none',
-                          background: 'linear-gradient(135deg, #0284c7, #4f46e5)',
-                          color: '#ffffff',
-                          fontSize: '0.78rem',
-                          fontWeight: 900,
-                          cursor: movingBusy ? 'wait' : 'pointer',
-                        }}
-                      >
-                        {movingBusy ? 'מעביר...' : '✓ העבר'}
-                      </button>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })}
