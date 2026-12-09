@@ -689,6 +689,8 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
 
     const unsubscribers: Array<() => void> = [];
     const sourceMaps: Record<string, Map<string, Omit<Space, 'mediaItems'>>> = {};
+    const pendingInitialSources = new Set<string>();
+    let initialLoadSafetyTimer: ReturnType<typeof setTimeout> | null = null;
     let isCancelled = false;
 
     const processSpaceDoc = (docSnap: any): Omit<Space, 'mediaItems'> | null => {
@@ -870,7 +872,11 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
 
       spacesBaseRef.current = mergedDbSpaces;
       setSpacesBase(mergedDbSpaces);
-      setIsLoaded(true);
+      // Only mark loaded once either we already have spaces OR all initial Firestore sources have responded
+      // (prevents partners from flashing WelcomeEmptyState when `created_by_me` returns 0 before `member_of` arrives!)
+      if (mergedDbSpaces.length > 0 || pendingInitialSources.size === 0) {
+        setIsLoaded(true);
+      }
 
       if (userShellCacheKey && !isAdminUsersRoute) {
         try {
@@ -905,9 +911,11 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
 
     const attachQuerySource = (sourceKey: string, q: any) => {
       sourceMaps[sourceKey] = new Map();
+      pendingInitialSources.add(sourceKey);
       const unsub = onSnapshot(
         q,
         (snapshot: any) => {
+          pendingInitialSources.delete(sourceKey);
           const nextMap = new Map<string, Omit<Space, 'mediaItems'>>();
           snapshot.docs.forEach((d: any) => {
             const p = processSpaceDoc(d);
@@ -917,8 +925,9 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           emitMergedSpaces();
         },
         (error: any) => {
+          pendingInitialSources.delete(sourceKey);
           console.error(`[SpacesContext] Firestore query (${sourceKey}) error:`, error);
-          setIsLoaded(true);
+          if (pendingInitialSources.size === 0) setIsLoaded(true);
         }
       );
       unsubscribers.push(unsub);
@@ -953,28 +962,56 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
         );
       }
 
-      // Direct single-doc listeners for active invite URL (`/space/[id]`) & legacy `user.spaceKeys`
+      // Direct single-doc listeners for active invite URL (`/space/[id]`), cloud `user.spaceKeys`,
+      // AND local device `smartshare_keys` (crucial recovery fallback for partners whose `memberIds` or `spaceKeys` were not yet synced!)
       const directIds = new Set<string>();
       if (activeRouteSpaceId) directIds.add(activeRouteSpaceId);
       if (userSpaceKeyIdsCsv) {
         userSpaceKeyIdsCsv.split(',').filter(Boolean).forEach((sid) => directIds.add(sid));
       }
+      if (typeof window !== 'undefined') {
+        try {
+          const rawLocalKeys = window.localStorage.getItem('smartshare_keys');
+          if (rawLocalKeys) {
+            const parsedLocalKeys = JSON.parse(rawLocalKeys);
+            if (parsedLocalKeys && typeof parsedLocalKeys === 'object') {
+              Object.keys(parsedLocalKeys).forEach((sid) => {
+                if (sid && sid !== '__global_announcement__') directIds.add(sid);
+              });
+            }
+          }
+        } catch {}
+      }
       directIds.forEach((sid) => {
         const key = `direct_${sid}`;
         sourceMaps[key] = new Map();
+        pendingInitialSources.add(key);
         const unsub = onSnapshot(
           doc(db, 'spaces', sid),
           (snap) => {
+            pendingInitialSources.delete(key);
             const nextMap = new Map<string, Omit<Space, 'mediaItems'>>();
             const p = processSpaceDoc(snap);
             if (p) nextMap.set(p.id, p);
             sourceMaps[key] = nextMap;
             emitMergedSpaces();
           },
-          () => {}
+          () => {
+            pendingInitialSources.delete(key);
+            if (pendingInitialSources.size === 0) setIsLoaded(true);
+          }
         );
         unsubscribers.push(unsub);
       });
+
+      // Safety fallback: never spin forever if offline or a listener stalls
+      if (pendingInitialSources.size === 0) {
+        setIsLoaded(true);
+      } else {
+        initialLoadSafetyTimer = setTimeout(() => {
+          if (!isCancelled) setIsLoaded(true);
+        }, 4500);
+      }
     }
 
     const spacesBootWatchdog = setTimeout(() => {
@@ -983,6 +1020,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
 
     return () => {
       isCancelled = true;
+      if (initialLoadSafetyTimer) clearTimeout(initialLoadSafetyTimer);
       clearTimeout(spacesBootWatchdog);
       unsubscribers.forEach((u) => {
         try { u(); } catch {}

@@ -580,7 +580,10 @@ export default function Dashboard() {
           />
           <LinkedContractsHomeSection userId={user?.id} />
           {visibleSpaces.length === 0 ? (
-            <WelcomeEmptyState />
+            <WelcomeEmptyState
+              isLoggedOutOrGuest={!user?.id || Boolean((user as any)?.isAnonymous)}
+              onOpenAuth={() => setShowAuthModal(true)}
+            />
           ) : (
       <>
         {/* Tomorrow Stations Reminder Banner */}
