@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
   let title = 'MySpace — צפייה במסמך משותף';
   let description = 'צפייה מאובטחת במסמכים ותיקיות משותפות באפליקציית MySpace.';
-  const ogBannerUrl = `${SITE_URL}/api/og/share?token=${encodeURIComponent(token)}`;
+  const ogBannerUrl = `${SITE_URL}/api/og/share?token=${encodeURIComponent(token)}&v=2`;
 
   try {
     const snap = await adminDb.collection('shared_links').doc(token).get();

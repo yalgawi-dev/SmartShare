@@ -66,7 +66,6 @@ export async function GET(request: NextRequest) {
         const rawTitle = (data?.spaceTitle || data?.name || '').toString().trim();
         if (rawTitle) projectTitle = rawTitle;
 
-        // Resolve campaign label: ?c=<code> from subjectTags first, then default shareSubject
         const tags = data?.subjectTags && typeof data.subjectTags === 'object' ? data.subjectTags : {};
         if (campaignCode && typeof tags[campaignCode] === 'string' && tags[campaignCode].trim()) {
           subjectLabel = tags[campaignCode].trim();
@@ -90,17 +89,18 @@ export async function GET(request: NextRequest) {
     Promise.resolve(loadMySpaceLogoDataUri()),
   ]);
 
-  const titleLines = wrapSatoriRtlLines(projectTitle, 22, 2);
-  const subtitleVisual = toSatoriRtlLine('צפייה מאובטחת במסמכים, תוכניות ושרטוטים');
-  const badgeTopVisual = toSatoriRtlLine('שיתוף מסמכים מאובטח');
+  // Strict center 580px safe-zone wrapping so Facebook Mobile's 1:1 square crop (630x630)
+  // AND Facebook Desktop / WhatsApp 1.91:1 wide view BOTH show 100% of the content with ZERO clipping!
+  const titleLines = wrapSatoriRtlLines(projectTitle, 17, 2);
+  const subtitleVisual = toSatoriRtlLine('מסמכים, תוכניות ושרטוטים מאובטחים');
   const subjectVisual = subjectLabel ? toSatoriRtlLine(`תחום: ${subjectLabel}`) : '';
   const ctaVisual = toSatoriRtlLine('פתיחה מיידית • ללא הרשמה');
   const filesPillVisual =
     filesCount > 1
-      ? toSatoriRtlLine(`${filesCount} קבצים זמינים`)
+      ? toSatoriRtlLine(`${filesCount} קבצים זמינים לצפייה`)
       : filesCount === 1
-      ? toSatoriRtlLine('מסמך זמין לצפייה')
-      : '';
+      ? toSatoriRtlLine('מסמך זמין לצפייה מיידית')
+      : toSatoriRtlLine('שיתוף מאובטח');
 
   return new ImageResponse(
     (
@@ -109,24 +109,23 @@ export async function GET(request: NextRequest) {
           width: '1200px',
           height: '630px',
           display: 'flex',
-          flexDirection: 'row',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '56px 64px',
-          background: 'linear-gradient(135deg, #090f1f 0%, #132247 52%, #1d4ed8 100%)',
+          justifyContent: 'center',
+          background: 'linear-gradient(145deg, #070d1f 0%, #0f1e45 50%, #1d4ed8 100%)',
           fontFamily: 'Heebo',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        {/* Subtle decorative ambient glow orbs */}
+        {/* Ambient Apple-style radial lighting */}
         <div
           style={{
             position: 'absolute',
-            top: '-120px',
-            right: '-80px',
-            width: '440px',
-            height: '440px',
+            top: '-140px',
+            left: '50%',
+            marginLeft: '-320px',
+            width: '640px',
+            height: '420px',
             borderRadius: '999px',
             background: 'radial-gradient(circle, rgba(56,189,248,0.22) 0%, rgba(56,189,248,0) 70%)',
             display: 'flex',
@@ -135,104 +134,109 @@ export async function GET(request: NextRequest) {
         <div
           style={{
             position: 'absolute',
-            bottom: '-140px',
-            left: '-60px',
-            width: '420px',
+            bottom: '-180px',
+            left: '50%',
+            marginLeft: '-360px',
+            width: '720px',
             height: '420px',
             borderRadius: '999px',
-            background: 'radial-gradient(circle, rgba(99,102,241,0.28) 0%, rgba(99,102,241,0) 70%)',
+            background: 'radial-gradient(circle, rgba(99,102,241,0.26) 0%, rgba(99,102,241,0) 70%)',
             display: 'flex',
           }}
         />
 
-        {/* LEFT SIDE: MySpace Brand Showcase Card */}
+        {/* UNIVERSAL CENTER SAFE-ZONE CARD (566 x 558 — 100% visible inside both 630x630 Mobile Square & 1200x630 Wide!) */}
         <div
           style={{
+            width: '566px',
+            height: '558px',
+            borderRadius: '40px',
+            background: 'rgba(255, 255, 255, 0.08)',
+            border: '1.5px solid rgba(255, 255, 255, 0.22)',
+            boxShadow: '0 28px 70px rgba(0, 0, 0, 0.42)',
+            padding: '34px 36px',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'center',
-            width: '320px',
-            height: '440px',
-            borderRadius: '36px',
-            background: 'rgba(255, 255, 255, 0.09)',
-            border: '1.5px solid rgba(255, 255, 255, 0.22)',
-            boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
-            padding: '32px',
-            flexShrink: 0,
-          }}
-        >
-          <div
-            style={{
-              width: '210px',
-              height: '210px',
-              borderRadius: '44px',
-              background: '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 16px 40px rgba(15, 23, 42, 0.35)',
-              overflow: 'hidden',
-              marginBottom: '26px',
-            }}
-          >
-            {logoDataUri ? (
-              <img
-                src={logoDataUri}
-                width={196}
-                height={196}
-                style={{ objectFit: 'contain', borderRadius: '38px' }}
-              />
-            ) : (
-              <div style={{ fontSize: '64px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
-            )}
-          </div>
-
-          <div
-            style={{
-              fontSize: '36px',
-              fontWeight: 800,
-              color: '#ffffff',
-              letterSpacing: '-0.02em',
-              marginBottom: '6px',
-              display: 'flex',
-            }}
-          >
-            MySpace
-          </div>
-          <div
-            style={{
-              fontSize: '18px',
-              fontWeight: 500,
-              color: '#93c5fd',
-              display: 'flex',
-            }}
-          >
-            Smart Document Sharing
-          </div>
-        </div>
-
-        {/* RIGHT SIDE: RTL Project & Subject Details */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-end',
             justifyContent: 'space-between',
-            flex: 1,
-            height: '440px',
-            paddingLeft: '48px',
           }}
         >
-          {/* Top pills row */}
+          {/* TOP BRAND HEADER: MySpace Logo + Name */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: '14px',
+              justifyContent: 'center',
+              gap: '16px',
+            }}
+          >
+            <div
+              style={{
+                width: '76px',
+                height: '76px',
+                borderRadius: '22px',
+                background: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 10px 26px rgba(0, 0, 0, 0.28)',
+                overflow: 'hidden',
+              }}
+            >
+              {logoDataUri ? (
+                <img
+                  src={logoDataUri}
+                  width={70}
+                  height={70}
+                  style={{ objectFit: 'contain', borderRadius: '18px' }}
+                />
+              ) : (
+                <div style={{ fontSize: '28px', fontWeight: 800, color: '#1d4ed8' }}>MS</div>
+              )}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '34px',
+                  fontWeight: 800,
+                  color: '#ffffff',
+                  letterSpacing: '-0.02em',
+                  lineHeight: 1.05,
+                  display: 'flex',
+                }}
+              >
+                MySpace
+              </div>
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: 500,
+                  color: '#93c5fd',
+                  marginTop: '3px',
+                  display: 'flex',
+                }}
+              >
+                Smart Document Sharing
+              </div>
+            </div>
+          </div>
+
+          {/* CENTER HERO: Subject Pill + Project Title + Subtitle */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
               width: '100%',
+              gap: '12px',
             }}
           >
             {subjectVisual ? (
@@ -240,72 +244,47 @@ export async function GET(request: NextRequest) {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  padding: '10px 24px',
+                  gap: '10px',
+                  padding: '8px 22px',
                   borderRadius: '999px',
                   background: 'rgba(56, 189, 248, 0.22)',
                   border: '1.5px solid rgba(125, 211, 252, 0.55)',
                   color: '#e0f2fe',
-                  fontSize: '24px',
+                  fontSize: '23px',
                   fontWeight: 800,
+                  whiteSpace: 'nowrap',
                 }}
               >
-                {subjectVisual}
+                <span>{subjectVisual}</span>
+                <div
+                  style={{
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '999px',
+                    background: '#22c55e',
+                    display: 'flex',
+                  }}
+                />
               </div>
             ) : null}
 
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                padding: '10px 22px',
-                borderRadius: '999px',
-                background: 'rgba(255, 255, 255, 0.12)',
-                border: '1px solid rgba(255, 255, 255, 0.22)',
-                color: '#f8fafc',
-                fontSize: '21px',
-                fontWeight: 500,
-              }}
-            >
-              <span>{badgeTopVisual}</span>
-              <div
-                style={{
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '999px',
-                  background: '#22c55e',
-                  display: 'flex',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Main Hero Title + Subtitle */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'flex-end',
-              width: '100%',
-              gap: '12px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
                 flexDirection: 'column',
-                alignItems: 'flex-end',
-                gap: '4px',
+                alignItems: 'center',
+                gap: '2px',
               }}
             >
               {titleLines.map((line, idx) => (
                 <div
                   key={idx}
                   style={{
-                    fontSize: '60px',
+                    fontSize: titleLines.length > 1 ? '46px' : '54px',
                     fontWeight: 800,
                     color: '#ffffff',
                     lineHeight: 1.15,
+                    textAlign: 'center',
                     display: 'flex',
                   }}
                 >
@@ -316,10 +295,11 @@ export async function GET(request: NextRequest) {
 
             <div
               style={{
-                fontSize: '28px',
+                fontSize: '23px',
                 fontWeight: 500,
                 color: '#cbd5e1',
-                marginTop: '6px',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
                 display: 'flex',
               }}
             >
@@ -327,51 +307,44 @@ export async function GET(request: NextRequest) {
             </div>
           </div>
 
-          {/* Bottom CTA & File Count Bar */}
+          {/* BOTTOM FOOTER: CTA Button + File Count */}
           <div
             style={{
               display: 'flex',
-              flexDirection: 'row',
+              flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: '14px',
+              gap: '12px',
               width: '100%',
             }}
           >
-            {filesPillVisual ? (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '14px 24px',
-                  borderRadius: '18px',
-                  background: 'rgba(15, 23, 42, 0.55)',
-                  border: '1px solid rgba(148, 163, 184, 0.35)',
-                  color: '#e2e8f0',
-                  fontSize: '22px',
-                  fontWeight: 500,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {filesPillVisual}
-              </div>
-            ) : null}
-
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                padding: '14px 28px',
-                borderRadius: '18px',
+                justifyContent: 'center',
+                padding: '14px 34px',
+                borderRadius: '20px',
                 background: '#ffffff',
                 color: '#0f172a',
                 fontSize: '23px',
                 fontWeight: 800,
                 whiteSpace: 'nowrap',
-                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.25)',
+                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.28)',
               }}
             >
               {ctaVisual}
+            </div>
+
+            <div
+              style={{
+                fontSize: '19px',
+                fontWeight: 500,
+                color: '#93c5fd',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+              }}
+            >
+              {filesPillVisual}
             </div>
           </div>
         </div>
