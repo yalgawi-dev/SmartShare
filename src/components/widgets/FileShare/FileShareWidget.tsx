@@ -8,7 +8,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { useChat } from '@/app/context/ChatContext';
 import { compressImage, analyzePdfStructure, isTrueOriginalPdf, convertPdfToOptimizedImage, generatePdfFirstPageThumbnail, extractPdfPages, dataUrlBytes } from '@/utils/imageOptimizer';
-import { FileShareItem, formatFileSize, ShareLinkConfig, revokePublicShare, FolderPartnerPermission, sanitizeFirestoreData, syncPublicFolderShares, getReachableFileShareItems } from '@/utils/fileShareUtils';
+import { FileShareItem, formatFileSize, ShareLinkConfig, revokePublicShare, FolderPartnerPermission, sanitizeFirestoreData, syncPublicFolderShares, getReachableFileShareItems, isIncomingSubmissionFolder } from '@/utils/fileShareUtils';
 import { FileShareItemCard } from './FileShareItemCard';
 import { IncomingSenderCardBanner } from './IncomingSenderCardBanner';
 import { CreateShareLinkModal } from './CreateShareLinkModal';
@@ -161,11 +161,12 @@ export function FileShareWidget({
   // Active items (not deleted)
   const activeItems = useMemo(() => {
     return getReachableFileShareItems(allItems, {
+      spaceId: space?.id,
       documents: space?.documents,
       documentFolders: space?.documentFolders,
       shelves: space?.shelves,
     });
-  }, [allItems, space?.documents, space?.documentFolders, space?.shelves]);
+  }, [allItems, space?.id, space?.documents, space?.documentFolders, space?.shelves]);
 
   // Deleted items in recycle bin (deleted within 12 hours)
   const deletedItems = useMemo(() => {
@@ -402,14 +403,6 @@ export function FileShareWidget({
       return true;
     });
   }, [allItems, currentFolderId, spaceRole, currentUserId, partnerToken, space.creatorId, isManaged, partnerHasExplicitWhitelist, searchQuery]);
-
-  // Helper to cleanly separate external guest/contractor submissions & quotes from the owner's own folders!
-  const isIncomingSubmissionFolder = (item: FileShareItem): boolean =>
-    item.type === 'folder' &&
-    (item.id.startsWith('sub_folder_') ||
-      item.id.startsWith('folder_sub_') ||
-      (item.name || '').startsWith('📥 ') ||
-      (item.createdBy || '').startsWith('guest_'));
 
   const isInsideIncomingContext =
     (!currentFolderId && activeWallTab === 'incoming_submissions') ||

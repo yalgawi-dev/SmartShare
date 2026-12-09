@@ -29,7 +29,7 @@ import { recordSpaceVisit } from '../../../utils/spaceSorting';
 import { getSpaceUnreadSummary } from '../../../utils/chatUnreadUtils';
 import { useTelemetryTracker } from '../../../hooks/useTelemetryTracker';
 import { useAssistant } from '../../../components/common/AssistantEngine/AssistantContext';
-import { getReachableFileShareItems } from '@/utils/fileShareUtils';
+import { getSharingWallCounts } from '@/utils/fileShareUtils';
 
 import TopGuestsWidget from '../../../components/widgets/TopGuestsWidget';
 import WelcomeGate from '../../../components/widgets/Partners/WelcomeGate';
@@ -1351,24 +1351,48 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
                   <span>📤</span>
                   <span>קיר שיתוף</span>
                   {(() => {
-                    const wallCount = getReachableFileShareItems(space.fileShareItems, {
+                    const { myFilesCount, incomingSubmissionsCount } = getSharingWallCounts(space.fileShareItems, {
+                      spaceId: space.id,
                       documents: space.documents,
                       documentFolders: space.documentFolders,
                       shelves: space.shelves,
-                    }).length;
-                    if (wallCount <= 0) return null;
+                    });
+                    if (myFilesCount <= 0 && incomingSubmissionsCount <= 0) return null;
                     return (
-                      <span style={{
-                        background: '#eff6ff',
-                        color: '#2563eb',
-                        border: '1px solid #bfdbfe',
-                        padding: '0 5px',
-                        borderRadius: '6px',
-                        fontSize: '0.68rem',
-                        fontWeight: 800
-                      }}>
-                        {wallCount}
-                      </span>
+                      <>
+                        {myFilesCount > 0 && (
+                          <span
+                            title={`${myFilesCount} קבצים בקיר השיתוף`}
+                            style={{
+                              background: '#eff6ff',
+                              color: '#2563eb',
+                              border: '1px solid #bfdbfe',
+                              padding: '0 5px',
+                              borderRadius: '6px',
+                              fontSize: '0.68rem',
+                              fontWeight: 800
+                            }}
+                          >
+                            {myFilesCount}
+                          </span>
+                        )}
+                        {incomingSubmissionsCount > 0 && (
+                          <span
+                            title={`${incomingSubmissionsCount} הצעות והגשות שהתקבלו`}
+                            style={{
+                              background: '#fef2f2',
+                              color: '#dc2626',
+                              border: '1px solid #fecaca',
+                              padding: '0 5px',
+                              borderRadius: '6px',
+                              fontSize: '0.66rem',
+                              fontWeight: 800
+                            }}
+                          >
+                            📥 {incomingSubmissionsCount}
+                          </span>
+                        )}
+                      </>
                     );
                   })()}
                 </button>

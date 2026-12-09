@@ -104,15 +104,56 @@ export function sanitizeFirestoreData<T = any>(data: T): T {
 }
 
 /**
+ * Identifies synthetic root-wall metadata records (`__root_wall__`, `wall_<spaceId>`)
+ * that store root-wall share configuration in `space.fileShareItems`.
+ * IMPORTANT: Never matches real user files/folders whose IDs start with
+ * `wall_doc_`, `wall_fld_`, `wall_shelf_`, or `wall_inv_`!
+ */
+export function isSyntheticRootWallItem(
+  item: FileShareItem | undefined | null,
+  spaceId?: string
+): boolean {
+  if (!item || typeof item.id !== 'string') return false;
+  if (item.id === '__root_wall__') return true;
+  if (spaceId && item.id === `wall_${spaceId}`) return true;
+  if (
+    item.type === 'folder' &&
+    item.id.startsWith('wall_') &&
+    !item.id.startsWith('wall_doc_') &&
+    !item.id.startsWith('wall_fld_') &&
+    !item.id.startsWith('wall_shelf_') &&
+    !item.id.startsWith('wall_inv_')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Single Source of Truth: identifies external guest/contractor submission folders
+ * (`הצעות והגשות`) so they are cleanly separated from the owner's own wall files (`הקבצים שלי`).
+ */
+export function isIncomingSubmissionFolder(item: FileShareItem | undefined | null): boolean {
+  if (!item || item.type !== 'folder') return false;
+  return (
+    item.id.startsWith('sub_folder_') ||
+    item.id.startsWith('folder_sub_') ||
+    (item.name || '').startsWith('📥 ') ||
+    (item.createdBy || '').startsWith('guest_')
+  );
+}
+
+/**
  * Single Source of Truth (Rule 2 & 4 DRY) for active, truly reachable Sharing Wall items.
  * Guarantees 100% sync between the "📤 קיר שיתוף (N)" badge and what is actually visible on the wall by excluding:
- * 1. Soft-deleted items (`deletedAt`)
+ * 1. Soft-deleted items (`deletedAt`) and synthetic root-wall metadata (`__root_wall__`, `wall_<spaceId>`)
  * 2. Orphaned items whose parent folder was deleted or purged
  * 3. Vault-linked shortcuts whose original Vault doc/folder/shelf was deleted
  */
 export function getReachableFileShareItems(
   rawItems: FileShareItem[] | undefined | null,
   vaultContext?: {
+    spaceId?: string;
     documents?: Array<{ id: string; deletedAt?: any }>;
     documentFolders?: Array<{ id: string; deletedAt?: any }>;
     shelves?: Array<{ id: string; deletedAt?: any }>;
@@ -120,10 +161,9 @@ export function getReachableFileShareItems(
 ): FileShareItem[] {
   if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
 
-  // Exclude soft-deleted items AND synthetic root-wall metadata records (`__root_wall__`, `wall_<spaceId>`)
-  // so the Sharing Wall badge ALWAYS matches the exact visible items inside the wall!
+  // Exclude soft-deleted items AND synthetic root-wall metadata records ONLY (never real wall_doc_* files!)
   const nonDeleted = rawItems.filter(
-    (i) => i && !i.deletedAt && i.id !== '__root_wall__' && !String(i.id || '').startsWith('wall_')
+    (i) => i && !i.deletedAt && !isSyntheticRootWallItem(i, vaultContext?.spaceId)
   );
   const activeFolderMap = new Map<string, FileShareItem>();
   nonDeleted.forEach((i) => {
@@ -165,6 +205,60 @@ export function getReachableFileShareItems(
     }
     return true;
   });
+}
+
+/**
+ * Single Source of Truth (DRY) for Sharing Wall badge counters.
+ * Cleanly separates the owner's own wall files (`הקבצים שלי`) from external guest/contractor
+ * submissions (`הצעות והגשות`), and never inflates counts with folder containers or synthetic metadata.
+ */
+export function getSharingWallCounts(
+  rawItems: FileShareItem[] | undefined | null,
+  vaultContext?: {
+    spaceId?: string;
+    documents?: Array<{ id: string; deletedAt?: any }>;
+    documentFolders?: Array<{ id: string; deletedAt?: any }>;
+    shelves?: Array<{ id: string; deletedAt?: any }>;
+  }
+): { myFilesCount: number; incomingSubmissionsCount: number } {
+  const reachable = getReachableFileShareItems(rawItems, vaultContext);
+  if (reachable.length === 0) {
+    return { myFilesCount: 0, incomingSubmissionsCount: 0 };
+  }
+
+  const folderMap = new Map<string, FileShareItem>();
+  reachable.forEach((i) => {
+    if (i.type === 'folder') folderMap.set(i.id, i);
+  });
+
+  const isInsideIncomingTree = (item: FileShareItem): boolean => {
+    if (isIncomingSubmissionFolder(item)) return true;
+    let currParentId = item.parentId;
+    const visited = new Set<string>([item.id]);
+    while (currParentId) {
+      if (visited.has(currParentId)) return false;
+      visited.add(currParentId);
+      const parent = folderMap.get(currParentId);
+      if (!parent) return false;
+      if (isIncomingSubmissionFolder(parent)) return true;
+      currParentId = parent.parentId;
+    }
+    return false;
+  };
+
+  let myFilesCount = 0;
+  let incomingSubmissionsCount = 0;
+
+  for (const item of reachable) {
+    if (item.type !== 'file') continue;
+    if (isInsideIncomingTree(item)) {
+      incomingSubmissionsCount += 1;
+    } else {
+      myFilesCount += 1;
+    }
+  }
+
+  return { myFilesCount, incomingSubmissionsCount };
 }
 
 export interface BusinessCardShareData {
