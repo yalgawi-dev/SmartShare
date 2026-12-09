@@ -620,9 +620,9 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   </span>
                 </div>
 
-                {/* Single Clean Action Row (zero crowding! Hide partner shares button when 0 partners) */}
+                {/* Single Clean Action Row (zero crowding! Always visible in Rental spaces so landlord knows where per-property shares live) */}
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
-                  {spaceShareMembers.length >= 2 && (
+                  {(spaceShareMembers.length >= 2 || space?.templateId === 'rental') && (
                     <button
                       type="button"
                       onClick={() => setShowSharesPanel((v) => !v)}
@@ -637,7 +637,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                         cursor: 'pointer',
                       }}
                     >
-                      ⚖️ {ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? 'אחוזי כרטיסייה ✓' : 'אחוזי שותפים'}
+                      ⚖️ {ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? 'אחוזי נכס ✓' : 'אחוזי שותפים'}
                     </button>
                   )}
                   <button

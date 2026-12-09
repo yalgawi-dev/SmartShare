@@ -488,9 +488,18 @@ export function PartnersDirectoryWidget({ space }: { space: any }) {
                       {isMe && <span style={{ fontSize: '0.72rem', background: 'var(--primary)', color: 'white', padding: '0.1rem 0.45rem', borderRadius: '10px', fontWeight: 'bold', flexShrink: 0 }}>אני</span>}
                       {(m.role === 'creator' || m.role === 'admin') && <span style={{ fontSize: '0.72rem', background: '#f59e0b', color: 'white', padding: '0.1rem 0.45rem', borderRadius: '10px', fontWeight: 'bold', flexShrink: 0 }}>מנהל</span>}
                       {m.sharePercentage !== undefined && !isSharedOnly && (
-                        <span style={{ fontSize: '0.75rem', color: '#4338ca', background: '#e0e7ff', padding: '0.1rem 0.5rem', borderRadius: '8px', fontWeight: 800, border: '1px solid #c7d2fe', flexShrink: 0 }}>
-                          {m.sharePercentage}%
-                        </span>
+                        space?.templateId === 'rental' ? (
+                          <span
+                            title="במרחב שכירות אחוזי הבעלות נקבעים לכל נכס בנפרד בתוך כרטיסיית הנכס"
+                            style={{ fontSize: '0.72rem', color: '#0f766e', background: '#f0fdfa', padding: '0.1rem 0.5rem', borderRadius: '8px', fontWeight: 800, border: '1px solid #99f6e4', flexShrink: 0 }}
+                          >
+                            🏘️ לפי נכס
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.75rem', color: '#4338ca', background: '#e0e7ff', padding: '0.1rem 0.5rem', borderRadius: '8px', fontWeight: 800, border: '1px solid #c7d2fe', flexShrink: 0 }}>
+                            {m.sharePercentage}%
+                          </span>
+                        )
                       )}
                     </div>
 

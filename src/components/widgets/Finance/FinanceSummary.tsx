@@ -855,18 +855,31 @@ export function FinanceSummary({
                         </div>
                       </td>
                       {!isSharedOnly && (() => {
+                        const isRentalPortfolio = space?.templateId === 'rental';
+                        const hasActivity = totalIncomes > 0 || totalExpenses > 0;
                         // In regular Partner Settlements (no custom card splits), ALWAYS keep exact original b.p untouched!
-                        const showWeighted = hasCustomCardSplits && (totalIncomes > 0 || totalExpenses > 0);
+                        const showWeighted = (hasCustomCardSplits || isRentalPortfolio) && hasActivity;
+                        if (isRentalPortfolio && !hasActivity) {
+                          return (
+                            <td style={{ padding: '0.45rem 0.3rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                              <span style={{ fontSize: '0.68rem', color: '#0f766e', background: '#f0fdfa', padding: '2px 6px', borderRadius: '6px', fontWeight: 800 }}>
+                                לפי נכס
+                              </span>
+                            </td>
+                          );
+                        }
                         const effectivePct = showWeighted
                           ? totalIncomes > 0
                             ? (Number(b.incomeExpected || 0) / totalIncomes) * 100
                             : (Number(b.expected || 0) / totalExpenses) * 100
                           : b.p;
                         return (
-                          <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <td style={{ padding: '0.45rem 0.3rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
                             <div>{effectivePct.toFixed(1)}%</div>
                             {showWeighted && (
-                              <div style={{ fontSize: '0.6rem', color: '#4f46e5', fontWeight: 800 }}>משוקלל</div>
+                              <div style={{ fontSize: '0.6rem', color: '#0f766e', fontWeight: 800 }}>
+                                {isRentalPortfolio ? 'לפי נכסים' : 'משוקלל'}
+                              </div>
                             )}
                           </td>
                         );
