@@ -574,17 +574,20 @@ export default function PublicSharePage({ params }: SharePageProps) {
 
   // Anonymous Guest Identification Gate (General link, not yet authorized on Share Wall)
   if (needsGuestIdentity && shareData) {
-    const urlSubject =
-      typeof window !== 'undefined'
-        ? (new URLSearchParams(window.location.search).get('subject') || '').trim()
+    const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const campaignCode = (sp?.get('c') || '').trim();
+    const campaignSubject =
+      campaignCode && shareData.subjectTags && typeof shareData.subjectTags === 'object'
+        ? String(shareData.subjectTags[campaignCode] || '').trim()
         : '';
+    const urlSubject = (sp?.get('subject') || '').trim();
     return (
       <GuestIdentityGateCard
         spaceTitle={shareData.spaceTitle}
         spaceLogoUrl={shareData.spaceLogoUrl}
         itemName={shareData.name}
         itemType={shareData.itemType}
-        initialProfession={urlSubject || shareData.shareSubject || ''}
+        initialProfession={campaignSubject || urlSubject || shareData.shareSubject || ''}
         onSubmit={async ({ name, phone, profession, acceptedTermsAt }) => {
           const reg = await registerAnonymousGuestVisit(token, { name, phone, profession, acceptedTermsAt });
           const recId = reg?.recipientId || null;

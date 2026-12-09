@@ -13,6 +13,7 @@ import {
   RecipientRole,
   createOrUpdatePublicShare,
   recoverCanonicalRecipientsForItem,
+  resolveOrAssignSubjectCode,
   revokePublicShare,
   generateShareToken,
   sanitizeFirestoreData,
@@ -81,6 +82,7 @@ export function CreateShareLinkModal({
   const [allowUploads, setAllowUploads] = useState(true);
   const [includeSubtree, setIncludeSubtree] = useState(false);
   const [shareSubject, setShareSubject] = useState('');
+  const [subjectTags, setSubjectTags] = useState<Record<string, string>>({});
   const lastPersistedSigRef = React.useRef<string>('');
   const pendingPersistRef = React.useRef<Promise<boolean> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -193,6 +195,7 @@ export function CreateShareLinkModal({
         setAllowUploads(link.allowUploads !== false);
         setIncludeSubtree(Boolean(link.includeSubtree));
         setShareSubject(link.shareSubject || '');
+        setSubjectTags(link.subjectTags && typeof link.subjectTags === 'object' ? { ...link.subjectTags } : {});
         const initialLocal = Array.isArray(link.recipients) ? link.recipients : [];
         setRecipients(initialLocal);
 
@@ -241,6 +244,7 @@ export function CreateShareLinkModal({
         setAllowUploads(true);
         setIncludeSubtree(false);
         setShareSubject('');
+        setSubjectTags({});
         setRecipients([]);
       }
       setCopied(false);
@@ -286,8 +290,15 @@ export function CreateShareLinkModal({
   if (!isOpen || !item) return null;
 
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://smart-share-tvwn-delta.vercel.app';
-  // Always keep shareUrl clean & short (shareSubject is persisted directly on Firestore `shared_links/{token}` — zero ugly `%D7%...` Hebrew URL encoding!)
-  const shareUrl = token ? `${currentOrigin}/share/${token}` : '';
+  // Clean short campaign code (`?c=1`, `?c=2`, ...) mapped to `subjectTags` in Firestore:
+  // ZERO ugly `%D7%...` Hebrew encoding AND unlimited concurrent professions on the same wall without overwrites!
+  const resolvedCampaign = React.useMemo(
+    () => resolveOrAssignSubjectCode(shareSubject, subjectTags),
+    [shareSubject, subjectTags]
+  );
+  const shareUrl = token
+    ? `${currentOrigin}/share/${token}${resolvedCampaign.code ? `?c=${resolvedCampaign.code}` : ''}`
+    : '';
 
   const calculateExpiryTimestamp = (opt: string): number | null => {
     const now = Date.now();
@@ -366,6 +377,11 @@ export function CreateShareLinkModal({
         return true;
       }
 
+      const mergedSubjectTags = resolvedCampaign.nextTags;
+      if (Object.keys(mergedSubjectTags).length !== Object.keys(subjectTags).length) {
+        setSubjectTags(mergedSubjectTags);
+      }
+
       const newConfig: ShareLinkConfig = {
         enabled: true,
         token: tokenToUse,
@@ -377,6 +393,7 @@ export function CreateShareLinkModal({
         allowUploads,
         includeSubtree: activeSubtree,
         ...(shareSubject.trim() ? { shareSubject: shareSubject.trim() } : {}),
+        ...(Object.keys(mergedSubjectTags).length > 0 ? { subjectTags: mergedSubjectTags } : {}),
         viewCount: item.shareLink?.viewCount || 0,
         totalDurationSeconds: item.shareLink?.totalDurationSeconds || 0,
         lastViewedAt: item.shareLink?.lastViewedAt || null,

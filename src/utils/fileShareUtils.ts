@@ -35,6 +35,8 @@ export interface ShareLinkConfig {
   allowUploads?: boolean;  // if true: recipient can upload submissions / quotes
   includeSubtree?: boolean; // if true: exposes all descendant subfolders and files under this folder
   shareSubject?: string; // optional topic/role tag (e.g. "קבלן שלד", "חשמלאי")
+  /** Persistent short campaign codes (`"1" -> "חשמלאי"`, `"2" -> "אינסטלטור"`) for clean `?c=1` URLs */
+  subjectTags?: Record<string, string>;
   viewCount?: number;
   totalDurationSeconds?: number;
   lastViewedAt?: number | null;
@@ -202,6 +204,7 @@ export interface PublicSharedData {
   allowUploads?: boolean;
   includeSubtree?: boolean;
   shareSubject?: string;
+  subjectTags?: Record<string, string>;
   viewCount: number;
   totalDurationSeconds?: number;
   lastViewedAt: number | null;
@@ -248,6 +251,35 @@ export function generateShareToken(): string {
  * Creates or updates a public share record in the global 'shared_links' Firestore collection.
  * This allows external guests to access the file/folder via /share/[token] without needing access to the space itself.
  */
+/**
+ * DRY helper: resolves an existing short numeric campaign code (`"1"`, `"2"`, ...) for a Hebrew subject
+ * or assigns the next available numeric code without ever overwriting previous campaigns.
+ */
+export function resolveOrAssignSubjectCode(
+  rawSubject: string,
+  existingTags?: Record<string, string>
+): { code: string; nextTags: Record<string, string> } {
+  const clean = (rawSubject || '').trim();
+  const baseTags: Record<string, string> = existingTags && typeof existingTags === 'object' ? { ...existingTags } : {};
+  if (!clean) {
+    return { code: '', nextTags: baseTags };
+  }
+  const normalized = clean.toLowerCase();
+  for (const [k, v] of Object.entries(baseTags)) {
+    if (String(v || '').trim().toLowerCase() === normalized) {
+      return { code: k, nextTags: baseTags };
+    }
+  }
+  let maxNum = 0;
+  Object.keys(baseTags).forEach((k) => {
+    const n = Number(k);
+    if (Number.isInteger(n) && n > maxNum) maxNum = n;
+  });
+  const nextCode = String(maxNum + 1);
+  baseTags[nextCode] = clean;
+  return { code: nextCode, nextTags: baseTags };
+}
+
 export async function createOrUpdatePublicShare(
   spaceId: string,
   spaceTitle: string,
@@ -317,6 +349,7 @@ export async function createOrUpdatePublicShare(
     allowUploads: config.allowUploads !== false,
     includeSubtree: Boolean(config.includeSubtree),
     ...(config.shareSubject ? { shareSubject: config.shareSubject } : {}),
+    ...(config.subjectTags && Object.keys(config.subjectTags).length > 0 ? { subjectTags: config.subjectTags } : {}),
     viewCount: config.viewCount || 0,
     lastViewedAt: config.lastViewedAt || null,
     createdAt: config.createdAt || now,
