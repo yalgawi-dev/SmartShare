@@ -37,6 +37,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
 }) => {
   const { user } = useAuth();
   const [ledgers, setLedgers] = useState<ContractLedger[]>([]);
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -58,6 +59,19 @@ export const RentalHub: React.FC<RentalHubProps> = ({
     return visible.filter((l) => isLedgerActive(l));
   }, [ledgers, user?.id, isCreatorMe]);
 
+  // Multi-select property filter: empty array = ALL properties; otherwise ONLY selected properties
+  const filteredLedgers = useMemo(() => {
+    if (selectedPropertyIds.length === 0) return activeLedgers;
+    const picked = activeLedgers.filter((l) => selectedPropertyIds.includes(l.id));
+    return picked.length > 0 ? picked : activeLedgers;
+  }, [activeLedgers, selectedPropertyIds]);
+
+  const togglePropertyFilter = (id: string) => {
+    setSelectedPropertyIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
   const summary = useMemo(() => {
     let totalContract = 0;
     let totalPaid = 0;
@@ -66,7 +80,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
     const expiringSoon: { ledger: ContractLedger; daysLeft: number }[] = [];
     const todayMs = new Date().setHours(0, 0, 0, 0);
 
-    activeLedgers.forEach((l) => {
+    filteredLedgers.forEach((l) => {
       const t = computeLedgerTotals(l);
       totalContract += t.totalContract;
       totalPaid += t.totalPaid;
@@ -94,7 +108,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
       connectedTenants,
       expiringSoon,
     };
-  }, [activeLedgers]);
+  }, [filteredLedgers]);
 
   const feats: string[] = Array.isArray(space?.features) ? space.features : [];
   const hasFinance = feats.includes('finance');
@@ -347,7 +361,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
       </div>
 
       {/* Exact Fixed Header Spacer so content starts cleanly below the frozen header */}
-      <div style={{ height: 'calc(114px + env(safe-area-inset-top, 0px))', flexShrink: 0 }} />
+      <div style={{ height: 'calc(96px + env(safe-area-inset-top, 0px))', flexShrink: 0 }} />
 
       {toast && (
         <div
@@ -368,6 +382,65 @@ export const RentalHub: React.FC<RentalHubProps> = ({
       {/* Rental Home Bento Dashboard */}
       {isHomeTab && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingBottom: '5.5rem' }}>
+          {/* Multi-Select Property Filter Chips (visible whenever there are 2+ properties) */}
+          {activeLedgers.length > 1 && (
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.4rem',
+                overflowX: 'auto',
+                paddingBottom: '2px',
+                scrollbarWidth: 'none',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedPropertyIds([])}
+                style={{
+                  padding: '0.42rem 0.78rem',
+                  borderRadius: '999px',
+                  border: selectedPropertyIds.length === 0 ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
+                  background: selectedPropertyIds.length === 0 ? '#0f766e' : '#ffffff',
+                  color: selectedPropertyIds.length === 0 ? '#ffffff' : '#334155',
+                  fontSize: '0.76rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  boxShadow: selectedPropertyIds.length === 0 ? '0 4px 10px rgba(15, 118, 110, 0.25)' : 'none',
+                }}
+              >
+                🏘️ כל הנכסים ({activeLedgers.length})
+              </button>
+              {activeLedgers.map((l) => {
+                const isSelected = selectedPropertyIds.includes(l.id);
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => togglePropertyFilter(l.id)}
+                    style={{
+                      padding: '0.42rem 0.78rem',
+                      borderRadius: '999px',
+                      border: isSelected ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                      background: isSelected ? 'linear-gradient(135deg, #0f766e, #0284c7)' : '#ffffff',
+                      color: isSelected ? '#ffffff' : '#334155',
+                      fontSize: '0.76rem',
+                      fontWeight: isSelected ? 900 : 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      boxShadow: isSelected ? '0 4px 10px rgba(2, 132, 199, 0.25)' : 'none',
+                    }}
+                  >
+                    {isSelected ? '✓ ' : '🏠 '}
+                    {l.title}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Hero Financial Summary Card */}
           <div
             style={{
@@ -384,7 +457,13 @@ export const RentalHub: React.FC<RentalHubProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
               <div>
                 <div style={{ fontSize: '0.74rem', color: '#99f6e4', fontWeight: 800 }}>
-                  {isLandlord ? 'סיכום תיק נכסים ושכירות' : 'סיכום חוזה ותשלומי שכירות'}
+                  {selectedPropertyIds.length === 1
+                    ? `סיכום נכס: ${filteredLedgers[0]?.title || ''}`
+                    : selectedPropertyIds.length > 1
+                      ? `סיכום ${filteredLedgers.length} נכסים נבחרים`
+                      : isLandlord
+                        ? 'סיכום תיק נכסים ושכירות'
+                        : 'סיכום חוזה ותשלומי שכירות'}
                 </div>
                 <div style={{ fontSize: '1.45rem', fontWeight: 900, marginTop: '2px' }}>
                   {summary.totalPaid.toLocaleString('he-IL')} ₪
@@ -416,13 +495,17 @@ export const RentalHub: React.FC<RentalHubProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.5rem' }}>
               <div style={{ background: 'rgba(255,255,255,0.08)', borderRadius: '12px', padding: '0.55rem' }}>
                 <div style={{ fontSize: '0.67rem', color: '#cbd5e1', fontWeight: 700 }}>
-                  {isLandlord ? 'נכסים פעילים' : 'חוזים פעילים'}
+                  {selectedPropertyIds.length > 0
+                    ? 'נכסים בסינון'
+                    : isLandlord
+                      ? 'נכסים פעילים'
+                      : 'חוזים פעילים'}
                 </div>
-                <div style={{ fontSize: '1rem', fontWeight: 900 }}>{activeLedgers.length}</div>
+                <div style={{ fontSize: '0.96rem', fontWeight: 900, whiteSpace: 'nowrap' }}>{filteredLedgers.length}</div>
               </div>
               <div style={{ background: 'rgba(255,255,255,0.08)', borderRadius: '12px', padding: '0.55rem' }}>
                 <div style={{ fontSize: '0.67rem', color: '#cbd5e1', fontWeight: 700 }}>יתרה פתוחה</div>
-                <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fcd34d' }}>
+                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#fcd34d', whiteSpace: 'nowrap' }}>
                   {summary.remaining.toLocaleString('he-IL')} ₪
                 </div>
               </div>
@@ -430,8 +513,8 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                 <div style={{ fontSize: '0.67rem', color: '#cbd5e1', fontWeight: 700 }}>
                   {isLandlord ? 'שוכרים מחוברים' : 'ביצוע חוזה'}
                 </div>
-                <div style={{ fontSize: '1rem', fontWeight: 900, color: '#6ee7b7' }}>
-                  {isLandlord ? `${summary.connectedTenants}/${activeLedgers.length}` : `${summary.paidPercent}%`}
+                <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#6ee7b7', whiteSpace: 'nowrap' }}>
+                  {isLandlord ? `${summary.connectedTenants}/${filteredLedgers.length}` : `${summary.paidPercent}%`}
                 </div>
               </div>
             </div>
@@ -451,7 +534,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
           <DueRentApprovalsCard
             space={space}
             currentUser={user}
-            activeLedgers={activeLedgers}
+            activeLedgers={filteredLedgers}
             isLandlord={isLandlord}
             onApprovedToast={showToast}
           />
@@ -642,7 +725,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                {activeLedgers.map((l) => {
+                {filteredLedgers.map((l) => {
                   const t = computeLedgerTotals(l);
                   return (
                     <div
