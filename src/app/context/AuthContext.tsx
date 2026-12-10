@@ -7,7 +7,7 @@ import { setupForegroundFCM, requestNotificationPermission } from '@/utils/notif
 import { signInWithPhoneNumber,  GoogleAuthProvider  } from 'firebase/auth';
 import { signInWithRedirect, linkWithRedirect, getRedirectResult, onAuthStateChanged, signInWithPopup, linkWithPopup, FacebookAuthProvider, OAuthProvider, signOut, signInWithCredential, signInWithCustomToken, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, EmailAuthProvider, updateProfile as updateFirebaseProfile, linkWithCredential, deleteUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, collection, getDocs, deleteDoc, onSnapshot } from 'firebase/firestore';
-import { shouldSyncTelemetry, prepareSyncPayload, UserTelemetryPayload } from '@/utils/telemetryTracker';
+import { flushTelemetryDeltaToFirestore, UserTelemetryPayload } from '@/utils/telemetryTracker';
 
 export interface UserContact {
   id: string;
@@ -507,14 +507,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               lastActiveAt: new Date().toISOString(),
               lastActiveMode: isPwa ? 'app' : 'browser'
             };
-            if (shouldSyncTelemetry()) {
-              presenceUpdates.telemetry = prepareSyncPayload();
-            }
             if (isPwa) {
               presenceUpdates.pwaInstalled = true;
               presenceUpdates.pwaLastSeenAt = new Date().toISOString();
             }
             updateDoc(doc(db, 'users', canonicalUserId), presenceUpdates).catch(() => {});
+            // Safe additive delta sync (NEVER overwrites cloud telemetry with another device's smaller localStorage!)
+            flushTelemetryDeltaToFirestore(canonicalUserId).catch(() => {});
           } catch(e) {}
         } else {
           authSettled = true;
