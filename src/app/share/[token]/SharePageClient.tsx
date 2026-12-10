@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { doc, getDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
-import { getPublicShare, recordPublicShareView, recordShareHeartbeat, registerAnonymousGuestVisit, isShareExpired, PublicSharedData, formatFileSize, uploadRecipientSubmission, resolveCleanCampaignSubject } from '@/utils/fileShareUtils';
+import { getPublicShare, recordPublicShareView, recordShareHeartbeat, registerAnonymousGuestVisit, isShareExpired, PublicSharedData, formatFileSize, uploadRecipientSubmission, resolveCleanCampaignSubject, detectAnonymousShareChannel } from '@/utils/fileShareUtils';
 import { GuestIdentityGateCard } from '@/components/share/GuestIdentityGateCard';
 import { setActiveGuestShareSession } from '@/utils/guestSessionContext';
 import { saveSharedLink } from '@/utils/savedSharedLinksUtils';
@@ -258,12 +258,48 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
 
       if (!enrichedData.requirePin || !enrichedData.pin) {
         setIsUnlocked(true);
+        const spNow = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const activeCamp = (initialCampaignCode || spNow?.get('c') || '').trim();
+        const detectedChannel = detectAnonymousShareChannel();
+
         if (restoredGuest && !enrichedData.recipientId && !enrichedData.recipientName) {
-          registerAnonymousGuestVisit(token, restoredGuest).then((res) => {
-            if (res?.recipientId) setGuestRecipientId(res.recipientId);
-          }).catch(() => {});
-        } else if (!isGeneralLinkRequiringId) {
-          recordPublicShareView(token);
+          fetch('/api/share/track-visit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              token,
+              eventType: 'guest_register',
+              sourceChannel: detectedChannel,
+              campaignCode: activeCamp,
+              guest: restoredGuest,
+            }),
+          })
+            .then((r) => r.json())
+            .then((res) => {
+              if (res?.recipientId) setGuestRecipientId(res.recipientId);
+            })
+            .catch(() => {
+              registerAnonymousGuestVisit(token, restoredGuest).catch(() => {});
+            });
+        } else {
+          // Immediate server-side click tracking + admin push alert (even BEFORE guest submits name/phone!)
+          const clickSessionKey = `smartshare_click_tracked_${token}`;
+          const alreadyTracked = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(clickSessionKey);
+          if (!alreadyTracked) {
+            try { sessionStorage.setItem(clickSessionKey, String(Date.now())); } catch {}
+            fetch('/api/share/track-visit', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                token,
+                eventType: 'click',
+                sourceChannel: detectedChannel,
+                campaignCode: activeCamp,
+              }),
+            }).catch(() => {
+              if (!isGeneralLinkRequiringId) recordPublicShareView(token);
+            });
+          }
         }
         saveSharedLink({
           token,
@@ -587,27 +623,30 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
         itemType={shareData.itemType}
         initialProfession={cleanInitialSubject}
         onSubmit={async ({ name, phone, profession, acceptedTermsAt }) => {
-          const reg = await registerAnonymousGuestVisit(token, { name, phone, profession, acceptedTermsAt });
-          const recId = reg?.recipientId || null;
-          if (recId) setGuestRecipientId(recId);
-          setSubmissionPhone(phone);
-          setGuestIdentified(true);
-          // One-time Push alert ONLY on this guest's FIRST-EVER visit to the link (zero spam on return visits!)
-          if (reg?.isFirstVisit && reg.spaceOwnerIds && reg.spaceOwnerIds.length > 0) {
-            fetch('/api/send-notification', {
+          const detectedChannel = detectAnonymousShareChannel();
+          let recId: string | null = null;
+          try {
+            const resp = await fetch('/api/share/track-visit', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                userIds: reg.spaceOwnerIds,
-                title: `👀 אורח חדש נכנס לראשונה: ${name}${profession ? ` (${profession})` : ''}`,
-                body: `צופה ב-"${shareData.name}"${phone ? ` • 📱 ${phone}` : ''}`,
-                data: {
-                  url: `/space/${shareData.spaceId}`,
-                  tag: `first_guest_${token}_${recId || 'new'}`,
-                },
+                token,
+                eventType: 'guest_register',
+                sourceChannel: detectedChannel,
+                campaignCode,
+                guest: { name, phone, profession, acceptedTermsAt },
               }),
-            }).catch(() => {});
+            });
+            const data = await resp.json().catch(() => null);
+            recId = data?.recipientId || null;
+          } catch {
+            // Fallback to client registration if network route fails
+            const reg = await registerAnonymousGuestVisit(token, { name, phone, profession, acceptedTermsAt });
+            recId = reg?.recipientId || null;
           }
+          if (recId) setGuestRecipientId(recId);
+          setSubmissionPhone(phone);
+          setGuestIdentified(true);
           try {
             localStorage.setItem(
               `smartshare_guest_id_${token}`,
