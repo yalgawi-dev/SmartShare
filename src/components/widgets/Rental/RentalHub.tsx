@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { APP_VERSION } from '@/constants/version';
 import {
@@ -38,6 +38,10 @@ export const RentalHub: React.FC<RentalHubProps> = ({
   const { user } = useAuth();
   const [ledgers, setLedgers] = useState<ContractLedger[]>([]);
   const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -59,18 +63,111 @@ export const RentalHub: React.FC<RentalHubProps> = ({
     return visible.filter((l) => isLedgerActive(l));
   }, [ledgers, user?.id, isCreatorMe]);
 
-  // Multi-select property filter: empty array = ALL properties; otherwise ONLY selected properties
-  const filteredLedgers = useMemo(() => {
-    if (selectedPropertyIds.length === 0) return activeLedgers;
-    const picked = activeLedgers.filter((l) => selectedPropertyIds.includes(l.id));
-    return picked.length > 0 ? picked : activeLedgers;
-  }, [activeLedgers, selectedPropertyIds]);
+  const spaceShareMembers = useMemo(() => extractSpaceShareMembers(space, user), [space, user]);
 
-  const togglePropertyFilter = (id: string) => {
-    setSelectedPropertyIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+  // Property + Partner filter:
+  // - Empty `selectedPropertyIds` = ALL properties (or filtered by `selectedPartnerId` if chosen)
+  // - Non-empty `selectedPropertyIds` = ONLY chosen property(ies)
+  const filteredLedgers = useMemo(() => {
+    let list = activeLedgers;
+    if (selectedPropertyIds.length > 0) {
+      const picked = list.filter((l) => selectedPropertyIds.includes(l.id));
+      if (picked.length > 0) list = picked;
+    }
+    if (selectedPartnerId) {
+      const creatorId = space?.creatorId || spaceShareMembers[0]?.userId || '';
+      const partnerPicked = list.filter((l) => {
+        const shares = l.partnerShares && typeof l.partnerShares === 'object' ? l.partnerShares : null;
+        if (shares && Object.keys(shares).length > 0) {
+          return Number(shares[selectedPartnerId] || 0) > 0;
+        }
+        return selectedPartnerId === creatorId;
+      });
+      if (partnerPicked.length > 0) list = partnerPicked;
+    }
+    return list;
+  }, [activeLedgers, selectedPropertyIds, selectedPartnerId, space?.creatorId, spaceShareMembers]);
+
+  // Single tap selects 1 property (or toggles in multi-select mode); Long press activates multi-select!
+  const handlePropertyChipTap = (id: string) => {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    setSelectedPartnerId(null);
+    if (isMultiSelectMode) {
+      setSelectedPropertyIds((prev) => {
+        const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+        if (next.length === 0) setIsMultiSelectMode(false);
+        return next;
+      });
+      return;
+    }
+    // Single-select mode: 1-Tap picks ONLY this property (tapping the same single property returns to All)
+    setSelectedPropertyIds((prev) => (prev.length === 1 && prev[0] === id ? [] : [id]));
   };
+
+  const handlePropertyChipPressStart = (id: string) => {
+    longPressTriggeredRef.current = false;
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      setSelectedPartnerId(null);
+      setIsMultiSelectMode(true);
+      setSelectedPropertyIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(25);
+        }
+      } catch {}
+    }, 450);
+  };
+
+  const handlePropertyChipPressEnd = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  // Partner collection breakdown across the currently filtered properties
+  const partnerCollectionBreakdown = useMemo(() => {
+    if (!isLandlord || spaceShareMembers.length < 2) return [];
+    const creatorId = space?.creatorId || spaceShareMembers[0]?.userId || '';
+    type PartnerCollectionRow = { id: string; name: string; amount: number; propertyCount: number; singlePct?: number };
+    const totalsByPartner = new Map<string, PartnerCollectionRow>();
+
+    spaceShareMembers.forEach((m) => {
+      totalsByPartner.set(m.userId, { id: m.userId, name: m.name, amount: 0, propertyCount: 0 });
+    });
+
+    filteredLedgers.forEach((l) => {
+      const { totalPaid } = computeLedgerTotals(l);
+      const shares = l.partnerShares && typeof l.partnerShares === 'object' ? l.partnerShares : null;
+      const hasExplicitShares = Boolean(shares && Object.keys(shares).length > 0);
+
+      if (hasExplicitShares && shares) {
+        Object.entries(shares).forEach(([pid, rawPct]) => {
+          const pct = Number(rawPct) || 0;
+          if (pct <= 0) return;
+          const existing = totalsByPartner.get(pid);
+          const entry: PartnerCollectionRow = existing || { id: pid, name: pid === creatorId ? 'אני' : 'שותף', amount: 0, propertyCount: 0 };
+          entry.amount += Math.round(totalPaid * (pct / 100));
+          entry.propertyCount += 1;
+          if (filteredLedgers.length === 1) entry.singlePct = pct;
+          totalsByPartner.set(pid, entry);
+        });
+      } else if (creatorId) {
+        const entry: PartnerCollectionRow = totalsByPartner.get(creatorId) || { id: creatorId, name: 'אני', amount: 0, propertyCount: 0 };
+        entry.amount += totalPaid;
+        entry.propertyCount += 1;
+        if (filteredLedgers.length === 1) entry.singlePct = 100;
+        totalsByPartner.set(creatorId, entry);
+      }
+    });
+
+    return Array.from(totalsByPartner.values()).sort((a, b) => b.amount - a.amount);
+  }, [isLandlord, spaceShareMembers, filteredLedgers, space?.creatorId]);
 
   const summary = useMemo(() => {
     let totalContract = 0;
@@ -382,62 +479,114 @@ export const RentalHub: React.FC<RentalHubProps> = ({
       {/* Rental Home Bento Dashboard */}
       {isHomeTab && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingBottom: '5.5rem' }}>
-          {/* Multi-Select Property Filter Chips (visible whenever there are 2+ properties) */}
+          {/* Property Filter Chips: 1-Tap selects 1 property; Long-Press activates Multi-Select! */}
           {activeLedgers.length > 1 && (
-            <div
-              style={{
-                display: 'flex',
-                gap: '0.4rem',
-                overflowX: 'auto',
-                paddingBottom: '2px',
-                scrollbarWidth: 'none',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedPropertyIds([])}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
+              <div
                 style={{
-                  padding: '0.42rem 0.78rem',
-                  borderRadius: '999px',
-                  border: selectedPropertyIds.length === 0 ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
-                  background: selectedPropertyIds.length === 0 ? '#0f766e' : '#ffffff',
-                  color: selectedPropertyIds.length === 0 ? '#ffffff' : '#334155',
-                  fontSize: '0.76rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  boxShadow: selectedPropertyIds.length === 0 ? '0 4px 10px rgba(15, 118, 110, 0.25)' : 'none',
+                  display: 'flex',
+                  gap: '0.4rem',
+                  overflowX: 'auto',
+                  paddingBottom: '2px',
+                  scrollbarWidth: 'none',
                 }}
               >
-                🏘️ כל הנכסים ({activeLedgers.length})
-              </button>
-              {activeLedgers.map((l) => {
-                const isSelected = selectedPropertyIds.includes(l.id);
-                return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPropertyIds([]);
+                    setSelectedPartnerId(null);
+                    setIsMultiSelectMode(false);
+                  }}
+                  style={{
+                    padding: '0.42rem 0.78rem',
+                    borderRadius: '999px',
+                    border: selectedPropertyIds.length === 0 && !selectedPartnerId ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
+                    background: selectedPropertyIds.length === 0 && !selectedPartnerId ? '#0f766e' : '#ffffff',
+                    color: selectedPropertyIds.length === 0 && !selectedPartnerId ? '#ffffff' : '#334155',
+                    fontSize: '0.76rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    boxShadow: selectedPropertyIds.length === 0 && !selectedPartnerId ? '0 4px 10px rgba(15, 118, 110, 0.25)' : 'none',
+                  }}
+                >
+                  🏘️ כל הנכסים ({activeLedgers.length})
+                </button>
+                {activeLedgers.map((l) => {
+                  const isSelected = selectedPropertyIds.includes(l.id);
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => handlePropertyChipTap(l.id)}
+                      onPointerDown={() => handlePropertyChipPressStart(l.id)}
+                      onPointerUp={handlePropertyChipPressEnd}
+                      onPointerLeave={handlePropertyChipPressEnd}
+                      onPointerCancel={handlePropertyChipPressEnd}
+                      onContextMenu={(e) => e.preventDefault()}
+                      style={{
+                        padding: '0.42rem 0.78rem',
+                        borderRadius: '999px',
+                        border: isSelected ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                        background: isSelected ? 'linear-gradient(135deg, #0f766e, #0284c7)' : '#ffffff',
+                        color: isSelected ? '#ffffff' : '#334155',
+                        fontSize: '0.76rem',
+                        fontWeight: isSelected ? 900 : 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
+                        userSelect: 'none',
+                        WebkitUserSelect: 'none',
+                        boxShadow: isSelected ? '0 4px 10px rgba(2, 132, 199, 0.25)' : 'none',
+                      }}
+                    >
+                      {isSelected ? '✓ ' : '🏠 '}
+                      {l.title}
+                    </button>
+                  );
+                })}
+              </div>
+              {isMultiSelectMode && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    padding: '0.32rem 0.65rem',
+                    borderRadius: '10px',
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    fontSize: '0.71rem',
+                    fontWeight: 800,
+                    color: '#1d4ed8',
+                  }}
+                >
+                  <span>☑️ בחירה מרובה פעילה ({selectedPropertyIds.length} נבחרו) — לחץ להוספה/הסרה</span>
                   <button
-                    key={l.id}
                     type="button"
-                    onClick={() => togglePropertyFilter(l.id)}
+                    onClick={() => {
+                      setIsMultiSelectMode(false);
+                      setSelectedPropertyIds([]);
+                    }}
                     style={{
-                      padding: '0.42rem 0.78rem',
-                      borderRadius: '999px',
-                      border: isSelected ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
-                      background: isSelected ? 'linear-gradient(135deg, #0f766e, #0284c7)' : '#ffffff',
-                      color: isSelected ? '#ffffff' : '#334155',
-                      fontSize: '0.76rem',
-                      fontWeight: isSelected ? 900 : 700,
+                      background: '#ffffff',
+                      border: '1px solid #93c5fd',
+                      borderRadius: '8px',
+                      padding: '2px 8px',
+                      fontSize: '0.68rem',
+                      fontWeight: 800,
+                      color: '#1d4ed8',
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                      boxShadow: isSelected ? '0 4px 10px rgba(2, 132, 199, 0.25)' : 'none',
                     }}
                   >
-                    {isSelected ? '✓ ' : '🏠 '}
-                    {l.title}
+                    סיום
                   </button>
-                );
-              })}
+                </div>
+              )}
             </div>
           )}
 
@@ -518,6 +667,77 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Partner Collection Breakdown & 1-Tap Partner Filter (Landlord mode when 2+ partners exist) */}
+            {isLandlord && partnerCollectionBreakdown.length >= 2 && (
+              <div
+                style={{
+                  background: 'rgba(255,255,255,0.07)',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderRadius: '14px',
+                  padding: '0.55rem 0.65rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.4rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', color: '#99f6e4', fontWeight: 800 }}>
+                  <span>⚖️ חלוקת גבייה לפי שותפים (לחץ לסינון נכסי שותף)</span>
+                  {selectedPartnerId && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPartnerId(null)}
+                      style={{
+                        background: 'rgba(255,255,255,0.15)',
+                        border: 'none',
+                        borderRadius: '6px',
+                        padding: '1px 6px',
+                        color: '#ffffff',
+                        fontSize: '0.65rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      הצג הכל
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.38rem' }}>
+                  {partnerCollectionBreakdown.map((p) => {
+                    const isActivePartner = selectedPartnerId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedPartnerId((cur) => (cur === p.id ? null : p.id))}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          padding: '0.32rem 0.62rem',
+                          borderRadius: '999px',
+                          border: isActivePartner ? '1.5px solid #5eead4' : '1px solid rgba(255,255,255,0.2)',
+                          background: isActivePartner ? 'rgba(20, 184, 166, 0.35)' : 'rgba(15, 23, 42, 0.35)',
+                          color: '#ffffff',
+                          fontSize: '0.73rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span>👤 {p.name}:</span>
+                        <span style={{ color: '#6ee7b7', fontWeight: 900 }}>
+                          {p.amount.toLocaleString('he-IL')} ₪
+                        </span>
+                        {p.singlePct !== undefined && (
+                          <span style={{ fontSize: '0.65rem', color: '#cbd5e1' }}>({p.singlePct}%)</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div style={{ height: '7px', borderRadius: '999px', background: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
               <div
