@@ -9,6 +9,8 @@ import { getSpaceUsageMetrics } from '@/utils/spaceSorting';
 interface SpaceQuickMenuSheetProps {
   space: any;
   canDelete: boolean;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
   onRename: (newTitle: string) => void;
   onTriggerCameraLogo: () => void;
   onTriggerGalleryLogo: () => void;
@@ -24,6 +26,8 @@ interface SpaceQuickMenuSheetProps {
 export const SpaceQuickMenuSheet: React.FC<SpaceQuickMenuSheetProps> = ({
   space,
   canDelete,
+  isPinned = false,
+  onTogglePin,
   onRename,
   onTriggerCameraLogo,
   onTriggerGalleryLogo,
@@ -219,6 +223,32 @@ export const SpaceQuickMenuSheet: React.FC<SpaceQuickMenuSheetProps> = ({
 
         {/* Quick Actions List */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+          {onTogglePin && (
+            <button
+              type="button"
+              onClick={() => {
+                onTogglePin();
+                onClose();
+              }}
+              style={{
+                padding: '0.66rem 0.8rem',
+                borderRadius: '12px',
+                border: isPinned ? '1.5px solid #2563eb' : '1px solid #bfdbfe',
+                background: isPinned ? '#eff6ff' : 'linear-gradient(135deg, #eff6ff, #eef2ff)',
+                color: '#1d4ed8',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                textAlign: 'right',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.55rem',
+              }}
+            >
+              <span>📌</span>
+              <span>{isPinned ? 'הסר נעיצה מראש הרשימה' : 'נעץ לראש הרשימה (תמיד ראשון)'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsRenaming((v) => !v)}

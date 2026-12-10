@@ -22,9 +22,10 @@ import { PushNotificationReminder } from '../components/widgets/PushNotification
 import InstallAppHeaderButton from '../components/InstallAppHeaderButton';
 import { SpaceAnnouncementBanner } from '../components/common/SpaceAnnouncementBanner';
 import { universalSearch } from '../utils/searchEngine';
-import { uploadImageToStorage } from '@/lib/firebase';
+import { uploadImageToStorage, db } from '@/lib/firebase';
+import { doc, updateDoc } from 'firebase/firestore';
 import { compressImage } from '../utils/imageOptimizer';
-import { sortSpacesByUsagePriority, recordSpaceVisit, getSpaceUsageMetrics } from '../utils/spaceSorting';
+import { sortSpacesByUsagePriority, recordSpaceVisit, getPinnedSpaceIds, savePinnedSpaceIdsLocal } from '../utils/spaceSorting';
 import VersionBadge from '../components/common/VersionBadge';
 import SavedSharedLinksHub from '../components/share/SavedSharedLinksHub';
 import { SpaceQuickMenuSheet } from '../components/dashboard/SpaceQuickMenuSheet';
@@ -72,6 +73,32 @@ export default function Dashboard() {
   }, [router]);
   const { user, allUsers, isLoaded: isAuthLoaded, logout } = useAuth();
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [pinnedSpaceIds, setPinnedSpaceIds] = useState<string[]>(() => getPinnedSpaceIds());
+
+  // Sync pinned spaces from user's Firestore profile across devices
+  useEffect(() => {
+    const cloudPinned = (user as any)?.pinnedSpaceIds;
+    if (Array.isArray(cloudPinned) && cloudPinned.length > 0) {
+      const merged = savePinnedSpaceIdsLocal(cloudPinned);
+      setPinnedSpaceIds(merged);
+    }
+  }, [(user as any)?.pinnedSpaceIds]);
+
+  const handleTogglePinSpace = async (spaceId: string) => {
+    const isCurrentlyPinned = pinnedSpaceIds.includes(spaceId);
+    const nextPinned = isCurrentlyPinned
+      ? pinnedSpaceIds.filter((id) => id !== spaceId)
+      : [spaceId, ...pinnedSpaceIds];
+    const saved = savePinnedSpaceIdsLocal(nextPinned);
+    setPinnedSpaceIds(saved);
+    if (user?.id && !(user as any).isAnonymous) {
+      try {
+        await updateDoc(doc(db, 'users', user.id), { pinnedSpaceIds: saved });
+      } catch (err) {
+        console.warn('Failed to sync pinnedSpaceIds to cloud:', err);
+      }
+    }
+  };
   const [isGlobalAnnouncementEditorOpen, setIsGlobalAnnouncementEditorOpen] = useState(false);
   const [editingSpaceId, setEditingSpaceId] = useState<string | null>(null);
   const [editTitleValue, setEditTitleValue] = useState('');
@@ -283,7 +310,7 @@ export default function Dashboard() {
 
 
 
-  const searchedSpaces = sortSpacesByUsagePriority(universalSearch(visibleSpaces, searchQuery, ['title']) as any[]);
+  const searchedSpaces = sortSpacesByUsagePriority(universalSearch(visibleSpaces, searchQuery, ['title']) as any[], pinnedSpaceIds);
 
 
   // Mark tutorials as seen for veteran users
@@ -851,9 +878,17 @@ export default function Dashboard() {
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
                   }}
                 >
-                  {space.title}
+                  {pinnedSpaceIds.includes(space.id) && (
+                    <span title="נעוץ לראש הרשימה" style={{ fontSize: '0.82rem', flexShrink: 0 }}>📌</span>
+                  )}
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {space.title}
+                  </span>
                 </h3>
                 <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
@@ -969,6 +1004,8 @@ export default function Dashboard() {
           <SpaceQuickMenuSheet
             space={activeMenuSpace}
             canDelete={canDeleteSpace}
+            isPinned={pinnedSpaceIds.includes(activeMenuSpace.id)}
+            onTogglePin={() => handleTogglePinSpace(activeMenuSpace.id)}
             onRename={(newTitle) => updateSpaceTitle(activeMenuSpace.id, newTitle)}
             onTriggerCameraLogo={() => {
               activeLogoSpaceIdRef.current = activeMenuSpace.id;
