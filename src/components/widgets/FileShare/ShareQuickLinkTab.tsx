@@ -146,6 +146,11 @@ export function ShareQuickLinkTab({
             color: '#0f172a',
           }}
         />
+        {!shareSubject.trim() && shareAdText.trim() && (
+          <div style={{ fontSize: '0.69rem', fontWeight: 700, color: '#b45309', marginTop: '2px' }}>
+            💡 טיפ: מלא כאן את התחום (למשל &quot;חשמלאי&quot;) כדי שכל מי שייכנס מהקישור יתויג אוטומטית במקצוע הזה!
+          </div>
+        )}
       </div>
 
       {/* Apple-Grade Social Ad Card Builder (Facebook / WhatsApp preview card) */}

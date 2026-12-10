@@ -11,8 +11,15 @@ interface GuestIdentityGateCardProps {
   onSubmit: (guest: { name: string; phone: string; profession?: string; acceptedTermsAt: number }) => Promise<void> | void;
 }
 
-/** Universal role chips suitable for ANY industry (real estate, legal, medical, events, construction, etc.) */
-const UNIVERSAL_ROLES = ['בעל מקצוע / נותן שירות', 'לקוח / מזמין', 'שותף / נציג', 'אחר'];
+/** Universal role chips suitable for ANY industry.
+ * Selecting 'בעל מקצוע / ספק' or 'אחר' prompts for the specific profession (e.g. "חשמלאי", "עו״ד")
+ * so the owner ALWAYS sees the guest's real profession instead of a generic label! */
+const UNIVERSAL_ROLES = [
+  { label: 'בעל מקצוע / ספק', requiresSpecificInput: true },
+  { label: 'לקוח / מזמין', requiresSpecificInput: false },
+  { label: 'שותף / נציג', requiresSpecificInput: false },
+  { label: 'אחר', requiresSpecificInput: true },
+] as const;
 
 export function GuestIdentityGateCard({
   spaceTitle,
@@ -26,7 +33,9 @@ export function GuestIdentityGateCard({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [profession, setProfession] = useState(cleanInitialProf);
+  const [selectedRoleChip, setSelectedRoleChip] = useState<string>(cleanInitialProf ? '' : 'בעל מקצוע / ספק');
   const [isEditingProfession, setIsEditingProfession] = useState(!cleanInitialProf);
+  const professionInputRef = React.useRef<HTMLInputElement | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showTermsPreview, setShowTermsPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,8 +52,9 @@ export function GuestIdentityGateCard({
       setError('אנא הזן שם מלא או שם עסק (לפחות 2 תווים).');
       return;
     }
-    if (cleanProfession.length < 2) {
-      setError('אנא בחר או הזן את תחום העיסוק / תפקיד שלך.');
+    if (cleanProfession.length < 2 || cleanProfession === 'בעל מקצוע / ספק' || cleanProfession === 'בעל מקצוע / נותן שירות') {
+      setError('אנא ציין את המקצוע / תחום המדויק שלך (למשל: חשמלאי, אינסטלטור, אדריכל, עו"ד...).');
+      professionInputRef.current?.focus();
       return;
     }
     if (digits.length < 9 || digits.length > 15) {
@@ -195,17 +205,22 @@ export function GuestIdentityGateCard({
                 תחום / תפקיד *
               </label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginBottom: '0.4rem' }}>
-                {UNIVERSAL_ROLES.map((roleLabel) => {
-                  const isOther = roleLabel === 'אחר';
-                  const active = isOther
-                    ? profession.trim().length > 0 && !UNIVERSAL_ROLES.includes(profession.trim())
-                    : profession.trim() === roleLabel;
+                {UNIVERSAL_ROLES.map(({ label: roleLabel, requiresSpecificInput }) => {
+                  const active = selectedRoleChip === roleLabel || (!requiresSpecificInput && profession.trim() === roleLabel);
                   return (
                     <button
                       key={roleLabel}
                       type="button"
                       onClick={() => {
-                        setProfession(isOther ? '' : roleLabel);
+                        setSelectedRoleChip(roleLabel);
+                        if (requiresSpecificInput) {
+                          if (UNIVERSAL_ROLES.some((r) => r.label === profession.trim())) {
+                            setProfession('');
+                          }
+                          setTimeout(() => professionInputRef.current?.focus(), 20);
+                        } else {
+                          setProfession(roleLabel);
+                        }
                         if (error) setError(null);
                       }}
                       style={{
@@ -225,9 +240,10 @@ export function GuestIdentityGateCard({
                 })}
               </div>
               <input
+                ref={professionInputRef}
                 type="text"
                 required
-                placeholder="הקלד תחום (למשל: חשמלאי, עורך דין, שוכר, ספק...)"
+                placeholder="איזה מקצוע / תחום? (למשל: חשמלאי, אינסטלטור, עו״ד, שוכר...)"
                 value={profession}
                 onChange={(e) => {
                   setProfession(e.target.value);
@@ -237,7 +253,7 @@ export function GuestIdentityGateCard({
                   width: '100%',
                   padding: '0.64rem 0.8rem',
                   borderRadius: '12px',
-                  border: '1.5px solid #cbd5e1',
+                  border: profession.trim() ? '1.5px solid #2563eb' : '1.5px solid #cbd5e1',
                   fontSize: '0.86rem',
                   fontWeight: 600,
                   boxSizing: 'border-box',
