@@ -77,10 +77,10 @@ export function GuestIdentityGateCard({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
+        justifyContent: 'flex-start',
         direction: 'rtl',
         background: 'linear-gradient(145deg, #070d1f 0%, #0f1e45 55%, #1d4ed8 100%)',
-        padding: '1.25rem 1.25rem 5.5rem 1.25rem',
+        padding: '1.5rem 1.15rem 8rem 1.15rem',
         boxSizing: 'border-box',
       }}
     >
@@ -139,12 +139,11 @@ export function GuestIdentityGateCard({
         <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: '#0f172a' }}>
           זיהוי מהיר לצפייה
         </h2>
-        <p style={{ margin: '0.35rem 0 1.1rem 0', fontSize: '0.8rem', color: '#64748b', lineHeight: 1.45 }}>
-          הזן שם וטלפון פעם אחת בלבד —{' '}
-          <strong style={{ color: '#0f172a' }}>ללא סיסמה וללא SMS</strong>.
+        <p style={{ margin: '0.32rem 0 1rem 0', fontSize: '0.79rem', color: '#64748b', lineHeight: 1.45 }}>
+          הזנה חד-פעמית בלבד • <strong style={{ color: '#0f172a' }}>ללא סיסמה וללא קוד</strong>
         </p>
 
-        <form onSubmit={handleFormSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', textAlign: 'right' }}>
+        <form onSubmit={handleFormSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'right' }}>
           {/* Smart Prefilled Campaign Pill OR Universal Role Selector */}
           {!isEditingProfession && profession.trim() ? (
             <div
@@ -152,26 +151,39 @@ export function GuestIdentityGateCard({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                gap: '0.5rem',
                 padding: '0.52rem 0.78rem',
                 borderRadius: '13px',
                 background: '#eff6ff',
                 border: '1px solid #bfdbfe',
               }}
             >
-              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1e40af' }}>
+              <span
+                style={{
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  color: '#1e40af',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 🏷️ תחום: {profession}
               </span>
               <button
                 type="button"
                 onClick={() => setIsEditingProfession(true)}
                 style={{
-                  background: 'none',
-                  border: 'none',
+                  background: '#ffffff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: '8px',
                   color: '#2563eb',
-                  fontSize: '0.75rem',
+                  fontSize: '0.72rem',
                   fontWeight: 800,
                   cursor: 'pointer',
-                  padding: '2px 4px',
+                  padding: '3px 8px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 שנה תחום

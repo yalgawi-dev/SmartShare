@@ -437,6 +437,35 @@ export function resolveOrAssignSubjectCode(
   return { code: nextCode, nextTags: baseTags };
 }
 
+/**
+ * Single Source of Truth (DRY): resolves a clean human-readable profession/subject
+ * for a campaign code, strictly filtering out internal ad-only fallback keys (`מודעה: ...`).
+ */
+export function resolveCleanCampaignSubject(
+  data: {
+    shareSubject?: string;
+    subjectTags?: Record<string, string>;
+    campaignCards?: Record<string, CampaignCardMeta>;
+  } | null | undefined,
+  campaignCode?: string
+): string {
+  if (!data) return '';
+  const code = (campaignCode || '').trim();
+  const isClean = (v: unknown): string => {
+    const s = typeof v === 'string' ? v.trim() : '';
+    if (!s || s.startsWith('מודעה:')) return '';
+    return s;
+  };
+
+  if (code) {
+    const fromCard = isClean(data.campaignCards?.[code]?.subject);
+    if (fromCard) return fromCard;
+    const fromTag = isClean(data.subjectTags?.[code]);
+    if (fromTag) return fromTag;
+  }
+  return isClean(data.shareSubject);
+}
+
 export async function createOrUpdatePublicShare(
   spaceId: string,
   spaceTitle: string,

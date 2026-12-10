@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { doc, getDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
-import { getPublicShare, recordPublicShareView, recordShareHeartbeat, registerAnonymousGuestVisit, isShareExpired, PublicSharedData, formatFileSize, uploadRecipientSubmission } from '@/utils/fileShareUtils';
+import { getPublicShare, recordPublicShareView, recordShareHeartbeat, registerAnonymousGuestVisit, isShareExpired, PublicSharedData, formatFileSize, uploadRecipientSubmission, resolveCleanCampaignSubject } from '@/utils/fileShareUtils';
 import { GuestIdentityGateCard } from '@/components/share/GuestIdentityGateCard';
 import { setActiveGuestShareSession } from '@/utils/guestSessionContext';
 import { saveSharedLink } from '@/utils/savedSharedLinksUtils';
@@ -576,23 +576,16 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
   if (needsGuestIdentity && shareData) {
     const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const campaignCode = (initialCampaignCode || sp?.get('c') || '').trim();
-    const cardSubject =
-      campaignCode && shareData.campaignCards && shareData.campaignCards[campaignCode]?.subject
-        ? String(shareData.campaignCards[campaignCode].subject || '').trim()
-        : '';
-    const campaignSubject =
-      cardSubject ||
-      (campaignCode && shareData.subjectTags && typeof shareData.subjectTags === 'object'
-        ? String(shareData.subjectTags[campaignCode] || '').trim()
-        : '');
+    const campaignSubject = resolveCleanCampaignSubject(shareData, campaignCode);
     const urlSubject = (sp?.get('subject') || '').trim();
+    const cleanInitialSubject = campaignSubject || (urlSubject && !urlSubject.startsWith('מודעה:') ? urlSubject : '');
     return (
       <GuestIdentityGateCard
         spaceTitle={shareData.spaceTitle}
         spaceLogoUrl={shareData.spaceLogoUrl}
         itemName={shareData.name}
         itemType={shareData.itemType}
-        initialProfession={campaignSubject || urlSubject || shareData.shareSubject || ''}
+        initialProfession={cleanInitialSubject}
         onSubmit={async ({ name, phone, profession, acceptedTermsAt }) => {
           const reg = await registerAnonymousGuestVisit(token, { name, phone, profession, acceptedTermsAt });
           const recId = reg?.recipientId || null;
