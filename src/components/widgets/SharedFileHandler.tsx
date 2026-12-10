@@ -1849,129 +1849,6 @@ export default function SharedFileHandler() {
             </div>
           )}
 
-          {/* Custom File Naming (Apple-grade inline rename before saving — works for 1 or multiple files!) */}
-          {sharedFiles.length > 0 && (
-            <div
-              style={{
-                marginBottom: '1rem',
-                padding: '0.68rem 0.78rem',
-                borderRadius: '13px',
-                background: 'linear-gradient(135deg, rgba(248,250,252,0.95), rgba(239,246,255,0.65))',
-                border: '1px solid #cbd5e1',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.45rem',
-              }}
-            >
-              <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span>✏️ {sharedFiles.length > 1 ? `שמות לקבצים לפני שמירה (${sharedFiles.length})` : 'שם הקובץ לפני שמירה (אופציונלי)'}</span>
-                <span style={{ fontSize: '0.67rem', fontWeight: 600, color: '#64748b' }}>יחליף שם אקראי</span>
-              </label>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.4rem',
-                  maxHeight: sharedFiles.length > 2 ? '138px' : 'none',
-                  overflowY: sharedFiles.length > 2 ? 'auto' : 'visible',
-                }}
-              >
-                {sharedFiles.map((_, idx) => {
-                  const val = customFileNames[idx] || '';
-                  return (
-                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      {sharedFiles.length > 1 && (
-                        <span
-                          style={{
-                            minWidth: '24px',
-                            height: '24px',
-                            borderRadius: '8px',
-                            background: '#e0e7ff',
-                            color: '#3730a3',
-                            fontSize: '0.72rem',
-                            fontWeight: 800,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {idx + 1}
-                        </span>
-                      )}
-                      <div style={{ position: 'relative', flex: 1 }}>
-                        <input
-                          type="text"
-                          value={val}
-                          onChange={(e) => {
-                            const nextVal = e.target.value;
-                            setCustomFileNames((prev) => {
-                              const copy = [...prev];
-                              while (copy.length < sharedFiles.length) copy.push('');
-                              copy[idx] = nextVal;
-                              return copy;
-                            });
-                          }}
-                          placeholder={
-                            sharedFiles.length > 1
-                              ? `שם לקובץ #${idx + 1} (למשל: תוכנית חשמל, חשבונית...)`
-                              : 'למשל: תוכנית חשמל, הצעת מחיר, חוזה שכירות...'
-                          }
-                          style={{
-                            width: '100%',
-                            boxSizing: 'border-box',
-                            padding: val ? '0.52rem 0.72rem 0.52rem 2rem' : '0.52rem 0.72rem',
-                            borderRadius: '10px',
-                            border: val.trim() ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-                            background: '#ffffff',
-                            fontSize: '0.84rem',
-                            fontWeight: 700,
-                            color: '#0f172a',
-                            outline: 'none',
-                          }}
-                        />
-                        {val && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCustomFileNames((prev) => {
-                                const copy = [...prev];
-                                copy[idx] = '';
-                                return copy;
-                              })
-                            }
-                            aria-label="נקה שם"
-                            style={{
-                              position: 'absolute',
-                              left: '8px',
-                              top: '50%',
-                              transform: 'translateY(-50%)',
-                              width: '20px',
-                              height: '20px',
-                              borderRadius: '999px',
-                              border: 'none',
-                              background: '#e2e8f0',
-                              color: '#475569',
-                              fontSize: '0.7rem',
-                              fontWeight: 900,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {/* STEP 1: Top-Level Destination Switcher */}
           <div style={{ marginBottom: '1.25rem' }}>
             <label style={{ fontSize: '0.82rem', fontWeight: '800', color: '#475569', marginBottom: '0.45rem', display: 'block' }}>
@@ -3026,6 +2903,129 @@ export default function SharedFileHandler() {
               </>
             );
           })()}
+
+          {/* Custom File Naming — placed directly above the Save button so it is ALWAYS visible right before saving! */}
+          {sharedFiles.length > 0 && (routeDestination === 'vault' || routeDestination === 'fileshare' || routeDestination === 'contract_ledger') && (
+            <div
+              style={{
+                marginTop: '0.9rem',
+                padding: '0.72rem 0.82rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #f8fafc, #eff6ff)',
+                border: '1.5px solid #93c5fd',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+              }}
+            >
+              <label style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1e3a8a', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>✏️ {sharedFiles.length > 1 ? `תן שם לקבצים לפני שמירה (${sharedFiles.length})` : 'תן שם לקובץ לפני שמירה'}</span>
+                <span style={{ fontSize: '0.67rem', fontWeight: 700, color: '#3b82f6' }}>אופציונלי</span>
+              </label>
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.4rem',
+                  maxHeight: sharedFiles.length > 2 ? '138px' : 'none',
+                  overflowY: sharedFiles.length > 2 ? 'auto' : 'visible',
+                }}
+              >
+                {sharedFiles.map((_, idx) => {
+                  const val = customFileNames[idx] || '';
+                  return (
+                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      {sharedFiles.length > 1 && (
+                        <span
+                          style={{
+                            minWidth: '24px',
+                            height: '24px',
+                            borderRadius: '8px',
+                            background: '#dbeafe',
+                            color: '#1d4ed8',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {idx + 1}
+                        </span>
+                      )}
+                      <div style={{ position: 'relative', flex: 1 }}>
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setCustomFileNames((prev) => {
+                              const copy = [...prev];
+                              while (copy.length < sharedFiles.length) copy.push('');
+                              copy[idx] = nextVal;
+                              return copy;
+                            });
+                          }}
+                          placeholder={
+                            sharedFiles.length > 1
+                              ? `שם לקובץ #${idx + 1} (למשל: הצעת גבס, תוכנית חשמל...)`
+                              : 'הקלד שם לקובץ (למשל: הצעת מחיר גבס, חוזה...)'
+                          }
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            padding: val ? '0.56rem 0.74rem 0.56rem 2rem' : '0.56rem 0.74rem',
+                            borderRadius: '11px',
+                            border: val.trim() ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                            background: '#ffffff',
+                            fontSize: '0.86rem',
+                            fontWeight: 700,
+                            color: '#0f172a',
+                            outline: 'none',
+                          }}
+                        />
+                        {val && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCustomFileNames((prev) => {
+                                const copy = [...prev];
+                                copy[idx] = '';
+                                return copy;
+                              })
+                            }
+                            aria-label="נקה שם"
+                            style={{
+                              position: 'absolute',
+                              left: '8px',
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '999px',
+                              border: 'none',
+                              background: '#e2e8f0',
+                              color: '#475569',
+                              fontSize: '0.7rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Live Cloud Upload Progress Bar with Flashing Cloud (Rule 21: bytesTransferred / totalBytes) */}
           {isProcessing && (
