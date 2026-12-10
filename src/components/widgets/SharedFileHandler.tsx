@@ -28,6 +28,7 @@ export default function SharedFileHandler() {
   const [guestTokens, setGuestTokens] = useState<string[]>([]);
   const [sharedFiles, setSharedFiles] = useState<string[]>([]);
   const [sharedBlobs, setSharedBlobs] = useState<any[]>([]);
+  const [customFileNames, setCustomFileNames] = useState<string[]>([]);
   const [sharedAllPages, setSharedAllPages] = useState<string[] | null>(null);
   const [isReceivingShare, setIsReceivingShare] = useState(false);
   const [isTreeExplorerOpen, setIsTreeExplorerOpen] = useState(false);
@@ -90,6 +91,34 @@ export default function SharedFileHandler() {
       }
     });
   }, [isModalOpen, sharedBlobs]);
+
+  // Initialize editable file names whenever incoming shared files arrive:
+  // Prefills clean human-readable filenames, leaves random Android/WhatsApp IDs blank for 1-tap typing!
+  useEffect(() => {
+    if (!isModalOpen || sharedFiles.length === 0) {
+      setCustomFileNames([]);
+      return;
+    }
+    const isGibberishName = (base: string) =>
+      !base ||
+      /^(img|vid|pxl|dsc|doc|shared|file|image|photo|screenshot|document|wa)[-_ ]?\d+/i.test(base) ||
+      /^\d{6,}$/.test(base) ||
+      /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(base);
+
+    setCustomFileNames((prev) =>
+      sharedFiles.map((_, idx) => {
+        if (typeof prev[idx] === 'string' && prev[idx].length > 0) return prev[idx];
+        const blobItem = sharedBlobs[idx];
+        const raw = String(blobItem?.name || blobItem?.blob?.name || '').trim();
+        const base = raw.replace(/\.[^/.]+$/, '').trim();
+        return isGibberishName(base) ? '' : base;
+      })
+    );
+  }, [isModalOpen, sharedFiles, sharedBlobs]);
+
+  const getCustomBaseName = (idx: number): string => {
+    return (customFileNames[idx] || '').trim().replace(/[\\/:*?"<>|]/g, '');
+  };
 
   useEffect(() => {
     if (!isProcessing) {
@@ -277,6 +306,7 @@ export default function SharedFileHandler() {
     setIsModalOpen(false);
     setSharedFiles([]);
     setSharedBlobs([]);
+    setCustomFileNames([]);
     setSharedAllPages(null);
     clearAllShareStores();
     if (typeof window !== 'undefined' && window.location.search.includes('shared=')) {
@@ -788,7 +818,8 @@ export default function SharedFileHandler() {
               ? correspondingBlob.blob
               : await fetch(cleanUri).then(r => r.blob());
 
-            const cleanTitle = rawFileName ? rawFileName.replace(/\.[^/.]+$/, '') : 'סרטון וידאו';
+            const customBase = getCustomBaseName(currentIdx - 1);
+            const cleanTitle = customBase || (rawFileName ? rawFileName.replace(/\.[^/.]+$/, '') : 'סרטון וידאו');
             const vidRes = await uploadAndCompressVideo(blobToUpload, {
               targetFolder: 'vault',
               spaceId: selectedSpaceId,
@@ -817,7 +848,8 @@ export default function SharedFileHandler() {
 
             const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|docx?|xlsx?|pptx?|csv|txt)$/i);
             const ext = extMatch ? extMatch[1].toLowerCase() : 'bin';
-            const cleanTitle = rawFileName ? rawFileName.replace(/\.[^/.]+$/, '') : (isCad ? 'שרטוט הנדסי' : 'קובץ מסמך');
+            const customBase = getCustomBaseName(currentIdx - 1);
+            const cleanTitle = customBase || (rawFileName ? rawFileName.replace(/\.[^/.]+$/, '') : (isCad ? 'שרטוט הנדסי' : 'קובץ מסמך'));
 
             const downloadUrl = await uploadBlobToStorage(
               blobToUpload,
@@ -939,9 +971,10 @@ export default function SharedFileHandler() {
             }
 
             const rawFileName = correspondingBlob?.name || correspondingBlob?.blob?.name || '';
+            const customBase = getCustomBaseName(currentIdx - 1);
             const isGeneratedDocName = !rawFileName || /^doc_\d+/i.test(rawFileName) || /^shared_\d+/i.test(rawFileName);
             const defaultCleanTitle = shouldRetainRawPdf ? 'תוכנית / מסמך PDF מקורי' : 'תוכנית / מסמך ששותף';
-            const cleanTitle = (!isGeneratedDocName && rawFileName) ? rawFileName.replace(/\.pdf$/i, '') : defaultCleanTitle;
+            const cleanTitle = customBase || ((!isGeneratedDocName && rawFileName) ? rawFileName.replace(/\.pdf$/i, '') : defaultCleanTitle);
             const finalThumb = uploadedPages[0];
 
             const calculatedFileSize = shouldRetainRawPdf ? blobToUpload.size : (compressedSize > 0 ? compressedSize : blobToUpload.size);
@@ -999,13 +1032,14 @@ export default function SharedFileHandler() {
 
             const imageFileSize = cleanUri.startsWith('data:') ? Math.round((cleanUri.length * 3) / 4) : undefined;
 
+            const customBase = getCustomBaseName(currentIdx - 1);
             addDocument(selectedSpaceId, {
               shelfId: targetShelfId,
               folderId: effectiveFolderId || undefined,
               url: publicUrl,
               thumbnailUrl: docThumbnailUrl,
               pages: docPages,
-              title: 'מסמך ששותף',
+              title: customBase || 'מסמך ששותף',
               type: 'image',
               addedBy: user?.id || 'me',
               storageTarget: effectiveTarget as 'cloud' | 'local' | 'gdrive',
@@ -1054,12 +1088,17 @@ export default function SharedFileHandler() {
           const cleanUri = sharedFiles[i].replace(/^"|"$/g, '');
           const correspondingBlob = sharedBlobs[i];
           const rawName = correspondingBlob?.name || correspondingBlob?.blob?.name || `shared_${Date.now()}_${i + 1}`;
+          const customBase = getCustomBaseName(i);
+          const rawExtMatch = rawName.match(/(\.[a-z0-9]{2,5})$/i);
+          const effectiveContractFileName = customBase
+            ? `${customBase}${rawExtMatch ? rawExtMatch[1] : ''}`
+            : rawName;
 
           let fileObj: File;
-          if (correspondingBlob?.blob instanceof File) {
+          if (correspondingBlob?.blob instanceof File && !customBase) {
             fileObj = correspondingBlob.blob;
           } else if (correspondingBlob?.blob instanceof Blob) {
-            fileObj = new File([correspondingBlob.blob], rawName, {
+            fileObj = new File([correspondingBlob.blob], effectiveContractFileName, {
               type: correspondingBlob.type || correspondingBlob.blob.type || 'application/octet-stream',
             });
           } else {
@@ -1071,7 +1110,7 @@ export default function SharedFileHandler() {
                 : fetchedBlob.type.includes('image')
                   ? 'jpg'
                   : 'bin';
-            const fallbackName = rawName.includes('.') ? rawName : `${rawName}.${inferredExt}`;
+            const fallbackName = effectiveContractFileName.includes('.') ? effectiveContractFileName : `${effectiveContractFileName}.${inferredExt}`;
             fileObj = new File([fetchedBlob], fallbackName, {
               type: fetchedBlob.type || 'application/octet-stream',
             });
@@ -1297,10 +1336,13 @@ export default function SharedFileHandler() {
             thumbUrl = fileUrl;
           }
 
-          const fallbackName = rawName || (isCad ? `שרטוט_${currentIdx}.dwfx` : isPdf ? `מסמך ששותף ${currentIdx}` : `תמונה ששותפה ${currentIdx}`);
+          const customBaseFs = getCustomBaseName(currentIdx - 1);
+          const fallbackName = customBaseFs || rawName || (isCad ? `שרטוט_${currentIdx}.dwfx` : isPdf ? `מסמך ששותף ${currentIdx}` : `תמונה ששותפה ${currentIdx}`);
           const baseName = fallbackName.replace(/\.(dwg|dwfx|dwf|dxf|pdf|webp|jpg|jpeg|png)$/i, '');
+          const cadExtMatch = rawName.match(/\.(dwg|dwfx|dwf|dxf)$/i);
+          const cadExt = cadExtMatch ? cadExtMatch[0].toLowerCase() : '.dwfx';
           const finalFileName = isCad
-            ? (rawName || `${baseName}.dwfx`)
+            ? (customBaseFs ? `${baseName}${cadExt}` : (rawName || `${baseName}${cadExt}`))
             : isPdf
               ? (savedAsRawPdf ? `${baseName}.pdf` : `${baseName}.webp`)
               : `${baseName}.webp`;
@@ -1804,6 +1846,129 @@ export default function SharedFileHandler() {
                   מסמך מרובה עמודים ({sharedAllPages.length})
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Custom File Naming (Apple-grade inline rename before saving — works for 1 or multiple files!) */}
+          {sharedFiles.length > 0 && (
+            <div
+              style={{
+                marginBottom: '1rem',
+                padding: '0.68rem 0.78rem',
+                borderRadius: '13px',
+                background: 'linear-gradient(135deg, rgba(248,250,252,0.95), rgba(239,246,255,0.65))',
+                border: '1px solid #cbd5e1',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+              }}
+            >
+              <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>✏️ {sharedFiles.length > 1 ? `שמות לקבצים לפני שמירה (${sharedFiles.length})` : 'שם הקובץ לפני שמירה (אופציונלי)'}</span>
+                <span style={{ fontSize: '0.67rem', fontWeight: 600, color: '#64748b' }}>יחליף שם אקראי</span>
+              </label>
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.4rem',
+                  maxHeight: sharedFiles.length > 2 ? '138px' : 'none',
+                  overflowY: sharedFiles.length > 2 ? 'auto' : 'visible',
+                }}
+              >
+                {sharedFiles.map((_, idx) => {
+                  const val = customFileNames[idx] || '';
+                  return (
+                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      {sharedFiles.length > 1 && (
+                        <span
+                          style={{
+                            minWidth: '24px',
+                            height: '24px',
+                            borderRadius: '8px',
+                            background: '#e0e7ff',
+                            color: '#3730a3',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {idx + 1}
+                        </span>
+                      )}
+                      <div style={{ position: 'relative', flex: 1 }}>
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setCustomFileNames((prev) => {
+                              const copy = [...prev];
+                              while (copy.length < sharedFiles.length) copy.push('');
+                              copy[idx] = nextVal;
+                              return copy;
+                            });
+                          }}
+                          placeholder={
+                            sharedFiles.length > 1
+                              ? `שם לקובץ #${idx + 1} (למשל: תוכנית חשמל, חשבונית...)`
+                              : 'למשל: תוכנית חשמל, הצעת מחיר, חוזה שכירות...'
+                          }
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            padding: val ? '0.52rem 0.72rem 0.52rem 2rem' : '0.52rem 0.72rem',
+                            borderRadius: '10px',
+                            border: val.trim() ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                            background: '#ffffff',
+                            fontSize: '0.84rem',
+                            fontWeight: 700,
+                            color: '#0f172a',
+                            outline: 'none',
+                          }}
+                        />
+                        {val && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCustomFileNames((prev) => {
+                                const copy = [...prev];
+                                copy[idx] = '';
+                                return copy;
+                              })
+                            }
+                            aria-label="נקה שם"
+                            style={{
+                              position: 'absolute',
+                              left: '8px',
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '999px',
+                              border: 'none',
+                              background: '#e2e8f0',
+                              color: '#475569',
+                              fontSize: '0.7rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
