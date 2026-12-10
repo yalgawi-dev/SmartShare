@@ -603,8 +603,20 @@ export async function createOrUpdatePublicShare(
           }
         } catch (_) {}
 
+        // Strict Decoupling (Rule 16): Personal 1-on-1 recipient links must NEVER inherit
+        // public Facebook/campaign ad copy, campaign subject tags, or the master shortCode!
+        const {
+          shortCode: _omitShortCode,
+          shareSubject: _omitSubject,
+          subjectTags: _omitSubjectTags,
+          shareAdText: _omitAdText,
+          shareCtaText: _omitCtaText,
+          campaignCards: _omitCampaignCards,
+          ...cleanBasePayload
+        } = payload;
+
         const rPayload: PublicSharedData = {
-          ...payload,
+          ...cleanBasePayload,
           token: r.token,
           recipientId: r.id,
           recipientName: r.recipientName,

@@ -59,6 +59,8 @@ export async function GET(request: NextRequest) {
   let subjectLabel = '';
   let customAdText = '';
   let customCtaText: string = SHARE_CARD_CTA_PRESETS[0];
+  let isPersonalRecipient = false;
+  let personalRecipientName = '';
   let filesCount = 0;
 
   if (token) {
@@ -69,33 +71,43 @@ export async function GET(request: NextRequest) {
         const rawTitle = (data?.spaceTitle || data?.name || '').toString().trim();
         if (rawTitle) projectTitle = rawTitle;
 
-        const cards = data?.campaignCards && typeof data.campaignCards === 'object' ? data.campaignCards : {};
-        const activeCard = campaignCode && cards[campaignCode] ? cards[campaignCode] : null;
-        const tags = data?.subjectTags && typeof data.subjectTags === 'object' ? data.subjectTags : {};
+        isPersonalRecipient = Boolean(data?.recipientId || data?.recipientName);
+        personalRecipientName = typeof data?.recipientName === 'string' ? data.recipientName.trim() : '';
 
-        if (activeCard?.subject && typeof activeCard.subject === 'string' && activeCard.subject.trim()) {
-          subjectLabel = activeCard.subject.trim();
-        } else if (
-          campaignCode &&
-          typeof tags[campaignCode] === 'string' &&
-          tags[campaignCode].trim() &&
-          !tags[campaignCode].startsWith('מודעה:')
-        ) {
-          subjectLabel = tags[campaignCode].trim();
-        } else if (typeof data?.shareSubject === 'string' && data.shareSubject.trim()) {
-          subjectLabel = data.shareSubject.trim();
-        }
+        if (isPersonalRecipient) {
+          // Strict Decoupling: Personal 1-on-1 link gets a clean personal card — NEVER public Facebook ad copy!
+          customAdText = '';
+          subjectLabel = '';
+          customCtaText = 'פתח קבצים לצפייה';
+        } else {
+          const cards = data?.campaignCards && typeof data.campaignCards === 'object' ? data.campaignCards : {};
+          const activeCard = campaignCode && cards[campaignCode] ? cards[campaignCode] : null;
+          const tags = data?.subjectTags && typeof data.subjectTags === 'object' ? data.subjectTags : {};
 
-        if (activeCard?.adText && typeof activeCard.adText === 'string' && activeCard.adText.trim()) {
-          customAdText = activeCard.adText.trim();
-        } else if (typeof data?.shareAdText === 'string' && data.shareAdText.trim()) {
-          customAdText = data.shareAdText.trim();
-        }
+          if (activeCard?.subject && typeof activeCard.subject === 'string' && activeCard.subject.trim()) {
+            subjectLabel = activeCard.subject.trim();
+          } else if (
+            campaignCode &&
+            typeof tags[campaignCode] === 'string' &&
+            tags[campaignCode].trim() &&
+            !tags[campaignCode].startsWith('מודעה:')
+          ) {
+            subjectLabel = tags[campaignCode].trim();
+          } else if (typeof data?.shareSubject === 'string' && data.shareSubject.trim()) {
+            subjectLabel = data.shareSubject.trim();
+          }
 
-        if (activeCard?.ctaText && typeof activeCard.ctaText === 'string' && activeCard.ctaText.trim()) {
-          customCtaText = activeCard.ctaText.trim();
-        } else if (typeof data?.shareCtaText === 'string' && data.shareCtaText.trim()) {
-          customCtaText = data.shareCtaText.trim();
+          if (activeCard?.adText && typeof activeCard.adText === 'string' && activeCard.adText.trim()) {
+            customAdText = activeCard.adText.trim();
+          } else if (typeof data?.shareAdText === 'string' && data.shareAdText.trim()) {
+            customAdText = data.shareAdText.trim();
+          }
+
+          if (activeCard?.ctaText && typeof activeCard.ctaText === 'string' && activeCard.ctaText.trim()) {
+            customCtaText = activeCard.ctaText.trim();
+          } else if (typeof data?.shareCtaText === 'string' && data.shareCtaText.trim()) {
+            customCtaText = data.shareCtaText.trim();
+          }
         }
 
         if (Array.isArray(data?.folderFiles)) {
@@ -114,10 +126,15 @@ export async function GET(request: NextRequest) {
     Promise.resolve(loadMySpaceLogoDataUri()),
   ]);
 
-  // Apple 1-Second Stop-Scroll Hierarchy inside Universal 566x558 Center Safe-Zone:
-  // When user writes an Ad, the Ad is the BOLD HERO HEADLINE and Subject + Project sit cleanly above as a context pill.
-  const brandSubVisual = toSatoriRtlLine('• שיתוף מאובטח');
-  const rawContextPill = customAdText
+  // Apple 1-Second Stop-Scroll Hierarchy:
+  // - Personal 1-on-1 link: clean personal showcase ("עבור: <name>" + Project Title + "פתח קבצים לצפייה")
+  // - Public campaign link: Ad copy as BOLD HERO HEADLINE + Subject/Project context pill
+  const brandSubVisual = toSatoriRtlLine(isPersonalRecipient ? '• שיתוף אישי' : '• שיתוף מאובטח');
+  const rawContextPill = isPersonalRecipient
+    ? personalRecipientName
+      ? `עבור: ${personalRecipientName}`
+      : 'שיתוף אישי ומאובטח'
+    : customAdText
     ? [subjectLabel ? `תחום: ${subjectLabel}` : '', projectTitle].filter(Boolean).join(' • ')
     : subjectLabel
     ? `תחום: ${subjectLabel}`

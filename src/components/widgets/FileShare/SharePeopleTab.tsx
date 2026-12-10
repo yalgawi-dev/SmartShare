@@ -93,6 +93,17 @@ export function SharePeopleTab({
 }: SharePeopleTabProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [contactSearchQuery, setContactSearchQuery] = useState('');
+  const [recipientFilterQuery, setRecipientFilterQuery] = useState('');
+
+  const filteredRecipients = useMemo(() => {
+    const q = recipientFilterQuery.trim().toLowerCase();
+    if (!q) return recipients;
+    return recipients.filter((r) =>
+      String(r.recipientName || '').toLowerCase().includes(q) ||
+      String(r.phone || '').toLowerCase().includes(q) ||
+      String(r.profession || '').toLowerCase().includes(q)
+    );
+  }, [recipients, recipientFilterQuery]);
 
   const filteredSavedContacts = useMemo(
     () => filterAndSortContacts(savedDirectory.contacts || [], contactSearchQuery),
@@ -506,10 +517,37 @@ export function SharePeopleTab({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-            נמענים פעילים ({recipients.length})
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
+              נמענים פעילים ({recipients.length})
+            </div>
+            {recipientFilterQuery.trim() && (
+              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#2563eb' }}>
+                מציג {filteredRecipients.length} מתוך {recipients.length}
+              </span>
+            )}
           </div>
-          {recipients.map((r) => {
+          {recipients.length > 4 && (
+            <input
+              type="text"
+              value={recipientFilterQuery}
+              onChange={(e) => setRecipientFilterQuery(e.target.value)}
+              placeholder="🔍 חפש נמען לפי שם, טלפון או מקצוע..."
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '0.46rem 0.72rem',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: '#0f172a',
+                outline: 'none',
+              }}
+            />
+          )}
+          {filteredRecipients.map((r) => {
             const isCopied = copiedRecipientId === r.id;
             const isEditing = editingRecipientId === r.id;
             const isMenuOpen = openMenuId === r.id;

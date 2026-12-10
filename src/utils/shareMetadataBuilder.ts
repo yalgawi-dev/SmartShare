@@ -48,7 +48,7 @@ export async function buildSharePageMetadata(
   let title = 'MySpace — צפייה במסמך משותף';
   let description = 'צפייה מאובטחת במסמכים ותיקיות משותפות באפליקציית MySpace (ללא צורך בהרשמה).';
 
-  const ogParams = new URLSearchParams({ token, v: '6' });
+  const ogParams = new URLSearchParams({ token, v: '7' });
   if (campaignCode) ogParams.set('c', campaignCode);
   const ogBannerUrl = `${SITE_URL}/api/og/share?${ogParams.toString()}`;
 
@@ -57,35 +57,46 @@ export async function buildSharePageMetadata(
     if (snap.exists) {
       const data = snap.data() as Record<string, any>;
       const icon = data?.itemType === 'folder' ? '📁' : '📄';
+      const isPersonalRecipient = Boolean(data?.recipientId || data?.recipientName);
 
-      const cards = data?.campaignCards && typeof data.campaignCards === 'object' ? data.campaignCards : {};
-      const tags = data?.subjectTags && typeof data.subjectTags === 'object' ? data.subjectTags : {};
-      const activeCard = campaignCode && cards[campaignCode] ? cards[campaignCode] : null;
+      if (isPersonalRecipient) {
+        // Personal 1-on-1 recipient link: clean, respectful, zero public Facebook ad leakage!
+        const recName = typeof data?.recipientName === 'string' ? data.recipientName.trim() : '';
+        const spaceOrItem = String(data?.name || data?.spaceTitle || 'מסמך משותף').trim();
+        title = `${icon} ${spaceOrItem} — שיתוף אישי | MySpace`;
+        description = recName
+          ? `שלום ${recName} • שיתוף מאובטח של מסמכים ושרטוטים מתוך "${spaceOrItem}" באפליקציית MySpace (ללא צורך בהרשמה)`
+          : `שיתוף אישי ומאובטח של מסמכים ושרטוטים מתוך "${spaceOrItem}" באפליקציית MySpace (ללא צורך בהרשמה)`;
+      } else {
+        const cards = data?.campaignCards && typeof data.campaignCards === 'object' ? data.campaignCards : {};
+        const tags = data?.subjectTags && typeof data.subjectTags === 'object' ? data.subjectTags : {};
+        const activeCard = campaignCode && cards[campaignCode] ? cards[campaignCode] : null;
 
-      const resolvedSubject = (
-        activeCard?.subject ||
-        (campaignCode && typeof tags[campaignCode] === 'string' && !tags[campaignCode].startsWith('מודעה:')
-          ? tags[campaignCode]
-          : '') ||
-        (typeof data?.shareSubject === 'string' ? data.shareSubject : '')
-      ).trim();
+        const resolvedSubject = (
+          activeCard?.subject ||
+          (campaignCode && typeof tags[campaignCode] === 'string' && !tags[campaignCode].startsWith('מודעה:')
+            ? tags[campaignCode]
+            : '') ||
+          (typeof data?.shareSubject === 'string' ? data.shareSubject : '')
+        ).trim();
 
-      const resolvedAdText = (
-        activeCard?.adText ||
-        (typeof data?.shareAdText === 'string' ? data.shareAdText : '')
-      ).trim();
+        const resolvedAdText = (
+          activeCard?.adText ||
+          (typeof data?.shareAdText === 'string' ? data.shareAdText : '')
+        ).trim();
 
-      const subjectPrefix = resolvedSubject ? `${resolvedSubject} — ` : '';
-      if (data?.name) {
-        title = `${icon} ${subjectPrefix}${data.name} | MySpace`;
-      } else if (resolvedSubject) {
-        title = `${icon} ${resolvedSubject} | MySpace`;
-      }
+        const subjectPrefix = resolvedSubject ? `${resolvedSubject} — ` : '';
+        if (data?.name) {
+          title = `${icon} ${subjectPrefix}${data.name} | MySpace`;
+        } else if (resolvedSubject) {
+          title = `${icon} ${resolvedSubject} | MySpace`;
+        }
 
-      if (resolvedAdText) {
-        description = `${resolvedAdText} • צפייה מאובטחת ב-MySpace ללא הרשמה`;
-      } else if (data?.spaceTitle) {
-        description = `צפייה מאובטחת במסמכים ושרטוטים מתוך "${data.spaceTitle}" • נשלח באמצעות אפליקציית MySpace (ללא צורך בהרשמה)`;
+        if (resolvedAdText) {
+          description = `${resolvedAdText} • צפייה מאובטחת ב-MySpace ללא הרשמה`;
+        } else if (data?.spaceTitle) {
+          description = `צפייה מאובטחת במסמכים ושרטוטים מתוך "${data.spaceTitle}" • נשלח באמצעות אפליקציית MySpace (ללא צורך בהרשמה)`;
+        }
       }
     }
   } catch (err) {
