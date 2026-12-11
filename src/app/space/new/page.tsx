@@ -50,7 +50,7 @@ const TEMPLATES = [
     accent: '#2563eb',
     accentSoft: '#eff6ff',
     gradient: 'linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%)',
-    features: ['smart_calendar'],
+    features: ['booking', 'clients_crm', 'smart_calendar'],
   },
   { 
     id: 'scanner', 

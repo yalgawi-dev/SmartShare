@@ -46,6 +46,20 @@ export const AVAILABLE_FEATURES: Feature[] = [
   { id: 'scanner', name: 'סורק מסמכים', desc: 'סריקת חשבוניות ומסמכים רשמיים בצורה חכמה', icon: '🖨️', recommends: ['finance', 'vault'] },
   { id: 'gallery', name: 'מצלמה וגלריה', desc: 'צילום שטח ותמונות מהנייד לגלריה משותפת', icon: '📸' },
   { id: 'partners', name: 'שותפים לפרויקט', desc: 'ניהול חברי הפרויקט ואחוזי הבעלות', icon: '🤝', recommends: ['chat'] },
+  {
+    id: 'booking',
+    name: 'מערכת תורים חכמה',
+    desc: 'מנוע עצמאי לקביעת תורים ב-3 קליקים, דף נחיתה והטמעה באתר חיצוני, שעות פעילות, עיכובים בלייב והתראות Push',
+    icon: '💈',
+    recommends: ['clients_crm', 'smart_calendar']
+  },
+  {
+    id: 'clients_crm',
+    name: 'ניהול לקוחות (CRM)',
+    desc: 'מנוע עצמאי לניהול לקוחות בכל מרחב: פרטי קשר, היסטוריית ביקורים, הערות פרטיות ווואטסאפ בקליק אחד',
+    icon: '👥',
+    recommends: ['booking', 'chat']
+  },
   { id: 'suppliers', name: 'ספקים ובעלי מקצוע', desc: 'ריכוז קבלנים ונותני שירות', icon: '👷‍♂️' },
   { id: 'journal', name: 'יומן מעקב', desc: 'תיעוד זמנים והערות ביומן', icon: '📓' },
   { id: 'location', name: 'מיקום בזמן אמת', desc: 'שיתוף וצפייה במיקום המשתתפים על גבי מפה', icon: '📍' },

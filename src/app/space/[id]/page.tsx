@@ -17,6 +17,7 @@ import { CoParentingActionDock } from '../../../components/widgets/CoParenting/C
 import { RentalHub } from '../../../components/widgets/Rental/RentalHub';
 import { RentalActionDock } from '../../../components/widgets/Rental/RentalActionDock';
 import BookingStudioHub from '../../../components/widgets/BookingStudio/BookingStudioHub';
+import SpaceClientCrmWidget from '../../../components/common/ClientCrmEngine/SpaceClientCrmWidget';
 import { IncomeWidget } from '../../../components/widgets/Income/IncomeWidget';
 import FinanceWidget from '../../../components/widgets/FinanceWidget';
 import AlbumWidget from '../../../components/widgets/AlbumWidget';
@@ -662,8 +663,10 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const hasActivePartners = totalPartnersCount > 0;
   const hasGuestbook = spaceFeatures.includes('guestbook');
   const hasGallery = spaceFeatures.includes('gallery');
+  const hasClientsCrm = spaceFeatures.includes('clients_crm');
+  const hasBookingTool = spaceFeatures.includes('booking');
   
-  const explicitFeatures = ['finance', 'income', 'scanner', 'partners', 'guestbook', 'gallery', 'cashbox', 'vault', 'chat', 'fileshare', 'smart_calendar'];
+  const explicitFeatures = ['finance', 'income', 'scanner', 'partners', 'guestbook', 'gallery', 'cashbox', 'vault', 'chat', 'fileshare', 'smart_calendar', 'clients_crm', 'booking'];
   const genericFeatures = spaceFeatures
     .filter(f => !explicitFeatures.includes(f))
     .map(f => getFeatureById(f))
@@ -1683,6 +1686,8 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
           )}
 
           {/* Other features */}
+          {hasBookingTool && <BookingStudioHub space={space} onGoHome={() => router.push('/')} />}
+          {hasClientsCrm && !hasBookingTool && <SpaceClientCrmWidget space={space} />}
           {hasGallery && <GalleryWidget space={space} isGuestMode={isRestricted} />}
           {hasGuestbook && <AlbumWidget space={space} isGuestMode={isRestricted} />}
           
