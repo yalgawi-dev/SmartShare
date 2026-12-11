@@ -154,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // - On all other pages: ONE-TIME deferred `getDocs` (prevents every user's heartbeat from re-rendering the entire app!).
   useEffect(() => {
     if (!user?.isAdmin) return;
-    if (pathname?.startsWith('/share/') || pathname?.startsWith('/s/')) return;
+    if (pathname?.startsWith('/share/') || pathname?.startsWith('/s/') || pathname?.startsWith('/b/') || pathname?.startsWith('/legal')) return;
 
     if (pathname?.startsWith('/admin/users')) {
       const unsubscribeUsers = onSnapshot(

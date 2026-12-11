@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useSpaces } from '../../context/SpacesContext';
 import { AVAILABLE_FEATURES } from '../../data/features';
 import { APP_VERSION } from '@/constants/version';
+import { BUSINESS_CATEGORIES, type BusinessCategoryId } from '@/types/booking';
 
 const TEMPLATES = [
   {
@@ -39,6 +40,17 @@ const TEMPLATES = [
       { id: 'shelf-rental-utilities', name: 'חשבונות ומונים', icon: '⚡', color: '#0284c7', allowedPartners: [], isSystemBuiltIn: true },
       { id: 'shelf-rental-maintenance', name: 'תיקונים ותחזוקה', icon: '🔧', color: '#d97706', allowedPartners: [], isSystemBuiltIn: true },
     ],
+  },
+  {
+    id: 'booking_studio',
+    title: 'עסק, תורים ולקוחות',
+    desc: 'יומן תורים חכם לבעלי מקצוע (ספרים, מאמני כושר, דיאטניות, מורים וקליניקות): דף הזמנה ב-3 קליקים, הטמעה באתר, התראות Push, ניהול לקוחות ועדכוני עיכוב.',
+    icon: '💈',
+    badge: 'ייעודי ✨',
+    accent: '#2563eb',
+    accentSoft: '#eff6ff',
+    gradient: 'linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%)',
+    features: ['smart_calendar'],
   },
   { 
     id: 'scanner', 
@@ -117,6 +129,7 @@ function CreateSpaceContent() {
   
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [rentalRole, setRentalRole] = useState<'landlord' | 'tenant'>('landlord');
+  const [businessCategory, setBusinessCategory] = useState<BusinessCategoryId>('barber_beauty');
   const [spaceName, setSpaceName] = useState('');
   const [nameError, setNameError] = useState('');
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([]); // Only used for custom
@@ -185,6 +198,13 @@ function CreateSpaceContent() {
             settings: {
               enableContractLedgers: true,
               rentalRole,
+            },
+          }
+        : {}),
+      ...(template.id === 'booking_studio'
+        ? {
+            settings: {
+              businessCategory,
             },
           }
         : {}),
@@ -297,6 +317,38 @@ function CreateSpaceContent() {
                 </div>
               )}
             </div>
+
+            {template?.id === 'booking_studio' && (
+              <div>
+                <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1e293b', marginBottom: '0.5rem' }}>
+                  מה תחום העסק? (נתאים לך שירותים ומחירים לדוגמה)
+                </div>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  {BUSINESS_CATEGORIES.map((cat) => {
+                    const active = businessCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setBusinessCategory(cat.id)}
+                        style={{
+                          padding: '0.5rem 0.8rem',
+                          borderRadius: '12px',
+                          border: active ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                          background: active ? '#eff6ff' : '#f8fafc',
+                          color: active ? '#1d4ed8' : '#334155',
+                          fontWeight: active ? 800 : 600,
+                          fontSize: '0.82rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {cat.icon} {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {template?.id === 'rental' && (
               <div>

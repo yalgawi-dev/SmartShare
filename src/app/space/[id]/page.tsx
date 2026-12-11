@@ -16,6 +16,7 @@ import { CoParentingHub } from '../../../components/widgets/CoParenting/CoParent
 import { CoParentingActionDock } from '../../../components/widgets/CoParenting/CoParentingActionDock';
 import { RentalHub } from '../../../components/widgets/Rental/RentalHub';
 import { RentalActionDock } from '../../../components/widgets/Rental/RentalActionDock';
+import BookingStudioHub from '../../../components/widgets/BookingStudio/BookingStudioHub';
 import { IncomeWidget } from '../../../components/widgets/Income/IncomeWidget';
 import FinanceWidget from '../../../components/widgets/FinanceWidget';
 import AlbumWidget from '../../../components/widgets/AlbumWidget';
@@ -647,6 +648,11 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
 
   if (!isLoaded) return <div className={styles.container} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><h2>טוען מרחב...</h2></div>;
   if (!space) return <div className={styles.container}><h1>המרחב לא נמצא.</h1></div>;
+
+  // Flagship Booking & Client Studio Shell (Template #3 — clean 3-tab Apple UX, zero clutter)
+  if ((space as any)?.templateId === 'booking_studio') {
+    return <BookingStudioHub space={space} onGoHome={() => router.push('/')} />;
+  }
 
   const hasPartners = spaceFeatures.includes('partners');
   const creatorId = space.creatorId || space.createdBy;

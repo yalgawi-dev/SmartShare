@@ -630,7 +630,13 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     
     return 'none';
   };
-  const isPublicShareRoute = Boolean(pathname?.startsWith('/share/') || pathname?.startsWith('/s/') || pathname?.startsWith('/contract/'));
+  const isPublicShareRoute = Boolean(
+    pathname?.startsWith('/share/') ||
+      pathname?.startsWith('/s/') ||
+      pathname?.startsWith('/contract/') ||
+      pathname?.startsWith('/b/') ||
+      pathname?.startsWith('/legal')
+  );
   const isAdminUsersRoute = Boolean(pathname?.startsWith('/admin/users') && user?.isAdmin);
   const activeRouteSpaceMatch = pathname?.match(/^\/space\/([^/]+)/);
   const activeRouteSpaceId = activeRouteSpaceMatch && activeRouteSpaceMatch[1] !== 'new' ? activeRouteSpaceMatch[1] : null;

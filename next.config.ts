@@ -13,6 +13,21 @@ const nextConfig = {
     ignoreBuildErrors: true,
   },
   
+  // Allow external websites (Wix, WordPress, Shopify, partner apps) to embed ONLY the public booking widget `/b/:slug*`
+  async headers() {
+    return [
+      {
+        source: '/b/:slug*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: 'frame-ancestors *;',
+          },
+        ],
+      },
+    ];
+  },
+
   // Firebase Auth reverse proxy:
   // Required since mid-2024 browsers block cross-origin iframes used by Firebase redirect flow.
   // By proxying /__/auth/* through our own domain, Firebase's signInWithRedirect works correctly.

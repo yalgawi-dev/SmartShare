@@ -1,0 +1,215 @@
+export type BusinessCategoryId =
+  | 'barber_beauty'
+  | 'fitness_trainer'
+  | 'nutrition_health'
+  | 'private_tutor'
+  | 'therapy_wellness'
+  | 'consulting'
+  | 'other';
+
+export interface BusinessCategoryOption {
+  id: BusinessCategoryId;
+  label: string;
+  icon: string;
+  defaultServices: Array<{ name: string; durationMinutes: number; price: number }>;
+}
+
+export const BUSINESS_CATEGORIES: BusinessCategoryOption[] = [
+  {
+    id: 'barber_beauty',
+    label: 'מספרה / טיפוח ויופי',
+    icon: '💈',
+    defaultServices: [
+      { name: 'תספורת', durationMinutes: 30, price: 80 },
+      { name: 'תספורת + זקן', durationMinutes: 45, price: 110 },
+    ],
+  },
+  {
+    id: 'fitness_trainer',
+    label: 'מאמן כושר / פילאטיס',
+    icon: '🏋️',
+    defaultServices: [
+      { name: 'אימון אישי', durationMinutes: 60, price: 200 },
+      { name: 'פגישת אבחון ובניית תוכנית', durationMinutes: 45, price: 150 },
+    ],
+  },
+  {
+    id: 'nutrition_health',
+    label: 'דיאטנית / תזונה ובריאות',
+    icon: '🥗',
+    defaultServices: [
+      { name: 'פגישת ייעוץ ראשונית', durationMinutes: 60, price: 300 },
+      { name: 'פגישת מעקב', durationMinutes: 30, price: 180 },
+    ],
+  },
+  {
+    id: 'private_tutor',
+    label: 'מורה פרטי / שיעורים',
+    icon: '📚',
+    defaultServices: [
+      { name: 'שיעור פרטי', durationMinutes: 60, price: 160 },
+      { name: 'מרתון הכנה למבחן', durationMinutes: 90, price: 220 },
+    ],
+  },
+  {
+    id: 'therapy_wellness',
+    label: 'טיפול / קליניקה / עיסוי',
+    icon: '🧘',
+    defaultServices: [
+      { name: 'פגישה טיפולית', durationMinutes: 50, price: 320 },
+    ],
+  },
+  {
+    id: 'consulting',
+    label: 'ייעוץ עסקי / משפטי / פיננסי',
+    icon: '💼',
+    defaultServices: [
+      { name: 'פגישת ייעוץ', durationMinutes: 45, price: 350 },
+    ],
+  },
+  {
+    id: 'other',
+    label: 'בעל מקצוע אחר',
+    icon: '✨',
+    defaultServices: [
+      { name: 'פגישה / שירות', durationMinutes: 45, price: 150 },
+    ],
+  },
+];
+
+export interface BookingService {
+  id: string;
+  name: string;
+  durationMinutes: number;
+  price: number;
+  description?: string;
+  active: boolean;
+}
+
+export interface WorkingDayHours {
+  enabled: boolean;
+  start: string; // "09:00"
+  end: string;   // "18:00"
+}
+
+/** 0 = Sunday ... 6 = Saturday */
+export type WeeklyWorkingHours = Record<string, WorkingDayHours>;
+
+export interface BookingBusinessProfile {
+  slug: string;
+  spaceId: string;
+  ownerId: string;
+  businessName: string;
+  category: BusinessCategoryId;
+  tagline: string;
+  address: string;
+  phone: string;
+  whatsapp: string;
+  websiteUrl?: string;
+  accentColor: string;
+  services: BookingService[];
+  workingHours: WeeklyWorkingHours;
+  bufferMinutes: number;
+  requireApproval: boolean;
+  bookingAccess: 'public' | 'approved_only';
+  cancellationHours: number;
+  cancellationPolicy: string;
+  depositNote: string;
+  liveDelayMinutes: number;
+  liveDelayUpdatedAt: number | null;
+  isPublicListed: boolean;
+  updatedAt: number;
+}
+
+export type AppointmentStatus = 'confirmed' | 'pending' | 'cancelled' | 'completed' | 'no_show';
+
+export interface BookingAppointment {
+  id: string;
+  spaceId: string;
+  slug: string;
+  ownerId: string;
+  serviceId: string;
+  serviceName: string;
+  durationMinutes: number;
+  price: number;
+  date: string;      // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string;   // HH:mm
+  status: AppointmentStatus;
+  clientName: string;
+  clientPhone: string;
+  clientEmail?: string;
+  notes?: string;
+  source: 'public_link' | 'embed' | 'manual';
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CrmClient {
+  id: string;
+  spaceId: string;
+  ownerId: string;
+  name: string;
+  phone: string;
+  email?: string;
+  notes?: string;
+  tags?: string[];
+  totalVisits: number;
+  lastVisitDate?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const DEFAULT_WEEKLY_HOURS: WeeklyWorkingHours = {
+  '0': { enabled: true, start: '09:00', end: '18:00' },  // א׳
+  '1': { enabled: true, start: '09:00', end: '18:00' },  // ב׳
+  '2': { enabled: true, start: '09:00', end: '18:00' },  // ג׳
+  '3': { enabled: true, start: '09:00', end: '18:00' },  // ד׳
+  '4': { enabled: true, start: '09:00', end: '18:00' },  // ה׳
+  '5': { enabled: true, start: '09:00', end: '13:30' },  // ו׳
+  '6': { enabled: false, start: '09:00', end: '13:00' }, // ש׳
+};
+
+export function createDefaultBookingProfile(params: {
+  spaceId: string;
+  ownerId: string;
+  businessName: string;
+  category?: BusinessCategoryId;
+  phone?: string;
+}): BookingBusinessProfile {
+  const cat = BUSINESS_CATEGORIES.find((c) => c.id === params.category) || BUSINESS_CATEGORIES[0];
+  const shortSuffix = params.spaceId.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || Math.random().toString(36).slice(2, 8);
+  const slug = `biz-${shortSuffix}`;
+
+  return {
+    slug,
+    spaceId: params.spaceId,
+    ownerId: params.ownerId,
+    businessName: params.businessName || 'העסק שלי',
+    category: cat.id,
+    tagline: 'קביעת תור מהירה ונוחה בלחיצת כפתור',
+    address: '',
+    phone: params.phone || '',
+    whatsapp: params.phone || '',
+    websiteUrl: '',
+    accentColor: '#0f172a',
+    services: cat.defaultServices.map((s, idx) => ({
+      id: `srv_${idx + 1}_${Date.now().toString(36)}`,
+      name: s.name,
+      durationMinutes: s.durationMinutes,
+      price: s.price,
+      active: true,
+    })),
+    workingHours: { ...DEFAULT_WEEKLY_HOURS },
+    bufferMinutes: 0,
+    requireApproval: false,
+    bookingAccess: 'public',
+    cancellationHours: 12,
+    cancellationPolicy: 'ניתן לבטל או לשנות תור עד 12 שעות מראש ללא עלות.',
+    depositNote: '',
+    liveDelayMinutes: 0,
+    liveDelayUpdatedAt: null,
+    isPublicListed: true,
+    updatedAt: Date.now(),
+  };
+}

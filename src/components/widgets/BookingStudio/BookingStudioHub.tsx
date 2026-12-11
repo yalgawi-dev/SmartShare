@@ -1,0 +1,342 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '@/app/context/AuthContext';
+import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
+import {
+  createDefaultBookingProfile,
+  type AppointmentStatus,
+  type BookingAppointment,
+  type BookingBusinessProfile,
+  type BusinessCategoryId,
+  type CrmClient,
+} from '@/types/booking';
+import BookingCalendarView from '@/components/common/BookingEngine/BookingCalendarView';
+import BusinessSettingsView from '@/components/common/BookingEngine/BusinessSettingsView';
+import ClientCrmEngine from '@/components/common/ClientCrmEngine/ClientCrmEngine';
+import { toLocalIsoDate } from '@/utils/bookingSlots';
+
+interface BookingStudioHubProps {
+  space: any;
+  onGoHome: () => void;
+}
+
+type StudioTab = 'appointments' | 'clients' | 'settings';
+
+/**
+ * Flagship Apple 3-Tab Shell for Template #3 (`booking_studio` — עסק, תורים ולקוחות).
+ * Strictly decoupled: composes `BookingEngine` + `ClientCrmEngine` with zero clutter!
+ */
+export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubProps) {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<StudioTab>('appointments');
+  const [profile, setProfile] = useState<BookingBusinessProfile | null>(null);
+  const [appointments, setAppointments] = useState<BookingAppointment[]>([]);
+  const [clients, setClients] = useState<CrmClient[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const ownerId = String(user?.id || space?.creatorId || '');
+  const spaceId = String(space?.id || '');
+
+  const loadAll = useCallback(async () => {
+    if (!spaceId) return;
+    setLoading(true);
+    try {
+      const [profRes, apptRes, cliRes] = await Promise.all([
+        fetch(`/api/booking/profile?spaceId=${encodeURIComponent(spaceId)}`, { cache: 'no-store' }),
+        fetch(`/api/booking/appointments?spaceId=${encodeURIComponent(spaceId)}`, { cache: 'no-store' }),
+        fetch(`/api/booking/clients?spaceId=${encodeURIComponent(spaceId)}`, { cache: 'no-store' }),
+      ]);
+
+      const profData = await profRes.json();
+      let currentProfile: BookingBusinessProfile | null = profData?.profile || null;
+
+      // First-time auto-bootstrap so the public booking link works immediately!
+      if (!currentProfile && ownerId) {
+        const defaultProf = createDefaultBookingProfile({
+          spaceId,
+          ownerId,
+          businessName: space?.title || 'העסק שלי',
+          category: (space?.settings?.businessCategory as BusinessCategoryId) || 'barber_beauty',
+          phone: user?.phone || '',
+        });
+        const initRes = await fetch('/api/booking/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profile: defaultProf }),
+        });
+        if (initRes.ok) {
+          const initData = await initRes.json();
+          currentProfile = initData?.profile || defaultProf;
+        } else {
+          currentProfile = defaultProf;
+        }
+      }
+
+      setProfile(currentProfile);
+
+      if (apptRes.ok) {
+        const aData = await apptRes.json();
+        setAppointments(Array.isArray(aData?.appointments) ? aData.appointments : []);
+      }
+      if (cliRes.ok) {
+        const cData = await cliRes.json();
+        setClients(Array.isArray(cData?.clients) ? cData.clients : []);
+      }
+    } catch (err) {
+      console.error('[BookingStudioHub] load error:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [spaceId, ownerId, space?.title, space?.settings?.businessCategory, user?.phone]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleSaveProfile = async (updated: BookingBusinessProfile, previousSlug: string): Promise<boolean> => {
+    const res = await fetch('/api/booking/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile: updated, previousSlug }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error || 'שגיאה בשמירת הגדרות');
+    }
+    setProfile(data.profile);
+    return true;
+  };
+
+  const handleUpdateDelay = async (minutes: number) => {
+    if (!profile) return;
+    const updated: BookingBusinessProfile = {
+      ...profile,
+      liveDelayMinutes: minutes,
+      liveDelayUpdatedAt: minutes > 0 ? Date.now() : null,
+    };
+    await handleSaveProfile(updated, profile.slug);
+  };
+
+  const handleUpdateAppointmentStatus = async (id: string, status: AppointmentStatus) => {
+    const res = await fetch('/api/booking/appointments', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, spaceId, status }),
+    });
+    if (res.ok) {
+      setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
+    }
+  };
+
+  const todayIso = toLocalIsoDate(new Date());
+  const todayCount = appointments.filter((a) => a.date === todayIso && a.status !== 'cancelled').length;
+  const pendingCount = appointments.filter((a) => a.status === 'pending').length;
+  const publicUrl = profile ? `${MAIN_APP_ORIGIN}/b/${profile.slug}` : '';
+
+  const handleCopyPublicLink = async () => {
+    if (!publicUrl) return;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div
+      dir="rtl"
+      style={{
+        minHeight: '100dvh',
+        background: '#f8fafc',
+        paddingBottom: '5.5rem',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {/* Sticky Apple Top Header */}
+      <header
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 40,
+          background: 'rgba(15, 23, 42, 0.96)',
+          backdropFilter: 'blur(12px)',
+          color: '#ffffff',
+          padding: '0.85rem 1rem',
+          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.14)',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '640px',
+            margin: '0 auto',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+            <button
+              type="button"
+              onClick={onGoHome}
+              title="חזרה לבית"
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '11px',
+                border: '1px solid rgba(255,255,255,0.18)',
+                background: 'rgba(255,255,255,0.1)',
+                color: '#ffffff',
+                fontSize: '1.05rem',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              🏠
+            </button>
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: '1rem',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {profile?.businessName || space?.title || 'ניהול העסק'}
+              </div>
+              <div style={{ fontSize: '0.73rem', color: 'rgba(255,255,255,0.72)' }}>
+                {todayCount} תורים היום{pendingCount > 0 ? ` • ${pendingCount} ממתינים` : ''} • {APP_VERSION}
+              </div>
+            </div>
+          </div>
+
+          {publicUrl && (
+            <button
+              type="button"
+              onClick={handleCopyPublicLink}
+              style={{
+                padding: '0.45rem 0.78rem',
+                borderRadius: '999px',
+                border: 'none',
+                background: copiedLink ? '#16a34a' : '#2563eb',
+                color: '#ffffff',
+                fontWeight: 700,
+                fontSize: '0.78rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {copiedLink ? '✓ הקישור הועתק' : '🔗 שתף תורים'}
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main style={{ width: '100%', maxWidth: '640px', margin: '0 auto', padding: '0.9rem' }}>
+        {loading && !profile ? (
+          <div style={{ textAlign: 'center', padding: '3rem 1rem', color: '#64748b' }}>טוען את מרחב העסק...</div>
+        ) : !profile ? (
+          <div style={{ textAlign: 'center', padding: '3rem 1rem', color: '#dc2626' }}>לא ניתן לטעון את פרופיל העסק.</div>
+        ) : (
+          <>
+            {activeTab === 'appointments' && (
+              <BookingCalendarView
+                profile={profile}
+                appointments={appointments}
+                loading={loading}
+                onUpdateStatus={handleUpdateAppointmentStatus}
+                onUpdateDelay={handleUpdateDelay}
+                onRefresh={loadAll}
+              />
+            )}
+
+            {activeTab === 'clients' && (
+              <ClientCrmEngine
+                spaceId={spaceId}
+                ownerId={ownerId}
+                clients={clients}
+                loading={loading}
+                onRefresh={loadAll}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <BusinessSettingsView profile={profile} onSaveProfile={handleSaveProfile} />
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Clean Apple 3-Tab Bottom Dock (Zero Clutter!) */}
+      <nav
+        aria-label="ניווט עסק"
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          zIndex: 50,
+          background: 'rgba(255, 255, 255, 0.96)',
+          backdropFilter: 'blur(14px)',
+          borderTop: '1px solid #e2e8f0',
+          padding: '0.45rem 0.75rem calc(0.45rem + env(safe-area-inset-bottom))',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '520px',
+            margin: '0 auto',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '0.4rem',
+          }}
+        >
+          {[
+            { id: 'appointments' as StudioTab, icon: '📅', label: 'תורים', badge: pendingCount },
+            { id: 'clients' as StudioTab, icon: '👥', label: 'לקוחות', badge: clients.length },
+            { id: 'settings' as StudioTab, icon: '⚙️', label: 'העסק', badge: 0 },
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                style={{
+                  border: 'none',
+                  borderRadius: '14px',
+                  padding: '0.48rem 0.3rem',
+                  background: active ? '#eff6ff' : 'transparent',
+                  color: active ? '#1d4ed8' : '#64748b',
+                  fontWeight: active ? 800 : 600,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '0.12rem',
+                  position: 'relative',
+                }}
+              >
+                <span style={{ fontSize: '1.15rem' }}>{tab.icon}</span>
+                <span>
+                  {tab.label}
+                  {tab.badge > 0 ? ` (${tab.badge})` : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

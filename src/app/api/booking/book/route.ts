@@ -1,0 +1,195 @@
+import { NextResponse } from 'next/server';
+import { adminDb, adminMessaging } from '@/lib/firebaseAdmin';
+import {
+  minutesToTime,
+  normalizePhone,
+  normalizeSlug,
+  timeToMinutes,
+  formatHebrewDate,
+} from '@/utils/bookingSlots';
+import type { BookingAppointment, BookingBusinessProfile } from '@/types/booking';
+
+const PROD_ORIGIN = 'https://smart-share-tvwn-delta.vercel.app';
+
+/**
+ * POST /api/booking/book
+ * Handles both public/embed customer bookings AND manual provider bookings.
+ * Guarantees:
+ * 1. Double-booking collision guard
+ * 2. Automatic upsert into decoupled `booking_clients` CRM collection
+ * 3. Instant FCM Push Notification to the business owner (for public/embed bookings)
+ */
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const slug = normalizeSlug(body?.slug || '');
+    const serviceId = String(body?.serviceId || '').trim();
+    const date = String(body?.date || '').trim();
+    const startTime = String(body?.startTime || '').trim();
+    const clientName = String(body?.clientName || '').trim().slice(0, 80);
+    const clientPhone = String(body?.clientPhone || '').trim().slice(0, 30);
+    const clientEmail = String(body?.clientEmail || '').trim().slice(0, 100);
+    const notes = String(body?.notes || '').trim().slice(0, 300);
+    const source = (body?.source === 'embed' || body?.source === 'manual' ? body.source : 'public_link') as
+      | 'public_link'
+      | 'embed'
+      | 'manual';
+
+    if (!slug || !date || !startTime || !clientName || !clientPhone) {
+      return NextResponse.json({ error: 'נא למלא את כל שדות החובה (שירות, תאריך, שעה, שם וטלפון)' }, { status: 400 });
+    }
+
+    const profileSnap = await adminDb.collection('booking_profiles').doc(slug).get();
+    if (!profileSnap.exists) {
+      return NextResponse.json({ error: 'העסק לא נמצא' }, { status: 404 });
+    }
+    const profile = profileSnap.data() as BookingBusinessProfile;
+
+    const selectedService =
+      (profile.services || []).find((s) => s.id === serviceId && s.active !== false) ||
+      (profile.services || [])[0];
+    if (!selectedService) {
+      return NextResponse.json({ error: 'השירות המבוקש אינו זמין' }, { status: 400 });
+    }
+
+    const startMin = timeToMinutes(startTime);
+    const endMin = startMin + (selectedService.durationMinutes || 30);
+    const endTime = minutesToTime(endMin);
+    const buffer = Math.max(0, Number(profile.bufferMinutes) || 0);
+
+    // 1. Collision guard: check existing non-cancelled appointments on that date
+    const daySnap = await adminDb
+      .collection('booking_appointments')
+      .where('spaceId', '==', profile.spaceId)
+      .where('date', '==', date)
+      .get();
+
+    let hasCollision = false;
+    daySnap.forEach((doc) => {
+      const a = doc.data();
+      if (a?.status === 'cancelled') return;
+      const aStart = timeToMinutes(a.startTime);
+      const aEnd = timeToMinutes(a.endTime) + buffer;
+      if (startMin < aEnd && endMin > aStart) {
+        hasCollision = true;
+      }
+    });
+
+    if (hasCollision) {
+      return NextResponse.json(
+        { error: 'השעה שנבחרה כבר נתפסה ממש עכשיו — אנא בחר שעה פנויה אחרת' },
+        { status: 409 }
+      );
+    }
+
+    const now = Date.now();
+    const apptRef = adminDb.collection('booking_appointments').doc();
+    const status = source === 'manual' ? 'confirmed' : profile.requireApproval ? 'pending' : 'confirmed';
+
+    const appointment: BookingAppointment = {
+      id: apptRef.id,
+      spaceId: profile.spaceId,
+      slug: profile.slug,
+      ownerId: profile.ownerId,
+      serviceId: selectedService.id,
+      serviceName: selectedService.name,
+      durationMinutes: selectedService.durationMinutes,
+      price: selectedService.price,
+      date,
+      startTime,
+      endTime,
+      status,
+      clientName,
+      clientPhone,
+      ...(clientEmail ? { clientEmail } : {}),
+      ...(notes ? { notes } : {}),
+      source,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await apptRef.set(appointment);
+
+    // 2. Upsert into standalone ClientCrmEngine collection (`booking_clients`)
+    const phoneKey = normalizePhone(clientPhone) || `name_${now}`;
+    const clientDocId = `${profile.spaceId}_${phoneKey}`;
+    const clientRef = adminDb.collection('booking_clients').doc(clientDocId);
+    const clientSnap = await clientRef.get();
+    if (clientSnap.exists) {
+      const prev = clientSnap.data() || {};
+      await clientRef.set(
+        {
+          name: clientName || prev.name,
+          phone: clientPhone,
+          ...(clientEmail ? { email: clientEmail } : {}),
+          totalVisits: (Number(prev.totalVisits) || 0) + 1,
+          lastVisitDate: date,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+    } else {
+      await clientRef.set({
+        id: clientDocId,
+        spaceId: profile.spaceId,
+        ownerId: profile.ownerId,
+        name: clientName,
+        phone: clientPhone,
+        ...(clientEmail ? { email: clientEmail } : {}),
+        notes: '',
+        tags: [],
+        totalVisits: 1,
+        lastVisitDate: date,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    // 3. Real-time FCM Push Notification to business owner (non-blocking)
+    if (source !== 'manual' && profile.ownerId) {
+      try {
+        const ownerDoc = await adminDb.collection('users').doc(profile.ownerId).get();
+        const rawTokens: string[] = ownerDoc.exists ? ownerDoc.data()?.fcmTokens || [] : [];
+        const uniqueTokens = Array.from(new Set(rawTokens.map((t) => String(t || '').trim()).filter(Boolean)));
+        if (uniqueTokens.length > 0) {
+          const title =
+            status === 'pending'
+              ? `⏳ בקשת תור חדשה — ${profile.businessName}`
+              : `📅 תור חדש נקבע — ${profile.businessName}`;
+          const msgBody = `${clientName} • ${selectedService.name} • ${formatHebrewDate(date)} בשעה ${startTime}`;
+          const targetUrl = `${PROD_ORIGIN}/space/${profile.spaceId}`;
+          const iconUrl = `${PROD_ORIGIN}/myspace_logo.png`;
+
+          await adminMessaging.sendEach(
+            uniqueTokens.map((token) => ({
+              token,
+              notification: { title, body: msgBody },
+              data: { url: targetUrl, icon: iconUrl, spaceId: profile.spaceId, type: 'booking_new' },
+              webpush: {
+                headers: { Urgency: 'high', TTL: '86400' },
+                notification: {
+                  title,
+                  body: msgBody,
+                  icon: iconUrl,
+                  badge: iconUrl,
+                  dir: 'rtl',
+                  lang: 'he',
+                  tag: `booking_${apptRef.id}`,
+                  renotify: true,
+                },
+                fcmOptions: { link: targetUrl },
+              },
+            }))
+          );
+        }
+      } catch (pushErr) {
+        console.warn('[api/booking/book] non-fatal push error:', pushErr);
+      }
+    }
+
+    return NextResponse.json({ ok: true, appointment });
+  } catch (err: any) {
+    console.error('[api/booking/book POST] error:', err);
+    return NextResponse.json({ error: err?.message || 'שגיאה בקביעת התור' }, { status: 500 });
+  }
+}
