@@ -9,8 +9,10 @@ import {
   generateDaySlotGrid,
   getNextDays,
   TIME_PICKER_OPTIONS,
+  timeToMinutes,
   toLocalIsoDate,
 } from '@/utils/bookingSlots';
+import BookingMonthGrid from './BookingMonthGrid';
 
 interface BookingCalendarViewProps {
   profile: BookingBusinessProfile;
@@ -41,8 +43,9 @@ export default function BookingCalendarView({
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
   const days = useMemo(() => getNextDays(14), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayIso);
-  const [viewMode, setViewMode] = useState<'tiles' | 'list' | 'upcoming'>('tiles');
+  const [viewMode, setViewMode] = useState<'tiles' | 'month' | 'list' | 'upcoming'>('tiles');
   const showAllUpcoming = viewMode === 'upcoming';
+  const [activeTileAppt, setActiveTileAppt] = useState<BookingAppointment | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [delaySaving, setDelaySaving] = useState(false);
 
@@ -120,7 +123,20 @@ export default function BookingCalendarView({
     });
   }, [appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes, manualService?.durationMinutes]);
 
-  const handleQuickBlockSubmit = async (e: React.FormEvent) => {
+  // Detect live conflicts when provider wants to block time during an existing appointment
+  const conflictingBlockAppts = useMemo(() => {
+    if (!showBlock || bEnd <= bStart) return [];
+    const bs = timeToMinutes(bStart);
+    const be = timeToMinutes(bEnd);
+    return appointments.filter((a) => {
+      if (a.date !== selectedDate || a.status === 'cancelled' || a.status === 'blocked') return false;
+      const as = timeToMinutes(a.startTime);
+      const ae = timeToMinutes(a.endTime);
+      return bs < ae && be > as;
+    });
+  }, [showBlock, bStart, bEnd, appointments, selectedDate]);
+
+  const handleQuickBlockSubmit = async (e: React.FormEvent, cancelConflicts = false) => {
     e.preventDefault();
     if (bEnd <= bStart) {
       setBError('שעת הסיום חייבת להיות אחרי שעת ההתחלה');
@@ -129,6 +145,11 @@ export default function BookingCalendarView({
     setBSaving(true);
     setBError(null);
     try {
+      if (cancelConflicts && conflictingBlockAppts.length > 0) {
+        for (const conflict of conflictingBlockAppts) {
+          await onUpdateStatus(conflict.id, 'cancelled');
+        }
+      }
       const res = await fetch('/api/booking/book', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -260,7 +281,7 @@ export default function BookingCalendarView({
         </div>
       </div>
 
-      {/* View Switcher (Tiles / List / Upcoming) + Quick Actions */}
+      {/* View Switcher (Tiles / Month / List / Upcoming) + Quick Actions */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
         <div
           style={{
@@ -270,54 +291,31 @@ export default function BookingCalendarView({
             borderRadius: '12px',
           }}
         >
-          <button
-            type="button"
-            onClick={() => setViewMode('tiles')}
-            style={{
-              padding: '0.38rem 0.65rem',
-              borderRadius: '9px',
-              border: 'none',
-              background: viewMode === 'tiles' ? '#ffffff' : 'transparent',
-              color: '#0f172a',
-              fontWeight: 700,
-              fontSize: '0.78rem',
-              cursor: 'pointer',
-            }}
-          >
-            קוביות שעות
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('list')}
-            style={{
-              padding: '0.38rem 0.65rem',
-              borderRadius: '9px',
-              border: 'none',
-              background: viewMode === 'list' ? '#ffffff' : 'transparent',
-              color: '#0f172a',
-              fontWeight: 700,
-              fontSize: '0.78rem',
-              cursor: 'pointer',
-            }}
-          >
-            רשימה
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('upcoming')}
-            style={{
-              padding: '0.38rem 0.65rem',
-              borderRadius: '9px',
-              border: 'none',
-              background: viewMode === 'upcoming' ? '#ffffff' : 'transparent',
-              color: '#0f172a',
-              fontWeight: 700,
-              fontSize: '0.78rem',
-              cursor: 'pointer',
-            }}
-          >
-            קרובים ({appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled').length})
-          </button>
+          {[
+            { id: 'tiles' as const, label: 'קוביות' },
+            { id: 'month' as const, label: 'חודשי' },
+            { id: 'list' as const, label: 'רשימה' },
+            { id: 'upcoming' as const, label: `קרובים (${appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled').length})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setViewMode(tab.id)}
+              style={{
+                padding: '0.38rem 0.58rem',
+                borderRadius: '9px',
+                border: 'none',
+                background: viewMode === tab.id ? '#ffffff' : 'transparent',
+                color: '#0f172a',
+                fontWeight: 700,
+                fontSize: '0.76rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         <div style={{ display: 'flex', gap: '0.4rem' }}>
@@ -446,6 +444,74 @@ export default function BookingCalendarView({
               placeholder="סיבה (ארוחת צהריים / סידורים / רופא...)"
               style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem 0.8rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.88rem' }}
             />
+            {conflictingBlockAppts.length > 0 && (
+              <div
+                style={{
+                  background: '#fef2f2',
+                  border: '1px solid #fca5a5',
+                  borderRadius: '13px',
+                  padding: '0.7rem 0.8rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: '0.8rem', color: '#991b1b' }}>
+                  ⚠️ יש פגישה חופפת בזמן שבחרת:
+                </div>
+                {conflictingBlockAppts.map((c) => {
+                  const waUrl = buildWhatsAppUrl(
+                    c.clientPhone,
+                    `היי ${c.clientName}, עקב אילוץ בלתי צפוי נאלץ להזיז את התור שלנו ב-${formatHebrewDate(c.date)} בשעה ${c.startTime}. מתי נוח לך לתאם מועד חלופי?`
+                  );
+                  return (
+                    <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem' }}>
+                      <span style={{ fontWeight: 700, color: '#7f1d1d' }}>
+                        📅 {c.clientName} ({c.startTime}–{c.endTime})
+                      </span>
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            padding: '0.3rem 0.55rem',
+                            borderRadius: '8px',
+                            background: '#16a34a',
+                            color: '#ffffff',
+                            fontWeight: 700,
+                            fontSize: '0.72rem',
+                            textDecoration: 'none',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          💬 הודע בוואטסאפ
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  disabled={bSaving}
+                  onClick={(e) => handleQuickBlockSubmit(e, true)}
+                  style={{
+                    width: '100%',
+                    padding: '0.58rem',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#dc2626',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {bSaving ? 'מעדכן...' : '🚫 בטל פגישה חופפת וחסום את הזמן'}
+                </button>
+              </div>
+            )}
+
             {bError && <div style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 700 }}>{bError}</div>}
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button
@@ -712,6 +778,143 @@ export default function BookingCalendarView({
         </div>
       )}
 
+      {/* Monthly Calendar View (`חודשי`) */}
+      {viewMode === 'month' && !loading && (
+        <BookingMonthGrid
+          selectedDate={selectedDate}
+          appointments={appointments}
+          onSelectDate={(iso) => {
+            setSelectedDate(iso);
+            setViewMode('tiles');
+          }}
+        />
+      )}
+
+      {/* Apple iOS Bottom Sheet for Tapped Booked/Blocked Tile (stays on `קוביות שעות`!) */}
+      {activeTileAppt && (
+        <div
+          onClick={() => setActiveTileAppt(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.48)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            padding: '0.6rem',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '480px',
+              background: '#ffffff',
+              borderRadius: '24px',
+              padding: '0.9rem 1.1rem 1.15rem',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.7rem',
+            }}
+          >
+            <div style={{ width: '38px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto 0.1rem' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 800, fontSize: '1rem', color: '#0f172a' }}>
+                {activeTileAppt.status === 'blocked'
+                  ? `🚫 ${activeTileAppt.serviceName || 'זמן חסום'}`
+                  : `📅 ${activeTileAppt.clientName}`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTileAppt(null)}
+                aria-label="סגור"
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#f1f5f9',
+                  color: '#475569',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ fontSize: '0.86rem', color: '#475569', background: '#f8fafc', padding: '0.65rem 0.8rem', borderRadius: '12px' }}>
+              <div>🕒 {activeTileAppt.startTime}–{activeTileAppt.endTime} • {formatHebrewDate(activeTileAppt.date)}</div>
+              {activeTileAppt.status !== 'blocked' && (
+                <div style={{ marginTop: '0.2rem' }}>
+                  {activeTileAppt.serviceName} ({activeTileAppt.durationMinutes} דק׳)
+                  {activeTileAppt.price > 0 ? ` • ₪${activeTileAppt.price}` : ''}
+                </div>
+              )}
+              {activeTileAppt.clientPhone && <div style={{ marginTop: '0.2rem' }}>📱 {activeTileAppt.clientPhone}</div>}
+            </div>
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {activeTileAppt.status === 'pending' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleStatusClick(activeTileAppt.id, 'confirmed');
+                    setActiveTileAppt(null);
+                  }}
+                  style={{ flex: 1, padding: '0.7rem', borderRadius: '12px', border: 'none', background: '#16a34a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  ✅ אשר תור
+                </button>
+              )}
+              {activeTileAppt.status === 'confirmed' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleStatusClick(activeTileAppt.id, 'completed');
+                    setActiveTileAppt(null);
+                  }}
+                  style={{ flex: 1, padding: '0.7rem', borderRadius: '12px', border: '1px solid #bbf7d0', background: '#f0fdf4', color: '#15803d', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  ✓ סמן כבוצע
+                </button>
+              )}
+              {activeTileAppt.status !== 'blocked' && activeTileAppt.clientPhone && (
+                <a
+                  href={buildWhatsAppUrl(
+                    activeTileAppt.clientPhone,
+                    `היי ${activeTileAppt.clientName}, לגבי התור שלך ב-${profile.businessName} (${formatHebrewDate(activeTileAppt.date)} בשעה ${activeTileAppt.startTime}): `
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ flex: 1, textAlign: 'center', padding: '0.7rem', borderRadius: '12px', background: '#dcfce7', color: '#15803d', fontWeight: 800, textDecoration: 'none' }}
+                >
+                  💬 וואטסאפ
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleStatusClick(activeTileAppt.id, 'cancelled');
+                  setActiveTileAppt(null);
+                }}
+                style={{ flex: 1, padding: '0.7rem', borderRadius: '12px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontWeight: 800, cursor: 'pointer' }}
+              >
+                {activeTileAppt.status === 'blocked' ? 'שחרר זמן' : 'בטל תור'}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTileAppt(null)}
+              style={{ width: '100%', padding: '0.68rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontWeight: 700, cursor: 'pointer' }}
+            >
+              חזרה ללוח הקוביות
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Visual Hourly Tile Grid for Provider (`קוביות שעות` mode) */}
       {viewMode === 'tiles' && !loading && (
         <div
@@ -725,13 +928,15 @@ export default function BookingCalendarView({
             gap: '0.6rem',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.3rem' }}>
             <span style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>
               לוח שעות • {formatHebrewDate(selectedDate)}
             </span>
-            <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-              לחץ על שעה פנויה לקביעה מהירה
-            </span>
+            <div style={{ display: 'flex', gap: '0.5rem', fontSize: '0.7rem', fontWeight: 700 }}>
+              <span style={{ color: '#166534' }}>🟢 פנוי</span>
+              <span style={{ color: '#1d4ed8' }}>🔵 פגישה</span>
+              <span style={{ color: '#b45309' }}>🟠 הפסקה/חסום</span>
+            </div>
           </div>
           {ownerDayTiles.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '1rem', color: '#64748b', fontSize: '0.84rem' }}>
@@ -751,6 +956,9 @@ export default function BookingCalendarView({
                 const matchingAppt = isOccupied
                   ? visibleAppointments.find((a) => a.startTime < tile.endTime && a.endTime > tile.time)
                   : null;
+                const isBlockedSlot = matchingAppt?.status === 'blocked';
+                const isClientAppt = isOccupied && !isBlockedSlot;
+
                 return (
                   <button
                     key={tile.time}
@@ -761,20 +969,28 @@ export default function BookingCalendarView({
                         setMTime(tile.time);
                         setShowManual(true);
                         setShowBlock(false);
-                      } else if (isOccupied) {
-                        setViewMode('list');
+                      } else if (matchingAppt) {
+                        setActiveTileAppt(matchingAppt);
                       }
                     }}
                     style={{
                       padding: '0.55rem 0.3rem',
                       borderRadius: '13px',
-                      border: isOccupied
-                        ? '1.5px solid #fca5a5'
-                        : isBreak
-                        ? '1px dashed #cbd5e1'
+                      border: isClientAppt
+                        ? '1.5px solid #93c5fd'
+                        : isBlockedSlot || isBreak
+                        ? '1.5px dashed #fcd34d'
                         : '1px solid #bbf7d0',
-                      background: isOccupied ? '#fef2f2' : isBreak ? '#f8fafc' : '#f0fdf4',
-                      color: isOccupied ? '#991b1b' : isBreak ? '#94a3b8' : '#166534',
+                      background: isClientAppt
+                        ? '#eff6ff'
+                        : isBlockedSlot || isBreak
+                        ? '#fffbeb'
+                        : '#f0fdf4',
+                      color: isClientAppt
+                        ? '#1d4ed8'
+                        : isBlockedSlot || isBreak
+                        ? '#b45309'
+                        : '#166534',
                       cursor: isBreak ? 'default' : 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
@@ -796,7 +1012,13 @@ export default function BookingCalendarView({
                         padding: '0 3px',
                       }}
                     >
-                      {isOccupied ? matchingAppt?.clientName || 'תפוס' : isBreak ? 'הפסקה' : 'פנוי'}
+                      {isClientAppt
+                        ? `📅 ${matchingAppt?.clientName || 'פגישה'}`
+                        : isBlockedSlot
+                        ? `🚫 ${matchingAppt?.serviceName || 'חסום'}`
+                        : isBreak
+                        ? '☕ הפסקה'
+                        : 'פנוי'}
                     </span>
                   </button>
                 );
