@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import type { AppointmentStatus, BookingAppointment, BookingBusinessProfile } from '@/types/booking';
+import type { AppointmentStatus, BookingAppointment, BookingBusinessProfile, CrmClient } from '@/types/booking';
 import {
   buildWhatsAppUrl,
   formatHebrewDate,
@@ -15,6 +15,7 @@ import {
 interface BookingCalendarViewProps {
   profile: BookingBusinessProfile;
   appointments: BookingAppointment[];
+  clients?: CrmClient[];
   loading?: boolean;
   onUpdateStatus: (id: string, status: AppointmentStatus) => Promise<void>;
   onUpdateDelay: (minutes: number) => Promise<void>;
@@ -31,6 +32,7 @@ const DELAY_OPTIONS = [
 export default function BookingCalendarView({
   profile,
   appointments,
+  clients = [],
   loading,
   onUpdateStatus,
   onUpdateDelay,
@@ -514,23 +516,53 @@ export default function BookingCalendarView({
             ))}
           </select>
 
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          {/* 1-Tap Quick Pick from existing CRM Clients */}
+          {clients.length > 0 && (
+            <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.15rem' }}>
+              {clients.slice(0, 10).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setMName(c.name);
+                    setMPhone(c.phone);
+                  }}
+                  style={{
+                    flexShrink: 0,
+                    padding: '0.34rem 0.65rem',
+                    borderRadius: '999px',
+                    border: mPhone === c.phone ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                    background: mPhone === c.phone ? '#eff6ff' : '#f8fafc',
+                    color: '#0f172a',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  👤 {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <input
               type="text"
               value={mName}
               onChange={(e) => setMName(e.target.value)}
               placeholder="שם הלקוח *"
-              style={{ flex: 1, padding: '0.65rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem 0.85rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
             />
             <input
               type="tel"
               value={mPhone}
               onChange={(e) => setMPhone(e.target.value)}
-              placeholder="טלפון *"
+              placeholder="טלפון * (למשל 050-1234567)"
               dir="ltr"
               style={{
-                flex: 1,
-                padding: '0.65rem',
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '0.68rem 0.85rem',
                 borderRadius: '12px',
                 border: '1px solid #cbd5e1',
                 fontSize: '0.88rem',
@@ -588,15 +620,15 @@ export default function BookingCalendarView({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                gap: '0.42rem',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '0.45rem',
               }}
             >
               {ownerDayTiles.map((tile) => {
                 const isOccupied = tile.status === 'occupied';
                 const isBreak = tile.status === 'break';
                 const matchingAppt = isOccupied
-                  ? visibleAppointments.find((a) => a.startTime <= tile.time && a.endTime > tile.time)
+                  ? visibleAppointments.find((a) => a.startTime < tile.endTime && a.endTime > tile.time)
                   : null;
                 return (
                   <button
@@ -613,10 +645,10 @@ export default function BookingCalendarView({
                       }
                     }}
                     style={{
-                      padding: '0.5rem 0.2rem',
-                      borderRadius: '12px',
+                      padding: '0.55rem 0.3rem',
+                      borderRadius: '13px',
                       border: isOccupied
-                        ? '1px solid #fecaca'
+                        ? '1.5px solid #fca5a5'
                         : isBreak
                         ? '1px dashed #cbd5e1'
                         : '1px solid #bbf7d0',
@@ -626,19 +658,21 @@ export default function BookingCalendarView({
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
-                      gap: '0.1rem',
+                      gap: '0.14rem',
                     }}
                   >
-                    <span style={{ fontWeight: 800, fontSize: '0.86rem' }}>{tile.time}</span>
+                    <span style={{ fontWeight: 800, fontSize: '0.8rem', direction: 'ltr' }}>
+                      {tile.time}–{tile.endTime}
+                    </span>
                     <span
                       style={{
-                        fontSize: '0.65rem',
+                        fontSize: '0.7rem',
                         fontWeight: 700,
                         maxWidth: '100%',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
-                        padding: '0 2px',
+                        padding: '0 3px',
                       }}
                     >
                       {isOccupied ? matchingAppt?.clientName || 'תפוס' : isBreak ? 'הפסקה' : 'פנוי'}

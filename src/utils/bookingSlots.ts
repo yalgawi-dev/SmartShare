@@ -258,13 +258,16 @@ export function resolveDaySchedule(params: {
 }
 
 export interface DaySlotTile {
-  time: string; // HH:mm
+  time: string;    // HH:mm (start)
+  endTime: string; // HH:mm (end)
   status: 'available' | 'occupied' | 'break';
 }
 
 /**
- * Generates the FULL hourly/interval tile grid for a date so clients can see BOTH available
- * and occupied ("תפוס") / break ("הפסקה") tiles (zero PII exposed!).
+ * Generates the FULL service-aligned tile grid for a date so clients & providers see EVERY slot cleanly:
+ * - Step matches service duration (`dur`) so a 60-min lesson at 15:00–16:00 appears as ONE clear block
+ *   (NEVER duplicated at 15:00 + 15:30 and NEVER falsely marking 14:30 as occupied!).
+ * - Each tile includes `time` & `endTime` (e.g. 17:00–18:00) so full closing hours are crystal clear.
  */
 export function generateDaySlotGrid(params: {
   dateIso: string;
@@ -300,9 +303,10 @@ export function generateDaySlotGrid(params: {
   });
   if (!resolved.enabled || resolved.shifts.length === 0) return [];
 
-  const dur = Math.max(10, Number(durationMinutes) || 30);
+  const dur = Math.max(15, Number(durationMinutes) || 30);
   const buf = Math.max(0, Number(bufferMinutes) || 0);
-  const step = Math.min(30, dur <= 15 ? 15 : dur <= 20 ? 20 : 30);
+  // Step matches service duration + buffer so every tile is a crisp, non-overlapping slot!
+  const step = dur + buf;
 
   const now = params.nowDate || new Date();
   const isToday = toLocalIsoDate(now) === dateIso;
@@ -333,13 +337,14 @@ export function generateDaySlotGrid(params: {
       seen.add(timeStr);
 
       const candidateEnd = t + dur;
+      const endStr = minutesToTime(candidateEnd);
       const isBreak = breakRanges.some((b) => t < b.end && candidateEnd > b.start);
       if (isBreak) {
-        tiles.push({ time: timeStr, status: 'break' });
+        tiles.push({ time: timeStr, endTime: endStr, status: 'break' });
         continue;
       }
       const isOccupied = occupiedRanges.some((o) => t < o.end && candidateEnd > o.start);
-      tiles.push({ time: timeStr, status: isOccupied ? 'occupied' : 'available' });
+      tiles.push({ time: timeStr, endTime: endStr, status: isOccupied ? 'occupied' : 'available' });
     }
   }
 

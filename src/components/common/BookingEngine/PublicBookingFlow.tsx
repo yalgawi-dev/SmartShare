@@ -610,7 +610,7 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
                     gap: '0.45rem',
                   }}
                 >
@@ -634,14 +634,14 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                           }
                         }}
                         style={{
-                          padding: '0.52rem 0.2rem',
-                          borderRadius: '12px',
+                          padding: '0.55rem 0.25rem',
+                          borderRadius: '13px',
                           border: isSelected
                             ? '2px solid #2563eb'
                             : isTappedOccupied
                             ? '2px solid #d97706'
                             : isOccupied
-                            ? '1px solid #fecaca'
+                            ? '1.5px solid #fca5a5'
                             : isBreak
                             ? '1px dashed #cbd5e1'
                             : '1px solid #cbd5e1',
@@ -663,13 +663,15 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                           display: 'flex',
                           flexDirection: 'column',
                           alignItems: 'center',
-                          gap: '0.1rem',
+                          gap: '0.12rem',
                         }}
                       >
-                        <span style={{ fontWeight: 800, fontSize: '0.88rem' }}>{tile.time}</span>
+                        <span style={{ fontWeight: 800, fontSize: '0.8rem', direction: 'ltr' }}>
+                          {tile.time}–{tile.endTime}
+                        </span>
                         <span
                           style={{
-                            fontSize: '0.66rem',
+                            fontSize: '0.68rem',
                             fontWeight: 700,
                             color: isSelected
                               ? 'rgba(255,255,255,0.9)'

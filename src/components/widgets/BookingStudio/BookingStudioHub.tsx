@@ -252,6 +252,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
               <BookingCalendarView
                 profile={profile}
                 appointments={appointments}
+                clients={clients}
                 loading={loading}
                 onUpdateStatus={handleUpdateAppointmentStatus}
                 onUpdateDelay={handleUpdateDelay}
