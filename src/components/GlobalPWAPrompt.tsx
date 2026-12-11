@@ -314,40 +314,48 @@ export default function GlobalPWAPrompt() {
     }
   };
 
-  // ── iOS WebView (WhatsApp/Instagram on iPhone): Open in Safari or Copy Link ──
+  // ── iOS WebView (WhatsApp/Instagram/Facebook on iPhone): Open in Safari or Copy Link ──
   if (platform === 'ios-webview') {
     return (
       <Sheet>
-        <div style={{ textAlign: 'center', marginBottom: '1rem', direction: 'rtl' }}>
-          <div style={{ fontSize: '2.4rem', marginBottom: '0.35rem' }}>🧭</div>
-          <h3 style={titleStyle}>פתיחה והתקנה באייפון</h3>
+        <div style={{ textAlign: 'center', marginBottom: '0.95rem', direction: 'rtl' }}>
+          <div style={{ fontSize: '2.3rem', marginBottom: '0.3rem' }}>📲</div>
+          <h3 style={titleStyle}>התקנה באייפון — פתיחה ב-Safari</h3>
           <p style={subStyle}>
-            נכנסת מתוך וואטסאפ ולכן סרגל ההתקנה של האייפון מוסתר. כדי להתקין בקלות:
+            נפתחת כרגע בתוך הדפדפן הפנימי (וואטסאפ/פייסבוק) שבו אפל חוסמת את כפתור ההתקנה. עוברים ל-Safari ב-2 שניות:
           </p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '1rem', direction: 'rtl' }}>
-          <div style={{ background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: '14px', padding: '0.85rem 1rem', fontSize: '0.88rem', color: '#1e3a8a', lineHeight: 1.45 }}>
-            <strong>אפשרות א׳ (הכי מהירה):</strong> לחץ על סמל המצפן <strong>🧭 (Safari)</strong> שנמצא בפינה התחתונה של המסך כדי לפתוח בדפדפן הרגיל.
-          </div>
-          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '0.85rem 1rem', fontSize: '0.88rem', color: '#334155', lineHeight: 1.45 }}>
-            <strong>אפשרות ב׳:</strong> העתק את הקישור בלחיצה כאן, פתח את דפדפן <strong>Safari</strong> באייפון והדבק בשורת הכתובת:
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '1rem', direction: 'rtl' }}>
+          {/* Option 1 (Always works on EVERY iOS version — even when Apple hides the compass!) */}
+          <div style={{ background: '#eff6ff', border: '1.5px solid #2563eb', borderRadius: '14px', padding: '0.9rem 1rem', fontSize: '0.86rem', color: '#1e3a8a', lineHeight: 1.5 }}>
+            <strong>דרך 1 (עובדת תמיד בכל אייפון):</strong>
+            <div style={{ marginTop: '0.2rem' }}>
+              1. לחץ על הכפתור הכחול להעתקת הקישור.<br />
+              2. פתח את אפליקציית <strong>Safari</strong> באייפון והדבק בשורת הכתובת.
+            </div>
             <button
+              type="button"
               onClick={copyCurrentUrl}
               style={{
-                marginTop: '0.6rem',
+                marginTop: '0.65rem',
                 width: '100%',
-                padding: '0.75rem',
+                padding: '0.82rem',
                 borderRadius: '12px',
                 border: 'none',
                 background: copiedLink ? '#16a34a' : '#2563eb',
                 color: 'white',
                 fontWeight: 800,
-                fontSize: '0.92rem',
-                cursor: 'pointer'
+                fontSize: '0.94rem',
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(37,99,235,0.28)',
               }}
             >
-              {copiedLink ? '✅ הקישור הועתק! כעת פתח את Safari והדבק' : '📋 העתק קישור להדבקה ב-Safari'}
+              {copiedLink ? '✅ הקישור הועתק! כעת פתח את Safari והדבק' : '📋 העתק קישור ופתיחה ב-Safari'}
             </button>
+          </div>
+          {/* Option 2 (When in-app toolbar shows compass or 3 dots) */}
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '0.78rem 0.95rem', fontSize: '0.82rem', color: '#475569', lineHeight: 1.45 }}>
+            <strong>דרך 2 (אם מופיע אצלך סרגל תחתון/עליון):</strong> לחץ על <strong>⋯</strong> (3 נקודות) או על <strong>🧭</strong> בפינת המסך ובחר <strong>&quot;פתח ב-Safari&quot;</strong>.
           </div>
         </div>
         <button onClick={dismiss} style={{ ...dismissBtnStyle, width: '100%' }}>סגור</button>
@@ -730,6 +738,28 @@ export default function GlobalPWAPrompt() {
             marginBottom: '7px',
           }}>
             {visionAnswer || currentStepObj.text}
+            {(iosStep === 1 || iosStep === 2) && !visionAnswer && (
+              <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1', fontSize: '0.73rem', fontWeight: 600, color: '#475569', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                <span>לא רואה &quot;הוסף למסך הבית&quot;? (נפתחת מוואטסאפ)</span>
+                <button
+                  type="button"
+                  onClick={copyCurrentUrl}
+                  style={{
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '4px 8px',
+                    background: copiedLink ? '#16a34a' : '#0f172a',
+                    color: '#ffffff',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {copiedLink ? '✓ הועתק! הדבק ב-Safari' : '📋 העתק ל-Safari'}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 1-Row Interactive Action Bar: Next Step + Built-in Screenshot Vision (Zero Drawer!) */}

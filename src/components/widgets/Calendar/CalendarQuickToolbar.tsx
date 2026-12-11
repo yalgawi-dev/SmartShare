@@ -213,6 +213,31 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
               </button>
             );
           })}
+
+          {/* 1-Tap Add / Manage Layers Pill (always visible for every user & invited partner!) */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_open_layers'))}
+            title="הוסף שכבה פרטית או נהל שותפים"
+            style={{
+              flexShrink: 0,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.22rem',
+              padding: '0.34rem 0.65rem',
+              borderRadius: '999px',
+              border: '1.5px dashed #4f46e5',
+              background: '#eef2ff',
+              color: '#3730a3',
+              fontSize: '0.73rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span>➕</span>
+            <span>שכבה</span>
+          </button>
         </div>
 
         {/* Side Control: In Multi-Select mode show unobtrusive Done + Reset; otherwise Search */}

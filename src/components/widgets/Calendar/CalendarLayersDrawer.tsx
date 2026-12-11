@@ -280,6 +280,9 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
               gap: '0.65rem',
             }}
           >
+            <div style={{ fontSize: '0.74rem', color: '#15803d', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '9px', padding: '0.45rem 0.65rem', fontWeight: 700 }}>
+              🔒 שכבה חדשה היא פרטית שלך בלבד — אף שותף אחר לא רואה אותה עד שתזמין אותו אליה במפורש.
+            </div>
             <input
               type="text"
               required
