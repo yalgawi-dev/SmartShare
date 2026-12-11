@@ -57,8 +57,32 @@ export async function PATCH(request: Request) {
     if (status && ALLOWED_STATUSES.includes(status)) {
       updates.status = status;
     }
+    if (typeof body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date.trim())) {
+      updates.date = body.date.trim();
+    }
+    if (typeof body?.startTime === 'string' && /^\d{2}:\d{2}$/.test(body.startTime.trim())) {
+      updates.startTime = body.startTime.trim();
+    }
+    if (typeof body?.endTime === 'string' && /^\d{2}:\d{2}$/.test(body.endTime.trim())) {
+      updates.endTime = body.endTime.trim();
+    }
+    if (typeof body?.serviceId === 'string' && body.serviceId.trim()) {
+      updates.serviceId = body.serviceId.trim();
+    }
+    if (typeof body?.serviceName === 'string' && body.serviceName.trim()) {
+      updates.serviceName = body.serviceName.trim().slice(0, 80);
+    }
+    if (typeof body?.durationMinutes === 'number' && body.durationMinutes >= 10) {
+      updates.durationMinutes = body.durationMinutes;
+    }
+    if (typeof body?.price === 'number' && body.price >= 0) {
+      updates.price = body.price;
+    }
     if (typeof body?.notes === 'string') {
       updates.notes = body.notes.trim().slice(0, 300);
+    }
+    if (typeof body?.rescheduleReason === 'string') {
+      updates.rescheduleReason = body.rescheduleReason.trim().slice(0, 300);
     }
 
     await ref.update(updates);
