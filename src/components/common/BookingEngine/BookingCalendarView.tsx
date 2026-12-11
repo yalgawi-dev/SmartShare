@@ -364,68 +364,127 @@ export default function BookingCalendarView({
         </div>
       </div>
 
-      {/* Quick 2-Tap Block Time Drawer ("יצאתי להפסקה / סידורים") */}
+      {/* Apple iOS Bottom Sheet Modal: Quick 2-Tap Block Time ("יצאתי להפסקה / סידורים") */}
       {showBlock && (
-        <form
-          onSubmit={handleQuickBlockSubmit}
+        <div
+          onClick={() => setShowBlock(false)}
           style={{
-            background: '#fffbeb',
-            borderRadius: '16px',
-            padding: '0.9rem',
-            border: '1px solid #fcd34d',
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.48)',
+            backdropFilter: 'blur(4px)',
             display: 'flex',
-            flexDirection: 'column',
-            gap: '0.55rem',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            padding: '0.6rem',
           }}
         >
-          <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#92400e' }}>
-            🚫 חסימת זמן מהירה • {formatHebrewDate(selectedDate)}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '0.4rem' }}>
-            <select
-              value={bStart}
-              onChange={(e) => setBStart(e.target.value)}
-              style={{ padding: '0.5rem', borderRadius: '10px', border: '1px solid #fcd34d', background: '#fff', fontWeight: 700, textAlign: 'center' }}
-            >
-              {TIME_PICKER_OPTIONS.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#92400e' }}>עד</span>
-            <select
-              value={bEnd}
-              onChange={(e) => setBEnd(e.target.value)}
-              style={{ padding: '0.5rem', borderRadius: '10px', border: '1px solid #fcd34d', background: '#fff', fontWeight: 700, textAlign: 'center' }}
-            >
-              {TIME_PICKER_OPTIONS.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-          </div>
-          <input
-            type="text"
-            value={bNote}
-            onChange={(e) => setBNote(e.target.value)}
-            placeholder="סיבה (ארוחת צהריים / סידורים / רופא...)"
-            style={{ padding: '0.6rem 0.75rem', borderRadius: '10px', border: '1px solid #fcd34d', background: '#fff', fontSize: '0.86rem' }}
-          />
-          {bError && <div style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 700 }}>{bError}</div>}
-          <button
-            type="submit"
-            disabled={bSaving}
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleQuickBlockSubmit}
             style={{
-              padding: '0.68rem',
-              borderRadius: '11px',
-              border: 'none',
-              background: '#d97706',
-              color: '#ffffff',
-              fontWeight: 800,
-              cursor: 'pointer',
+              width: '100%',
+              maxWidth: '480px',
+              background: '#ffffff',
+              borderRadius: '24px',
+              padding: '0.9rem 1.1rem 1.15rem',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.65rem',
             }}
           >
-            {bSaving ? 'חוסם...' : '🚫 חסום שעות אלו ביומן'}
-          </button>
-        </form>
+            <div style={{ width: '38px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto 0.1rem' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 800, fontSize: '0.96rem', color: '#92400e' }}>
+                🚫 חסימת זמן מהירה • {formatHebrewDate(selectedDate)}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBlock(false)}
+                aria-label="סגור"
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#f1f5f9',
+                  color: '#475569',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '0.4rem' }}>
+              <select
+                value={bStart}
+                onChange={(e) => setBStart(e.target.value)}
+                style={{ padding: '0.55rem', borderRadius: '11px', border: '1px solid #fcd34d', background: '#fffbeb', fontWeight: 700, textAlign: 'center' }}
+              >
+                {TIME_PICKER_OPTIONS.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#92400e' }}>עד</span>
+              <select
+                value={bEnd}
+                onChange={(e) => setBEnd(e.target.value)}
+                style={{ padding: '0.55rem', borderRadius: '11px', border: '1px solid #fcd34d', background: '#fffbeb', fontWeight: 700, textAlign: 'center' }}
+              >
+                {TIME_PICKER_OPTIONS.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+            <input
+              type="text"
+              value={bNote}
+              onChange={(e) => setBNote(e.target.value)}
+              placeholder="סיבה (ארוחת צהריים / סידורים / רופא...)"
+              style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem 0.8rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.88rem' }}
+            />
+            {bError && <div style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 700 }}>{bError}</div>}
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                type="submit"
+                disabled={bSaving}
+                style={{
+                  flex: 1.5,
+                  padding: '0.78rem',
+                  borderRadius: '13px',
+                  border: 'none',
+                  background: '#d97706',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.92rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {bSaving ? 'חוסם...' : '🚫 חסום שעות אלו'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBlock(false)}
+                style={{
+                  flex: 1,
+                  padding: '0.78rem',
+                  borderRadius: '13px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#334155',
+                  fontWeight: 700,
+                  fontSize: '0.9rem',
+                  cursor: 'pointer',
+                }}
+              >
+                ביטול
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Horizontal Day Selector */}
@@ -474,121 +533,183 @@ export default function BookingCalendarView({
         </div>
       )}
 
-      {/* Manual Quick Add Form */}
+      {/* Apple iOS Bottom Sheet Modal: Manual Quick Booking (never pushes tiles away; instant ✕ / ביטול / backdrop dismiss!) */}
       {showManual && (
-        <form
-          onSubmit={handleManualSubmit}
+        <div
+          onClick={() => setShowManual(false)}
           style={{
-            background: '#ffffff',
-            borderRadius: '18px',
-            padding: '1rem',
-            border: '1px solid #cbd5e1',
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.48)',
+            backdropFilter: 'blur(4px)',
             display: 'flex',
-            flexDirection: 'column',
-            gap: '0.6rem',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            padding: '0.6rem',
           }}
         >
-          <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0f172a' }}>
-            תור ידני חדש • {formatHebrewDate(selectedDate)}
-          </div>
-          <select
-            value={manualService?.id || ''}
-            onChange={(e) => setMServiceId(e.target.value)}
-            style={{ padding: '0.65rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
-          >
-            {profile.services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.durationMinutes} דק׳ • ₪{s.price})
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={mTime}
-            onChange={(e) => setMTime(e.target.value)}
-            style={{ padding: '0.65rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
-          >
-            <option value="">בחר שעה פנויה...</option>
-            {manualSlots.map((slot) => (
-              <option key={slot} value={slot}>
-                {slot}
-              </option>
-            ))}
-          </select>
-
-          {/* 1-Tap Quick Pick from existing CRM Clients */}
-          {clients.length > 0 && (
-            <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.15rem' }}>
-              {clients.slice(0, 10).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    setMName(c.name);
-                    setMPhone(c.phone);
-                  }}
-                  style={{
-                    flexShrink: 0,
-                    padding: '0.34rem 0.65rem',
-                    borderRadius: '999px',
-                    border: mPhone === c.phone ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-                    background: mPhone === c.phone ? '#eff6ff' : '#f8fafc',
-                    color: '#0f172a',
-                    fontSize: '0.76rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  👤 {c.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <input
-              type="text"
-              value={mName}
-              onChange={(e) => setMName(e.target.value)}
-              placeholder="שם הלקוח *"
-              style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem 0.85rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
-            />
-            <input
-              type="tel"
-              value={mPhone}
-              onChange={(e) => setMPhone(e.target.value)}
-              placeholder="טלפון * (למשל 050-1234567)"
-              dir="ltr"
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '0.68rem 0.85rem',
-                borderRadius: '12px',
-                border: '1px solid #cbd5e1',
-                fontSize: '0.88rem',
-                textAlign: 'right',
-              }}
-            />
-          </div>
-
-          {mError && <div style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 700 }}>{mError}</div>}
-
-          <button
-            type="submit"
-            disabled={mSaving}
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleManualSubmit}
             style={{
-              padding: '0.72rem',
-              borderRadius: '12px',
-              border: 'none',
-              background: '#2563eb',
-              color: '#ffffff',
-              fontWeight: 700,
-              cursor: 'pointer',
+              width: '100%',
+              maxWidth: '480px',
+              maxHeight: '88dvh',
+              overflowY: 'auto',
+              background: '#ffffff',
+              borderRadius: '24px',
+              padding: '0.9rem 1.1rem 1.15rem',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.65rem',
             }}
           >
-            {mSaving ? 'שומר...' : 'שמור תור'}
-          </button>
-        </form>
+            <div style={{ width: '38px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto 0.1rem' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 800, fontSize: '0.98rem', color: '#0f172a' }}>
+                📅 תור ידני • {formatHebrewDate(selectedDate)}{mTime ? ` • ${mTime}` : ''}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManual(false)}
+                aria-label="סגור"
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#f1f5f9',
+                  color: '#475569',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <select
+              value={manualService?.id || ''}
+              onChange={(e) => setMServiceId(e.target.value)}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem', background: '#f8fafc' }}
+            >
+              {profile.services.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.durationMinutes} דק׳ • ₪{s.price})
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={mTime}
+              onChange={(e) => setMTime(e.target.value)}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem', background: '#f8fafc' }}
+            >
+              <option value="">בחר שעה פנויה...</option>
+              {manualSlots.map((slot) => (
+                <option key={slot} value={slot}>
+                  {slot}
+                </option>
+              ))}
+            </select>
+
+            {/* 1-Tap Quick Pick from existing CRM Clients */}
+            {clients.length > 0 && (
+              <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.15rem' }}>
+                {clients.slice(0, 10).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setMName(c.name);
+                      setMPhone(c.phone);
+                    }}
+                    style={{
+                      flexShrink: 0,
+                      padding: '0.34rem 0.65rem',
+                      borderRadius: '999px',
+                      border: mPhone === c.phone ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                      background: mPhone === c.phone ? '#eff6ff' : '#f8fafc',
+                      color: '#0f172a',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    👤 {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <input
+                type="text"
+                value={mName}
+                onChange={(e) => setMName(e.target.value)}
+                placeholder="שם הלקוח *"
+                style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem 0.85rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }}
+              />
+              <input
+                type="tel"
+                value={mPhone}
+                onChange={(e) => setMPhone(e.target.value)}
+                placeholder="טלפון * (למשל 050-1234567)"
+                dir="ltr"
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '0.68rem 0.85rem',
+                  borderRadius: '12px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.88rem',
+                  textAlign: 'right',
+                }}
+              />
+            </div>
+
+            {mError && <div style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 700 }}>{mError}</div>}
+
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.15rem' }}>
+              <button
+                type="submit"
+                disabled={mSaving}
+                style={{
+                  flex: 1.5,
+                  padding: '0.78rem',
+                  borderRadius: '13px',
+                  border: 'none',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.94rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {mSaving ? 'שומר...' : '✅ שמור תור'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowManual(false)}
+                style={{
+                  flex: 1,
+                  padding: '0.78rem',
+                  borderRadius: '13px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#334155',
+                  fontWeight: 700,
+                  fontSize: '0.92rem',
+                  cursor: 'pointer',
+                }}
+              >
+                ביטול
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Visual Hourly Tile Grid for Provider (`קוביות שעות` mode) */}
