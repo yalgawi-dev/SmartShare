@@ -946,48 +946,23 @@ export async function recordPublicShareView(token: string): Promise<void> {
 
 /**
  * Records time spent on a shared link (heartbeat or on unload).
+ * Routed through server-side Admin SDK `/api/share/track-visit` so unauthenticated external
+ * guests NEVER fail with Firestore PERMISSION_DENIED on `spaces/{spaceId}`!
  */
 export async function recordShareHeartbeat(token: string, durationSeconds: number, guestRecipientId?: string | null): Promise<void> {
   if (!token || durationSeconds <= 0 || isLinkPreviewBot()) return;
   try {
-    const shareDocRef = doc(db, 'shared_links', token);
-    const snap = await getDoc(shareDocRef);
-    if (!snap.exists()) return;
-    const data = snap.data() as PublicSharedData;
-    const effectiveRecipientId = data.recipientId || guestRecipientId || null;
-
-    await updateDoc(shareDocRef, {
-      totalDurationSeconds: increment(durationSeconds)
+    await fetch('/api/share/track-visit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        token,
+        eventType: 'heartbeat',
+        durationSeconds: Math.round(durationSeconds),
+        guestRecipientId: guestRecipientId || undefined,
+      }),
     });
-
-    if (data.spaceId && data.itemId) {
-      const spaceDocRef = doc(db, 'spaces', data.spaceId);
-      const spaceSnap = await getDoc(spaceDocRef);
-      if (spaceSnap.exists()) {
-        const spaceData = spaceSnap.data();
-        const items = Array.isArray(spaceData.fileShareItems) ? [...spaceData.fileShareItems] : [];
-        const itemIdx = items.findIndex(i => i.id === data.itemId);
-        if (itemIdx >= 0) {
-          const it = items[itemIdx];
-          const shareLink = { ...(it.shareLink || {}) };
-          if (effectiveRecipientId && Array.isArray(shareLink.recipients)) {
-            shareLink.recipients = shareLink.recipients.map((r: RecipientShareLink) => {
-              if (r.id === effectiveRecipientId || (!guestRecipientId && r.token === token)) {
-                return {
-                  ...r,
-                  totalDurationSeconds: (r.totalDurationSeconds || 0) + durationSeconds
-                };
-              }
-              return r;
-            });
-          } else {
-            shareLink.totalDurationSeconds = (shareLink.totalDurationSeconds || 0) + durationSeconds;
-          }
-          items[itemIdx] = { ...it, shareLink };
-          await updateDoc(spaceDocRef, { fileShareItems: items });
-        }
-      }
-    }
   } catch (err) {
     console.warn('Failed to record share heartbeat duration:', err);
   }

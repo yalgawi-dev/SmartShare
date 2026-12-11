@@ -618,9 +618,51 @@ export function SharePeopleTab({
                       )}
                       <span>
                         {r.viewCount && r.viewCount > 0 ? `👁️ נצפה ${r.viewCount} פעמים` : '⏳ טרם נפתח'}
-                        {r.publicMessage ? ` • ✉️ "${r.publicMessage.slice(0, 26)}${r.publicMessage.length > 26 ? '…' : ''}"` : ''}
                       </span>
+                      {(r.viewCount || 0) > 0 && (
+                        <span>
+                          • ⏱️ שהייה:{' '}
+                          {(() => {
+                            const secs = Math.max(0, Math.round(Number(r.totalDurationSeconds) || 0));
+                            if (secs < 60) return secs > 0 ? `${secs} שנ׳` : '< 1 דק׳';
+                            const mins = Math.floor(secs / 60);
+                            const rem = secs % 60;
+                            return rem > 0 ? `${mins} דק׳ ו-${rem} שנ׳` : `${mins} דק׳`;
+                          })()}
+                        </span>
+                      )}
+                      {r.lastViewedAt && (
+                        <span>
+                          • 🕒{' '}
+                          {new Date(r.lastViewedAt).toLocaleString('he-IL', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      )}
+                      {r.phone && (
+                        <span dir="ltr" style={{ fontWeight: 700, color: '#2563eb' }}>
+                          • 📱 {r.phone}
+                        </span>
+                      )}
+                      {r.profession && (
+                        <span style={{ fontWeight: 700, color: '#4f46e5' }}>
+                          • 🏷️ {r.profession}
+                        </span>
+                      )}
+                      {r.publicMessage && (
+                        <span>
+                          • ✉️ &quot;{r.publicMessage.slice(0, 26)}{r.publicMessage.length > 26 ? '…' : ''}&quot;
+                        </span>
+                      )}
                     </div>
+                    {r.internalNote && (
+                      <div style={{ fontSize: '0.7rem', color: '#475569', background: '#f8fafc', padding: '0.25rem 0.5rem', borderRadius: '7px', marginTop: '0.25rem', border: '1px solid #e2e8f0' }}>
+                        🔒 {r.internalNote}
+                      </div>
+                    )}
                   </div>
 
                   {/* Secondary Actions Toggle ⋯ */}

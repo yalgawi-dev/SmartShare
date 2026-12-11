@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const token = String(body?.token || '').trim();
-    const eventType = String(body?.eventType || 'click').trim() as 'click' | 'guest_register';
+    const eventType = String(body?.eventType || 'click').trim() as 'click' | 'guest_register' | 'heartbeat';
     const sourceChannel = String(body?.sourceChannel || 'קישור ישיר').trim().slice(0, 40);
     const campaignCode = String(body?.campaignCode || '').trim().slice(0, 16);
 
@@ -177,6 +177,56 @@ export async function POST(request: Request) {
       }
 
       return NextResponse.json({ ok: true, eventType: 'click', pushSent: pushResult.sent });
+    }
+
+    // ─── EVENT 1.5: DWELL-TIME HEARTBEAT (Server-side Admin SDK -> never fails with PERMISSION_DENIED!) ───
+    if (eventType === 'heartbeat') {
+      const durationSeconds = Math.max(1, Math.min(600, Math.round(Number(body?.durationSeconds) || 0)));
+      const guestRecipientId = String(body?.guestRecipientId || shareData?.recipientId || '').trim();
+
+      const shareUpdate: Record<string, any> = {
+        totalDurationSeconds: FieldValue.increment(durationSeconds),
+        lastViewedAt: now,
+      };
+
+      if (guestRecipientId && Array.isArray(shareData.recipients)) {
+        shareUpdate.recipients = shareData.recipients.map((r: any) =>
+          r?.id === guestRecipientId
+            ? {
+                ...r,
+                totalDurationSeconds: (Number(r.totalDurationSeconds) || 0) + durationSeconds,
+                lastViewedAt: now,
+              }
+            : r
+        );
+      }
+      await shareDocRef.update(shareUpdate);
+
+      if (spaceDocRef && spaceData && Array.isArray(spaceData.fileShareItems)) {
+        const items = [...spaceData.fileShareItems];
+        const idx = findMatchingWallItemIdx(items);
+        if (idx >= 0) {
+          const it = items[idx];
+          const shareLink = { ...(it.shareLink || {}) };
+          if (guestRecipientId && Array.isArray(shareLink.recipients)) {
+            shareLink.recipients = shareLink.recipients.map((r: any) =>
+              r?.id === guestRecipientId || (!body?.guestRecipientId && r?.token === token)
+                ? {
+                    ...r,
+                    totalDurationSeconds: (Number(r.totalDurationSeconds) || 0) + durationSeconds,
+                    lastViewedAt: now,
+                  }
+                : r
+            );
+          } else {
+            shareLink.totalDurationSeconds = (Number(shareLink.totalDurationSeconds) || 0) + durationSeconds;
+          }
+          items[idx] = { ...it, shareLink };
+          await spaceDocRef.update({ fileShareItems: items });
+        }
+      }
+
+      return NextResponse.json({ ok: true, eventType: 'heartbeat', durationSeconds });
     }
 
     // ─── EVENT 2: GUEST IDENTIFIED (Name + Phone + Profession -> sync Space + Push!) ───
