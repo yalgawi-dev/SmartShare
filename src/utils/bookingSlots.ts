@@ -257,10 +257,16 @@ export function resolveDaySchedule(params: {
   return { enabled: true, shifts, breaks, holiday };
 }
 
+export interface DaySlotTile {
+  time: string; // HH:mm
+  status: 'available' | 'occupied' | 'break';
+}
+
 /**
- * Pure slot generator (DRY Single Source of Truth used by both client UI & server double-booking check).
+ * Generates the FULL hourly/interval tile grid for a date so clients can see BOTH available
+ * and occupied ("תפוס") / break ("הפסקה") tiles (zero PII exposed!).
  */
-export function generateAvailableSlots(params: {
+export function generateDaySlotGrid(params: {
   dateIso: string;
   workingHours: WeeklyWorkingHours;
   holidayMode?: HolidayMode;
@@ -271,7 +277,7 @@ export function generateAvailableSlots(params: {
   bufferMinutes: number;
   occupiedSlots: OccupiedSlot[];
   nowDate?: Date;
-}): string[] {
+}): DaySlotTile[] {
   const {
     dateIso,
     workingHours,
@@ -283,6 +289,7 @@ export function generateAvailableSlots(params: {
     bufferMinutes,
     occupiedSlots,
   } = params;
+
   const resolved = resolveDaySchedule({
     dateIso,
     workingHours,
@@ -301,32 +308,60 @@ export function generateAvailableSlots(params: {
   const isToday = toLocalIsoDate(now) === dateIso;
   const minAllowedToday = isToday ? now.getHours() * 60 + now.getMinutes() + 15 : -1;
 
-  const dayBusy = [
-    ...(occupiedSlots || [])
-      .filter((o) => o.date === dateIso)
-      .map((o) => ({
-        start: timeToMinutes(o.startTime),
-        end: timeToMinutes(o.endTime) + buf,
-      })),
-    // Breaks block exact break window (no extra buffer added after break)
-    ...resolved.breaks.map((br) => ({
-      start: timeToMinutes(br.start),
-      end: timeToMinutes(br.end),
-    })),
-  ];
+  const occupiedRanges = (occupiedSlots || [])
+    .filter((o) => o.date === dateIso)
+    .map((o) => ({
+      start: timeToMinutes(o.startTime),
+      end: timeToMinutes(o.endTime) + buf,
+    }));
 
-  const available = new Set<string>();
+  const breakRanges = resolved.breaks.map((br) => ({
+    start: timeToMinutes(br.start),
+    end: timeToMinutes(br.end),
+  }));
+
+  const seen = new Set<string>();
+  const tiles: DaySlotTile[] = [];
+
   for (const shift of resolved.shifts) {
     const startMin = timeToMinutes(shift.start);
     const endMin = timeToMinutes(shift.end);
     for (let t = startMin; t + dur <= endMin; t += step) {
       if (isToday && t < minAllowedToday) continue;
+      const timeStr = minutesToTime(t);
+      if (seen.has(timeStr)) continue;
+      seen.add(timeStr);
+
       const candidateEnd = t + dur;
-      const overlaps = dayBusy.some((b) => t < b.end && candidateEnd > b.start);
-      if (!overlaps) {
-        available.add(minutesToTime(t));
+      const isBreak = breakRanges.some((b) => t < b.end && candidateEnd > b.start);
+      if (isBreak) {
+        tiles.push({ time: timeStr, status: 'break' });
+        continue;
       }
+      const isOccupied = occupiedRanges.some((o) => t < o.end && candidateEnd > o.start);
+      tiles.push({ time: timeStr, status: isOccupied ? 'occupied' : 'available' });
     }
   }
-  return Array.from(available).sort();
+
+  return tiles.sort((a, b) => a.time.localeCompare(b.time));
+}
+
+/**
+ * Pure slot generator (DRY Single Source of Truth used by both client UI & server double-booking check).
+ */
+export function generateAvailableSlots(params: {
+  dateIso: string;
+  workingHours: WeeklyWorkingHours;
+  holidayMode?: HolidayMode;
+  holidayRules?: Record<string, HolidayOverrideRule>;
+  holidayEveHours?: DayTimeRange;
+  specialDates?: BookingSpecialDate[];
+  durationMinutes: number;
+  bufferMinutes: number;
+  occupiedSlots: OccupiedSlot[];
+  nowDate?: Date;
+}): string[] {
+  return generateDaySlotGrid(params)
+    .filter((tile) => tile.status === 'available')
+    .map((tile) => tile.time);
 }

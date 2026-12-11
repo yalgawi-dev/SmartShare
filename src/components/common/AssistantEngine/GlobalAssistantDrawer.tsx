@@ -72,15 +72,25 @@ export const GlobalAssistantDrawer: React.FC = () => {
     return () => window.removeEventListener('smartshare:assistant_speaking', onSpeakEvt);
   }, []);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const [voiceErrorMsg, setVoiceErrorMsg] = useState<string | null>(null);
   const {
     isListening,
     stopListening: stopVoiceListening,
     toggleListening: toggleVoiceListening,
   } = useSpeechToText({
     lang: 'he-IL',
-    onBeforeStart: () => stopSpeaking(),
-    onTranscript: (liveText) => setInputVal(liveText),
-    onError: (msg) => alert(msg),
+    onBeforeStart: () => {
+      setVoiceErrorMsg(null);
+      stopSpeaking();
+    },
+    onTranscript: (liveText) => {
+      setVoiceErrorMsg(null);
+      setInputVal(liveText);
+    },
+    onError: (msg) => {
+      setVoiceErrorMsg(msg);
+      setTimeout(() => setVoiceErrorMsg((prev) => (prev === msg ? null : prev)), 4500);
+    },
   });
 
   // BUG REPORTING & SCREEN CAPTURE / 35s VIDEO RECORDER STATE (Supports BOTH screenshot AND video simultaneously!)
@@ -2359,6 +2369,34 @@ export const GlobalAssistantDrawer: React.FC = () => {
                 }}
               >
                 סיימתי ✓
+              </button>
+            </div>
+          )}
+
+          {/* Inline Voice Error Toast (Zero window.alert — Rule 22 compliant) */}
+          {voiceErrorMsg && !isBugComposerOpen && (
+            <div
+              dir="rtl"
+              style={{
+                padding: '7px 12px',
+                background: '#fef2f2',
+                borderTop: '1px solid #fecaca',
+                color: '#b91c1c',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+            >
+              <span>🎙️ {voiceErrorMsg}</span>
+              <button
+                type="button"
+                onClick={() => setVoiceErrorMsg(null)}
+                style={{ border: 'none', background: 'transparent', color: '#b91c1c', fontWeight: 800, cursor: 'pointer' }}
+              >
+                ×
               </button>
             </div>
           )}

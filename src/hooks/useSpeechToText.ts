@@ -16,8 +16,9 @@ export interface UseSpeechToTextOptions {
 /**
  * Single-Source-of-Truth Free Live-Streaming Speech-to-Text Engine (Web Speech API, 0 API cost).
  * Battle-tested on Android Chrome & iOS Safari:
- * - Uses latest cumulative result entry when continuous=false to guarantee ZERO duplicate words on Android
- * - Releases AudioFocus via onBeforeStart()
+ * - Releases AudioFocus via onBeforeStart() with safe retry window when TTS/previous mic was just active
+ * - Guarded by a 2.5s `onstart` watchdog so a stalled native session NEVER leaves the mic dead after 1st use
+ * - Automatically retries once (260ms) on transient Android/iOS `aborted` / `audio-capture` AudioFocus races
  * - Detaches handlers BEFORE abort() on stop so stale late transcripts never re-populate cleared inputs!
  */
 export function useSpeechToText({
@@ -32,6 +33,9 @@ export function useSpeechToText({
   const recognitionRef = useRef<any>(null);
   const baseTextRef = useRef<string>('');
   const lastProcessedIdxRef = useRef<number>(0);
+  const startWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sessionSeqRef = useRef<number>(0);
 
   const onBeforeStartRef = useRef(onBeforeStart);
   const onTranscriptRef = useRef(onTranscript);
@@ -43,23 +47,39 @@ export function useSpeechToText({
     onErrorRef.current = onError;
   }, [onBeforeStart, onTranscript, onError]);
 
-  const stopListening = useCallback((mode: 'abort' | 'stop' = 'abort') => {
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    if (rec) {
-      // Detach handlers FIRST so Android SpeechRecognition cannot flush a late event after clear/send
-      rec.onresult = null;
-      rec.onerror = null;
-      rec.onend = null;
-      rec.onstart = null;
-      try {
-        if (mode === 'stop') rec.stop();
-        else rec.abort();
-      } catch {}
+  const clearTimers = useCallback(() => {
+    if (startWatchdogRef.current) {
+      clearTimeout(startWatchdogRef.current);
+      startWatchdogRef.current = null;
     }
-    lastProcessedIdxRef.current = 0;
-    setIsListening(false);
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
   }, []);
+
+  const stopListening = useCallback(
+    (mode: 'abort' | 'stop' = 'abort') => {
+      sessionSeqRef.current += 1;
+      clearTimers();
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      if (rec) {
+        // Detach handlers FIRST so Android SpeechRecognition cannot flush a late event after clear/send
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.onstart = null;
+        try {
+          if (mode === 'stop') rec.stop();
+          else rec.abort();
+        } catch {}
+      }
+      lastProcessedIdxRef.current = 0;
+      setIsListening(false);
+    },
+    [clearTimers]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -68,20 +88,11 @@ export function useSpeechToText({
     return () => stopListening('abort');
   }, [stopListening]);
 
-  const startListening = useCallback(
-    (initialExistingText = '') => {
-      if (typeof window === 'undefined') return;
+  const launchRecognition = useCallback(
+    (seq: number, attempt: number) => {
+      if (seq !== sessionSeqRef.current) return;
       const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (!SR) {
-        onErrorRef.current?.('דפדפן זה אינו תומך בזיהוי קולי ישיר. אנא השתמש בהקלדה.');
-        return;
-      }
-
-      onBeforeStartRef.current?.();
-      stopListening('abort');
-
-      baseTextRef.current = initialExistingText.trim();
-      lastProcessedIdxRef.current = 0;
+      if (!SR) return;
 
       try {
         const recognition = new SR();
@@ -91,13 +102,47 @@ export function useSpeechToText({
         recognition.maxAlternatives = 1;
 
         recognitionRef.current = recognition;
+        let started = false;
+
+        // Watchdog: if Android/iOS native SpeechRecognizer silently hangs without firing onstart
+        // (common right after TTS audio finishes!), abort & retry once automatically!
+        startWatchdogRef.current = setTimeout(() => {
+          if (seq !== sessionSeqRef.current || started) return;
+          try {
+            recognition.onresult = null;
+            recognition.onerror = null;
+            recognition.onend = null;
+            recognition.onstart = null;
+            recognition.abort();
+          } catch {}
+          if (recognitionRef.current === recognition) {
+            recognitionRef.current = null;
+          }
+          if (attempt === 0) {
+            retryTimerRef.current = setTimeout(() => launchRecognition(seq, 1), 220);
+          } else {
+            setIsListening(false);
+            onErrorRef.current?.('המיקרופון לא הגיב בזמן — נסה ללחוץ שוב על סמל המיקרופון.');
+          }
+        }, 2500);
 
         recognition.onstart = () => {
-          if (recognitionRef.current === recognition) setIsListening(true);
+          if (seq !== sessionSeqRef.current || recognitionRef.current !== recognition) return;
+          started = true;
+          if (startWatchdogRef.current) {
+            clearTimeout(startWatchdogRef.current);
+            startWatchdogRef.current = null;
+          }
+          setIsListening(true);
         };
 
         recognition.onresult = (event: any) => {
-          if (recognitionRef.current !== recognition) return;
+          if (seq !== sessionSeqRef.current || recognitionRef.current !== recognition) return;
+          started = true;
+          if (startWatchdogRef.current) {
+            clearTimeout(startWatchdogRef.current);
+            startWatchdogRef.current = null;
+          }
           if (continuous) {
             for (let i = lastProcessedIdxRef.current; i < event.results.length; ++i) {
               if (event.results[i]?.isFinal) {
@@ -120,19 +165,38 @@ export function useSpeechToText({
         };
 
         recognition.onerror = (event: any) => {
+          if (seq !== sessionSeqRef.current) return;
+          if (startWatchdogRef.current) {
+            clearTimeout(startWatchdogRef.current);
+            startWatchdogRef.current = null;
+          }
           const code = event?.error || 'unknown';
           if (recognitionRef.current === recognition) {
             recognitionRef.current = null;
-            setIsListening(false);
           }
+
+          // Transient AudioFocus race right after TTS playback or previous abort: auto-retry ONCE cleanly!
+          if (!started && attempt === 0 && (code === 'aborted' || code === 'audio-capture')) {
+            retryTimerRef.current = setTimeout(() => launchRecognition(seq, 1), 260);
+            return;
+          }
+
+          setIsListening(false);
           if (code === 'not-allowed' || code === 'service-not-allowed') {
             onErrorRef.current?.('הגישה למיקרופון חסומה בדפדפן. אנא אשר גישה למיקרופון בהגדרות הדפדפן.');
+          } else if (code === 'audio-capture') {
+            onErrorRef.current?.('המיקרופון תפוס כרגע ע״י שמע אחר — נסה ללחוץ שוב בעוד רגע.');
           } else if (code !== 'aborted' && code !== 'no-speech') {
-            onErrorRef.current?.('לא ניתן להפעיל מיקרופון כרגע.');
+            onErrorRef.current?.('לא ניתן להפעיל מיקרופון כרגע — נסה שוב.');
           }
         };
 
         recognition.onend = () => {
+          if (seq !== sessionSeqRef.current) return;
+          if (startWatchdogRef.current) {
+            clearTimeout(startWatchdogRef.current);
+            startWatchdogRef.current = null;
+          }
           if (recognitionRef.current === recognition) {
             recognitionRef.current = null;
             setIsListening(false);
@@ -144,16 +208,52 @@ export function useSpeechToText({
         setIsListening(true);
       } catch {
         recognitionRef.current = null;
-        setIsListening(false);
-        onErrorRef.current?.('שגיאה בהפעלת הזיהוי הקולי.');
+        if (attempt === 0) {
+          retryTimerRef.current = setTimeout(() => launchRecognition(seq, 1), 260);
+        } else {
+          setIsListening(false);
+          onErrorRef.current?.('שגיאה בהפעלת הזיהוי הקולי — נסה שוב.');
+        }
       }
     },
-    [lang, continuous, stopListening]
+    [lang, continuous]
+  );
+
+  const startListening = useCallback(
+    (initialExistingText = '') => {
+      if (typeof window === 'undefined') return;
+      const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (!SR) {
+        onErrorRef.current?.('דפדפן זה אינו תומך בזיהוי קולי ישיר. אנא השתמש בהקלדה.');
+        return;
+      }
+
+      const hadActiveSession = Boolean(recognitionRef.current);
+      const wasTtsSpeaking =
+        typeof window.speechSynthesis !== 'undefined' &&
+        (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+
+      onBeforeStartRef.current?.();
+      stopListening('abort');
+
+      const seq = sessionSeqRef.current;
+      baseTextRef.current = initialExistingText.trim();
+      lastProcessedIdxRef.current = 0;
+
+      // Give Android/iOS audio hardware 180ms to release AudioFocus if TTS or a previous mic session was just active!
+      if (hadActiveSession || wasTtsSpeaking) {
+        setIsListening(true);
+        retryTimerRef.current = setTimeout(() => launchRecognition(seq, 0), 180);
+      } else {
+        launchRecognition(seq, 0);
+      }
+    },
+    [stopListening, launchRecognition]
   );
 
   const toggleListening = useCallback(
     (initialExistingText = '') => {
-      if (isListening) {
+      if (isListening || recognitionRef.current) {
         stopListening('stop');
       } else {
         startListening(initialExistingText);
