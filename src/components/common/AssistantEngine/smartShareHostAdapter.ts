@@ -10,7 +10,12 @@
 import { agentActionRegistry } from './assistantActionRegistry';
 import type { HostAppManifest } from './agentManifest';
 import type { HostActionRuntimeContext } from './assistantActionExecutor';
-import { createSecurityEnvelope, canCallerAccessSpace } from './assistantFirewall';
+import {
+  createSecurityEnvelope,
+  canCallerAccessSpace,
+  canCallerAccessVaultItem,
+  resolveCallerSpaceRole,
+} from './assistantFirewall';
 import {
   createOrUpdatePublicShare,
   generateShareToken,
@@ -508,6 +513,29 @@ export function registerSmartShareUniversalPrimitives(): void {
       const op = String(params.operation || '');
       const needle = String(params.itemName || '').trim().toLowerCase();
 
+      // Strict Role & Ownership Gate: only Space Creator/Admin, System Admin, or the Item's own uploader
+      // may delete, rename, or change privacy permissions of an item (prevents unauthorized partner mutations!).
+      const isSpaceManager = (() => {
+        if (envelope.isAdmin) return true;
+        if (resolveCallerSpaceRole(envelope, space) === 'creator') return true;
+        const memberRec = Array.isArray(space.members)
+          ? space.members.find((m: any) => m?.userId === envelope.uid || m?.id === envelope.uid)
+          : null;
+        return Boolean(memberRec && (memberRec.role === 'admin' || memberRec.role === 'creator'));
+      })();
+
+      const getMutationDenialReason = (targetItem: any): string | null => {
+        if (!canCallerAccessVaultItem(envelope, space, targetItem, String(space?.creatorId || ''))) {
+          return 'אין לך הרשאה לגשת לפריט זה.';
+        }
+        const ownerId = targetItem?.createdBy || targetItem?.addedBy || '';
+        const isOwner = Boolean(envelope.uid && ownerId && ownerId === envelope.uid);
+        if (!isSpaceManager && !isOwner) {
+          return 'אין לך הרשאת מנהל לבצע פעולה זו (מחיקה, שינוי שם או שינוי הרשאות) על פריט של שותף אחר במרחב.';
+        }
+        return null;
+      };
+
       if (area === 'fileshare') {
         const items: any[] = Array.isArray(space.fileShareItems) ? [...space.fileShareItems] : [];
         const idx = items.findIndex(
@@ -518,6 +546,8 @@ export function registerSmartShareUniversalPrimitives(): void {
         if (idx === -1) return { success: false, message: 'הפריט לא נמצא בקיר השיתוף.' };
 
         const target = items[idx];
+        const denial = getMutationDenialReason(target);
+        if (denial) return { success: false, message: denial };
         if (op === 'rename') {
           const cleanNew = String(params.newName || '').trim();
           if (!cleanNew) return { success: false, message: 'יש לציין שם חדש.' };
@@ -559,6 +589,8 @@ export function registerSmartShareUniversalPrimitives(): void {
           (d: any) => (params.itemId && d.id === params.itemId) || (needle && String(d.title || d.name || '').trim().toLowerCase() === needle)
         );
         if (doc) {
+          const denial = getMutationDenialReason(doc);
+          if (denial) return { success: false, message: denial };
           if (op === 'rename') {
             const cleanNew = String(params.newName || '').trim();
             if (!cleanNew) return { success: false, message: 'יש לציין שם חדש.' };
