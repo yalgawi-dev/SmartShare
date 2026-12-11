@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { CrmClient } from '@/types/booking';
 import { buildWhatsAppUrl, formatHebrewDate } from '@/utils/bookingSlots';
 
@@ -9,22 +9,31 @@ interface ClientCrmEngineProps {
   ownerId: string;
   clients: CrmClient[];
   loading?: boolean;
+  publicBookingUrl?: string;
+  businessName?: string;
   onRefresh: () => void;
 }
 
 /**
- * Standalone Decoupled Client CRM Engine (Rule 2 & 16 — Single Source of Truth).
- * Reusable across Booking Studio, Rentals, Contractors, Advisors, or any future template.
+ * Standalone Decoupled Client CRM Engine (Rule 2, 16, 19, 22).
+ * - Android: 1-Tap native multi-select import directly from Phone Contacts (`navigator.contacts.select`)!
+ * - iOS / Desktop: Clean guided 1-Tap WhatsApp invite + collapsible manual add (zero `window.alert`!).
  */
 export default function ClientCrmEngine({
   spaceId,
   ownerId,
   clients,
   loading,
+  publicBookingUrl,
+  businessName,
   onRefresh,
 }: ClientCrmEngineProps) {
   const [search, setSearch] = useState('');
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [supportsContactsPicker, setSupportsContactsPicker] = useState(false);
+  const [importingContacts, setImportingContacts] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newNotes, setNewNotes] = useState('');
@@ -32,6 +41,15 @@ export default function ClientCrmEngine({
   const [error, setError] = useState<string | null>(null);
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [editNotesValue, setEditNotesValue] = useState('');
+
+  useEffect(() => {
+    const supported =
+      typeof navigator !== 'undefined' &&
+      'contacts' in navigator &&
+      typeof window !== 'undefined' &&
+      'ContactsManager' in window;
+    setSupportsContactsPicker(supported);
+  }, []);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -43,6 +61,55 @@ export default function ClientCrmEngine({
         (c.notes || '').toLowerCase().includes(q)
     );
   }, [clients, search]);
+
+  /**
+   * 1-Tap Native Phone Contacts Multi-Import (Android Chrome / PWA).
+   */
+  const handleImportFromPhoneContacts = async () => {
+    if (!supportsContactsPicker) return;
+    setError(null);
+    setStatusMessage(null);
+    try {
+      // @ts-expect-error Contact Picker API is supported on Android Chrome
+      const picked = await navigator.contacts.select(['name', 'tel', 'email'], { multiple: true });
+      if (!Array.isArray(picked) || picked.length === 0) return;
+
+      setImportingContacts(true);
+      let importedCount = 0;
+      for (const contact of picked) {
+        const name = String(contact?.name?.[0] || '').trim();
+        const phone = String(contact?.tel?.[0] || '').trim();
+        const email = String(contact?.email?.[0] || '').trim();
+        if (!phone) continue;
+        const res = await fetch('/api/booking/clients', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            spaceId,
+            ownerId,
+            name: name || phone,
+            phone,
+            email,
+          }),
+        });
+        if (res.ok) importedCount++;
+      }
+
+      if (importedCount > 0) {
+        setStatusMessage(`✅ יובאו ${importedCount} לקוחות בהצלחה מאנשי הקשר!`);
+        setTimeout(() => setStatusMessage(null), 3500);
+        onRefresh();
+      } else {
+        setError('לא נמצאו מספרי טלפון תקינים באנשי הקשר שנבחרו.');
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        setError('לא ניתן היה לגשת לאנשי הקשר — ניתן להוסיף ידנית או לשלוח קישור בוואטסאפ.');
+      }
+    } finally {
+      setImportingContacts(false);
+    }
+  };
 
   const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +136,9 @@ export default function ClientCrmEngine({
       setNewName('');
       setNewPhone('');
       setNewNotes('');
-      setShowAddForm(false);
+      setShowManualForm(false);
+      setStatusMessage('✅ הלקוח נשמר ברשימה');
+      setTimeout(() => setStatusMessage(null), 2500);
       onRefresh();
     } catch (err: any) {
       setError(err?.message || 'שגיאה בשמירה');
@@ -95,46 +164,131 @@ export default function ClientCrmEngine({
     }
   };
 
+  const waInviteUrl = publicBookingUrl
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `היי! מוזמנים לקבוע תור בקלות ב-${businessName || 'העסק שלי'} בלחיצה אחת:\n${publicBookingUrl}`
+      )}`
+    : '';
+
   return (
-    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      {/* Clean Search + Add Row */}
-      <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}>
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="🔍 חפש לקוח לפי שם או טלפון..."
-          style={{
-            flex: 1,
-            padding: '0.72rem 0.95rem',
-            borderRadius: '14px',
-            border: '1px solid #e2e8f0',
-            background: '#ffffff',
-            fontSize: '0.92rem',
-            outline: 'none',
-          }}
-        />
+    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+      {/* Apple 1-Tap Quick Actions Bar */}
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        {supportsContactsPicker && (
+          <button
+            type="button"
+            disabled={importingContacts}
+            onClick={handleImportFromPhoneContacts}
+            style={{
+              flex: 1,
+              minWidth: '175px',
+              padding: '0.78rem 0.9rem',
+              borderRadius: '14px',
+              border: 'none',
+              background: '#2563eb',
+              color: '#ffffff',
+              fontWeight: 800,
+              fontSize: '0.86rem',
+              cursor: importingContacts ? 'wait' : 'pointer',
+              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.24)',
+            }}
+          >
+            {importingContacts ? 'מייבא אנשי קשר...' : '📱 ייבוא מאנשי הקשר בטלפון'}
+          </button>
+        )}
+
+        {waInviteUrl && (
+          <a
+            href={waInviteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              flex: supportsContactsPicker ? undefined : 1,
+              padding: '0.78rem 0.9rem',
+              borderRadius: '14px',
+              background: '#dcfce7',
+              color: '#15803d',
+              fontWeight: 800,
+              fontSize: '0.84rem',
+              textDecoration: 'none',
+              textAlign: 'center',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            💬 הזמן לקוח בוואטסאפ
+          </a>
+        )}
+
         <button
           type="button"
-          onClick={() => setShowAddForm((v) => !v)}
+          onClick={() => setShowManualForm((v) => !v)}
           style={{
-            padding: '0.72rem 1rem',
+            padding: '0.78rem 0.9rem',
             borderRadius: '14px',
-            border: 'none',
-            background: '#0f172a',
-            color: '#ffffff',
+            border: '1px solid #cbd5e1',
+            background: showManualForm ? '#0f172a' : '#ffffff',
+            color: showManualForm ? '#ffffff' : '#0f172a',
             fontWeight: 700,
-            fontSize: '0.88rem',
+            fontSize: '0.84rem',
             cursor: 'pointer',
             whiteSpace: 'nowrap',
           }}
         >
-          {showAddForm ? 'סגור' : '+ לקוח'}
+          {showManualForm ? 'סגור' : '+ ידני'}
         </button>
       </div>
 
-      {/* Inline Add Client Card */}
-      {showAddForm && (
+      {statusMessage && (
+        <div
+          style={{
+            background: '#dcfce7',
+            color: '#15803d',
+            padding: '0.65rem 0.9rem',
+            borderRadius: '12px',
+            fontSize: '0.84rem',
+            fontWeight: 700,
+            textAlign: 'center',
+          }}
+        >
+          {statusMessage}
+        </div>
+      )}
+
+      {error && (
+        <div
+          style={{
+            background: '#fef2f2',
+            color: '#dc2626',
+            padding: '0.65rem 0.9rem',
+            borderRadius: '12px',
+            fontSize: '0.83rem',
+            fontWeight: 700,
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Search Bar */}
+      <input
+        type="search"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="🔍 חפש לקוח לפי שם או טלפון..."
+        style={{
+          width: '100%',
+          padding: '0.72rem 0.95rem',
+          borderRadius: '14px',
+          border: '1px solid #e2e8f0',
+          background: '#ffffff',
+          fontSize: '0.9rem',
+          outline: 'none',
+          boxSizing: 'border-box',
+        }}
+      />
+
+      {/* Collapsible Manual Add Card */}
+      {showManualForm && (
         <form
           onSubmit={handleAddClient}
           style={{
@@ -144,11 +298,10 @@ export default function ClientCrmEngine({
             border: '1px solid #e2e8f0',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.65rem',
-            boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
+            gap: '0.6rem',
           }}
         >
-          <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>הוספת לקוח חדש</div>
+          <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0f172a' }}>הוספת לקוח ידנית</div>
           <input
             type="text"
             value={newName}
@@ -183,7 +336,6 @@ export default function ClientCrmEngine({
               resize: 'vertical',
             }}
           />
-          {error && <div style={{ color: '#dc2626', fontSize: '0.82rem', fontWeight: 600 }}>{error}</div>}
           <button
             type="submit"
             disabled={saving}
@@ -191,7 +343,7 @@ export default function ClientCrmEngine({
               padding: '0.75rem',
               borderRadius: '12px',
               border: 'none',
-              background: '#2563eb',
+              background: '#0f172a',
               color: '#ffffff',
               fontWeight: 700,
               fontSize: '0.92rem',
@@ -211,18 +363,20 @@ export default function ClientCrmEngine({
           style={{
             background: '#ffffff',
             borderRadius: '18px',
-            padding: '2rem 1.25rem',
+            padding: '1.8rem 1.2rem',
             textAlign: 'center',
             border: '1px dashed #cbd5e1',
             color: '#64748b',
           }}
         >
-          <div style={{ fontSize: '2rem', marginBottom: '0.4rem' }}>👥</div>
-          <div style={{ fontWeight: 700, color: '#334155', marginBottom: '0.25rem' }}>
+          <div style={{ fontSize: '2rem', marginBottom: '0.35rem' }}>👥</div>
+          <div style={{ fontWeight: 700, color: '#334155', marginBottom: '0.2rem' }}>
             {search ? 'לא נמצאו לקוחות תואמים' : 'עדיין אין לקוחות ברשימה'}
           </div>
-          <div style={{ fontSize: '0.84rem' }}>
-            כל לקוח שיקבע תור דרך הקישור שלך יתווסף לכאן אוטומטית.
+          <div style={{ fontSize: '0.82rem' }}>
+            {supportsContactsPicker
+              ? 'לחץ למעלה על "📱 ייבוא מאנשי הקשר בטלפון" לבחירה מהירה ללא הקלדה, או שתף את קישור העסק.'
+              : 'שלח ללקוח קישור בוואטסאפ או הוסף לקוח ראשון למעלה.'}
           </div>
         </div>
       ) : (
@@ -236,7 +390,7 @@ export default function ClientCrmEngine({
                 style={{
                   background: '#ffffff',
                   borderRadius: '16px',
-                  padding: '0.9rem 1rem',
+                  padding: '0.85rem 0.95rem',
                   border: '1px solid #e2e8f0',
                   display: 'flex',
                   flexDirection: 'column',
@@ -244,11 +398,11 @@ export default function ClientCrmEngine({
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
                     <div
                       style={{
-                        width: '40px',
-                        height: '40px',
+                        width: '38px',
+                        height: '38px',
                         borderRadius: '12px',
                         background: '#eff6ff',
                         color: '#1d4ed8',
@@ -256,34 +410,34 @@ export default function ClientCrmEngine({
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: 800,
-                        fontSize: '1rem',
+                        fontSize: '0.95rem',
                         flexShrink: 0,
                       }}
                     >
                       {(client.name || '?').slice(0, 1)}
                     </div>
-                    <div>
-                      <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>{client.name}</div>
-                      <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.93rem', color: '#0f172a' }}>{client.name}</div>
+                      <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
                         {client.phone} • {client.totalVisits || 0} ביקורים
-                        {client.lastVisitDate ? ` • אחרון: ${formatHebrewDate(client.lastVisitDate)}` : ''}
+                        {client.lastVisitDate ? ` • ${formatHebrewDate(client.lastVisitDate)}` : ''}
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
                     {waUrl && (
                       <a
                         href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{
-                          padding: '0.42rem 0.7rem',
+                          padding: '0.4rem 0.65rem',
                           borderRadius: '10px',
                           background: '#dcfce7',
                           color: '#15803d',
                           fontWeight: 700,
-                          fontSize: '0.8rem',
+                          fontSize: '0.78rem',
                           textDecoration: 'none',
                         }}
                       >
@@ -297,13 +451,13 @@ export default function ClientCrmEngine({
                         setEditNotesValue(client.notes || '');
                       }}
                       style={{
-                        padding: '0.42rem 0.65rem',
+                        padding: '0.4rem 0.6rem',
                         borderRadius: '10px',
                         border: '1px solid #e2e8f0',
                         background: '#f8fafc',
                         color: '#334155',
                         fontWeight: 600,
-                        fontSize: '0.78rem',
+                        fontSize: '0.76rem',
                         cursor: 'pointer',
                       }}
                     >
@@ -315,10 +469,10 @@ export default function ClientCrmEngine({
                 {!isEditing && client.notes && (
                   <div
                     style={{
-                      fontSize: '0.82rem',
+                      fontSize: '0.8rem',
                       color: '#475569',
                       background: '#f8fafc',
-                      padding: '0.5rem 0.7rem',
+                      padding: '0.48rem 0.68rem',
                       borderRadius: '10px',
                     }}
                   >
@@ -327,7 +481,7 @@ export default function ClientCrmEngine({
                 )}
 
                 {isEditing && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.2rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.15rem' }}>
                     <textarea
                       value={editNotesValue}
                       onChange={(e) => setEditNotesValue(e.target.value)}

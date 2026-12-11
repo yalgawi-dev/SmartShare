@@ -9,6 +9,7 @@ import {
   formatHebrewDate,
   generateAvailableSlots,
   getNextDays,
+  resolveDaySchedule,
   type OccupiedSlot,
 } from '@/utils/bookingSlots';
 import { BUSINESS_CATEGORIES } from '@/types/booking';
@@ -78,8 +79,16 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
         setSelectedService(activeServices[0]);
       }
 
-      // Auto-select first open day
-      const firstOpenDay = upcomingDays.find((d) => p.workingHours?.[String(d.dayOfWeek)]?.enabled);
+      // Auto-select first open day (respecting holidays & special dates!)
+      const firstOpenDay = upcomingDays.find(
+        (d) =>
+          resolveDaySchedule({
+            dateIso: d.iso,
+            workingHours: p.workingHours,
+            holidayMode: p.holidayMode,
+            specialDates: p.specialDates,
+          }).enabled
+      );
       if (firstOpenDay) {
         setSelectedDate(firstOpenDay.iso);
       }
@@ -100,6 +109,8 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
     return generateAvailableSlots({
       dateIso: selectedDate,
       workingHours: profile.workingHours,
+      holidayMode: profile.holidayMode,
+      specialDates: profile.specialDates,
       durationMinutes: selectedService.durationMinutes,
       bufferMinutes: profile.bufferMinutes || 0,
       occupiedSlots,
@@ -491,20 +502,27 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
               }}
             >
               {upcomingDays.map((d) => {
-                const enabled = Boolean(profile.workingHours?.[String(d.dayOfWeek)]?.enabled);
+                const resolved = resolveDaySchedule({
+                  dateIso: d.iso,
+                  workingHours: profile.workingHours,
+                  holidayMode: profile.holidayMode,
+                  specialDates: profile.specialDates,
+                });
+                const enabled = resolved.enabled;
                 const isSelected = selectedDate === d.iso;
                 return (
                   <button
                     key={d.iso}
                     type="button"
                     disabled={!enabled}
+                    title={resolved.reason || d.holiday?.name || ''}
                     onClick={() => {
                       setSelectedDate(d.iso);
                       setSelectedTime('');
                     }}
                     style={{
-                      minWidth: '58px',
-                      padding: '0.55rem 0.4rem',
+                      minWidth: '62px',
+                      padding: '0.52rem 0.35rem',
                       borderRadius: '14px',
                       border: isSelected ? '2px solid #2563eb' : '1px solid #e2e8f0',
                       background: !enabled ? '#f1f5f9' : isSelected ? '#2563eb' : '#ffffff',
@@ -513,13 +531,18 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
-                      gap: '0.15rem',
+                      gap: '0.12rem',
                       flexShrink: 0,
                     }}
                   >
-                    <span style={{ fontSize: '0.72rem', fontWeight: 600 }}>{d.isToday ? 'היום' : d.dayShort}</span>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 600 }}>
+                      {d.holiday ? `${d.holiday.icon} ` : ''}
+                      {d.isToday ? 'היום' : d.dayShort}
+                    </span>
                     <span style={{ fontSize: '1rem', fontWeight: 800 }}>{d.dayNum}</span>
-                    <span style={{ fontSize: '0.68rem', opacity: 0.8 }}>{d.monthNum}/{d.dayNum}</span>
+                    <span style={{ fontSize: '0.66rem', opacity: 0.8 }}>
+                      {!enabled && resolved.reason ? 'סגור' : `${d.monthNum}/${d.dayNum}`}
+                    </span>
                   </button>
                 );
               })}

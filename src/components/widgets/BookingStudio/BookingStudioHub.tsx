@@ -157,7 +157,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
         flexDirection: 'column',
       }}
     >
-      {/* Sticky Apple Top Header */}
+      {/* Sticky Apple Top Header (safe left clearance so floating Assistant avatar never overlaps Share button) */}
       <header
         style={{
           position: 'sticky',
@@ -166,7 +166,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
           background: 'rgba(15, 23, 42, 0.96)',
           backdropFilter: 'blur(12px)',
           color: '#ffffff',
-          padding: '0.85rem 1rem',
+          padding: '0.8rem 0.9rem 0.8rem 4.3rem',
           boxShadow: '0 4px 16px rgba(15, 23, 42, 0.14)',
         }}
       >
@@ -265,6 +265,8 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
                 ownerId={ownerId}
                 clients={clients}
                 loading={loading}
+                publicBookingUrl={publicUrl}
+                businessName={profile.businessName}
                 onRefresh={loadAll}
               />
             )}

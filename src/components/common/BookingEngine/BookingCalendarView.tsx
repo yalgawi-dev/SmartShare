@@ -80,11 +80,13 @@ export default function BookingCalendarView({
     return generateAvailableSlots({
       dateIso: selectedDate,
       workingHours: profile.workingHours,
+      holidayMode: profile.holidayMode,
+      specialDates: profile.specialDates,
       durationMinutes: manualService.durationMinutes,
       bufferMinutes: profile.bufferMinutes || 0,
       occupiedSlots: occupied,
     });
-  }, [manualService, appointments, selectedDate, profile.workingHours, profile.bufferMinutes]);
+  }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.specialDates, profile.bufferMinutes]);
 
   const handleStatusClick = async (id: string, status: AppointmentStatus) => {
     setBusyId(id);

@@ -86,10 +86,29 @@ export interface BookingService {
   active: boolean;
 }
 
+export interface DayTimeRange {
+  start: string; // "09:00"
+  end: string;   // "13:00"
+}
+
 export interface WorkingDayHours {
   enabled: boolean;
-  start: string; // "09:00"
-  end: string;   // "18:00"
+  start: string; // "09:00" (primary shift start — backward compatible)
+  end: string;   // "18:00" (primary shift end — backward compatible)
+  /** Optional split shifts (e.g. morning 09:00-13:00 + afternoon 15:00-20:00) */
+  shifts?: DayTimeRange[];
+}
+
+export type HolidayMode = 'close_major' | 'open_all';
+
+export interface BookingSpecialDate {
+  id: string;
+  date: string;      // YYYY-MM-DD (start date)
+  endDate?: string;  // Optional YYYY-MM-DD for multi-day vacation ranges
+  label: string;     // e.g. "חופשה", "ערב חג", "יום מיוחד"
+  closed: boolean;
+  start?: string;    // Custom start if not closed
+  end?: string;      // Custom end if not closed
 }
 
 /** 0 = Sunday ... 6 = Saturday */
@@ -109,6 +128,8 @@ export interface BookingBusinessProfile {
   accentColor: string;
   services: BookingService[];
   workingHours: WeeklyWorkingHours;
+  holidayMode?: HolidayMode;
+  specialDates?: BookingSpecialDate[];
   bufferMinutes: number;
   requireApproval: boolean;
   bookingAccess: 'public' | 'approved_only';
@@ -201,6 +222,8 @@ export function createDefaultBookingProfile(params: {
       active: true,
     })),
     workingHours: { ...DEFAULT_WEEKLY_HOURS },
+    holidayMode: 'close_major',
+    specialDates: [],
     bufferMinutes: 0,
     requireApproval: false,
     bookingAccess: 'public',
