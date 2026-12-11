@@ -93,13 +93,21 @@ export interface DayTimeRange {
 
 export interface WorkingDayHours {
   enabled: boolean;
-  start: string; // "09:00" (primary shift start — backward compatible)
-  end: string;   // "18:00" (primary shift end — backward compatible)
-  /** Optional split shifts (e.g. morning 09:00-13:00 + afternoon 15:00-20:00) */
+  start: string; // "09:00"
+  end: string;   // "18:00"
+  /** Unlimited breaks during the day (e.g. lunch 13:00-14:00, errands 16:30-17:00) */
+  breaks?: DayTimeRange[];
+  /** Legacy split shifts support (still respected if present) */
   shifts?: DayTimeRange[];
 }
 
 export type HolidayMode = 'close_major' | 'open_all';
+
+export interface HolidayOverrideRule {
+  mode: 'closed' | 'custom' | 'regular';
+  start?: string;
+  end?: string;
+}
 
 export interface BookingSpecialDate {
   id: string;
@@ -129,6 +137,10 @@ export interface BookingBusinessProfile {
   services: BookingService[];
   workingHours: WeeklyWorkingHours;
   holidayMode?: HolidayMode;
+  /** Per-holiday granular overrides keyed by Hebrew holiday name (e.g. "ראש השנה", "חנוכה", "ערב פסח") */
+  holidayRules?: Record<string, HolidayOverrideRule>;
+  /** Custom default hours for holiday eves (default 09:00-13:30) */
+  holidayEveHours?: DayTimeRange;
   specialDates?: BookingSpecialDate[];
   bufferMinutes: number;
   requireApproval: boolean;
@@ -142,7 +154,7 @@ export interface BookingBusinessProfile {
   updatedAt: number;
 }
 
-export type AppointmentStatus = 'confirmed' | 'pending' | 'cancelled' | 'completed' | 'no_show';
+export type AppointmentStatus = 'confirmed' | 'pending' | 'cancelled' | 'completed' | 'no_show' | 'blocked';
 
 export interface BookingAppointment {
   id: string;

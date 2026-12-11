@@ -2,6 +2,7 @@ import type {
   BookingSpecialDate,
   DayTimeRange,
   HolidayMode,
+  HolidayOverrideRule,
   WeeklyWorkingHours,
 } from '@/types/booking';
 import { getIsraeliHoliday, type IsraeliHolidayInfo } from '@/utils/israeliHolidays';
@@ -12,18 +13,36 @@ export interface OccupiedSlot {
   endTime: string;   // HH:mm
 }
 
-/** Major Israeli Shabbaton / public holidays where most businesses are closed */
-const MAJOR_CLOSED_HOLIDAY_NAMES = new Set([
-  'ראש השנה',
-  'ראש השנה ב׳',
-  'יום כיפור',
-  'סוכות',
-  'שמחת תורה',
-  'פסח',
-  'שביעי פסח',
-  'יום העצמאות',
-  'שבועות',
-]);
+export interface HolidayCatalogItem {
+  name: string;
+  icon: string;
+  defaultMode: 'closed' | 'custom' | 'regular';
+  defaultStart?: string;
+  defaultEnd?: string;
+}
+
+/** Master catalog of Israeli holidays for per-holiday granular user configuration */
+export const ISRAELI_HOLIDAY_CATALOG: HolidayCatalogItem[] = [
+  { name: 'ראש השנה', icon: '🍎', defaultMode: 'closed' },
+  { name: 'ראש השנה ב׳', icon: '🍎', defaultMode: 'closed' },
+  { name: 'ערב כיפור', icon: '🕯️', defaultMode: 'custom', defaultStart: '09:00', defaultEnd: '13:00' },
+  { name: 'יום כיפור', icon: '🕯️', defaultMode: 'closed' },
+  { name: 'סוכות', icon: '🌿', defaultMode: 'closed' },
+  { name: 'שמחת תורה', icon: '📜', defaultMode: 'closed' },
+  { name: 'חנוכה', icon: '🕎', defaultMode: 'regular' },
+  { name: 'פורים', icon: '🎭', defaultMode: 'regular' },
+  { name: 'ערב פסח', icon: '🍷', defaultMode: 'custom', defaultStart: '09:00', defaultEnd: '13:00' },
+  { name: 'פסח', icon: '🍷', defaultMode: 'closed' },
+  { name: 'שביעי פסח', icon: '🍷', defaultMode: 'closed' },
+  { name: 'יום הזיכרון', icon: '🕯️', defaultMode: 'custom', defaultStart: '09:00', defaultEnd: '14:00' },
+  { name: 'יום העצמאות', icon: '🇮🇱', defaultMode: 'closed' },
+  { name: 'שבועות', icon: '🌾', defaultMode: 'closed' },
+];
+
+/** Major Israeli Shabbaton / public holidays where most businesses are closed by default */
+const MAJOR_CLOSED_HOLIDAY_NAMES = new Set(
+  ISRAELI_HOLIDAY_CATALOG.filter((h) => h.defaultMode === 'closed').map((h) => h.name)
+);
 
 /** Compact Apple time picker options (06:00 – 23:30 in 15-min steps) */
 export const TIME_PICKER_OPTIONS: string[] = (() => {
@@ -135,23 +154,34 @@ export function formatHebrewDate(isoDate: string): string {
 }
 
 /**
- * Resolves the effective working shifts for a specific date (Single Source of Truth):
+ * Resolves the effective working shifts & breaks for a specific date (Single Source of Truth):
  * Priority 1: Special Date override (vacation / blocked date / custom hours)
- * Priority 2: Israeli Holidays rule (`close_major` auto-closes Shabbaton holidays & shortens Holiday Eves)
- * Priority 3: Weekly working hours (supports split shifts / lunch breaks!)
+ * Priority 2: Per-Holiday granular override (`holidayRules[holiday.name]`)
+ * Priority 3: Global Israeli Holidays mode (`close_major` vs `open_all`)
+ * Priority 4: Weekly working hours + unlimited breaks (and legacy shifts)
  */
 export function resolveDaySchedule(params: {
   dateIso: string;
   workingHours: WeeklyWorkingHours;
   holidayMode?: HolidayMode;
+  holidayRules?: Record<string, HolidayOverrideRule>;
+  holidayEveHours?: DayTimeRange;
   specialDates?: BookingSpecialDate[];
 }): {
   enabled: boolean;
   shifts: DayTimeRange[];
+  breaks: DayTimeRange[];
   reason?: string;
   holiday?: IsraeliHolidayInfo | null;
 } {
-  const { dateIso, workingHours, holidayMode = 'close_major', specialDates = [] } = params;
+  const {
+    dateIso,
+    workingHours,
+    holidayMode = 'close_major',
+    holidayRules = {},
+    holidayEveHours,
+    specialDates = [],
+  } = params;
   const holiday = getIsraeliHoliday(dateIso);
 
   // 1. Special Date / Vacation Override (highest priority)
@@ -163,38 +193,58 @@ export function resolveDaySchedule(params: {
 
   if (matchingSpecial) {
     if (matchingSpecial.closed) {
-      return { enabled: false, shifts: [], reason: matchingSpecial.label || 'סגור בתאריך זה', holiday };
+      return { enabled: false, shifts: [], breaks: [], reason: matchingSpecial.label || 'סגור בתאריך זה', holiday };
     }
     return {
       enabled: true,
       shifts: [{ start: matchingSpecial.start || '09:00', end: matchingSpecial.end || '14:00' }],
+      breaks: [],
       reason: matchingSpecial.label || 'שעות מיוחדות',
       holiday,
     };
   }
 
-  // 2. Israeli Holiday Auto-Handling
-  if (holiday && holidayMode !== 'open_all') {
-    if (MAJOR_CLOSED_HOLIDAY_NAMES.has(holiday.name)) {
-      return { enabled: false, shifts: [], reason: `${holiday.icon} ${holiday.name}`, holiday };
+  // 2. Per-Holiday Granular Rule (exact control per holiday!)
+  if (holiday && holidayRules[holiday.name]) {
+    const rule = holidayRules[holiday.name];
+    if (rule.mode === 'closed') {
+      return { enabled: false, shifts: [], breaks: [], reason: `${holiday.icon} ${holiday.name}`, holiday };
     }
-    if (holiday.name.startsWith('ערב ')) {
+    if (rule.mode === 'custom') {
       return {
         enabled: true,
-        shifts: [{ start: '09:00', end: '13:30' }],
-        reason: `${holiday.icon} ${holiday.name} (שעות מקוצרות)`,
+        shifts: [{ start: rule.start || '09:00', end: rule.end || '13:30' }],
+        breaks: [],
+        reason: `${holiday.icon} ${holiday.name} (${rule.start || '09:00'}–${rule.end || '13:30'})`,
+        holiday,
+      };
+    }
+    // rule.mode === 'regular' falls through to weekly schedule
+  } else if (holiday && holidayMode !== 'open_all') {
+    // 3. Global Israeli Holiday Auto-Handling
+    if (MAJOR_CLOSED_HOLIDAY_NAMES.has(holiday.name)) {
+      return { enabled: false, shifts: [], breaks: [], reason: `${holiday.icon} ${holiday.name}`, holiday };
+    }
+    if (holiday.name.startsWith('ערב ')) {
+      const eveStart = holidayEveHours?.start || '09:00';
+      const eveEnd = holidayEveHours?.end || '13:30';
+      return {
+        enabled: true,
+        shifts: [{ start: eveStart, end: eveEnd }],
+        breaks: [],
+        reason: `${holiday.icon} ${holiday.name} (${eveStart}–${eveEnd})`,
         holiday,
       };
     }
   }
 
-  // 3. Weekly schedule (with split shifts support)
+  // 4. Weekly schedule (supports unlimited breaks + legacy shifts)
   const parts = dateIso.split('-').map(Number);
-  if (parts.length !== 3) return { enabled: false, shifts: [], holiday };
+  if (parts.length !== 3) return { enabled: false, shifts: [], breaks: [], holiday };
   const targetDate = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
   const dayConfig = workingHours?.[String(targetDate.getDay())];
   if (!dayConfig || !dayConfig.enabled) {
-    return { enabled: false, shifts: [], holiday };
+    return { enabled: false, shifts: [], breaks: [], holiday };
   }
 
   const shifts: DayTimeRange[] =
@@ -202,7 +252,9 @@ export function resolveDaySchedule(params: {
       ? dayConfig.shifts
       : [{ start: dayConfig.start || '09:00', end: dayConfig.end || '18:00' }];
 
-  return { enabled: true, shifts, holiday };
+  const breaks: DayTimeRange[] = Array.isArray(dayConfig.breaks) ? dayConfig.breaks : [];
+
+  return { enabled: true, shifts, breaks, holiday };
 }
 
 /**
@@ -212,14 +264,33 @@ export function generateAvailableSlots(params: {
   dateIso: string;
   workingHours: WeeklyWorkingHours;
   holidayMode?: HolidayMode;
+  holidayRules?: Record<string, HolidayOverrideRule>;
+  holidayEveHours?: DayTimeRange;
   specialDates?: BookingSpecialDate[];
   durationMinutes: number;
   bufferMinutes: number;
   occupiedSlots: OccupiedSlot[];
   nowDate?: Date;
 }): string[] {
-  const { dateIso, workingHours, holidayMode, specialDates, durationMinutes, bufferMinutes, occupiedSlots } = params;
-  const resolved = resolveDaySchedule({ dateIso, workingHours, holidayMode, specialDates });
+  const {
+    dateIso,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+    durationMinutes,
+    bufferMinutes,
+    occupiedSlots,
+  } = params;
+  const resolved = resolveDaySchedule({
+    dateIso,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+  });
   if (!resolved.enabled || resolved.shifts.length === 0) return [];
 
   const dur = Math.max(10, Number(durationMinutes) || 30);
@@ -230,12 +301,19 @@ export function generateAvailableSlots(params: {
   const isToday = toLocalIsoDate(now) === dateIso;
   const minAllowedToday = isToday ? now.getHours() * 60 + now.getMinutes() + 15 : -1;
 
-  const dayBusy = (occupiedSlots || [])
-    .filter((o) => o.date === dateIso)
-    .map((o) => ({
-      start: timeToMinutes(o.startTime),
-      end: timeToMinutes(o.endTime) + buf,
-    }));
+  const dayBusy = [
+    ...(occupiedSlots || [])
+      .filter((o) => o.date === dateIso)
+      .map((o) => ({
+        start: timeToMinutes(o.startTime),
+        end: timeToMinutes(o.endTime) + buf,
+      })),
+    // Breaks block exact break window (no extra buffer added after break)
+    ...resolved.breaks.map((br) => ({
+      start: timeToMinutes(br.start),
+      end: timeToMinutes(br.end),
+    })),
+  ];
 
   const available = new Set<string>();
   for (const shift of resolved.shifts) {

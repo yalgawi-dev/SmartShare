@@ -30,12 +30,14 @@ export async function POST(request: Request) {
     const clientPhone = String(body?.clientPhone || '').trim().slice(0, 30);
     const clientEmail = String(body?.clientEmail || '').trim().slice(0, 100);
     const notes = String(body?.notes || '').trim().slice(0, 300);
+    const isBlock = Boolean(body?.isBlock);
+    const customEndTime = String(body?.endTime || '').trim();
     const source = (body?.source === 'embed' || body?.source === 'manual' ? body.source : 'public_link') as
       | 'public_link'
       | 'embed'
       | 'manual';
 
-    if (!slug || !date || !startTime || !clientName || !clientPhone) {
+    if (!slug || !date || !startTime || (!isBlock && (!clientName || !clientPhone))) {
       return NextResponse.json({ error: 'נא למלא את כל שדות החובה (שירות, תאריך, שעה, שם וטלפון)' }, { status: 400 });
     }
 
@@ -48,14 +50,17 @@ export async function POST(request: Request) {
     const selectedService =
       (profile.services || []).find((s) => s.id === serviceId && s.active !== false) ||
       (profile.services || [])[0];
-    if (!selectedService) {
+    if (!isBlock && !selectedService) {
       return NextResponse.json({ error: 'השירות המבוקש אינו זמין' }, { status: 400 });
     }
 
     const startMin = timeToMinutes(startTime);
-    const endMin = startMin + (selectedService.durationMinutes || 30);
+    const endMin =
+      isBlock && customEndTime && timeToMinutes(customEndTime) > startMin
+        ? timeToMinutes(customEndTime)
+        : startMin + (selectedService?.durationMinutes || 60);
     const endTime = minutesToTime(endMin);
-    const buffer = Math.max(0, Number(profile.bufferMinutes) || 0);
+    const buffer = isBlock ? 0 : Math.max(0, Number(profile.bufferMinutes) || 0);
 
     // 1. Collision guard: check existing non-cancelled appointments on that date
     const daySnap = await adminDb
@@ -84,69 +89,71 @@ export async function POST(request: Request) {
 
     const now = Date.now();
     const apptRef = adminDb.collection('booking_appointments').doc();
-    const status = source === 'manual' ? 'confirmed' : profile.requireApproval ? 'pending' : 'confirmed';
+    const status = isBlock ? 'blocked' : source === 'manual' ? 'confirmed' : profile.requireApproval ? 'pending' : 'confirmed';
 
     const appointment: BookingAppointment = {
       id: apptRef.id,
       spaceId: profile.spaceId,
       slug: profile.slug,
       ownerId: profile.ownerId,
-      serviceId: selectedService.id,
-      serviceName: selectedService.name,
-      durationMinutes: selectedService.durationMinutes,
-      price: selectedService.price,
+      serviceId: isBlock ? 'block' : selectedService.id,
+      serviceName: isBlock ? notes || 'זמן חסום / הפסקה' : selectedService.name,
+      durationMinutes: Math.max(15, endMin - startMin),
+      price: isBlock ? 0 : selectedService.price,
       date,
       startTime,
       endTime,
       status,
-      clientName,
-      clientPhone,
+      clientName: isBlock ? notes || 'זמן חסום' : clientName,
+      clientPhone: isBlock ? '' : clientPhone,
       ...(clientEmail ? { clientEmail } : {}),
       ...(notes ? { notes } : {}),
-      source,
+      source: isBlock ? 'manual' : source,
       createdAt: now,
       updatedAt: now,
     };
 
     await apptRef.set(appointment);
 
-    // 2. Upsert into standalone ClientCrmEngine collection (`booking_clients`)
-    const phoneKey = normalizePhone(clientPhone) || `name_${now}`;
-    const clientDocId = `${profile.spaceId}_${phoneKey}`;
-    const clientRef = adminDb.collection('booking_clients').doc(clientDocId);
-    const clientSnap = await clientRef.get();
-    if (clientSnap.exists) {
-      const prev = clientSnap.data() || {};
-      await clientRef.set(
-        {
-          name: clientName || prev.name,
+    // 2. Upsert into standalone ClientCrmEngine collection (`booking_clients`) — skip for internal time blocks
+    if (!isBlock) {
+      const phoneKey = normalizePhone(clientPhone) || `name_${now}`;
+      const clientDocId = `${profile.spaceId}_${phoneKey}`;
+      const clientRef = adminDb.collection('booking_clients').doc(clientDocId);
+      const clientSnap = await clientRef.get();
+      if (clientSnap.exists) {
+        const prev = clientSnap.data() || {};
+        await clientRef.set(
+          {
+            name: clientName || prev.name,
+            phone: clientPhone,
+            ...(clientEmail ? { email: clientEmail } : {}),
+            totalVisits: (Number(prev.totalVisits) || 0) + 1,
+            lastVisitDate: date,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      } else {
+        await clientRef.set({
+          id: clientDocId,
+          spaceId: profile.spaceId,
+          ownerId: profile.ownerId,
+          name: clientName,
           phone: clientPhone,
           ...(clientEmail ? { email: clientEmail } : {}),
-          totalVisits: (Number(prev.totalVisits) || 0) + 1,
+          notes: '',
+          tags: [],
+          totalVisits: 1,
           lastVisitDate: date,
+          createdAt: now,
           updatedAt: now,
-        },
-        { merge: true }
-      );
-    } else {
-      await clientRef.set({
-        id: clientDocId,
-        spaceId: profile.spaceId,
-        ownerId: profile.ownerId,
-        name: clientName,
-        phone: clientPhone,
-        ...(clientEmail ? { email: clientEmail } : {}),
-        notes: '',
-        tags: [],
-        totalVisits: 1,
-        lastVisitDate: date,
-        createdAt: now,
-        updatedAt: now,
-      });
+        });
+      }
     }
 
     // 3. Real-time FCM Push Notification to business owner (non-blocking)
-    if (source !== 'manual' && profile.ownerId) {
+    if (!isBlock && source !== 'manual' && profile.ownerId) {
       try {
         const ownerDoc = await adminDb.collection('users').doc(profile.ownerId).get();
         const rawTokens: string[] = ownerDoc.exists ? ownerDoc.data()?.fcmTokens || [] : [];

@@ -86,6 +86,8 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
             dateIso: d.iso,
             workingHours: p.workingHours,
             holidayMode: p.holidayMode,
+            holidayRules: p.holidayRules,
+            holidayEveHours: p.holidayEveHours,
             specialDates: p.specialDates,
           }).enabled
       );
@@ -110,6 +112,8 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
       dateIso: selectedDate,
       workingHours: profile.workingHours,
       holidayMode: profile.holidayMode,
+      holidayRules: profile.holidayRules,
+      holidayEveHours: profile.holidayEveHours,
       specialDates: profile.specialDates,
       durationMinutes: selectedService.durationMinutes,
       bufferMinutes: profile.bufferMinutes || 0,
@@ -506,6 +510,8 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                   dateIso: d.iso,
                   workingHours: profile.workingHours,
                   holidayMode: profile.holidayMode,
+                  holidayRules: profile.holidayRules,
+                  holidayEveHours: profile.holidayEveHours,
                   specialDates: profile.specialDates,
                 });
                 const enabled = resolved.enabled;

@@ -7,6 +7,7 @@ import {
   formatHebrewDate,
   generateAvailableSlots,
   getNextDays,
+  TIME_PICKER_OPTIONS,
   toLocalIsoDate,
 } from '@/utils/bookingSlots';
 
@@ -50,6 +51,14 @@ export default function BookingCalendarView({
   const [mSaving, setMSaving] = useState(false);
   const [mError, setMError] = useState<string | null>(null);
 
+  // Quick 2-tap Time Block ("יצאתי להפסקה / סידורים")
+  const [showBlock, setShowBlock] = useState(false);
+  const [bStart, setBStart] = useState('13:00');
+  const [bEnd, setBEnd] = useState('14:00');
+  const [bNote, setBNote] = useState('הפסקה / סידורים');
+  const [bSaving, setBSaving] = useState(false);
+  const [bError, setBError] = useState<string | null>(null);
+
   const visibleAppointments = useMemo(() => {
     if (showAllUpcoming) {
       return appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled');
@@ -81,12 +90,47 @@ export default function BookingCalendarView({
       dateIso: selectedDate,
       workingHours: profile.workingHours,
       holidayMode: profile.holidayMode,
+      holidayRules: profile.holidayRules,
+      holidayEveHours: profile.holidayEveHours,
       specialDates: profile.specialDates,
       durationMinutes: manualService.durationMinutes,
       bufferMinutes: profile.bufferMinutes || 0,
       occupiedSlots: occupied,
     });
-  }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.specialDates, profile.bufferMinutes]);
+  }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes]);
+
+  const handleQuickBlockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (bEnd <= bStart) {
+      setBError('שעת הסיום חייבת להיות אחרי שעת ההתחלה');
+      return;
+    }
+    setBSaving(true);
+    setBError(null);
+    try {
+      const res = await fetch('/api/booking/book', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: profile.slug,
+          date: selectedDate,
+          startTime: bStart,
+          endTime: bEnd,
+          notes: bNote.trim() || 'זמן חסום / הפסקה',
+          isBlock: true,
+          source: 'manual',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'שגיאה בחסימת הזמן');
+      setShowBlock(false);
+      onRefresh();
+    } catch (err: any) {
+      setBError(err?.message || 'שגיאה');
+    } finally {
+      setBSaving(false);
+    }
+  };
 
   const handleStatusClick = async (id: string, status: AppointmentStatus) => {
     setBusyId(id);
@@ -239,23 +283,113 @@ export default function BookingCalendarView({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowManual((v) => !v)}
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setShowBlock((v) => !v);
+              setShowManual(false);
+            }}
+            style={{
+              padding: '0.48rem 0.72rem',
+              borderRadius: '11px',
+              border: '1px solid #fcd34d',
+              background: showBlock ? '#d97706' : '#fffbeb',
+              color: showBlock ? '#ffffff' : '#92400e',
+              fontWeight: 700,
+              fontSize: '0.8rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {showBlock ? 'סגור' : '🚫 חסום זמן'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowManual((v) => !v);
+              setShowBlock(false);
+            }}
+            style={{
+              padding: '0.48rem 0.78rem',
+              borderRadius: '11px',
+              border: 'none',
+              background: '#0f172a',
+              color: '#ffffff',
+              fontWeight: 700,
+              fontSize: '0.8rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {showManual ? 'סגור' : '+ תור ידני'}
+          </button>
+        </div>
+      </div>
+
+      {/* Quick 2-Tap Block Time Drawer ("יצאתי להפסקה / סידורים") */}
+      {showBlock && (
+        <form
+          onSubmit={handleQuickBlockSubmit}
           style={{
-            padding: '0.5rem 0.9rem',
-            borderRadius: '12px',
-            border: 'none',
-            background: '#0f172a',
-            color: '#ffffff',
-            fontWeight: 700,
-            fontSize: '0.84rem',
-            cursor: 'pointer',
+            background: '#fffbeb',
+            borderRadius: '16px',
+            padding: '0.9rem',
+            border: '1px solid #fcd34d',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.55rem',
           }}
         >
-          {showManual ? 'סגור' : '+ תור ידני'}
-        </button>
-      </div>
+          <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#92400e' }}>
+            🚫 חסימת זמן מהירה • {formatHebrewDate(selectedDate)}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '0.4rem' }}>
+            <select
+              value={bStart}
+              onChange={(e) => setBStart(e.target.value)}
+              style={{ padding: '0.5rem', borderRadius: '10px', border: '1px solid #fcd34d', background: '#fff', fontWeight: 700, textAlign: 'center' }}
+            >
+              {TIME_PICKER_OPTIONS.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#92400e' }}>עד</span>
+            <select
+              value={bEnd}
+              onChange={(e) => setBEnd(e.target.value)}
+              style={{ padding: '0.5rem', borderRadius: '10px', border: '1px solid #fcd34d', background: '#fff', fontWeight: 700, textAlign: 'center' }}
+            >
+              {TIME_PICKER_OPTIONS.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <input
+            type="text"
+            value={bNote}
+            onChange={(e) => setBNote(e.target.value)}
+            placeholder="סיבה (ארוחת צהריים / סידורים / רופא...)"
+            style={{ padding: '0.6rem 0.75rem', borderRadius: '10px', border: '1px solid #fcd34d', background: '#fff', fontSize: '0.86rem' }}
+          />
+          {bError && <div style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 700 }}>{bError}</div>}
+          <button
+            type="submit"
+            disabled={bSaving}
+            style={{
+              padding: '0.68rem',
+              borderRadius: '11px',
+              border: 'none',
+              background: '#d97706',
+              color: '#ffffff',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            {bSaving ? 'חוסם...' : '🚫 חסום שעות אלו ביומן'}
+          </button>
+        </form>
+      )}
 
       {/* Horizontal Day Selector */}
       {!showAllUpcoming && (
@@ -415,6 +549,50 @@ export default function BookingCalendarView({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
           {visibleAppointments.map((appt) => {
+            if (appt.status === 'blocked') {
+              return (
+                <div
+                  key={appt.id}
+                  style={{
+                    background: '#fffbeb',
+                    borderRadius: '15px',
+                    padding: '0.78rem 0.95rem',
+                    border: '1px solid #fcd34d',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#92400e' }}>
+                      🚫 {appt.startTime}–{appt.endTime} • {appt.serviceName || 'זמן חסום'}
+                    </div>
+                    {showAllUpcoming && (
+                      <div style={{ fontSize: '0.76rem', color: '#b45309' }}>{formatHebrewDate(appt.date)}</div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyId === appt.id}
+                    onClick={() => handleStatusClick(appt.id, 'cancelled')}
+                    style={{
+                      padding: '0.38rem 0.7rem',
+                      borderRadius: '9px',
+                      border: '1px solid #fcd34d',
+                      background: '#ffffff',
+                      color: '#92400e',
+                      fontWeight: 700,
+                      fontSize: '0.76rem',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    שחרר זמן
+                  </button>
+                </div>
+              );
+            }
             const isPending = appt.status === 'pending';
             const isCompleted = appt.status === 'completed';
             const waUrl = buildWhatsAppUrl(

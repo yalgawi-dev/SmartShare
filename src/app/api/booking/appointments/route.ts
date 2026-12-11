@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
 import type { AppointmentStatus, BookingAppointment } from '@/types/booking';
 
-const ALLOWED_STATUSES: AppointmentStatus[] = ['confirmed', 'pending', 'cancelled', 'completed', 'no_show'];
+const ALLOWED_STATUSES: AppointmentStatus[] = ['confirmed', 'pending', 'cancelled', 'completed', 'no_show', 'blocked'];
 
 export async function GET(request: Request) {
   try {
