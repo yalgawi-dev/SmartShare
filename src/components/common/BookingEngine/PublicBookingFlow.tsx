@@ -75,9 +75,9 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
       setProfile(p);
       setOccupiedSlots(Array.isArray(data.occupiedSlots) ? data.occupiedSlots : []);
 
-      // Auto-select first active service if there is only 1 service
+      // Auto-select first active service immediately so Step 2 (date + hourly tiles toggle) is visible right away!
       const activeServices = (p.services || []).filter((s) => s.active !== false);
-      if (activeServices.length === 1) {
+      if (activeServices.length >= 1) {
         setSelectedService(activeServices[0]);
       }
 

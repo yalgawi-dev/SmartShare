@@ -6,6 +6,7 @@ import {
   buildWhatsAppUrl,
   formatHebrewDate,
   generateAvailableSlots,
+  generateDaySlotGrid,
   getNextDays,
   TIME_PICKER_OPTIONS,
   toLocalIsoDate,
@@ -38,7 +39,8 @@ export default function BookingCalendarView({
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
   const days = useMemo(() => getNextDays(14), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayIso);
-  const [showAllUpcoming, setShowAllUpcoming] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'tiles' | 'list' | 'upcoming'>('tiles');
+  const showAllUpcoming = viewMode === 'upcoming';
   const [busyId, setBusyId] = useState<string | null>(null);
   const [delaySaving, setDelaySaving] = useState(false);
 
@@ -98,6 +100,23 @@ export default function BookingCalendarView({
       occupiedSlots: occupied,
     });
   }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes]);
+
+  const ownerDayTiles = useMemo(() => {
+    const occupied = appointments
+      .filter((a) => a.status !== 'cancelled')
+      .map((a) => ({ date: a.date, startTime: a.startTime, endTime: a.endTime }));
+    return generateDaySlotGrid({
+      dateIso: selectedDate,
+      workingHours: profile.workingHours,
+      holidayMode: profile.holidayMode,
+      holidayRules: profile.holidayRules,
+      holidayEveHours: profile.holidayEveHours,
+      specialDates: profile.specialDates,
+      durationMinutes: manualService?.durationMinutes || 30,
+      bufferMinutes: profile.bufferMinutes || 0,
+      occupiedSlots: occupied,
+    });
+  }, [appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes, manualService?.durationMinutes]);
 
   const handleQuickBlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,8 +258,8 @@ export default function BookingCalendarView({
         </div>
       </div>
 
-      {/* View Switcher + Add Manual Button */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+      {/* View Switcher (Tiles / List / Upcoming) + Quick Actions */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
         <div
           style={{
             display: 'inline-flex',
@@ -251,35 +270,51 @@ export default function BookingCalendarView({
         >
           <button
             type="button"
-            onClick={() => setShowAllUpcoming(false)}
+            onClick={() => setViewMode('tiles')}
             style={{
-              padding: '0.4rem 0.8rem',
+              padding: '0.38rem 0.65rem',
               borderRadius: '9px',
               border: 'none',
-              background: !showAllUpcoming ? '#ffffff' : 'transparent',
+              background: viewMode === 'tiles' ? '#ffffff' : 'transparent',
               color: '#0f172a',
               fontWeight: 700,
-              fontSize: '0.82rem',
+              fontSize: '0.78rem',
               cursor: 'pointer',
             }}
           >
-            לפי יום
+            קוביות שעות
           </button>
           <button
             type="button"
-            onClick={() => setShowAllUpcoming(true)}
+            onClick={() => setViewMode('list')}
             style={{
-              padding: '0.4rem 0.8rem',
+              padding: '0.38rem 0.65rem',
               borderRadius: '9px',
               border: 'none',
-              background: showAllUpcoming ? '#ffffff' : 'transparent',
+              background: viewMode === 'list' ? '#ffffff' : 'transparent',
               color: '#0f172a',
               fontWeight: 700,
-              fontSize: '0.82rem',
+              fontSize: '0.78rem',
               cursor: 'pointer',
             }}
           >
-            כל הקרובים ({appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled').length})
+            רשימה
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('upcoming')}
+            style={{
+              padding: '0.38rem 0.65rem',
+              borderRadius: '9px',
+              border: 'none',
+              background: viewMode === 'upcoming' ? '#ffffff' : 'transparent',
+              color: '#0f172a',
+              fontWeight: 700,
+              fontSize: '0.78rem',
+              cursor: 'pointer',
+            }}
+          >
+            קרובים ({appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled').length})
           </button>
         </div>
 
@@ -522,6 +557,98 @@ export default function BookingCalendarView({
             {mSaving ? 'שומר...' : 'שמור תור'}
           </button>
         </form>
+      )}
+
+      {/* Visual Hourly Tile Grid for Provider (`קוביות שעות` mode) */}
+      {viewMode === 'tiles' && !loading && (
+        <div
+          style={{
+            background: '#ffffff',
+            borderRadius: '18px',
+            padding: '0.9rem',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>
+              לוח שעות • {formatHebrewDate(selectedDate)}
+            </span>
+            <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+              לחץ על שעה פנויה לקביעה מהירה
+            </span>
+          </div>
+          {ownerDayTiles.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '1rem', color: '#64748b', fontSize: '0.84rem' }}>
+              העסק סגור או שאין שעות עבודה נותרות ב-{formatHebrewDate(selectedDate)}.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                gap: '0.42rem',
+              }}
+            >
+              {ownerDayTiles.map((tile) => {
+                const isOccupied = tile.status === 'occupied';
+                const isBreak = tile.status === 'break';
+                const matchingAppt = isOccupied
+                  ? visibleAppointments.find((a) => a.startTime <= tile.time && a.endTime > tile.time)
+                  : null;
+                return (
+                  <button
+                    key={tile.time}
+                    type="button"
+                    disabled={isBreak}
+                    onClick={() => {
+                      if (tile.status === 'available') {
+                        setMTime(tile.time);
+                        setShowManual(true);
+                        setShowBlock(false);
+                      } else if (isOccupied) {
+                        setViewMode('list');
+                      }
+                    }}
+                    style={{
+                      padding: '0.5rem 0.2rem',
+                      borderRadius: '12px',
+                      border: isOccupied
+                        ? '1px solid #fecaca'
+                        : isBreak
+                        ? '1px dashed #cbd5e1'
+                        : '1px solid #bbf7d0',
+                      background: isOccupied ? '#fef2f2' : isBreak ? '#f8fafc' : '#f0fdf4',
+                      color: isOccupied ? '#991b1b' : isBreak ? '#94a3b8' : '#166534',
+                      cursor: isBreak ? 'default' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '0.1rem',
+                    }}
+                  >
+                    <span style={{ fontWeight: 800, fontSize: '0.86rem' }}>{tile.time}</span>
+                    <span
+                      style={{
+                        fontSize: '0.65rem',
+                        fontWeight: 700,
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        padding: '0 2px',
+                      }}
+                    >
+                      {isOccupied ? matchingAppt?.clientName || 'תפוס' : isBreak ? 'הפסקה' : 'פנוי'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Appointments List */}
