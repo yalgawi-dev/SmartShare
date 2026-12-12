@@ -537,7 +537,11 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
                   flexShrink: 0,
                 }}
               >
-                ← חזרה לניהול העסק
+                {returnTo === '/calendar'
+                  ? '← חזרה ליומן'
+                  : returnTo === '/my-bookings'
+                  ? '← חזרה לתורים שלי'
+                  : '← חזרה לניהול העסק'}
               </Link>
             ) : (
               user?.phone && (

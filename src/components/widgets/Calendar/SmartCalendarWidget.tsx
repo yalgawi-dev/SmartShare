@@ -802,8 +802,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   }, []);
 
   // Listen to decoupled Bottom Floating Bar events (Rule 16!)
+  const isSyncedBookingsOnly =
+    !space?.id && selectedLayerIds.length === 1 && selectedLayerIds[0] === 'synced_bookings';
+
   useEffect(() => {
     const onQuickAdd = (evt?: Event) => {
+      if (isSyncedBookingsOnly) {
+        showToast('🔒 שכבת התורים מסונכרנת אוטומטית מול בעלי המקצוע — להוספת משימה עבור לשכבת "🔒 אישי".');
+        return;
+      }
       const detailDate = (evt as CustomEvent<{ date?: string }> | undefined)?.detail?.date;
       if (detailDate) {
         setSelectedDate(detailDate);
@@ -1894,6 +1901,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onMoveEvent={handleMoveCalendarEvent}
             onDeleteEvent={handleDeleteCalendarEvent}
             onCancelSyncedBooking={handleCancelSyncedBooking}
+            readOnlyLayerNotice={
+              isSyncedBookingsOnly
+                ? 'שכבת התורים מסונכרנת אוטומטית מול בעלי המקצוע ולא ניתן להוסיף אליה משימות ידנית.'
+                : undefined
+            }
+            onSwitchToPersonalLayer={() => setSelectedLayerIds(['personal'])}
             onToggleComplete={handleToggleEventCompleted}
             onOpenSwapModal={(from) =>
               setSwapModalState({ fromParent: from, initialDate: selectedDate })
@@ -1945,6 +1958,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onMoveEvent={handleMoveCalendarEvent}
               onDeleteEvent={handleDeleteCalendarEvent}
             onCancelSyncedBooking={handleCancelSyncedBooking}
+            readOnlyLayerNotice={
+              isSyncedBookingsOnly
+                ? 'שכבת התורים מסונכרנת אוטומטית מול בעלי המקצוע ולא ניתן להוסיף אליה משימות ידנית.'
+                : undefined
+            }
+            onSwitchToPersonalLayer={() => setSelectedLayerIds(['personal'])}
               onToggleComplete={handleToggleEventCompleted}
               onOpenSwapModal={(from) =>
                 setSwapModalState({ fromParent: from, initialDate: selectedDate })
@@ -2086,6 +2105,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onMoveEvent={handleMoveCalendarEvent}
                 onDeleteEvent={handleDeleteCalendarEvent}
             onCancelSyncedBooking={handleCancelSyncedBooking}
+            readOnlyLayerNotice={
+              isSyncedBookingsOnly
+                ? 'שכבת התורים מסונכרנת אוטומטית מול בעלי המקצוע ולא ניתן להוסיף אליה משימות ידנית.'
+                : undefined
+            }
+            onSwitchToPersonalLayer={() => setSelectedLayerIds(['personal'])}
                 onToggleComplete={handleToggleEventCompleted}
                 onOpenSwapModal={() => {
                   // Launch instant 2-tap Visual Swap Mode with this day pre-selected as Day #1!

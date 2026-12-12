@@ -94,6 +94,15 @@ export default function GlobalFloatingBackButton() {
       return;
     }
 
+    // 1.5 Respect explicit safe `returnTo` query param (e.g. `/b/[slug]?returnTo=/calendar` or `/space/...`)
+    if (typeof window !== 'undefined') {
+      const returnToParam = new URLSearchParams(window.location.search).get('returnTo');
+      if (returnToParam && returnToParam.startsWith('/') && !returnToParam.startsWith('//')) {
+        router.push(returnToParam);
+        return;
+      }
+    }
+
     // 2. Otherwise navigate 1 page level up deterministically
     if (isSpaceSubPage) {
       const parts = pathname.split('/');
@@ -119,6 +128,12 @@ export default function GlobalFloatingBackButton() {
         }
       }
       router.push('/');
+      return;
+    }
+
+    // For booking & client dashboard routes, prefer browser step-back if available
+    if ((pathname.startsWith('/b/') || pathname === '/my-bookings') && typeof window !== 'undefined' && window.history.length > 1) {
+      router.back();
       return;
     }
 

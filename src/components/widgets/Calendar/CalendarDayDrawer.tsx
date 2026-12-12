@@ -65,6 +65,8 @@ interface CalendarDayDrawerProps {
   onMoveEvent?: (ev: CalendarEventItem, targetDate: string, targetLayerId?: string) => Promise<void>;
   onDeleteEvent: (ev: CalendarEventItem) => Promise<void>;
   onCancelSyncedBooking?: (appointmentId: string) => Promise<void>;
+  readOnlyLayerNotice?: string;
+  onSwitchToPersonalLayer?: () => void;
   onToggleComplete?: (ev: CalendarEventItem, completed: boolean) => Promise<void>;
   onOpenSwapModal: (defaultFrom: ParentRole) => void;
   onNavigateDay?: (delta: number) => void;
@@ -136,6 +138,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onMoveEvent,
   onDeleteEvent,
   onCancelSyncedBooking,
+  readOnlyLayerNotice,
+  onSwitchToPersonalLayer,
   onToggleComplete,
   onOpenSwapModal,
   onNavigateDay,
@@ -698,7 +702,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             )}
           </div>
 
-          {!(initialShowAddForm && showAddForm) && (
+          {!readOnlyLayerNotice && !(initialShowAddForm && showAddForm) && (
             <button
               type="button"
               onClick={() => setShowAddForm((prev) => !prev)}
@@ -719,6 +723,46 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </button>
           )}
         </div>
+
+        {readOnlyLayerNotice && (
+          <div
+            style={{
+              background: '#f0f9ff',
+              border: '1px solid #bae6fd',
+              borderRadius: '12px',
+              padding: '0.55rem 0.75rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+              flexWrap: 'wrap',
+              fontSize: '0.75rem',
+              color: '#0369a1',
+              fontWeight: 700,
+            }}
+          >
+            <span>🔒 {readOnlyLayerNotice}</span>
+            {onSwitchToPersonalLayer && (
+              <button
+                type="button"
+                onClick={onSwitchToPersonalLayer}
+                style={{
+                  padding: '0.3rem 0.6rem',
+                  borderRadius: '8px',
+                  border: '1px solid #7dd3fc',
+                  background: '#ffffff',
+                  color: '#0369a1',
+                  fontWeight: 800,
+                  fontSize: '0.72rem',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                עבור לשכבת אישי
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Context Row: Holiday Badge + Active Target Layer Indicator when adding + Collapsible Custody Pill (ONLY in Parenting mode & NOT while adding!) */}
         {(israeliHoliday || showAddForm || (config.mode === 'parenting' && resolution)) && (
