@@ -11,11 +11,11 @@ import {
   type CrmClient,
 } from '@/types/booking';
 import {
+  buildCustomerDaySchedule,
   buildDayTimeline,
   buildWhatsAppUrl,
   checkDeadGapWarning,
   formatHebrewDate,
-  generateAvailableSlots,
   getNextDays,
   minutesToTime,
   normalizePhone,
@@ -127,13 +127,39 @@ export default function BookingCalendarView({
     return resolveClientServicePrice(manualService, matchedManualClient?.customPrices);
   }, [manualService, matchedManualClient]);
 
-  // Owner always sees ALL non-overlapping flexible slots (owner can override), with a smart dead-gap warning!
-  const manualSlots = useMemo(() => {
+  // Unified Apple Smart Time Buttons for manual booking (same smart engine as customer view!)
+  const manualSmartSlots = useMemo(() => {
+    if (!manualService) return [];
+    const occupied = appointments
+      .filter((a) => a.status !== 'cancelled')
+      .map((a) => ({
+        date: a.date,
+        startTime: a.startTime,
+        endTime: a.endTime,
+        kind: (a.status === 'blocked' ? 'blocked' : 'appointment') as 'appointment' | 'blocked',
+      }));
+    return buildCustomerDaySchedule({
+      dateIso: selectedDate,
+      workingHours: profile.workingHours,
+      holidayMode: profile.holidayMode,
+      holidayRules: profile.holidayRules,
+      holidayEveHours: profile.holidayEveHours,
+      specialDates: profile.specialDates,
+      durationMinutes: manualService.durationMinutes,
+      bufferMinutes: profile.bufferMinutes || 0,
+      occupiedSlots: occupied,
+      gapPolicy: profile.gapPolicy || 'smart_gap_free',
+      minServiceDuration,
+    }).availableStarts;
+  }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes, profile.gapPolicy, minServiceDuration]);
+
+  // All non-overlapping flexible times in case owner wants to override manually
+  const manualOverrideSlots = useMemo(() => {
     if (!manualService) return [];
     const occupied = appointments
       .filter((a) => a.status !== 'cancelled')
       .map((a) => ({ date: a.date, startTime: a.startTime, endTime: a.endTime }));
-    return generateAvailableSlots({
+    return buildCustomerDaySchedule({
       dateIso: selectedDate,
       workingHours: profile.workingHours,
       holidayMode: profile.holidayMode,
@@ -145,7 +171,7 @@ export default function BookingCalendarView({
       occupiedSlots: occupied,
       gapPolicy: 'flexible',
       minServiceDuration,
-    });
+    }).availableStarts.map((s) => s.startTime);
   }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes, minServiceDuration]);
 
   const manualDeadGapWarning = useMemo(() => {
@@ -947,13 +973,60 @@ export default function BookingCalendarView({
               ))}
             </select>
 
+            {/* Unified 1-Tap Apple Smart Time Buttons (same clean language as Customer Booking!) */}
+            {manualSmartSlots.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b' }}>
+                  בחר שעה פנויה ללא חורים (1-Tap):
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.35rem' }}>
+                  {manualSmartSlots.map((slot) => {
+                    const active = mTime === slot.startTime;
+                    return (
+                      <button
+                        key={slot.startTime}
+                        type="button"
+                        onClick={() => setMTime(slot.startTime)}
+                        style={{
+                          padding: '0.45rem 0.2rem',
+                          borderRadius: '10px',
+                          border: active
+                            ? '2px solid #2563eb'
+                            : slot.recommended
+                            ? '1.5px solid #93c5fd'
+                            : '1px solid #cbd5e1',
+                          background: active ? '#2563eb' : slot.recommended ? '#eff6ff' : '#ffffff',
+                          color: active ? '#ffffff' : '#0f172a',
+                          fontWeight: 800,
+                          fontSize: '0.8rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: '0.05rem',
+                        }}
+                      >
+                        <span style={{ direction: 'ltr' }}>{slot.startTime}</span>
+                        {slot.recommended && (
+                          <span style={{ fontSize: '0.58rem', fontWeight: 700, color: active ? 'rgba(255,255,255,0.9)' : '#2563eb' }}>
+                            ✨ מומלץ
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Owner Override Fallback Dropdown (in case owner wants any other custom time) */}
             <select
               value={mTime}
               onChange={(e) => setMTime(e.target.value)}
-              style={{ width: '100%', boxSizing: 'border-box', padding: '0.68rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.88rem', background: '#f8fafc' }}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.68rem', borderRadius: '11px', border: '1px solid #e2e8f0', fontSize: '0.82rem', background: '#f8fafc', color: '#475569' }}
             >
-              <option value="">בחר שעה פנויה...</option>
-              {manualSlots.map((slot) => (
+              <option value="">או בחר שעה אחרת ידנית...</option>
+              {manualOverrideSlots.map((slot) => (
                 <option key={slot} value={slot}>
                   {slot}
                 </option>
