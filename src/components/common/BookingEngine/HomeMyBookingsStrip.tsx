@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/app/context/AuthContext';
-import { formatHebrewDate, toLocalIsoDate } from '@/utils/bookingSlots';
+import { toLocalIsoDate } from '@/utils/bookingSlots';
 import type { EnrichedClientAppointment } from '@/app/api/booking/my-bookings/route';
 
 /**
@@ -52,6 +52,9 @@ export default function HomeMyBookingsStrip() {
 
   if (!nextAppt) return null;
 
+  const todayIso = toLocalIsoDate(new Date());
+  const dayWord = nextAppt.date === todayIso ? 'היום' : 'מחר';
+
   return (
     <Link
       href="/my-bookings"
@@ -72,10 +75,10 @@ export default function HomeMyBookingsStrip() {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
-        <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>📅</span>
+        <span style={{ fontSize: '1.3rem', flexShrink: 0 }}>🎟️</span>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#1e3a8a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            התור הקרוב: {formatHebrewDate(nextAppt.date)} ב-{nextAppt.startTime}
+          <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#1e3a8a', whiteSpace: 'nowrap' }}>
+            התור הקרוב: {dayWord} ב-{nextAppt.startTime}
           </div>
           <div
             style={{

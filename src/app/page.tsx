@@ -417,9 +417,6 @@ export default function Dashboard() {
                 </Link>
               </>
             )}
-            <Link href="/my-bookings" style={{ padding: '0.35rem', color: 'var(--text-primary)', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.05rem', transition: 'transform 0.2s', borderRadius: '50%' }} title="התורים והעסקים שלי" onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-              🗓️
-            </Link>
             <Link href="/settings" style={{ padding: '0.35rem', color: 'var(--text-primary)', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', transition: 'transform 0.2s', borderRadius: '50%' }} title="הגדרות" onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
               ⚙️
             </Link>
@@ -743,17 +740,39 @@ export default function Dashboard() {
         )}
       
           
-          {visibleSpaces.length >= 2 && (
-            <div style={{ marginBottom: '1.5rem' }}>
-              <input 
-                type="text" 
-                placeholder="חיפוש מרחב..." 
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
+            {visibleSpaces.length >= 2 && (
+              <input
+                type="text"
+                placeholder="חיפוש מרחב..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '12px', border: '1px solid var(--border-color)', fontSize: '1rem', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                style={{ flex: 1, minWidth: 0, padding: '0.68rem 0.9rem', borderRadius: '12px', border: '1px solid var(--border-color)', fontSize: '0.95rem', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
               />
-            </div>
-          )}
+            )}
+            <Link
+              href="/my-bookings"
+              title="התורים והעסקים שלי"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.68rem 0.85rem',
+                borderRadius: '12px',
+                border: '1px solid #bfdbfe',
+                background: '#eff6ff',
+                color: '#1d4ed8',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                textDecoration: 'none',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              <span>🎟️</span>
+              <span>התורים שלי</span>
+            </Link>
+          </div>
 
         {myPendingInvites.length > 0 && (
           <div style={{ padding: '0 1rem', marginBottom: '1rem' }}>
