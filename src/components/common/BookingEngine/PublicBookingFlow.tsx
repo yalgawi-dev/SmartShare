@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/app/context/AuthContext';
 import type { BookingAppointment, BookingBusinessProfile, BookingService } from '@/types/booking';
@@ -64,11 +64,17 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
 
   const upcomingDays = useMemo(() => getNextDays(14), []);
 
-  // Auto-fill from verified logged-in MySpace profile first, fallback to localStorage
+  // Auto-fill ONCE from verified logged-in MySpace profile first, fallback to localStorage
+  // (NEVER re-fill after the user intentionally clears or edits the field!)
+  const hasAutoFilledUserRef = useRef(false);
   useEffect(() => {
-    if (user?.realName && !clientName) setClientName(user.realName);
-    if (user?.phone && !clientPhone) setClientPhone(user.phone);
-  }, [user?.realName, user?.phone, clientName, clientPhone]);
+    if (hasAutoFilledUserRef.current) return;
+    if (user?.realName || user?.phone) {
+      hasAutoFilledUserRef.current = true;
+      if (user?.realName) setClientName((prev) => prev || user.realName);
+      if (user?.phone) setClientPhone((prev) => prev || user.phone || '');
+    }
+  }, [user?.realName, user?.phone]);
 
   useEffect(() => {
     try {

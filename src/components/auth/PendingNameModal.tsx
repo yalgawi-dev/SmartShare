@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
 
@@ -36,14 +36,17 @@ export const PendingNameModal: React.FC = () => {
   }, [user, spaces]);
 
   const [nameInput, setNameInput] = useState('');
+  const hasAutoFilledRef = useRef(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Pre-fill suggestedName ONCE ONLY — never re-fill when the user clears the input!
   useEffect(() => {
-    if (suggestedName && !nameInput) {
+    if (!hasAutoFilledRef.current && suggestedName) {
+      hasAutoFilledRef.current = true;
       setNameInput(suggestedName);
     }
-  }, [suggestedName, nameInput]);
+  }, [suggestedName]);
 
   if (!user || !isMissingProfileName(user.realName)) return null;
 
@@ -130,29 +133,63 @@ export const PendingNameModal: React.FC = () => {
           >
             שם מלא
           </label>
-          <input
-            id="pending-profile-name-input"
-            type="text"
-            autoFocus
-            value={nameInput}
-            onChange={(e) => {
-              setNameInput(e.target.value);
-              if (errorMsg) setErrorMsg('');
-            }}
-            placeholder="לדוגמה: טלי כאכון"
-            style={{
-              width: '100%',
-              padding: '0.78rem 0.9rem',
-              borderRadius: '12px',
-              border: errorMsg ? '1.5px solid #ef4444' : '1.5px solid #cbd5e1',
-              fontSize: '0.98rem',
-              fontWeight: 600,
-              color: '#0f172a',
-              background: '#f8fafc',
-              outline: 'none',
-              boxSizing: 'border-box',
-            }}
-          />
+          <div style={{ position: 'relative', width: '100%' }}>
+            <input
+              id="pending-profile-name-input"
+              type="text"
+              autoFocus
+              value={nameInput}
+              onChange={(e) => {
+                hasAutoFilledRef.current = true;
+                setNameInput(e.target.value);
+                if (errorMsg) setErrorMsg('');
+              }}
+              placeholder="לדוגמה: טלי כאכון"
+              style={{
+                width: '100%',
+                padding: '0.78rem 0.9rem 0.78rem 2.4rem',
+                borderRadius: '12px',
+                border: errorMsg ? '1.5px solid #ef4444' : '1.5px solid #cbd5e1',
+                fontSize: '0.98rem',
+                fontWeight: 600,
+                color: '#0f172a',
+                background: '#f8fafc',
+                outline: 'none',
+                boxSizing: 'border-box',
+              }}
+            />
+            {nameInput && (
+              <button
+                type="button"
+                aria-label="נקה שם"
+                onClick={() => {
+                  hasAutoFilledRef.current = true;
+                  setNameInput('');
+                  if (errorMsg) setErrorMsg('');
+                }}
+                style={{
+                  position: 'absolute',
+                  left: '0.55rem',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  width: '24px',
+                  height: '24px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#e2e8f0',
+                  color: '#475569',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
           {errorMsg && (
             <span style={{ fontSize: '0.78rem', color: '#dc2626', fontWeight: 700 }}>
               {errorMsg}
