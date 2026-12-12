@@ -2,18 +2,21 @@
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { openMainAppInChromeWithSso } from '@/services/calendarSsoHandoff';
 
 /**
  * Clean Install App Header Button (Rules 19 & 22):
- * - Android (Chrome / Samsung Internet): fires native 1-Tap `prompt()` directly whenever `beforeinstallprompt` is ready!
- * - Zero `window.alert()`! If tapped on very first load before browser SW activates `beforeinstallprompt`,
- *   offers a sleek 1-tap refresh/Samsung-aware sheet instead of a broken Chrome-only alert.
+ * - Android Chrome: fires native 1-Tap `prompt()` directly (full WebAPK + external file Share Target!).
+ * - Android Samsung Internet: 1-tap seamless SSO handoff to Google Chrome (`openMainAppInChromeWithSso`)
+ *   so Galaxy users get BOTH 100% reliable installation AND full external file sharing from WhatsApp/Gallery!
+ *   (Graceful fallback to Samsung direct install via `manifest-samsung.json` if Chrome isn't available.)
  * - Apple (iOS): triggers the guided visual iOS install flow (`trigger-pwa-install`).
  * - Automatically hides when running as installed PWA or right after `appinstalled`.
  */
 export default function InstallAppHeaderButton() {
   const [show, setShow] = useState(false);
   const [promptReady, setPromptReady] = useState(false);
+  const [handingOff, setHandingOff] = useState(false);
   const [fallbackModal, setFallbackModal] = useState<'samsung' | 'android' | null>(null);
 
   useEffect(() => {
@@ -53,8 +56,28 @@ export default function InstallAppHeaderButton() {
 
   if (!show) return null;
 
-  const handleInstallClick = () => {
-    if (typeof window === 'undefined') return;
+  const handleInstallClick = async () => {
+    if (typeof window === 'undefined' || handingOff) return;
+    const ua = navigator.userAgent;
+    const isAndroid = /Android/.test(ua);
+    const isSamsung = /SamsungBrowser/i.test(ua);
+    const isSamsungFallback = new URLSearchParams(window.location.search).get('samsungFallback') === '1';
+    const isCalendarOnlyPage =
+      (window.location.hostname.startsWith('cal.') || window.location.hostname.includes('calendar')) &&
+      (window.location.pathname === '/' || window.location.pathname.startsWith('/calendar'));
+
+    // On Samsung Internet (for the main MySpace app), seamlessly hand off 1-tap to Google Chrome with SSO
+    // so the installed app supports 100% FULL external file sharing (WhatsApp/Gallery/PDF/CAD -> Share -> MySpace)!
+    if (isAndroid && isSamsung && !isCalendarOnlyPage && !isSamsungFallback) {
+      setHandingOff(true);
+      try {
+        await openMainAppInChromeWithSso({ autoInstall: true });
+      } finally {
+        setTimeout(() => setHandingOff(false), 1800);
+      }
+      return;
+    }
+
     const promptEvent = (window as any).deferredPWAInstallPrompt;
     if (promptEvent) {
       try {
@@ -71,10 +94,6 @@ export default function InstallAppHeaderButton() {
         console.error('Install prompt error', e);
       }
     }
-
-    const ua = navigator.userAgent;
-    const isAndroid = /Android/.test(ua);
-    const isSamsung = /SamsungBrowser/i.test(ua);
 
     if (isAndroid) {
       // Never use `window.alert()` (Rule 22) and never show wrong Chrome-only instructions on Samsung Internet!
@@ -123,7 +142,7 @@ export default function InstallAppHeaderButton() {
           <polyline points="7 10 12 15 17 10"></polyline>
           <line x1="12" y1="15" x2="12" y2="3"></line>
         </svg>
-        התקן
+        {handingOff ? 'מעביר...' : 'התקן'}
       </button>
 
       {fallbackModal && typeof document !== 'undefined' && createPortal(

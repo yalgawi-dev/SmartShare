@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../app/context/AuthContext';
-import { openCalendarAppWithSso } from '../services/calendarSsoHandoff';
+import { openCalendarAppWithSso, openMainAppInChromeWithSso } from '../services/calendarSsoHandoff';
 
 /**
  * GlobalPWAPrompt v4
@@ -47,6 +47,19 @@ export default function GlobalPWAPrompt() {
       || (window.navigator as any).standalone === true;
     if (isStandalone) return;
 
+    // If arrived from Samsung Internet 1-tap Chrome SSO handoff (`?autoInstall=1`),
+    // clear any prior cooldown and strip the param cleanly so the native Chrome install card pops immediately!
+    let autoInstallRequested = false;
+    try {
+      const curUrl = new URL(window.location.href);
+      if (curUrl.searchParams.get('autoInstall') === '1') {
+        autoInstallRequested = true;
+        localStorage.removeItem('pwa_dismissed_at');
+        curUrl.searchParams.delete('autoInstall');
+        window.history.replaceState({}, '', curUrl.toString());
+      }
+    } catch {}
+
     const detectPlatform = (): 'android-chrome' | 'android-webview' | 'ios-safari' | 'ios-chrome' | 'ios-webview' | 'other' | null => {
       const ua = navigator.userAgent;
       const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
@@ -80,10 +93,24 @@ export default function GlobalPWAPrompt() {
       setPlatform('android-chrome');
     }
 
+    // Note: when `autoInstallRequested` is true, we intentionally cleared `pwa_dismissed_at` above
+    // so the exact millisecond Chrome fires `beforeinstallprompt` (`onPrompt`), the 1-Tap install
+    // sheet pops up with `deferredPrompt` 100% ready (zero premature dead taps!).
+    void autoInstallRequested;
+
     const onTrigger = () => { 
       try { localStorage.removeItem('pwa_dismissed_at'); } catch (e) {}
       setMenuOpened(false);
       setCopiedLink(false);
+      const ua = navigator.userAgent;
+      const isSamsung = /SamsungBrowser/i.test(ua);
+      const isSamsungFallback = new URLSearchParams(window.location.search).get('samsungFallback') === '1';
+      const isCalendarOnlyPage =
+        isCalendarHost && (window.location.pathname === '/' || window.location.pathname.startsWith('/calendar'));
+      if (/Android/.test(ua) && isSamsung && !isCalendarOnlyPage && !isSamsungFallback) {
+        void openMainAppInChromeWithSso({ autoInstall: true });
+        return;
+      }
       const promptEvent = deferredPrompt || (typeof window !== 'undefined' && (window as any).deferredPWAInstallPrompt);
       const detected = detectPlatform() || 'android-chrome';
 
@@ -165,6 +192,23 @@ export default function GlobalPWAPrompt() {
   };
 
   const handleInstall = async () => {
+    if (typeof window !== 'undefined') {
+      const ua = navigator.userAgent;
+      const isSamsung = /SamsungBrowser/i.test(ua);
+      const isSamsungFallback = new URLSearchParams(window.location.search).get('samsungFallback') === '1';
+      const isCalendarOnlyPage =
+        isCalendarHost && (window.location.pathname === '/' || window.location.pathname.startsWith('/calendar'));
+      if (/Android/.test(ua) && isSamsung && !isCalendarOnlyPage && !isSamsungFallback) {
+        setInstalling(true);
+        try {
+          await openMainAppInChromeWithSso({ autoInstall: true });
+        } finally {
+          setTimeout(() => setInstalling(false), 1800);
+        }
+        return;
+      }
+    }
+
     const promptEvent = deferredPrompt || (typeof window !== 'undefined' && (window as any).deferredPWAInstallPrompt);
     if (promptEvent) {
       try {
