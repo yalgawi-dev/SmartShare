@@ -33,11 +33,10 @@ function formatApptCountHebrew(count: number): string {
 }
 
 /**
- * True Apple iOS Calendar Weekly View (`שבועי`):
- * - Zero cognitive load, zero nested boxes, zero empty-day clutter!
- * - Compact 7-day dot strip at top shows the full week at a glance (blue dot = has bookings).
- * - Clean focus list below shows ONLY days that have activity, with 3px vertical accent rails
- *   so your eyes lock immediately onto real client appointments.
+ * Apple-Grade Weekly Work Plan (`שבועי`):
+ * - Displays ONLY real client bookings (ZERO breaks/blocks — breaks live strictly in Daily Timeline!).
+ * - High-contrast Day Header Band with bold Date Badge (`13 / א׳`) + generous spacing so each day
+ *   is visually unmistakable in 0.1 seconds with zero eye strain.
  */
 export default function BookingWeekView({
   appointments,
@@ -75,10 +74,11 @@ export default function BookingWeekView({
     });
   }, [selectedDate, todayIso, weekOffset]);
 
-  const apptsByDay = useMemo(() => {
+  // ONLY real client appointments (zero breaks/blocks in weekly work plan!)
+  const clientApptsByDay = useMemo(() => {
     const map: Record<string, BookingAppointment[]> = {};
     appointments.forEach((a) => {
-      if (a.status === 'cancelled') return;
+      if (a.status === 'cancelled' || a.status === 'blocked') return;
       if (!map[a.date]) map[a.date] = [];
       map[a.date].push(a);
     });
@@ -90,16 +90,16 @@ export default function BookingWeekView({
     let count = 0;
     let totalRevenue = 0;
     weekDays.forEach((d) => {
-      const list = (apptsByDay[d.iso] || []).filter((a) => a.status !== 'blocked');
+      const list = clientApptsByDay[d.iso] || [];
       count += list.length;
       totalRevenue += list.reduce((s, a) => s + (Number(a.price) || 0), 0);
     });
     return { count, totalRevenue };
-  }, [weekDays, apptsByDay]);
+  }, [weekDays, clientApptsByDay]);
 
   const activeDays = useMemo(
-    () => weekDays.filter((d) => (apptsByDay[d.iso] || []).length > 0),
-    [weekDays, apptsByDay]
+    () => weekDays.filter((d) => (clientApptsByDay[d.iso] || []).length > 0),
+    [weekDays, clientApptsByDay]
   );
 
   const rangeLabel =
@@ -108,20 +108,20 @@ export default function BookingWeekView({
       : '';
 
   return (
-    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-      {/* Unified Apple Week Strip Card (Navigator + 7-Day Dot Overview in ONE clean block) */}
+    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '1.05rem' }}>
+      {/* Unified Apple Week Strip Card (Navigator + 7-Day Dot Overview) */}
       <div
         style={{
           background: '#ffffff',
           borderRadius: '20px',
           padding: '0.85rem',
           border: '1px solid #e2e8f0',
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
           display: 'flex',
           flexDirection: 'column',
           gap: '0.75rem',
         }}
       >
-        {/* Top Row: Prev / Range + Total / Next */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
           <button type="button" onClick={() => setWeekOffset((w) => w - 1)} style={navIconBtn} aria-label="שבוע קודם">
             ›
@@ -130,7 +130,7 @@ export default function BookingWeekView({
             <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0f172a', direction: 'ltr' }}>
               {rangeLabel}
             </div>
-            <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, marginTop: '0.08rem' }}>
+            <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 700, marginTop: '0.08rem' }}>
               {formatApptCountHebrew(weekSummary.count)}
               {weekSummary.totalRevenue > 0 ? ` • ₪${weekSummary.totalRevenue.toLocaleString('he-IL')}` : ''}
             </div>
@@ -140,11 +140,10 @@ export default function BookingWeekView({
           </button>
         </div>
 
-        {/* 7-Day Minimalist Apple Dot Bar (Tap any day to jump directly to its Daily Timeline) */}
+        {/* 7-Day Minimalist Dot Bar (Blue dot = real client appointments ONLY) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '0.2rem' }}>
           {weekDays.map((day) => {
-            const clientCount = (apptsByDay[day.iso] || []).filter((a) => a.status !== 'blocked').length;
-            const hasBlockOnly = clientCount === 0 && (apptsByDay[day.iso] || []).length > 0;
+            const clientCount = (clientApptsByDay[day.iso] || []).length;
             return (
               <button
                 key={day.iso}
@@ -172,14 +171,7 @@ export default function BookingWeekView({
                     width: '6px',
                     height: '6px',
                     borderRadius: '50%',
-                    background:
-                      clientCount > 0
-                        ? day.isToday
-                          ? '#ffffff'
-                          : '#2563eb'
-                        : hasBlockOnly
-                        ? '#f59e0b'
-                        : 'transparent',
+                    background: clientCount > 0 ? (day.isToday ? '#ffffff' : '#2563eb') : 'transparent',
                   }}
                 />
               </button>
@@ -208,7 +200,7 @@ export default function BookingWeekView({
         )}
       </div>
 
-      {/* Focused Agenda — ONLY days with scheduled items (zero empty-day visual noise!) */}
+      {/* Focused Client Work Plan — High-Contrast Separated Day Cards */}
       {activeDays.length === 0 ? (
         <div
           style={{
@@ -221,27 +213,37 @@ export default function BookingWeekView({
           }}
         >
           <div style={{ fontSize: '1.8rem', marginBottom: '0.3rem' }}>✨</div>
-          <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>השבוע הזה פנוי לגמרי</div>
+          <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>אין פגישות לקוחות השבוע</div>
           <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
             לחץ על כל יום בשורה למעלה כדי לקבוע תור ידני.
           </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
           {activeDays.map((day) => {
-            const dayItems = apptsByDay[day.iso] || [];
-            const clientCount = dayItems.filter((a) => a.status !== 'blocked').length;
+            const dayAppts = clientApptsByDay[day.iso] || [];
 
             return (
-              <section key={day.iso} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                {/* Clean Section Title directly on canvas (Apple iOS Grouped Header) */}
+              <div
+                key={day.iso}
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '20px',
+                  border: day.isToday ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                  boxShadow: '0 4px 16px rgba(15, 23, 42, 0.06)',
+                  overflow: 'hidden',
+                }}
+              >
+                {/* Unmistakable High-Contrast Day Header Band with Apple Date Badge */}
                 <button
                   type="button"
                   onClick={() => onSelectDay(day.iso)}
                   style={{
-                    background: 'transparent',
+                    width: '100%',
+                    background: day.isToday ? '#0f172a' : '#eff6ff',
                     border: 'none',
-                    padding: '0 0.35rem',
+                    borderBottom: day.isToday ? 'none' : '1px solid #dbeafe',
+                    padding: '0.7rem 0.9rem',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
@@ -249,112 +251,101 @@ export default function BookingWeekView({
                     textAlign: 'right',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <span style={{ fontWeight: 800, fontSize: '0.9rem', color: day.isToday ? '#1d4ed8' : '#0f172a' }}>
-                      {day.isToday ? 'היום • ' : day.isTomorrow ? 'מחר • ' : ''}
-                      {day.dayLabel}
-                    </span>
-                    {day.holidayName && (
-                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#92400e' }}>
-                        {day.holidayIcon} {day.holidayName}
-                      </span>
-                    )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    {/* Bold Calendar Date Badge */}
+                    <div
+                      style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '11px',
+                        background: day.isToday ? '#2563eb' : '#1d4ed8',
+                        color: '#ffffff',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        lineHeight: 1.05,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <span style={{ fontSize: '0.6rem', fontWeight: 700, opacity: 0.9 }}>{day.dayShort}</span>
+                      <span style={{ fontSize: '1rem', fontWeight: 900 }}>{day.dayNum}</span>
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 900, fontSize: '0.95rem', color: day.isToday ? '#ffffff' : '#0f172a' }}>
+                        {day.isToday ? 'היום • ' : day.isTomorrow ? 'מחר • ' : ''}
+                        {day.dayLabel}
+                      </div>
+                      {day.holidayName && (
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: day.isToday ? '#fde68a' : '#92400e', marginTop: '0.08rem' }}>
+                          {day.holidayIcon} {day.holidayName}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>
-                    {clientCount > 0 ? formatApptCountHebrew(clientCount) : 'זמן חסום'} ‹
+                  <span
+                    style={{
+                      fontSize: '0.74rem',
+                      fontWeight: 800,
+                      padding: '0.24rem 0.6rem',
+                      borderRadius: '999px',
+                      background: day.isToday ? 'rgba(255,255,255,0.16)' : '#ffffff',
+                      color: day.isToday ? '#ffffff' : '#1d4ed8',
+                    }}
+                  >
+                    {formatApptCountHebrew(dayAppts.length)} ‹
                   </span>
                 </button>
 
-                {/* Single Clean White Surface with Hairline Dividers (NO nested boxes!) */}
-                <div
-                  style={{
-                    background: '#ffffff',
-                    borderRadius: '18px',
-                    border: '1px solid #e2e8f0',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {dayItems.map((appt, idx) => {
-                    const isBlock = appt.status === 'blocked';
-                    return (
-                      <button
-                        key={appt.id}
-                        type="button"
-                        onClick={() => onTapAppointment(appt)}
-                        style={{
-                          width: '100%',
-                          background: '#ffffff',
-                          border: 'none',
-                          borderBottom: idx < dayItems.length - 1 ? '1px solid #f1f5f9' : 'none',
-                          padding: isBlock ? '0.62rem 0.9rem' : '0.82rem 0.9rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.75rem',
-                          cursor: 'pointer',
-                          textAlign: 'right',
-                        }}
-                      >
-                        {/* 3px Apple Color Accent Rail */}
-                        <div
-                          style={{
-                            width: '3.5px',
-                            alignSelf: 'stretch',
-                            borderRadius: '999px',
-                            background: isBlock ? '#f59e0b' : '#2563eb',
-                            flexShrink: 0,
-                          }}
-                        />
+                {/* Clean Client Rows Only (Hairline dividers, zero clutter!) */}
+                <div>
+                  {dayAppts.map((appt, idx) => (
+                    <button
+                      key={appt.id}
+                      type="button"
+                      onClick={() => onTapAppointment(appt)}
+                      style={{
+                        width: '100%',
+                        background: '#ffffff',
+                        border: 'none',
+                        borderBottom: idx < dayAppts.length - 1 ? '1px solid #f1f5f9' : 'none',
+                        padding: '0.85rem 0.95rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.75rem',
+                        cursor: 'pointer',
+                        textAlign: 'right',
+                      }}
+                    >
+                      {/* Fixed-Width Time Column */}
+                      <div style={{ width: '54px', flexShrink: 0, textAlign: 'right', direction: 'ltr' }}>
+                        <div style={{ fontWeight: 900, fontSize: '0.98rem', color: '#1d4ed8' }}>{appt.startTime}</div>
+                        <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 600 }}>{appt.endTime}</div>
+                      </div>
 
-                        {/* Time Column (Fixed width for instant vertical eye alignment!) */}
-                        <div style={{ width: '52px', flexShrink: 0, textAlign: 'right', direction: 'ltr' }}>
-                          <div
-                            style={{
-                              fontWeight: 800,
-                              fontSize: isBlock ? '0.8rem' : '0.94rem',
-                              color: isBlock ? '#b45309' : '#0f172a',
-                            }}
-                          >
-                            {appt.startTime}
-                          </div>
-                          {!isBlock && (
-                            <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 600 }}>
-                              {appt.endTime}
-                            </div>
+                      {/* Client & Service Column */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.98rem', color: '#0f172a' }}>
+                            {appt.clientName}
+                          </span>
+                          {appt.paymentStatus === 'paid' && (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#15803d', background: '#dcfce7', padding: '1px 6px', borderRadius: '999px' }}>
+                              שולם ✓
+                            </span>
                           )}
                         </div>
-
-                        {/* Content Column */}
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          {isBlock ? (
-                            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#92400e' }}>
-                              🚫 {appt.serviceName || 'הפסקה / חסום'} ({appt.startTime}–{appt.endTime})
-                            </div>
-                          ) : (
-                            <>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>
-                                  {appt.clientName}
-                                </span>
-                                {appt.paymentStatus === 'paid' && (
-                                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#15803d', background: '#dcfce7', padding: '1px 6px', borderRadius: '999px' }}>
-                                    שולם ✓
-                                  </span>
-                                )}
-                              </div>
-                              <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '0.12rem' }}>
-                                {appt.serviceName} • {formatDurationHebrew(appt.durationMinutes)}
-                                {appt.price > 0 ? ` • ₪${appt.price}` : ''}
-                              </div>
-                            </>
-                          )}
+                        <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.12rem' }}>
+                          {appt.serviceName} • {formatDurationHebrew(appt.durationMinutes)}
+                          {appt.price > 0 ? ` • ₪${appt.price}` : ''}
                         </div>
+                      </div>
 
-                        <span style={{ color: '#cbd5e1', fontSize: '1.1rem', fontWeight: 700 }}>‹</span>
-                      </button>
-                    );
-                  })}
+                      <span style={{ color: '#cbd5e1', fontSize: '1.15rem', fontWeight: 700 }}>‹</span>
+                    </button>
+                  ))}
                 </div>
-              </section>
+              </div>
             );
           })}
         </div>

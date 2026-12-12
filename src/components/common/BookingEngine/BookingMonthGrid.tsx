@@ -35,13 +35,12 @@ export default function BookingMonthGrid({
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
 
+  // Count ONLY real client appointments (zero breaks/blocks in monthly work plan!)
   const statsByDate = useMemo(() => {
-    const map: Record<string, { appts: number; blocks: number }> = {};
+    const map: Record<string, number> = {};
     appointments.forEach((a) => {
-      if (a.status === 'cancelled') return;
-      if (!map[a.date]) map[a.date] = { appts: 0, blocks: 0 };
-      if (a.status === 'blocked') map[a.date].blocks += 1;
-      else map[a.date].appts += 1;
+      if (a.status === 'cancelled' || a.status === 'blocked') return;
+      map[a.date] = (map[a.date] || 0) + 1;
     });
     return map;
   }, [appointments]);
@@ -117,7 +116,7 @@ export default function BookingMonthGrid({
           if (!cell) return <div key={`empty_${idx}`} />;
           const isSelected = cell.iso === selectedDate;
           const isToday = cell.iso === todayIso;
-          const stat = statsByDate[cell.iso];
+          const apptCount = statsByDate[cell.iso] || 0;
           const holiday = getIsraeliHoliday(cell.iso);
           return (
             <button
@@ -149,29 +148,19 @@ export default function BookingMonthGrid({
                 {holiday ? <span style={{ fontSize: '0.62rem', marginRight: '1px' }}>{holiday.icon}</span> : null}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '3px', minHeight: '14px' }}>
-                {stat && stat.appts > 0 && (
+                {apptCount > 0 && (
                   <span
                     style={{
                       fontSize: '0.64rem',
                       fontWeight: 800,
-                      padding: '0 4px',
+                      padding: '0 5px',
                       borderRadius: '999px',
                       background: isSelected ? 'rgba(255,255,255,0.28)' : '#dbeafe',
                       color: isSelected ? '#ffffff' : '#1d4ed8',
                     }}
                   >
-                    {stat.appts}
+                    {apptCount}
                   </span>
-                )}
-                {stat && stat.blocks > 0 && (
-                  <span
-                    style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '50%',
-                      background: isSelected ? '#fde68a' : '#d97706',
-                    }}
-                  />
                 )}
               </div>
             </button>
@@ -181,8 +170,7 @@ export default function BookingMonthGrid({
 
       {/* Legend */}
       <div style={{ display: 'flex', gap: '0.85rem', justifyContent: 'center', fontSize: '0.72rem', color: '#64748b', paddingTop: '0.2rem' }}>
-        <span>🔵 מספר פגישות</span>
-        <span>🟠 זמן חסום / הפסקה</span>
+        <span>🔵 מספר פגישות לקוחות • לחץ על יום לציר הזמן</span>
       </div>
     </div>
   );
