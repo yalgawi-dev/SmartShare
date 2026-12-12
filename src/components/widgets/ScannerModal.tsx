@@ -172,8 +172,13 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
     triggerFlashPulse
   } = useCamera(videoRef, isCameraActive);
   
+  // When opened via "הוסף עמוד (מצלמה)" (`initialStep === 'scanning'`) on an existing document,
+  // ALL existing `initialPages` (including page 0!) MUST be preserved in `scannedPages` right away
+  // so capturing/importing a new JPEG appends Page N+1 instead of overwriting Page 1!
+  const isAppendingToExistingDoc = initialStep === 'scanning' && Boolean(initialPages && initialPages.length > 0);
+
   const [rawSnapshot, setRawSnapshot] = useState<string | null>(() => {
-    if (initialPages && initialPages.length > 0) {
+    if (!isAppendingToExistingDoc && initialPages && initialPages.length > 0) {
       return initialPages[0];
     }
     return null;
@@ -185,12 +190,12 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
   const [smartPlusSnapshot, setSmartPlusSnapshot] = useState<string | null>(null);
   const [hybridColorSnapshot, setHybridColorSnapshot] = useState<string | null>(null);
   const [mode, setMode] = useState<'auto' | 'bw' | 'pure_color' | 'smart_plus' | 'hybrid' | 'experimental' | 'original' | 'hybrid_shadow'>(() => {
-    return (initialPages && initialPages.length > 0) ? 'original' : 'smart_plus';
+    return (!isAppendingToExistingDoc && initialPages && initialPages.length > 0) ? 'original' : 'smart_plus';
   });
   const defaultBatchEngine = 'smart_plus' as const;
 
   const [imageCache, setImageCache] = useState<Record<string, string>>(() => {
-    if (initialPages && initialPages.length > 0) {
+    if (!isAppendingToExistingDoc && initialPages && initialPages.length > 0) {
       return { original: initialPages[0] };
     }
     return {};
@@ -203,6 +208,15 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
 
   // Multi-page scanning
   const [scannedPages, setScannedPages] = useState<ScannedPage[]>(() => {
+    if (isAppendingToExistingDoc && initialPages && initialPages.length > 0) {
+      return initialPages.map((url, idx) => ({
+        id: idx === 0 ? 'init-page-0' : `init-page-${idx}`,
+        imageUrl: url,
+        rawImageUrl: url,
+        pageNum: idx + 1,
+        source: 'upload' as const
+      }));
+    }
     if (initialPages && initialPages.length > 1) {
       return initialPages.slice(1).map((url, idx) => ({
         id: `init-page-${idx + 1}`,
@@ -223,10 +237,10 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
   });
   const generateDocId = () => 'doc-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5);
   const [activeDocId, setActiveDocId] = React.useState<string>(() => {
-    return (initialPages && initialPages.length > 0) ? 'init-page-0' : 'doc-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+    return (!isAppendingToExistingDoc && initialPages && initialPages.length > 0) ? 'init-page-0' : 'doc-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5);
   });
   const [activeOriginalUrl, setActiveOriginalUrl] = React.useState<string | null>(() => {
-    return (initialPages && initialPages.length > 0) ? initialPages[0] : null;
+    return (!isAppendingToExistingDoc && initialPages && initialPages.length > 0) ? initialPages[0] : null;
   });
   
   // Derived state for sorting tray
@@ -345,8 +359,9 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
   };
 
   // Sanitize remote initialPages on mount to avoid CORS canvas tainting
+  // Skip when appending a new page (`isAppendingToExistingDoc`), since all existing pages live in `scannedPages`!
   useEffect(() => {
-    if (initialPages && initialPages.length > 0) {
+    if (!isAppendingToExistingDoc && initialPages && initialPages.length > 0) {
       let isMounted = true;
       (async () => {
         try {
@@ -559,7 +574,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
     // If importing single/multi digital non-raster files and onComplete is provided, bypass scanner completely!
     // ADR Section 1 & 2: Use direct Binary Blob / ObjectURL to eliminate Base64 conversion overhead and mobile memory exhaustion.
     const hasDigitalFiles = fileList.some(isDigitalBypassDoc);
-    if (hasDigitalFiles && onComplete) {
+    if (hasDigitalFiles && onComplete && !editingDocId) {
       setIsProcessing(true);
       try {
         const processedUrls: string[] = [];
