@@ -221,24 +221,43 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
           </div>
 
           {publicUrl && (
-            <button
-              type="button"
-              onClick={() => setShowShareSheet(true)}
-              style={{
-                padding: '0.45rem 0.78rem',
-                borderRadius: '999px',
-                border: 'none',
-                background: '#2563eb',
-                color: '#ffffff',
-                fontWeight: 700,
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              🔗 דף הזמנה
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+              {/* DEV TESTING SHORTCUT (Rule 12 — temporary 1-tap customer preview button, remind user before production!) */}
+              <Link
+                href={`/b/${profile?.slug}`}
+                title="תצוגת לקוח (זמני לבדיקה)"
+                style={{
+                  padding: '0.45rem 0.62rem',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(255,255,255,0.28)',
+                  background: 'rgba(255,255,255,0.14)',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '0.74rem',
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                👁️ לקוח
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowShareSheet(true)}
+                style={{
+                  padding: '0.45rem 0.72rem',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                🔗 שתף
+              </button>
+            </div>
           )}
         </div>
       </header>

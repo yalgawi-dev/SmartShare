@@ -714,7 +714,7 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                                         color: isSelected ? 'rgba(255,255,255,0.9)' : slot.recommended ? '#2563eb' : '#64748b',
                                       }}
                                     >
-                                      {slot.recommended ? '✨ מומלץ' : `עד ${slot.endTime}`}
+                                      {slot.recommended ? `✨ עד ${slot.endTime}` : `עד ${slot.endTime}`}
                                     </span>
                                   </button>
                                 );
@@ -752,7 +752,13 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                         cursor: 'pointer',
                       }}
                     >
-                      <span>🔒 {customerDaySchedule.occupiedBlocks.length} תורים תפוסים ביום זה (לבקשת החלפה)</span>
+                      <span>
+                        🔒{' '}
+                        {customerDaySchedule.occupiedBlocks.length === 1
+                          ? 'תור 1 תפוס ביום זה'
+                          : `${customerDaySchedule.occupiedBlocks.length} תורים תפוסים ביום זה`}{' '}
+                        (לבקשת החלפה)
+                      </span>
                       <span>{showOccupiedBlocks ? '▲' : '▼'}</span>
                     </button>
                     {showOccupiedBlocks && (

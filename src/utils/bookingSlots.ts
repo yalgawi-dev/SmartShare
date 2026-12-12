@@ -575,6 +575,14 @@ export function buildCustomerDaySchedule(params: {
         candidateSet.add(t);
       }
       const candidates = Array.from(candidateSet).sort((a, b) => a - b);
+      const gapLen = gap.end - gap.start;
+      // Mathematical edge-case guard:
+      // If a valid free gap can hold `dur` (e.g. 90 min inside 16:00–18:00 = 120 min)
+      // but CANNOT mathematically fit `dur + minDur` (90 + 45 = 135 > 120),
+      // NEVER throw away the entire 2-hour window! Allow packing at `gap.start` (16:00) and `gap.end - dur` (16:30).
+      const cannotFitSecondService = gapLen < dur + minDur;
+
+      let addedInGap = 0;
 
       for (const t of candidates) {
         if (isToday && t < minAllowedToday) continue;
@@ -589,20 +597,43 @@ export function buildCustomerDaySchedule(params: {
           // Tetris mode: only adjacent to an existing booking/break/shift edge
           if (!touchesBoundary) continue;
         } else if (gapPolicy === 'smart_gap_free' || (gapPolicy === 'tight_cluster' && !hasExistingBookings)) {
-          // Smart Gap-Free: forbid creating a dead leading or trailing gap shorter than the shortest service!
-          const leadOk = leadGap === 0 || leadGap >= minDur + buf;
-          const trailOk = gap.end - candEnd === 0 || trailGap >= minDur;
-          if (!leadOk || !trailOk) continue;
+          if (cannotFitSecondService) {
+            // Only offer clean edge-packed starts (`gap.start` or `gap.end - dur`)
+            if (!touchesBoundary) continue;
+          } else {
+            // Smart Gap-Free: forbid creating a dead leading or trailing gap shorter than the shortest service!
+            const leadOk = leadGap === 0 || leadGap >= minDur + buf;
+            const trailOk = gap.end - candEnd === 0 || trailGap >= minDur;
+            if (!leadOk || !trailOk) continue;
+          }
         }
 
         const st = minutesToTime(t);
         if (!seen.has(st)) {
           seen.add(st);
+          addedInGap++;
           availableStarts.push({
             startTime: st,
             endTime: minutesToTime(candEnd),
             recommended: touchesBoundary && hasExistingBookings,
           });
+        }
+      }
+
+      // Safety fallback: if a valid free gap had zero surviving slots (e.g. due to buffer rounding),
+      // always offer `gap.start` so real bookable time is NEVER silently dropped!
+      if (addedInGap === 0) {
+        const fallbackT = gap.start;
+        if (!isToday || fallbackT >= minAllowedToday) {
+          const st = minutesToTime(fallbackT);
+          if (!seen.has(st)) {
+            seen.add(st);
+            availableStarts.push({
+              startTime: st,
+              endTime: minutesToTime(fallbackT + dur),
+              recommended: hasExistingBookings,
+            });
+          }
         }
       }
     }
