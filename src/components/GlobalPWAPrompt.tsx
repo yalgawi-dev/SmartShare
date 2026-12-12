@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useAuth } from '../app/context/AuthContext';
 import { openCalendarAppWithSso } from '../services/calendarSsoHandoff';
 
 /**
@@ -13,6 +14,9 @@ import { openCalendarAppWithSso } from '../services/calendarSsoHandoff';
  * ✅ Already installed as PWA: Hidden
  */
 export default function GlobalPWAPrompt() {
+  const { user } = useAuth();
+  const calendarInstalledRef = useRef(false);
+  calendarInstalledRef.current = Boolean((user as any)?.calendarIconInstalled);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [platform, setPlatform] = useState<
     'android-chrome' | 'android-webview' | 'ios-safari' | 'ios-chrome' | 'ios-webview' | 'other' | null
@@ -94,7 +98,10 @@ export default function GlobalPWAPrompt() {
             if (typeof window !== 'undefined') (window as any).deferredPWAInstallPrompt = null;
             if (outcome === 'accepted') {
               dismiss();
-              if (!isCalendarHost) setShowCalendarInstallOffer(true);
+              const calAlreadyInstalled =
+                calendarInstalledRef.current ||
+                (typeof window !== 'undefined' && localStorage.getItem('smartshare_cal_installed') === '1');
+              if (!isCalendarHost && !calAlreadyInstalled) setShowCalendarInstallOffer(true);
             }
           });
         } catch (err) {
@@ -169,7 +176,10 @@ export default function GlobalPWAPrompt() {
         setInstalling(false);
         if (outcome === 'accepted') {
           dismiss();
-          if (!isCalendarHost) setShowCalendarInstallOffer(true);
+          const calAlreadyInstalled =
+            calendarInstalledRef.current ||
+            (typeof window !== 'undefined' && localStorage.getItem('smartshare_cal_installed') === '1');
+          if (!isCalendarHost && !calAlreadyInstalled) setShowCalendarInstallOffer(true);
         }
       } catch (err) {
         console.error("Install prompt failed", err);

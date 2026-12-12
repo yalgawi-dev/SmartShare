@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * Clean Install App Header Button (Rules 19 & 22):
@@ -125,7 +126,7 @@ export default function InstallAppHeaderButton() {
         התקן
       </button>
 
-      {fallbackModal && (
+      {fallbackModal && typeof document !== 'undefined' && createPortal(
         <div
           dir="rtl"
           onClick={() => setFallbackModal(null)}
@@ -133,12 +134,12 @@ export default function InstallAppHeaderButton() {
             position: 'fixed',
             inset: 0,
             zIndex: 100001,
-            background: 'rgba(15, 23, 42, 0.5)',
+            background: 'rgba(15, 23, 42, 0.55)',
             backdropFilter: 'blur(4px)',
             display: 'flex',
-            alignItems: 'flex-end',
+            alignItems: 'center',
             justifyContent: 'center',
-            padding: '0.75rem',
+            padding: '1rem',
           }}
         >
           <div
@@ -226,7 +227,8 @@ export default function InstallAppHeaderButton() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

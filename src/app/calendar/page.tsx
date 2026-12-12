@@ -130,6 +130,9 @@ export default function StandaloneCalendarPage() {
             sessionStorage.removeItem('smartshare_cal_setup');
             localStorage.setItem('smartshare_cal_installed', '1');
           } catch {}
+          if (user?.id) {
+            setDoc(doc(db, 'users', user.id), { calendarIconInstalled: true }, { merge: true }).catch(() => {});
+          }
         }
         return;
       } catch {}
