@@ -73,12 +73,12 @@ export function PushNotificationReminder({ userId }: { userId?: string }) {
       background: 'var(--bg-card)',
       border: '1px solid var(--border-light)',
       borderRadius: 'var(--radius-lg)',
-      padding: '1.25rem',
-      margin: '0 0 1.5rem 0',
-      boxShadow: 'var(--shadow-md)',
+      padding: '0.9rem 1rem',
+      margin: 0,
+      boxShadow: 'var(--shadow-sm)',
       display: 'flex',
       flexDirection: 'column',
-      gap: '1rem',
+      gap: '0.7rem',
       position: 'relative',
       overflow: 'hidden'
     }}>

@@ -1484,16 +1484,15 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
         </>
       )}
 
-      {/* The Unified Wall (Single Column Centered) */}
-      <div style={{ maxWidth: '800px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+      {/* The Unified Wall (Single Column Centered — compact Apple spacing, zero dead white gaps!) */}
+      <div style={{ maxWidth: '800px', margin: '0 auto', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
         <WelcomeGate spaceId={id} inviteToken={new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('invite')} />
         
         {/* Dynamic Alerts Carousel */}
         <div className="hide-scrollbars" style={{ 
           display: 'flex', 
           flexDirection: 'column', 
-          gap: '1rem', 
-          paddingBottom: '0.5rem'
+          gap: '0.65rem',
         }}>
           <PushNotificationReminder userId={user?.id} />
           <PendingInvoicesBanner 

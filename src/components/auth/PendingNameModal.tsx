@@ -60,10 +60,24 @@ export const PendingNameModal: React.FC = () => {
     setErrorMsg('');
     setSaving(true);
     try {
+      const words = clean.split(/\s+/).filter(Boolean);
+      const bestNickname = words.find((w) => w.length >= 2) || words[0] || clean;
       updateProfile({
         realName: clean,
-        nickname: clean.split(' ')[0],
+        nickname: bestNickname,
       });
+      // Immediately guide the new user through App Icon Installation (Android 1-Tap / iOS visual guide)
+      // right after they finish entering their name, unless already running as installed PWA!
+      if (typeof window !== 'undefined') {
+        const isStandalone =
+          window.matchMedia?.('(display-mode: standalone)').matches ||
+          (window.navigator as any).standalone === true;
+        if (!isStandalone) {
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event('trigger-pwa-install'));
+          }, 800);
+        }
+      }
     } finally {
       setSaving(false);
     }
