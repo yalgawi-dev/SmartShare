@@ -12,6 +12,7 @@ export interface OccupiedSlot {
   date: string;      // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string;   // HH:mm
+  kind?: 'appointment' | 'blocked';
 }
 
 export interface HolidayCatalogItem {
@@ -511,7 +512,10 @@ export function buildCustomerDaySchedule(params: {
   const dur = Math.max(15, Number(durationMinutes) || 30);
   const buf = Math.max(0, Number(bufferMinutes) || 0);
   const minDur = Math.max(15, Number(params.minServiceDuration) || dur);
-  const step = dur % 30 === 0 && minDur % 30 === 0 ? 30 : 15;
+  // Apple / Booksy clean stepping:
+  // In smart_gap_free / tight_cluster: step by service duration + buffer (zero 15-min button spam!).
+  // In flexible mode: clean 30-min steps (never noisy 15-min spam unless service is 15 min).
+  const step = gapPolicy === 'flexible' ? (dur < 30 ? 15 : 30) : dur + buf;
 
   const now = params.nowDate || new Date();
   const isToday = toLocalIsoDate(now) === dateIso;
@@ -524,10 +528,11 @@ export function buildCustomerDaySchedule(params: {
       end: timeToMinutes(o.endTime),
       startTime: o.startTime,
       endTime: o.endTime,
+      kind: o.kind || 'appointment',
     }))
     .sort((a, b) => a.start - b.start);
 
-  const hasExistingBookings = dayOccupied.length > 0;
+  const hasExistingBookings = dayOccupied.some((o) => o.kind !== 'blocked');
 
   // Build merged busy intervals (bookings + buffer, plus recurring breaks)
   const busyIntervals = [
@@ -605,8 +610,9 @@ export function buildCustomerDaySchedule(params: {
 
   availableStarts.sort((a, b) => a.startTime.localeCompare(b.startTime));
 
+  // ONLY expose real client appointments for swap/waitlist inquiries — NEVER owner's lunch breaks or personal blocks!
   const occupiedBlocks = dayOccupied
-    .filter((o) => !isToday || o.end > minAllowedToday)
+    .filter((o) => o.kind !== 'blocked' && (!isToday || o.end > minAllowedToday))
     .map((o) => ({ startTime: o.startTime, endTime: o.endTime }));
 
   return { availableStarts, occupiedBlocks };

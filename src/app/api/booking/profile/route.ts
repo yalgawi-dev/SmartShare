@@ -46,7 +46,7 @@ export async function GET(request: Request) {
       .where('spaceId', '==', profile.spaceId)
       .get();
 
-    const occupiedSlots: Array<{ date: string; startTime: string; endTime: string }> = [];
+    const occupiedSlots: Array<{ date: string; startTime: string; endTime: string; kind: 'appointment' | 'blocked' }> = [];
     apptSnap.forEach((d) => {
       const data = d.data();
       const apptDate = String(data?.date || '');
@@ -55,6 +55,7 @@ export async function GET(request: Request) {
           date: apptDate,
           startTime: String(data.startTime || ''),
           endTime: String(data.endTime || ''),
+          kind: data?.status === 'blocked' ? 'blocked' : 'appointment',
         });
       }
     });

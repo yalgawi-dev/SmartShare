@@ -37,7 +37,7 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
   const [selectedService, setSelectedService] = useState<BookingService | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedTime, setSelectedTime] = useState<string>('');
-  const [slotViewMode, setSlotViewMode] = useState<'full_grid' | 'available_only'>('full_grid');
+  const [showOccupiedBlocks, setShowOccupiedBlocks] = useState(false);
   const [tappedOccupiedTime, setTappedOccupiedTime] = useState<string | null>(null);
 
   // Client details (auto-filled from verified MySpace account OR remembered for 2-tap return visits!)
@@ -388,18 +388,18 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
       style={{
         minHeight: embedMode ? 'auto' : '100dvh',
         background: embedMode ? 'transparent' : 'linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%)',
-        padding: embedMode ? '0.4rem' : '1rem 0.9rem 2.5rem',
+        padding: embedMode ? '0.4rem' : '1rem 0.9rem 6rem',
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
       <div style={{ maxWidth: '520px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-        {/* Clean Business Header Card */}
+        {/* Clean Business Header Card (safe left padding so floating Maya avatar never overlaps text) */}
         <header
           style={{
             background: '#0f172a',
             color: '#ffffff',
             borderRadius: '22px',
-            padding: embedMode ? '1rem 1.15rem' : '1.35rem 1.25rem',
+            padding: embedMode ? '1rem 1.15rem' : '1.25rem 1.2rem 1.25rem 4.3rem',
             boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
           }}
         >
@@ -567,44 +567,13 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
               <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>
                 2. בחר יום ושעה
               </div>
-              <div style={{ display: 'inline-flex', background: '#e2e8f0', padding: '2px', borderRadius: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => setSlotViewMode('full_grid')}
-                  style={{
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '0.3rem 0.6rem',
-                    fontSize: '0.73rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    background: slotViewMode === 'full_grid' ? '#ffffff' : 'transparent',
-                    color: slotViewMode === 'full_grid' ? '#0f172a' : '#475569',
-                  }}
-                >
-                  קוביות שעות (הכל)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlotViewMode('available_only')}
-                  style={{
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '0.3rem 0.6rem',
-                    fontSize: '0.73rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    background: slotViewMode === 'available_only' ? '#ffffff' : 'transparent',
-                    color: slotViewMode === 'available_only' ? '#0f172a' : '#475569',
-                  }}
-                >
-                  פנויות בלבד
-                </button>
-              </div>
+              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b' }}>
+                ⏱️ {selectedService.durationMinutes} דק׳
+              </span>
             </div>
 
             {/* Horizontal Day Strip */}
@@ -675,90 +644,145 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
             ) : (
               <>
                 {customerDaySchedule.availableStarts.length > 0 ? (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                      gap: '0.45rem',
-                    }}
-                  >
-                    {customerDaySchedule.availableStarts.map((slot) => {
-                      const isSelected = selectedTime === slot.startTime;
-                      return (
-                        <button
-                          key={slot.startTime}
-                          type="button"
-                          onClick={() => {
-                            setSelectedTime(slot.startTime);
-                            setTappedOccupiedTime(null);
-                          }}
-                          style={{
-                            padding: '0.55rem 0.25rem',
-                            borderRadius: '13px',
-                            border: isSelected ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                            background: isSelected ? '#2563eb' : '#ffffff',
-                            color: isSelected ? '#ffffff' : '#0f172a',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: '0.1rem',
-                          }}
-                        >
-                          <span style={{ fontWeight: 800, fontSize: '0.82rem', direction: 'ltr' }}>
-                            {slot.startTime}–{slot.endTime}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: '0.66rem',
-                              fontWeight: 700,
-                              color: isSelected ? 'rgba(255,255,255,0.92)' : slot.recommended ? '#2563eb' : '#16a34a',
-                            }}
-                          >
-                            {slot.recommended ? '✨ מומלץ' : 'פנוי'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  (() => {
+                    const groups = [
+                      {
+                        id: 'morning',
+                        label: '☀️ בוקר',
+                        items: customerDaySchedule.availableStarts.filter((s) => s.startTime < '12:00'),
+                      },
+                      {
+                        id: 'noon',
+                        label: '🌤️ צהריים',
+                        items: customerDaySchedule.availableStarts.filter((s) => s.startTime >= '12:00' && s.startTime < '16:00'),
+                      },
+                      {
+                        id: 'evening',
+                        label: '🌙 אחה״צ וערב',
+                        items: customerDaySchedule.availableStarts.filter((s) => s.startTime >= '16:00'),
+                      },
+                    ].filter((g) => g.items.length > 0);
+
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                        {groups.map((grp) => (
+                          <div key={grp.id}>
+                            <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#64748b', marginBottom: '0.38rem' }}>
+                              {grp.label}
+                            </div>
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                                gap: '0.45rem',
+                              }}
+                            >
+                              {grp.items.map((slot) => {
+                                const isSelected = selectedTime === slot.startTime;
+                                return (
+                                  <button
+                                    key={slot.startTime}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedTime(slot.startTime);
+                                      setTappedOccupiedTime(null);
+                                    }}
+                                    style={{
+                                      padding: '0.58rem 0.25rem',
+                                      borderRadius: '13px',
+                                      border: isSelected
+                                        ? '2px solid #2563eb'
+                                        : slot.recommended
+                                        ? '1.5px solid #93c5fd'
+                                        : '1px solid #cbd5e1',
+                                      background: isSelected ? '#2563eb' : slot.recommended ? '#eff6ff' : '#ffffff',
+                                      color: isSelected ? '#ffffff' : '#0f172a',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      gap: '0.08rem',
+                                    }}
+                                  >
+                                    <span style={{ fontWeight: 900, fontSize: '0.94rem', direction: 'ltr' }}>
+                                      {slot.startTime}
+                                    </span>
+                                    <span
+                                      style={{
+                                        fontSize: '0.64rem',
+                                        fontWeight: 700,
+                                        color: isSelected ? 'rgba(255,255,255,0.9)' : slot.recommended ? '#2563eb' : '#64748b',
+                                      }}
+                                    >
+                                      {slot.recommended ? '✨ מומלץ' : `עד ${slot.endTime}`}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()
                 ) : (
                   <div style={{ textAlign: 'center', padding: '0.75rem', color: '#64748b', fontSize: '0.84rem' }}>
                     כל השעות ביום זה תפוסות עבור שירות של {selectedService.durationMinutes} דק׳.
                   </div>
                 )}
 
-                {/* Real Occupied Blocks (shown in `full_grid` mode — 1 true block per booking, zero fake occupied slots!) */}
-                {slotViewMode === 'full_grid' && customerDaySchedule.occupiedBlocks.length > 0 && (
+                {/* Collapsible Real Client Occupied Blocks (NEVER shows owner's breaks/blocks!) */}
+                {customerDaySchedule.occupiedBlocks.length > 0 && (
                   <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px dashed #e2e8f0' }}>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem' }}>
-                      שעות תפוסות ביום זה (לחץ לבקשת החלפה / המתנה):
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      {customerDaySchedule.occupiedBlocks.map((occ) => {
-                        const key = `${occ.startTime}–${occ.endTime}`;
-                        const active = tappedOccupiedTime === key;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => setTappedOccupiedTime(active ? null : key)}
-                            style={{
-                              padding: '0.4rem 0.7rem',
-                              borderRadius: '10px',
-                              border: active ? '1.5px solid #d97706' : '1px solid #fecaca',
-                              background: '#fef2f2',
-                              color: '#991b1b',
-                              fontSize: '0.76rem',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                              direction: 'ltr',
-                            }}
-                          >
-                            🔒 {key} • תפוס
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowOccupiedBlocks((v) => !v)}
+                      style={{
+                        width: '100%',
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '11px',
+                        padding: '0.5rem 0.75rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        color: '#475569',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>🔒 {customerDaySchedule.occupiedBlocks.length} תורים תפוסים ביום זה (לבקשת החלפה)</span>
+                      <span>{showOccupiedBlocks ? '▲' : '▼'}</span>
+                    </button>
+                    {showOccupiedBlocks && (
+                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+                        {customerDaySchedule.occupiedBlocks.map((occ) => {
+                          const key = `${occ.startTime}–${occ.endTime}`;
+                          const active = tappedOccupiedTime === key;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => setTappedOccupiedTime(active ? null : key)}
+                              style={{
+                                padding: '0.4rem 0.7rem',
+                                borderRadius: '10px',
+                                border: active ? '1.5px solid #d97706' : '1px solid #fecaca',
+                                background: '#fef2f2',
+                                color: '#991b1b',
+                                fontSize: '0.76rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                direction: 'ltr',
+                              }}
+                            >
+                              🔒 {key} • תפוס
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
