@@ -68,6 +68,9 @@ export default function StandaloneCalendarPage() {
     try {
       setStartInCalendar(localStorage.getItem('smartshare_start_in_calendar') === '1');
       setStripDismissed(localStorage.getItem('smartshare_cal_strip_dismissed') === '1');
+      if (localStorage.getItem('smartshare_cal_installed') === '1') {
+        setBannerDismissed(true);
+      }
     } catch {}
 
     if (onCalHost) {
@@ -82,18 +85,17 @@ export default function StandaloneCalendarPage() {
       const onInstalled = () => {
         setIsStandaloneMode(true);
         setIsSetupIntent(false);
+        setBannerDismissed(true);
         setCalInstallPrompt(null);
-        try { sessionStorage.removeItem('smartshare_cal_setup'); } catch {}
+        try {
+          sessionStorage.removeItem('smartshare_cal_setup');
+          localStorage.setItem('smartshare_cal_installed', '1');
+        } catch {}
       };
       window.addEventListener('beforeinstallprompt', onPrompt);
       window.addEventListener('appinstalled', onInstalled);
 
-      // Give Chrome 900ms to fire beforeinstallprompt; if it doesn't (e.g. Android Custom Tab),
-      // immediately surface the 1-line visual guide pointing to ⋮ -> Add to Home Screen!
-      const waitTimer = window.setTimeout(() => setPromptWaitElapsed(true), 900);
-
       return () => {
-        window.clearTimeout(waitTimer);
         window.removeEventListener('beforeinstallprompt', onPrompt);
         window.removeEventListener('appinstalled', onInstalled);
       };
@@ -123,7 +125,11 @@ export default function StandaloneCalendarPage() {
         if (outcome === 'accepted') {
           setIsStandaloneMode(true);
           setIsSetupIntent(false);
-          try { sessionStorage.removeItem('smartshare_cal_setup'); } catch {}
+          setBannerDismissed(true);
+          try {
+            sessionStorage.removeItem('smartshare_cal_setup');
+            localStorage.setItem('smartshare_cal_installed', '1');
+          } catch {}
         }
         return;
       } catch {}
@@ -173,12 +179,13 @@ export default function StandaloneCalendarPage() {
         gap: '0.4rem',
       }}
     >
-      {/* Dedicated Calendar Origin Install Banner:
-          Shown when NOT standalone OR when explicitly arriving via ?setup=1 (needed because Android
-          Chrome Custom Tabs launched from a WebAPK falsely report display-mode: standalone === true!).
-          When launched normally from the installed Home-Screen icon (/calendar without ?setup=1),
-          both isStandaloneMode=true and isSetupIntent=false -> banner is 100% hidden! */}
-      {isCalendarOrigin && !bannerDismissed && (!isStandaloneMode || isSetupIntent) && (
+      {/* Dedicated Calendar Origin Install Banner (Rule 19):
+          - Android: ONLY shown when native 1-tap `calInstallPrompt` is ready (NEVER shows manual "3 dots" guide after install!)
+          - Apple (iOS): shown with guided visual Safari instructions when not standalone */}
+      {isCalendarOrigin &&
+        !bannerDismissed &&
+        (!isStandaloneMode || isSetupIntent) &&
+        (deviceOs === 'ios' || Boolean(calInstallPrompt)) && (
         <div
           style={{
             display: 'flex',
@@ -254,29 +261,7 @@ export default function StandaloneCalendarPage() {
             </button>
           )}
 
-          {/* Case 2: Android Chrome Custom Tab (opened from inside installed MySpace PWA — Chrome requires ⋮ menu) */}
-          {deviceOs === 'android' && !calInstallPrompt && promptWaitElapsed && (
-            <div
-              style={{
-                fontSize: '0.77rem',
-                fontWeight: 800,
-                color: '#92400e',
-                background: '#fffbeb',
-                border: '1.5px solid #f59e0b',
-                borderRadius: '11px',
-                padding: '0.55rem 0.7rem',
-                lineHeight: 1.45,
-              }}
-            >
-              ↖️ <strong>צעד אחרון להוספת האייקון בגלקסי/אנדרואיד:</strong>
-              <br />
-              1. לחץ על <strong>3 הנקודות (⋮)</strong> למעלה משמאל.
-              <br />
-              2. בחר <strong>״התקנה ויצירת קיצור דרך״</strong> ← <strong>״התקן״</strong>.
-            </div>
-          )}
-
-          {/* Case 3: Apple iOS (iPhone / iPad — Rule 19 Dedicated Guided UI) */}
+          {/* Case 2: Apple iOS (iPhone / iPad — Rule 19 Dedicated Guided UI) */}
           {deviceOs === 'ios' && (
             <div
               style={{
