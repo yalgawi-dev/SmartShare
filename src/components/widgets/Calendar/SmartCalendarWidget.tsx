@@ -653,10 +653,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         mode: 'general',
       };
     }
+    const hostTemplateId = (activeHostSpace as any)?.templateId || (space as any)?.templateId;
     if (config) {
       // Always honor standalone layer's authoritative mode if user toggled General <-> Parenting
       if (resolvedHostStandaloneLayer) {
         return { ...config, mode: resolvedHostStandaloneLayer.mode };
+      }
+      // Strict isolation: Rental & Booking spaces must NEVER turn into Co-Parenting/Divorce calendars!
+      if (hostTemplateId === 'rental' || hostTemplateId === 'booking_studio') {
+        return { ...config, mode: 'general', isSoloMode: true };
       }
       return config;
     }
@@ -672,14 +677,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         mode: resolvedHostStandaloneLayer.mode,
       };
     }
-    if ((space as any)?.templateId === 'coparenting') {
-      return { ...baseCfg, isSoloMode: false };
+    if (hostTemplateId === 'coparenting') {
+      return { ...baseCfg, mode: 'parenting', isSoloMode: false };
     }
-    if ((space as any)?.templateId === 'rental') {
-      return { ...baseCfg, mode: 'general', isSoloMode: true };
-    }
-    return baseCfg;
-  }, [activeHostId, resolvedHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId, space]);
+    // Safe default for ALL non-coparenting spaces (rental, renovation, health, general, etc.): ALWAYS 'general'!
+    return { ...baseCfg, mode: 'general', isSoloMode: true };
+  }, [activeHostId, activeHostSpace, resolvedHostStandaloneLayer, config, user?.realName, user?.id, firstPartner?.name, firstPartner?.userId, space]);
 
   // Subscribe to user's private cross-calendar People Directory (users/{uid}/calendarPeople)
   useEffect(() => {
