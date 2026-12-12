@@ -102,12 +102,12 @@ export default function ClientBookingsDashboard() {
           background: 'rgba(15, 23, 42, 0.96)',
           backdropFilter: 'blur(12px)',
           color: '#ffffff',
-          padding: '0.85rem 0.9rem 0.85rem 4.3rem',
+          padding: '0.8rem 0.9rem',
           boxShadow: '0 4px 16px rgba(15, 23, 42, 0.14)',
         }}
       >
         <div style={{ maxWidth: '580px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
             <Link
               href="/home"
               style={{
@@ -122,14 +122,19 @@ export default function ClientBookingsDashboard() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               🏠
             </Link>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '1rem' }}>התורים והעסקים שלי</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: '0.98rem', whiteSpace: 'nowrap' }}>התורים והעסקים שלי</div>
               <div style={{ fontSize: '0.73rem', color: 'rgba(255,255,255,0.72)' }}>
-                {upcomingCount > 0 ? `${upcomingCount} תורים קרובים` : 'מרכז ההזמנות האישי שלך'}
+                {upcomingCount === 1
+                  ? 'תור 1 קרוב'
+                  : upcomingCount > 1
+                  ? `${upcomingCount} תורים קרובים`
+                  : 'מרכז ההזמנות האישי שלך'}
               </div>
             </div>
           </div>

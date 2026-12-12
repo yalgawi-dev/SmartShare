@@ -2,9 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { useAuth } from '@/app/context/AuthContext';
 import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
 import {
+  BUSINESS_CATEGORIES,
   createDefaultBookingProfile,
   type AppointmentStatus,
   type BookingAppointment,
@@ -80,6 +83,34 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
         }
       }
 
+      // Auto-heal generic default businessName if user renamed the Space in `/home` (Single Source of Truth!)
+      if (
+        currentProfile &&
+        space?.title &&
+        space.title.trim() &&
+        space.title.trim() !== 'עסק, תורים ולקוחות' &&
+        (currentProfile.businessName === 'עסק, תורים ולקוחות' || !currentProfile.businessName?.trim())
+      ) {
+        const syncedProfile: BookingBusinessProfile = {
+          ...currentProfile,
+          businessName: space.title.trim(),
+        };
+        currentProfile = syncedProfile;
+        fetch('/api/booking/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profile: syncedProfile, previousSlug: syncedProfile.slug }),
+        }).catch(() => {});
+      }
+
+      // Auto-sync Space icon with business category (e.g. 📚 for Private Tutor instead of default 💈!)
+      if (currentProfile && spaceId) {
+        const catIcon = BUSINESS_CATEGORIES.find((c) => c.id === currentProfile?.category)?.icon;
+        if (catIcon && space?.icon !== catIcon) {
+          updateDoc(doc(db, 'spaces', spaceId), { icon: catIcon }).catch(() => {});
+        }
+      }
+
       setProfile(currentProfile);
 
       if (apptRes.ok) {
@@ -116,6 +147,14 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
       throw new Error(data?.error || 'שגיאה בשמירת הגדרות');
     }
     setProfile(data.profile);
+    // Keep Space title & icon in `/home` 100% synced with business profile (Single Source of Truth!)
+    if (spaceId) {
+      const catIcon = BUSINESS_CATEGORIES.find((c) => c.id === updated.category)?.icon || '💈';
+      updateDoc(doc(db, 'spaces', spaceId), {
+        title: updated.businessName,
+        icon: catIcon,
+      }).catch(() => {});
+    }
     return true;
   };
 
@@ -167,7 +206,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
         flexDirection: 'column',
       }}
     >
-      {/* Sticky Apple Top Header (safe left clearance so floating Assistant avatar never overlaps Share button) */}
+      {/* Sticky Apple Top Header (clean full-width layout so full business name is never crushed!) */}
       <header
         style={{
           position: 'sticky',
@@ -176,7 +215,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
           background: 'rgba(15, 23, 42, 0.96)',
           backdropFilter: 'blur(12px)',
           color: '#ffffff',
-          padding: '0.8rem 0.9rem 0.8rem 4.3rem',
+          padding: '0.78rem 0.9rem',
           boxShadow: '0 4px 16px rgba(15, 23, 42, 0.14)',
         }}
       >
