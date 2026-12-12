@@ -9,6 +9,7 @@ import {
   generateDaySlotGrid,
   getNextDays,
   minutesToTime,
+  resolveDaySchedule,
   TIME_PICKER_OPTIONS,
   timeToMinutes,
   toLocalIsoDate,
@@ -307,10 +308,38 @@ export default function BookingCalendarView({
     }
   };
 
+  const showLiveDelayBar = useMemo(() => {
+    if ((profile.liveDelayMinutes || 0) > 0) return true;
+    if (selectedDate !== todayIso) return false;
+    const todaySchedule = resolveDaySchedule({
+      dateIso: todayIso,
+      workingHours: profile.workingHours,
+      holidayMode: profile.holidayMode,
+      holidayRules: profile.holidayRules,
+      holidayEveHours: profile.holidayEveHours,
+      specialDates: profile.specialDates,
+    });
+    if (!todaySchedule.enabled) return false;
+    const hasTodayClientAppt = appointments.some(
+      (a) => a.date === todayIso && a.status !== 'cancelled' && a.status !== 'blocked' && a.status !== 'completed'
+    );
+    return hasTodayClientAppt;
+  }, [
+    profile.liveDelayMinutes,
+    selectedDate,
+    todayIso,
+    profile.workingHours,
+    profile.holidayMode,
+    profile.holidayRules,
+    profile.holidayEveHours,
+    profile.specialDates,
+    appointments,
+  ]);
+
   return (
     <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      {/* Live Delay Bar — ONLY shown for TODAY (live!) or when an active delay needs clearing */}
-      {(selectedDate === todayIso || (profile.liveDelayMinutes || 0) > 0) && (
+      {/* Live Delay Bar — ONLY shown when TODAY is a working day with active client appointments (or active delay) */}
+      {showLiveDelayBar && (
         <div
           style={{
             background: profile.liveDelayMinutes > 0 ? '#fffbeb' : '#ffffff',
