@@ -192,7 +192,6 @@ export default function GlobalPWAPrompt() {
     } else {
       if (platform === 'android-chrome') {
         dismiss();
-        alert('האפליקציה זמינה להתקנה מתפריט הדפדפן, או שכבר מותקנת במכשירך.');
       } else if (platform === 'ios-safari' || platform === 'ios-chrome') {
         setShowGuide(true);
         setGuideMinimized(false);
@@ -221,7 +220,7 @@ export default function GlobalPWAPrompt() {
               boxShadow: '0 8px 22px rgba(79, 70, 229, 0.28)',
             }}
           />
-          <h3 style={titleStyle}>🎉 MySpace הותקן! שלב 2 (חיוני): אייקון היומן 📅</h3>
+          <h3 style={titleStyle}>✅ התקנת MySpace יצאה לדרך! שלב 2: אייקון היומן 📅</h3>
           <p style={subStyle}>
             היומן מרכז את כל התזכורות, התשלומים, המשמורת והאירועים שלך בלחיצה אחת ישירה ממסך הבית — בלי להיכנס קודם לאפליקציה.
           </p>

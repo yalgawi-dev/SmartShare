@@ -23,13 +23,13 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://smart-share-tvwn-delta.vercel.app"),
   title: "MySpace — שיתוף מסמכים, תוכניות וניהול מרחבים",
   description: "צפייה מאובטחת במסמכים, תוכניות והתחשבנויות משותפות באפליקציית MySpace.",
-  manifest: "/manifest.json",
+  manifest: "/manifest.json?v=3",
   icons: {
     icon: [
-      { url: "/myspace_logo.png", type: "image/png" },
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/myspace_logo.png?v=3", type: "image/png" },
+      { url: "/icons/icon-192x192.png?v=3", sizes: "192x192", type: "image/png" },
     ],
-    apple: "/icons/icon-192x192.png",
+    apple: "/icons/icon-192x192.png?v=3",
   },
   openGraph: {
     title: "MySpace — שיתוף מסמכים, תוכניות וניהול מרחבים",

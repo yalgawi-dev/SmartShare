@@ -13,12 +13,27 @@ import type { NextRequest } from 'next/server';
 export function proxy(request: NextRequest) {
   const host = (request.headers.get('host') || '').toLowerCase();
   const isCalendarHost = host.startsWith('cal.') || host.includes('calendar');
+  const { pathname } = request.nextUrl;
 
   if (!isCalendarHost) {
+    // Samsung Internet WebAPK minting server fails ("Download failed") on POST multipart share_target manifests.
+    // Serve a Samsung-safe manifest (identical app & true PNG icons, without POST share_target) so 1-tap install succeeds 100%!
+    if (pathname === '/manifest.json') {
+      const ua = (request.headers.get('user-agent') || '').toLowerCase();
+      if (ua.includes('samsungbrowser')) {
+        const url = request.nextUrl.clone();
+        url.pathname = '/manifest-samsung.json';
+        const res = NextResponse.rewrite(url);
+        res.headers.set('Vary', 'User-Agent');
+        res.headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        return res;
+      }
+      const res = NextResponse.next();
+      res.headers.set('Vary', 'User-Agent');
+      return res;
+    }
     return NextResponse.next();
   }
-
-  const { pathname } = request.nextUrl;
 
   if (pathname === '/') {
     const url = request.nextUrl.clone();

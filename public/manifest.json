@@ -4,6 +4,7 @@
   "short_name": "MySpace",
   "description": "Smart project and expense management for partners.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
@@ -19,7 +20,7 @@
       "url": "/calendar",
       "icons": [
         {
-          "src": "/icons/calendar-192x192.png",
+          "src": "/icons/calendar-192x192.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -28,25 +29,25 @@
   ],
   "icons": [
     {
-      "src": "/icons/icon-192x192.png",
+      "src": "/icons/icon-192x192.png?v=3",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-192x192.png",
+      "src": "/icons/icon-192x192.png?v=3",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icons/icon-512x512.png",
+      "src": "/icons/icon-512x512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512x512.png",
+      "src": "/icons/icon-512x512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -65,14 +66,7 @@
           "name": "shared_file",
           "accept": [
             "image/*",
-            "image/jpeg",
-            "image/jpg",
-            "image/png",
-            "image/webp",
             "video/*",
-            "video/mp4",
-            "video/quicktime",
-            "video/webm",
             "application/pdf",
             "application/msword",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -83,29 +77,11 @@
             "text/plain",
             "text/csv",
             "application/rtf",
-            ".jpg",
-            ".jpeg",
-            ".png",
-            ".webp",
-            ".mp4",
-            ".mov",
-            ".webm",
-            ".m4v",
-            ".pdf",
-            ".doc",
-            ".docx",
-            ".xls",
-            ".xlsx",
-            ".ppt",
-            ".pptx",
-            ".csv",
-            ".txt",
-            ".rtf",
+            "application/octet-stream",
             ".dwg",
-            ".dwfx",
-            ".dxf",
             ".dwf",
-            "model/vnd.dwfx+xps"
+            ".dwfx",
+            ".dxf"
           ]
         }
       ]
