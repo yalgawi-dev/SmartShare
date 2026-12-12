@@ -10,18 +10,20 @@ import type {
   CrmClient,
 } from '@/types/booking';
 import {
+  buildDayTimeline,
   buildWhatsAppUrl,
   formatHebrewDate,
   generateAvailableSlots,
-  generateDaySlotGrid,
   getNextDays,
   minutesToTime,
   resolveDaySchedule,
   TIME_PICKER_OPTIONS,
   timeToMinutes,
   toLocalIsoDate,
+  validateIsraeliPhone,
 } from '@/utils/bookingSlots';
 import BookingMonthGrid from './BookingMonthGrid';
+import BookingDayTimeline from './BookingDayTimeline';
 
 interface BookingCalendarViewProps {
   profile: BookingBusinessProfile;
@@ -80,8 +82,9 @@ export default function BookingCalendarView({
   const [mSaving, setMSaving] = useState(false);
   const [mError, setMError] = useState<string | null>(null);
 
-  // Quick 2-tap Time Block ("יצאתי להפסקה / סידורים")
+  // Quick 2-tap Time Block ("יצאתי להפסקה / סידורים" — supports any future date!)
   const [showBlock, setShowBlock] = useState(false);
+  const [bDate, setBDate] = useState(todayIso);
   const [bStart, setBStart] = useState('13:00');
   const [bEnd, setBEnd] = useState('14:00');
   const [bNote, setBNote] = useState('הפסקה / סידורים');
@@ -128,22 +131,35 @@ export default function BookingCalendarView({
     });
   }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes]);
 
-  const ownerDayTiles = useMemo(() => {
-    const occupied = appointments
-      .filter((a) => a.status !== 'cancelled')
-      .map((a) => ({ date: a.date, startTime: a.startTime, endTime: a.endTime }));
-    return generateDaySlotGrid({
-      dateIso: selectedDate,
-      workingHours: profile.workingHours,
-      holidayMode: profile.holidayMode,
-      holidayRules: profile.holidayRules,
-      holidayEveHours: profile.holidayEveHours,
-      specialDates: profile.specialDates,
-      durationMinutes: manualService?.durationMinutes || 30,
-      bufferMinutes: profile.bufferMinutes || 0,
-      occupiedSlots: occupied,
+  const dayTimeline = useMemo(
+    () =>
+      buildDayTimeline({
+        dateIso: selectedDate,
+        workingHours: profile.workingHours,
+        holidayMode: profile.holidayMode,
+        holidayRules: profile.holidayRules,
+        holidayEveHours: profile.holidayEveHours,
+        specialDates: profile.specialDates,
+        appointments,
+      }),
+    [
+      selectedDate,
+      profile.workingHours,
+      profile.holidayMode,
+      profile.holidayRules,
+      profile.holidayEveHours,
+      profile.specialDates,
+      appointments,
+    ]
+  );
+
+  const appointmentsById = useMemo(() => {
+    const map: Record<string, BookingAppointment> = {};
+    appointments.forEach((a) => {
+      map[a.id] = a;
     });
-  }, [appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes, manualService?.durationMinutes]);
+    return map;
+  }, [appointments]);
 
   // Detect live conflicts when provider wants to block time during an existing appointment
   const conflictingBlockAppts = useMemo(() => {
@@ -151,12 +167,12 @@ export default function BookingCalendarView({
     const bs = timeToMinutes(bStart);
     const be = timeToMinutes(bEnd);
     return appointments.filter((a) => {
-      if (a.date !== selectedDate || a.status === 'cancelled' || a.status === 'blocked') return false;
+      if (a.date !== bDate || a.status === 'cancelled' || a.status === 'blocked') return false;
       const as = timeToMinutes(a.startTime);
       const ae = timeToMinutes(a.endTime);
       return bs < ae && be > as;
     });
-  }, [showBlock, bStart, bEnd, appointments, selectedDate]);
+  }, [showBlock, bDate, bStart, bEnd, appointments]);
 
   const handleQuickBlockSubmit = async (e: React.FormEvent, cancelConflicts = false) => {
     e.preventDefault();
@@ -177,7 +193,7 @@ export default function BookingCalendarView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           slug: profile.slug,
-          date: selectedDate,
+          date: bDate,
           startTime: bStart,
           endTime: bEnd,
           notes: bNote.trim() || 'זמן חסום / הפסקה',
@@ -188,6 +204,7 @@ export default function BookingCalendarView({
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'שגיאה בחסימת הזמן');
       setShowBlock(false);
+      setSelectedDate(bDate);
       onRefresh();
     } catch (err: any) {
       setBError(err?.message || 'שגיאה');
@@ -218,6 +235,11 @@ export default function BookingCalendarView({
     e.preventDefault();
     if (!manualService || !mTime || !mName.trim() || !mPhone.trim()) {
       setMError('נא לבחור שעה ולהזין שם וטלפון');
+      return;
+    }
+    const phoneCheck = validateIsraeliPhone(mPhone);
+    if (!phoneCheck.valid) {
+      setMError(phoneCheck.error || 'מספר טלפון אינו תקין');
       return;
     }
     setMSaving(true);
@@ -498,7 +520,7 @@ export default function BookingCalendarView({
           }}
         >
           {[
-            { id: 'tiles' as const, label: 'קוביות' },
+            { id: 'tiles' as const, label: 'ציר יומי' },
             { id: 'month' as const, label: 'חודשי' },
             { id: 'list' as const, label: 'רשימה' },
             { id: 'upcoming' as const, label: `קרובים (${appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'blocked').length})` },
@@ -528,6 +550,7 @@ export default function BookingCalendarView({
           <button
             type="button"
             onClick={() => {
+              setBDate(selectedDate);
               setShowBlock((v) => !v);
               setShowManual(false);
             }}
@@ -602,7 +625,7 @@ export default function BookingCalendarView({
             <div style={{ width: '38px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto 0.1rem' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontWeight: 800, fontSize: '0.96rem', color: '#92400e' }}>
-                🚫 חסימת זמן מהירה • {formatHebrewDate(selectedDate)}
+                🚫 חסימת זמן • {formatHebrewDate(bDate)}
               </div>
               <button
                 type="button"
@@ -621,6 +644,18 @@ export default function BookingCalendarView({
               >
                 ✕
               </button>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#92400e', marginBottom: '0.2rem' }}>
+                תאריך החסימה (ניתן לבחור גם תאריך עתידי מראש):
+              </div>
+              <input
+                type="date"
+                value={bDate}
+                min={todayIso}
+                onChange={(e) => setBDate(e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.7rem', borderRadius: '11px', border: '1px solid #fcd34d', background: '#fffbeb', fontWeight: 700 }}
+              />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '0.4rem' }}>
               <select
@@ -1397,117 +1432,21 @@ export default function BookingCalendarView({
         </div>
       )}
 
-      {/* Visual Hourly Tile Grid for Provider (`קוביות שעות` mode) */}
+      {/* Apple Proportional Day Timeline (`ציר יומי` — zero distortion for mixed 45/60/90-min services!) */}
       {viewMode === 'tiles' && !loading && (
-        <div
-          style={{
-            background: '#ffffff',
-            borderRadius: '18px',
-            padding: '0.9rem',
-            border: '1px solid #e2e8f0',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.6rem',
+        <BookingDayTimeline
+          dateIso={selectedDate}
+          enabled={dayTimeline.enabled}
+          reason={dayTimeline.reason}
+          segments={dayTimeline.segments}
+          appointmentsById={appointmentsById}
+          onTapFreeGap={(startTime) => {
+            setMTime(startTime);
+            setShowManual(true);
+            setShowBlock(false);
           }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.3rem' }}>
-            <span style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>
-              לוח שעות • {formatHebrewDate(selectedDate)}
-            </span>
-            <div style={{ display: 'flex', gap: '0.5rem', fontSize: '0.7rem', fontWeight: 700 }}>
-              <span style={{ color: '#166534' }}>🟢 פנוי</span>
-              <span style={{ color: '#1d4ed8' }}>🔵 פגישה</span>
-              <span style={{ color: '#b45309' }}>🟠 הפסקה/חסום</span>
-            </div>
-          </div>
-          {ownerDayTiles.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '1rem', color: '#64748b', fontSize: '0.84rem' }}>
-              העסק סגור או שאין שעות עבודה נותרות ב-{formatHebrewDate(selectedDate)}.
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: '0.45rem',
-              }}
-            >
-              {ownerDayTiles.map((tile) => {
-                const isOccupied = tile.status === 'occupied';
-                const isBreak = tile.status === 'break';
-                const matchingAppt = isOccupied
-                  ? visibleAppointments.find((a) => a.startTime < tile.endTime && a.endTime > tile.time)
-                  : null;
-                const isBlockedSlot = matchingAppt?.status === 'blocked';
-                const isClientAppt = isOccupied && !isBlockedSlot;
-
-                return (
-                  <button
-                    key={tile.time}
-                    type="button"
-                    disabled={isBreak}
-                    onClick={() => {
-                      if (tile.status === 'available') {
-                        setMTime(tile.time);
-                        setShowManual(true);
-                        setShowBlock(false);
-                      } else if (matchingAppt) {
-                        openApptSheet(matchingAppt, false);
-                      }
-                    }}
-                    style={{
-                      padding: '0.55rem 0.3rem',
-                      borderRadius: '13px',
-                      border: isClientAppt
-                        ? '1.5px solid #93c5fd'
-                        : isBlockedSlot || isBreak
-                        ? '1.5px dashed #fcd34d'
-                        : '1px solid #bbf7d0',
-                      background: isClientAppt
-                        ? '#eff6ff'
-                        : isBlockedSlot || isBreak
-                        ? '#fffbeb'
-                        : '#f0fdf4',
-                      color: isClientAppt
-                        ? '#1d4ed8'
-                        : isBlockedSlot || isBreak
-                        ? '#b45309'
-                        : '#166534',
-                      cursor: isBreak ? 'default' : 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '0.14rem',
-                    }}
-                  >
-                    <span style={{ fontWeight: 800, fontSize: '0.8rem', direction: 'ltr' }}>
-                      {tile.time}–{tile.endTime}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        maxWidth: '100%',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        padding: '0 3px',
-                      }}
-                    >
-                      {isClientAppt
-                        ? `📅 ${matchingAppt?.clientName || 'פגישה'}`
-                        : isBlockedSlot
-                        ? `🚫 ${matchingAppt?.serviceName || 'חסום'}`
-                        : isBreak
-                        ? '☕ הפסקה'
-                        : 'פנוי'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+          onTapAppointment={(appt) => openApptSheet(appt, false)}
+        />
       )}
 
       {/* Appointments List — ONLY rendered in `רשימה` or `קרובים` modes (NEVER duplicated below Tiles/Month!) */}

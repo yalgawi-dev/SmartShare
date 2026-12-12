@@ -2,14 +2,16 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/app/context/AuthContext';
 import type { BookingAppointment, BookingBusinessProfile, BookingService } from '@/types/booking';
 import {
+  buildCustomerDaySchedule,
   buildWazeUrl,
   buildWhatsAppUrl,
   formatHebrewDate,
-  generateDaySlotGrid,
   getNextDays,
   resolveDaySchedule,
+  validateIsraeliPhone,
   type OccupiedSlot,
 } from '@/utils/bookingSlots';
 import { BUSINESS_CATEGORIES } from '@/types/booking';
@@ -25,6 +27,7 @@ const CLIENT_STORAGE_KEY = 'myspace_booking_client_v1';
  * Standalone 3-Tap Apple Public Booking Engine (`/b/[slug]` & `?embed=1`).
  */
 export default function PublicBookingFlow({ slug, embedMode = false }: PublicBookingFlowProps) {
+  const { user } = useAuth();
   const [profile, setProfile] = useState<BookingBusinessProfile | null>(null);
   const [occupiedSlots, setOccupiedSlots] = useState<OccupiedSlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,9 +40,11 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
   const [slotViewMode, setSlotViewMode] = useState<'full_grid' | 'available_only'>('full_grid');
   const [tappedOccupiedTime, setTappedOccupiedTime] = useState<string | null>(null);
 
-  // Client details (auto-remembered for 2-tap return visits!)
+  // Client details (auto-filled from verified MySpace account OR remembered for 2-tap return visits!)
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
+  const [backupPhone, setBackupPhone] = useState('');
+  const [showBackupPhone, setShowBackupPhone] = useState(false);
   const [notes, setNotes] = useState('');
   const [agreedTerms, setAgreedTerms] = useState(true);
 
@@ -49,18 +54,24 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
 
   const upcomingDays = useMemo(() => getNextDays(14), []);
 
+  // Auto-fill from verified logged-in MySpace profile first, fallback to localStorage
+  useEffect(() => {
+    if (user?.realName && !clientName) setClientName(user.realName);
+    if (user?.phone && !clientPhone) setClientPhone(user.phone);
+  }, [user?.realName, user?.phone, clientName, clientPhone]);
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem(CLIENT_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed?.name) setClientName(parsed.name);
-        if (parsed?.phone) setClientPhone(parsed.phone);
+        if (parsed?.name && !user?.realName) setClientName(parsed.name);
+        if (parsed?.phone && !user?.phone) setClientPhone(parsed.phone);
       }
     } catch {
       // ignore storage errors in restricted iframes
     }
-  }, []);
+  }, [user?.realName, user?.phone]);
 
   const fetchProfile = async () => {
     setLoading(true);
@@ -108,9 +119,11 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  const fullSlotGrid = useMemo(() => {
-    if (!profile || !selectedService || !selectedDate) return [];
-    return generateDaySlotGrid({
+  const customerDaySchedule = useMemo(() => {
+    if (!profile || !selectedService || !selectedDate) {
+      return { availableStarts: [], occupiedBlocks: [] };
+    }
+    return buildCustomerDaySchedule({
       dateIso: selectedDate,
       workingHours: profile.workingHours,
       holidayMode: profile.holidayMode,
@@ -123,13 +136,6 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
     });
   }, [profile, selectedService, selectedDate, occupiedSlots]);
 
-  const visibleSlotTiles = useMemo(() => {
-    if (slotViewMode === 'available_only') {
-      return fullSlotGrid.filter((t) => t.status === 'available');
-    }
-    return fullSlotGrid;
-  }, [fullSlotGrid, slotViewMode]);
-
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || !selectedService || !selectedDate || !selectedTime) return;
@@ -137,10 +143,22 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
       setSubmitError('נא להזין שם מלא ומספר טלפון');
       return;
     }
+    const phoneCheck = validateIsraeliPhone(clientPhone);
+    if (!phoneCheck.valid) {
+      setSubmitError(phoneCheck.error || 'מספר טלפון אינו תקין');
+      return;
+    }
     if (!agreedTerms) {
       setSubmitError('נא לאשר את תנאי השימוש כדי לקבוע תור');
       return;
     }
+
+    const combinedNotes = [
+      notes.trim(),
+      backupPhone.trim() ? `טלפון גיבוי: ${backupPhone.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
     setSubmitting(true);
     setSubmitError(null);
@@ -154,8 +172,8 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
           date: selectedDate,
           startTime: selectedTime,
           clientName: clientName.trim(),
-          clientPhone: clientPhone.trim(),
-          notes: notes.trim(),
+          clientPhone: phoneCheck.normalized,
+          notes: combinedNotes,
           source: embedMode ? 'embed' : 'public_link',
         }),
       });
@@ -600,96 +618,96 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
               })}
             </div>
 
-            {/* Hourly Tile Grid (Shows Available + Occupied "תפוס" + Break "הפסקה") */}
-            {visibleSlotTiles.length === 0 ? (
+            {/* True Gap-Based Customer Schedule (exact valid starts for selected service + real occupied blocks) */}
+            {customerDaySchedule.availableStarts.length === 0 && customerDaySchedule.occupiedBlocks.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '1rem', color: '#64748b', fontSize: '0.86rem' }}>
-                אין שעות פנויות ביום זה — נסה לעבור לתצוגת &quot;קוביות שעות (הכל)&quot; או לבחור יום אחר.
+                אין שעות פנויות ביום זה לשירות ({selectedService.durationMinutes} דק׳) — בחר יום אחר למעלה.
               </div>
             ) : (
               <>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                    gap: '0.45rem',
-                  }}
-                >
-                  {visibleSlotTiles.map((tile) => {
-                    const isSelected = tile.status === 'available' && selectedTime === tile.time;
-                    const isOccupied = tile.status === 'occupied';
-                    const isBreak = tile.status === 'break';
-                    const isTappedOccupied = isOccupied && tappedOccupiedTime === tile.time;
-
-                    return (
-                      <button
-                        key={tile.time}
-                        type="button"
-                        disabled={isBreak}
-                        onClick={() => {
-                          if (tile.status === 'available') {
-                            setSelectedTime(tile.time);
+                {customerDaySchedule.availableStarts.length > 0 ? (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    {customerDaySchedule.availableStarts.map((slot) => {
+                      const isSelected = selectedTime === slot.startTime;
+                      return (
+                        <button
+                          key={slot.startTime}
+                          type="button"
+                          onClick={() => {
+                            setSelectedTime(slot.startTime);
                             setTappedOccupiedTime(null);
-                          } else if (isOccupied) {
-                            setTappedOccupiedTime(isTappedOccupied ? null : tile.time);
-                          }
-                        }}
-                        style={{
-                          padding: '0.55rem 0.25rem',
-                          borderRadius: '13px',
-                          border: isSelected
-                            ? '2px solid #2563eb'
-                            : isTappedOccupied
-                            ? '2px solid #d97706'
-                            : isOccupied
-                            ? '1.5px solid #fca5a5'
-                            : isBreak
-                            ? '1px dashed #cbd5e1'
-                            : '1px solid #cbd5e1',
-                          background: isSelected
-                            ? '#2563eb'
-                            : isOccupied
-                            ? '#fef2f2'
-                            : isBreak
-                            ? '#f8fafc'
-                            : '#ffffff',
-                          color: isSelected
-                            ? '#ffffff'
-                            : isOccupied
-                            ? '#991b1b'
-                            : isBreak
-                            ? '#94a3b8'
-                            : '#0f172a',
-                          cursor: isBreak ? 'default' : 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: '0.12rem',
-                        }}
-                      >
-                        <span style={{ fontWeight: 800, fontSize: '0.8rem', direction: 'ltr' }}>
-                          {tile.time}–{tile.endTime}
-                        </span>
-                        <span
+                          }}
                           style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            color: isSelected
-                              ? 'rgba(255,255,255,0.9)'
-                              : isOccupied
-                              ? '#dc2626'
-                              : isBreak
-                              ? '#94a3b8'
-                              : '#16a34a',
+                            padding: '0.55rem 0.25rem',
+                            borderRadius: '13px',
+                            border: isSelected ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                            background: isSelected ? '#2563eb' : '#ffffff',
+                            color: isSelected ? '#ffffff' : '#0f172a',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            gap: '0.1rem',
                           }}
                         >
-                          {isOccupied ? 'תפוס' : isBreak ? 'הפסקה' : 'פנוי'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <span style={{ fontWeight: 800, fontSize: '0.82rem', direction: 'ltr' }}>
+                            {slot.startTime}–{slot.endTime}
+                          </span>
+                          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: isSelected ? 'rgba(255,255,255,0.9)' : '#16a34a' }}>
+                            פנוי
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div style={{ textAlign: 'center', padding: '0.75rem', color: '#64748b', fontSize: '0.84rem' }}>
+                    כל השעות ביום זה תפוסות עבור שירות של {selectedService.durationMinutes} דק׳.
+                  </div>
+                )}
 
-                {/* Smart Swap / Waitlist Helper when client taps an occupied ("תפוס") tile */}
+                {/* Real Occupied Blocks (shown in `full_grid` mode — 1 true block per booking, zero fake occupied slots!) */}
+                {slotViewMode === 'full_grid' && customerDaySchedule.occupiedBlocks.length > 0 && (
+                  <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px dashed #e2e8f0' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem' }}>
+                      שעות תפוסות ביום זה (לחץ לבקשת החלפה / המתנה):
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {customerDaySchedule.occupiedBlocks.map((occ) => {
+                        const key = `${occ.startTime}–${occ.endTime}`;
+                        const active = tappedOccupiedTime === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setTappedOccupiedTime(active ? null : key)}
+                            style={{
+                              padding: '0.4rem 0.7rem',
+                              borderRadius: '10px',
+                              border: active ? '1.5px solid #d97706' : '1px solid #fecaca',
+                              background: '#fef2f2',
+                              color: '#991b1b',
+                              fontSize: '0.76rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              direction: 'ltr',
+                            }}
+                          >
+                            🔒 {key} • תפוס
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Smart Swap / Waitlist Helper when client taps an occupied block */}
                 {tappedOccupiedTime && (
                   <div
                     style={{
@@ -704,7 +722,7 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                     }}
                   >
                     <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#92400e' }}>
-                      🔒 השעה {tappedOccupiedTime} תפוסה כרגע. רוצה לבדוק עם בעל העסק אם אפשר להחליף או להיכנס להמתנה?
+                      🔒 הטווח {tappedOccupiedTime} תפוס כרגע. רוצה לבדוק עם בעל העסק אם אפשר להחליף או להיכנס להמתנה?
                     </div>
                     {profile.whatsapp || profile.phone ? (
                       <a
@@ -729,7 +747,7 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                       </a>
                     ) : (
                       <div style={{ fontSize: '0.76rem', color: '#78350f' }}>
-                        ניתן לבחור שעה פנויה אחרת בלוח למעלה.
+                        ניתן לבחור שעה פנויה אחרת למעלה.
                       </div>
                     )}
                   </div>
@@ -780,6 +798,39 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                 textAlign: 'right',
               }}
             />
+            {!showBackupPhone ? (
+              <button
+                type="button"
+                onClick={() => setShowBackupPhone(true)}
+                style={{
+                  alignSelf: 'flex-start',
+                  background: 'none',
+                  border: 'none',
+                  color: '#2563eb',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                + הוסף מספר טלפון נוסף לגיבוי
+              </button>
+            ) : (
+              <input
+                type="tel"
+                value={backupPhone}
+                onChange={(e) => setBackupPhone(e.target.value)}
+                placeholder="טלפון גיבוי נוסף (אופציונלי)"
+                dir="ltr"
+                style={{
+                  padding: '0.68rem 0.9rem',
+                  borderRadius: '12px',
+                  border: '1px solid #e2e8f0',
+                  fontSize: '0.88rem',
+                  textAlign: 'right',
+                }}
+              />
+            )}
             <input
               type="text"
               value={notes}

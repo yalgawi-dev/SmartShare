@@ -6,6 +6,7 @@ import {
   normalizeSlug,
   timeToMinutes,
   formatHebrewDate,
+  validateIsraeliPhone,
 } from '@/utils/bookingSlots';
 import type { BookingAppointment, BookingBusinessProfile } from '@/types/booking';
 
@@ -39,6 +40,13 @@ export async function POST(request: Request) {
 
     if (!slug || !date || !startTime || (!isBlock && (!clientName || !clientPhone))) {
       return NextResponse.json({ error: 'נא למלא את כל שדות החובה (שירות, תאריך, שעה, שם וטלפון)' }, { status: 400 });
+    }
+
+    if (!isBlock) {
+      const phoneCheck = validateIsraeliPhone(clientPhone);
+      if (!phoneCheck.valid) {
+        return NextResponse.json({ error: phoneCheck.error || 'מספר טלפון אינו תקין' }, { status: 400 });
+      }
     }
 
     const profileSnap = await adminDb.collection('booking_profiles').doc(slug).get();

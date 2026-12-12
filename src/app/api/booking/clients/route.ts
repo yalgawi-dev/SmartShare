@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
-import { normalizePhone } from '@/utils/bookingSlots';
+import { normalizePhone, validateIsraeliPhone } from '@/utils/bookingSlots';
 import type { CrmClient } from '@/types/booking';
 
 /**
@@ -44,6 +44,10 @@ export async function POST(request: Request) {
 
     if (!spaceId || !name || !phone) {
       return NextResponse.json({ error: 'נא להזין שם וטלפון ללקוח' }, { status: 400 });
+    }
+    const phoneCheck = validateIsraeliPhone(phone);
+    if (!phoneCheck.valid) {
+      return NextResponse.json({ error: phoneCheck.error || 'מספר טלפון אינו תקין' }, { status: 400 });
     }
 
     const now = Date.now();

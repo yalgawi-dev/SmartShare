@@ -82,6 +82,46 @@ export function normalizePhone(raw: string): string {
   return String(raw || '').replace(/[^\d]/g, '');
 }
 
+/**
+ * Strict Israeli phone validator (Single Source of Truth — client & server).
+ * Accepts 05X-XXXXXXX (10 digits), +972-5X..., 0[23489]-XXXXXXX (9 digits), 07X-XXXXXXX (10 digits).
+ * Rejects junk like "123", "0000000000", "abc".
+ */
+export function validateIsraeliPhone(raw: string): { valid: boolean; normalized: string; error?: string } {
+  let digits = normalizePhone(raw);
+  if (digits.startsWith('972') && digits.length >= 11 && digits.length <= 12) {
+    digits = `0${digits.slice(3)}`;
+  }
+  if (!digits) {
+    return { valid: false, normalized: '', error: 'נא להזין מספר טלפון תקין.' };
+  }
+  // Reject repeated single-digit junk (e.g. 0500000000, 0555555555)
+  if (/^05(\d)\1{7}$/.test(digits) || /^(\d)\1+$/.test(digits)) {
+    return { valid: false, normalized: digits, error: 'מספר הטלפון שהוזן אינו תקין — נא להזין מספר אמיתי.' };
+  }
+  const isMobile = /^05\d{8}$/.test(digits);
+  const isLandline = /^0[23489]\d{7}$/.test(digits);
+  const isVoip = /^07\d{8}$/.test(digits);
+  if (!isMobile && !isLandline && !isVoip) {
+    return {
+      valid: false,
+      normalized: digits,
+      error: 'נא להזין מספר טלפון ישראלי תקין (למשל 050-1234567 — 10 ספרות).',
+    };
+  }
+  return { valid: true, normalized: digits };
+}
+
+export function formatDurationHebrew(minutes: number): string {
+  const mins = Math.max(0, Math.round(minutes));
+  if (mins < 60) return `${mins} דק׳`;
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  if (rem === 0) return h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : `${h} שע׳`;
+  if (rem === 30) return h === 1 ? 'שעה וחצי' : `${h}.5 שע׳`;
+  return `${h} שע׳ ו-${rem} דק׳`;
+}
+
 export function buildWazeUrl(address: string): string {
   const clean = String(address || '').trim();
   if (!clean) return '';
@@ -351,6 +391,243 @@ export function generateDaySlotGrid(params: {
   return tiles.sort((a, b) => a.time.localeCompare(b.time));
 }
 
+export interface TimelineSegment {
+  id: string;
+  kind: 'appointment' | 'blocked' | 'break' | 'free';
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  label?: string;
+  appointmentId?: string;
+}
+
+/**
+ * Builds an exact, distortion-free chronological Day Timeline for ANY mix of service durations (15/30/45/60/90/120 min).
+ */
+export function buildDayTimeline(params: {
+  dateIso: string;
+  workingHours: WeeklyWorkingHours;
+  holidayMode?: HolidayMode;
+  holidayRules?: Record<string, HolidayOverrideRule>;
+  holidayEveHours?: DayTimeRange;
+  specialDates?: BookingSpecialDate[];
+  appointments: Array<{
+    id: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    status: string;
+    clientName?: string;
+    serviceName?: string;
+  }>;
+}): { enabled: boolean; reason?: string; segments: TimelineSegment[] } {
+  const { dateIso, workingHours, holidayMode, holidayRules, holidayEveHours, specialDates, appointments } = params;
+  const resolved = resolveDaySchedule({
+    dateIso,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+  });
+
+  const dayAppts = (appointments || []).filter((a) => a.date === dateIso && a.status !== 'cancelled');
+  if (!resolved.enabled && dayAppts.length === 0) {
+    return { enabled: false, reason: resolved.reason, segments: [] };
+  }
+
+  // Collect all busy blocks (appointments + manual blocks + recurring breaks)
+  const busy: Array<{
+    id: string;
+    kind: 'appointment' | 'blocked' | 'break';
+    start: number;
+    end: number;
+    label?: string;
+    appointmentId?: string;
+  }> = [];
+
+  for (const a of dayAppts) {
+    const s = timeToMinutes(a.startTime);
+    const e = Math.max(s + 15, timeToMinutes(a.endTime));
+    busy.push({
+      id: a.id,
+      kind: a.status === 'blocked' ? 'blocked' : 'appointment',
+      start: s,
+      end: e,
+      label: a.status === 'blocked' ? a.serviceName || 'זמן חסום' : a.clientName || 'פגישה',
+      appointmentId: a.id,
+    });
+  }
+
+  resolved.breaks.forEach((br, idx) => {
+    const s = timeToMinutes(br.start);
+    const e = timeToMinutes(br.end);
+    if (e > s) {
+      // Only add recurring break if not already covered by an explicit appointment/block
+      const overlapped = busy.some((b) => s < b.end && e > b.start);
+      if (!overlapped) {
+        busy.push({ id: `break_${idx}_${br.start}`, kind: 'break', start: s, end: e, label: '☕ הפסקה' });
+      }
+    }
+  });
+
+  busy.sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const shifts = resolved.shifts.length > 0 ? resolved.shifts : [];
+  const segments: TimelineSegment[] = [];
+
+  if (shifts.length === 0) {
+    // Closed day that still has manually placed appointments
+    busy.forEach((b) => {
+      segments.push({
+        id: b.id,
+        kind: b.kind,
+        startTime: minutesToTime(b.start),
+        endTime: minutesToTime(b.end),
+        durationMinutes: b.end - b.start,
+        label: b.label,
+        appointmentId: b.appointmentId,
+      });
+    });
+    return { enabled: true, reason: resolved.reason, segments };
+  }
+
+  for (const shift of shifts) {
+    let cursor = timeToMinutes(shift.start);
+    const shiftEnd = timeToMinutes(shift.end);
+    const shiftBusy = busy.filter((b) => b.end > cursor && b.start < shiftEnd);
+
+    for (const b of shiftBusy) {
+      if (b.start > cursor) {
+        segments.push({
+          id: `free_${cursor}_${b.start}`,
+          kind: 'free',
+          startTime: minutesToTime(cursor),
+          endTime: minutesToTime(b.start),
+          durationMinutes: b.start - cursor,
+        });
+      }
+      segments.push({
+        id: b.id,
+        kind: b.kind,
+        startTime: minutesToTime(b.start),
+        endTime: minutesToTime(b.end),
+        durationMinutes: b.end - b.start,
+        label: b.label,
+        appointmentId: b.appointmentId,
+      });
+      cursor = Math.max(cursor, b.end);
+    }
+
+    if (cursor < shiftEnd) {
+      segments.push({
+        id: `free_${cursor}_${shiftEnd}`,
+        kind: 'free',
+        startTime: minutesToTime(cursor),
+        endTime: minutesToTime(shiftEnd),
+        durationMinutes: shiftEnd - cursor,
+      });
+    }
+  }
+
+  return { enabled: true, reason: resolved.reason, segments };
+}
+
+/**
+ * Customer-facing smart slot generator:
+ * Scans real free gaps between occupied slots/breaks and returns BOTH:
+ * - Exact valid start times for the chosen service duration (in clean 15/30-min starts inside each gap)
+ * - Exact real occupied/break blocks (so "09:00–10:30 תפוס" shows as ONE true block with zero fake occupied slots!)
+ */
+export function buildCustomerDaySchedule(params: {
+  dateIso: string;
+  workingHours: WeeklyWorkingHours;
+  holidayMode?: HolidayMode;
+  holidayRules?: Record<string, HolidayOverrideRule>;
+  holidayEveHours?: DayTimeRange;
+  specialDates?: BookingSpecialDate[];
+  durationMinutes: number;
+  bufferMinutes: number;
+  occupiedSlots: OccupiedSlot[];
+  nowDate?: Date;
+}): {
+  availableStarts: Array<{ startTime: string; endTime: string }>;
+  occupiedBlocks: Array<{ startTime: string; endTime: string }>;
+} {
+  const {
+    dateIso,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+    durationMinutes,
+    bufferMinutes,
+    occupiedSlots,
+  } = params;
+
+  const resolved = resolveDaySchedule({
+    dateIso,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+  });
+  if (!resolved.enabled || resolved.shifts.length === 0) {
+    return { availableStarts: [], occupiedBlocks: [] };
+  }
+
+  const dur = Math.max(15, Number(durationMinutes) || 30);
+  const buf = Math.max(0, Number(bufferMinutes) || 0);
+  const step = dur % 30 === 0 ? 30 : 15;
+
+  const now = params.nowDate || new Date();
+  const isToday = toLocalIsoDate(now) === dateIso;
+  const minAllowedToday = isToday ? now.getHours() * 60 + now.getMinutes() + 15 : -1;
+
+  const dayOccupied = (occupiedSlots || [])
+    .filter((o) => o.date === dateIso)
+    .map((o) => ({
+      start: timeToMinutes(o.startTime),
+      end: timeToMinutes(o.endTime),
+      startTime: o.startTime,
+      endTime: o.endTime,
+    }))
+    .sort((a, b) => a.start - b.start);
+
+  const busyWithBuffer = [
+    ...dayOccupied.map((o) => ({ start: o.start, end: o.end + buf })),
+    ...resolved.breaks.map((br) => ({ start: timeToMinutes(br.start), end: timeToMinutes(br.end) })),
+  ];
+
+  const availableStarts: Array<{ startTime: string; endTime: string }> = [];
+  const seen = new Set<string>();
+
+  for (const shift of resolved.shifts) {
+    const sStart = timeToMinutes(shift.start);
+    const sEnd = timeToMinutes(shift.end);
+    for (let t = sStart; t + dur <= sEnd; t += step) {
+      if (isToday && t < minAllowedToday) continue;
+      const candEnd = t + dur;
+      const overlaps = busyWithBuffer.some((b) => t < b.end && candEnd > b.start);
+      if (!overlaps) {
+        const st = minutesToTime(t);
+        if (!seen.has(st)) {
+          seen.add(st);
+          availableStarts.push({ startTime: st, endTime: minutesToTime(candEnd) });
+        }
+      }
+    }
+  }
+
+  const occupiedBlocks = dayOccupied
+    .filter((o) => !isToday || o.end > minAllowedToday)
+    .map((o) => ({ startTime: o.startTime, endTime: o.endTime }));
+
+  return { availableStarts, occupiedBlocks };
+}
+
 /**
  * Pure slot generator (DRY Single Source of Truth used by both client UI & server double-booking check).
  */
@@ -366,7 +643,5 @@ export function generateAvailableSlots(params: {
   occupiedSlots: OccupiedSlot[];
   nowDate?: Date;
 }): string[] {
-  return generateDaySlotGrid(params)
-    .filter((tile) => tile.status === 'available')
-    .map((tile) => tile.time);
+  return buildCustomerDaySchedule(params).availableStarts.map((s) => s.startTime);
 }
