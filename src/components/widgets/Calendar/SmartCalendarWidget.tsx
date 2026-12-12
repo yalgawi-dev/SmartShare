@@ -129,6 +129,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       list.push(space);
     }
     raw.forEach((sp) => {
+      // Strict Decoupling (Rule 16): Booking Studio spaces have their own dedicated Booking Engine
+      // and must NEVER leak into the personal SmartCalendar as an empty/co-parenting layer!
+      const isBookingSpace =
+        (sp as any)?.templateId === 'booking_studio' ||
+        (Array.isArray(sp?.features) && sp.features.includes('booking'));
+      if (isBookingSpace) return;
       if (sp?.id && !seen.has(sp.id)) {
         seen.add(sp.id);
         list.push(sp);

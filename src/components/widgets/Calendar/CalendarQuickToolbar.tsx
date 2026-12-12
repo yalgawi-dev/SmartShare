@@ -208,7 +208,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                   <span style={{ fontWeight: 900, fontSize: '0.72rem' }}>✓</span>
                 )}
                 <span>{layer.icon}</span>
-                <span>{layer.isPersonal ? 'אישי' : layer.title}</span>
+                <span>{layer.id === 'personal' ? 'אישי' : layer.id === 'synced_bookings' ? 'תורים' : layer.title}</span>
                 {isDefault && <span style={{ fontSize: '0.68rem' }}>⭐</span>}
               </button>
             );
