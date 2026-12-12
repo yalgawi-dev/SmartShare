@@ -1,21 +1,24 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import type {
-  AppointmentPaymentMethod,
-  AppointmentPaymentStatus,
-  AppointmentStatus,
-  BookingAppointment,
-  BookingBusinessProfile,
-  CrmClient,
+import {
+  resolveClientServicePrice,
+  type AppointmentPaymentMethod,
+  type AppointmentPaymentStatus,
+  type AppointmentStatus,
+  type BookingAppointment,
+  type BookingBusinessProfile,
+  type CrmClient,
 } from '@/types/booking';
 import {
   buildDayTimeline,
   buildWhatsAppUrl,
+  checkDeadGapWarning,
   formatHebrewDate,
   generateAvailableSlots,
   getNextDays,
   minutesToTime,
+  normalizePhone,
   resolveDaySchedule,
   TIME_PICKER_OPTIONS,
   timeToMinutes,
@@ -24,6 +27,7 @@ import {
 } from '@/utils/bookingSlots';
 import BookingMonthGrid from './BookingMonthGrid';
 import BookingDayTimeline from './BookingDayTimeline';
+import BookingWeekView from './BookingWeekView';
 
 interface BookingCalendarViewProps {
   profile: BookingBusinessProfile;
@@ -54,8 +58,7 @@ export default function BookingCalendarView({
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
   const days = useMemo(() => getNextDays(14), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayIso);
-  const [viewMode, setViewMode] = useState<'tiles' | 'month' | 'list' | 'upcoming'>('tiles');
-  const showAllUpcoming = viewMode === 'upcoming';
+  const [viewMode, setViewMode] = useState<'day' | 'week' | 'month'>('day');
   const [activeTileAppt, setActiveTileAppt] = useState<BookingAppointment | null>(null);
   const [isEditingAppt, setIsEditingAppt] = useState(false);
   const [editDate, setEditDate] = useState('');
@@ -91,13 +94,6 @@ export default function BookingCalendarView({
   const [bSaving, setBSaving] = useState(false);
   const [bError, setBError] = useState<string | null>(null);
 
-  const visibleAppointments = useMemo(() => {
-    if (showAllUpcoming) {
-      return appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'blocked');
-    }
-    return appointments.filter((a) => a.date === selectedDate && a.status !== 'cancelled');
-  }, [appointments, selectedDate, showAllUpcoming, todayIso]);
-
   const countByDate = useMemo(() => {
     const map: Record<string, number> = {};
     appointments.forEach((a) => {
@@ -108,11 +104,30 @@ export default function BookingCalendarView({
     return map;
   }, [appointments]);
 
+  const minServiceDuration = useMemo(() => {
+    const active = (profile.services || []).filter((s) => s.active !== false);
+    if (active.length === 0) return 30;
+    return Math.min(...active.map((s) => Math.max(15, Number(s.durationMinutes) || 30)));
+  }, [profile.services]);
+
   const manualService = useMemo(
     () => profile.services.find((s) => s.id === mServiceId) || profile.services[0],
     [profile.services, mServiceId]
   );
 
+  // Resolve personal client price if the selected/typed phone matches a CRM client
+  const matchedManualClient = useMemo(() => {
+    const norm = normalizePhone(mPhone);
+    if (!norm || norm.length < 9) return undefined;
+    return clients.find((c) => normalizePhone(c.phone) === norm);
+  }, [clients, mPhone]);
+
+  const manualResolvedPrice = useMemo(() => {
+    if (!manualService) return { price: 0, isCustom: false };
+    return resolveClientServicePrice(manualService, matchedManualClient?.customPrices);
+  }, [manualService, matchedManualClient]);
+
+  // Owner always sees ALL non-overlapping flexible slots (owner can override), with a smart dead-gap warning!
   const manualSlots = useMemo(() => {
     if (!manualService) return [];
     const occupied = appointments
@@ -128,8 +143,30 @@ export default function BookingCalendarView({
       durationMinutes: manualService.durationMinutes,
       bufferMinutes: profile.bufferMinutes || 0,
       occupiedSlots: occupied,
+      gapPolicy: 'flexible',
+      minServiceDuration,
     });
-  }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes]);
+  }, [manualService, appointments, selectedDate, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates, profile.bufferMinutes, minServiceDuration]);
+
+  const manualDeadGapWarning = useMemo(() => {
+    if (!showManual || !manualService || !mTime) return { createsDeadGap: false, deadGapMinutes: 0 };
+    const occupied = appointments
+      .filter((a) => a.status !== 'cancelled')
+      .map((a) => ({ date: a.date, startTime: a.startTime, endTime: a.endTime }));
+    return checkDeadGapWarning({
+      dateIso: selectedDate,
+      startTime: mTime,
+      durationMinutes: manualService.durationMinutes,
+      minServiceDuration,
+      bufferMinutes: profile.bufferMinutes || 0,
+      workingHours: profile.workingHours,
+      holidayMode: profile.holidayMode,
+      holidayRules: profile.holidayRules,
+      holidayEveHours: profile.holidayEveHours,
+      specialDates: profile.specialDates,
+      occupiedSlots: occupied,
+    });
+  }, [showManual, manualService, mTime, appointments, selectedDate, minServiceDuration, profile.bufferMinutes, profile.workingHours, profile.holidayMode, profile.holidayRules, profile.holidayEveHours, profile.specialDates]);
 
   const dayTimeline = useMemo(
     () =>
@@ -140,6 +177,7 @@ export default function BookingCalendarView({
         holidayRules: profile.holidayRules,
         holidayEveHours: profile.holidayEveHours,
         specialDates: profile.specialDates,
+        minServiceDuration,
         appointments,
       }),
     [
@@ -149,6 +187,7 @@ export default function BookingCalendarView({
       profile.holidayRules,
       profile.holidayEveHours,
       profile.specialDates,
+      minServiceDuration,
       appointments,
     ]
   );
@@ -509,7 +548,7 @@ export default function BookingCalendarView({
         </div>
       )}
 
-      {/* View Switcher (Tiles / Month / List / Upcoming) + Quick Actions */}
+      {/* Clean Apple 3-Mode Calendar Switcher (יומי / שבועי / חודשי) + Quick Actions */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
         <div
           style={{
@@ -520,23 +559,22 @@ export default function BookingCalendarView({
           }}
         >
           {[
-            { id: 'tiles' as const, label: 'ציר יומי' },
+            { id: 'day' as const, label: 'יומי' },
+            { id: 'week' as const, label: 'שבועי' },
             { id: 'month' as const, label: 'חודשי' },
-            { id: 'list' as const, label: 'רשימה' },
-            { id: 'upcoming' as const, label: `קרובים (${appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'blocked').length})` },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setViewMode(tab.id)}
               style={{
-                padding: '0.38rem 0.58rem',
+                padding: '0.38rem 0.72rem',
                 borderRadius: '9px',
                 border: 'none',
                 background: viewMode === tab.id ? '#ffffff' : 'transparent',
                 color: '#0f172a',
                 fontWeight: 700,
-                fontSize: '0.76rem',
+                fontSize: '0.78rem',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
               }}
@@ -794,8 +832,8 @@ export default function BookingCalendarView({
         </div>
       )}
 
-      {/* Horizontal Day Selector (hidden in `חודשי` and `קרובים` modes so Month Grid fits cleanly above bottom bar!) */}
-      {!showAllUpcoming && viewMode !== 'month' && (
+      {/* Horizontal Day Selector (shown in `יומי` mode only!) */}
+      {viewMode === 'day' && (
         <div style={{ display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
           {days.map((d) => {
             const isSelected = selectedDate === d.iso;
@@ -922,6 +960,39 @@ export default function BookingCalendarView({
               ))}
             </select>
 
+            {manualDeadGapWarning.createsDeadGap && manualDeadGapWarning.message && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  color: '#92400e',
+                  borderRadius: '11px',
+                  padding: '0.5rem 0.7rem',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  lineHeight: 1.4,
+                }}
+              >
+                ⚠️ {manualDeadGapWarning.message}
+              </div>
+            )}
+
+            {manualResolvedPrice.isCustom && (
+              <div
+                style={{
+                  background: '#faf5ff',
+                  border: '1px solid #e9d5ff',
+                  color: '#7e22ce',
+                  borderRadius: '11px',
+                  padding: '0.45rem 0.7rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                }}
+              >
+                💎 מחיר אישי ללקוח זה: ₪{manualResolvedPrice.price} (גובר על ברירת המחדל ₪{manualService?.price || 0})
+              </div>
+            )}
+
             {/* 1-Tap Quick Pick from existing CRM Clients */}
             {clients.length > 0 && (
               <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.15rem' }}>
@@ -1026,7 +1097,7 @@ export default function BookingCalendarView({
           appointments={appointments}
           onSelectDate={(iso) => {
             setSelectedDate(iso);
-            setViewMode('tiles');
+            setViewMode('day');
           }}
         />
       )}
@@ -1426,14 +1497,14 @@ export default function BookingCalendarView({
               onClick={() => setActiveTileAppt(null)}
               style={{ width: '100%', padding: '0.68rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontWeight: 700, cursor: 'pointer' }}
             >
-              חזרה ללוח הקוביות
+              סגור
             </button>
           </div>
         </div>
       )}
 
-      {/* Apple Proportional Day Timeline (`ציר יומי` — zero distortion for mixed 45/60/90-min services!) */}
-      {viewMode === 'tiles' && !loading && (
+      {/* Apple Proportional Day Timeline (`יומי` — zero distortion for mixed 45/60/90-min services!) */}
+      {viewMode === 'day' && !loading && (
         <BookingDayTimeline
           dateIso={selectedDate}
           enabled={dayTimeline.enabled}
@@ -1449,278 +1520,23 @@ export default function BookingCalendarView({
         />
       )}
 
-      {/* Appointments List — ONLY rendered in `רשימה` or `קרובים` modes (NEVER duplicated below Tiles/Month!) */}
-      {(viewMode === 'list' || viewMode === 'upcoming') && (loading ? (
-        <div style={{ textAlign: 'center', padding: '2rem', color: '#64748b' }}>טוען תורים...</div>
-      ) : visibleAppointments.length === 0 ? (
-        <div
-          style={{
-            background: '#ffffff',
-            borderRadius: '18px',
-            padding: '2rem 1.2rem',
-            textAlign: 'center',
-            border: '1px dashed #cbd5e1',
-            color: '#64748b',
+      {/* Apple 7-Day Weekly Agenda (`שבועי`) */}
+      {viewMode === 'week' && !loading && (
+        <BookingWeekView
+          profile={profile}
+          appointments={appointments}
+          selectedDate={selectedDate}
+          onSelectDay={(iso) => {
+            setSelectedDate(iso);
+            setViewMode('day');
           }}
-        >
-          <div style={{ fontSize: '2rem', marginBottom: '0.35rem' }}>📅</div>
-          <div style={{ fontWeight: 700, color: '#334155' }}>
-            {showAllUpcoming ? 'אין תורים קרובים כרגע' : `אין תורים ל-${formatHebrewDate(selectedDate)}`}
-          </div>
-          <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
-            שתף את קישור העסק מראש המסך או הוסף תור ידני.
-          </div>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-          {visibleAppointments.map((appt) => {
-            if (appt.status === 'blocked') {
-              return (
-                <div
-                  key={appt.id}
-                  style={{
-                    background: '#fffbeb',
-                    borderRadius: '15px',
-                    padding: '0.78rem 0.95rem',
-                    border: '1px solid #fcd34d',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#92400e' }}>
-                      🚫 {appt.startTime}–{appt.endTime} • {appt.serviceName || 'זמן חסום'}
-                    </div>
-                    {showAllUpcoming && (
-                      <div style={{ fontSize: '0.76rem', color: '#b45309' }}>{formatHebrewDate(appt.date)}</div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busyId === appt.id}
-                    onClick={() => handleStatusClick(appt.id, 'cancelled')}
-                    style={{
-                      padding: '0.38rem 0.7rem',
-                      borderRadius: '9px',
-                      border: '1px solid #fcd34d',
-                      background: '#ffffff',
-                      color: '#92400e',
-                      fontWeight: 700,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    שחרר זמן
-                  </button>
-                </div>
-              );
-            }
-            const isPending = appt.status === 'pending';
-            const isCompleted = appt.status === 'completed';
-            const waUrl = buildWhatsAppUrl(
-              appt.clientPhone,
-              `היי ${appt.clientName}, תזכורת לתור שלך ב-${profile.businessName} (${formatHebrewDate(appt.date)} בשעה ${appt.startTime}).`
-            );
-            return (
-              <div
-                key={appt.id}
-                style={{
-                  background: '#ffffff',
-                  borderRadius: '16px',
-                  padding: '0.9rem 1rem',
-                  border: isPending ? '1.5px solid #f59e0b' : '1px solid #e2e8f0',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.55rem',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      <span
-                        style={{
-                          fontWeight: 800,
-                          fontSize: '1rem',
-                          color: '#2563eb',
-                          background: '#eff6ff',
-                          padding: '0.18rem 0.55rem',
-                          borderRadius: '8px',
-                        }}
-                      >
-                        {appt.startTime}
-                      </span>
-                      <span style={{ fontWeight: 800, fontSize: '0.96rem', color: '#0f172a' }}>{appt.clientName}</span>
-                      {isPending && (
-                        <span
-                          style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            background: '#fef3c7',
-                            color: '#b45309',
-                            padding: '0.15rem 0.45rem',
-                            borderRadius: '999px',
-                          }}
-                        >
-                          ממתין לאישור
-                        </span>
-                      )}
-                      {isCompleted && (
-                        <span
-                          style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            background: '#dcfce7',
-                            color: '#15803d',
-                            padding: '0.15rem 0.45rem',
-                            borderRadius: '999px',
-                          }}
-                        >
-                          בוצע ✓
-                        </span>
-                      )}
-                      {appt.paymentStatus === 'paid' && (
-                        <span
-                          style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            background: '#dcfce7',
-                            color: '#15803d',
-                            padding: '0.15rem 0.45rem',
-                            borderRadius: '999px',
-                          }}
-                        >
-                          💳 שולם ₪{appt.paidAmount ?? appt.price}
-                        </span>
-                      )}
-                      {appt.paymentStatus === 'partial' && (
-                        <span
-                          style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            background: '#fef3c7',
-                            color: '#b45309',
-                            padding: '0.15rem 0.45rem',
-                            borderRadius: '999px',
-                          }}
-                        >
-                          💳 חלקי ₪{appt.paidAmount || 0}
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '0.25rem' }}>
-                      {showAllUpcoming ? `${formatHebrewDate(appt.date)} • ` : ''}
-                      {appt.serviceName} ({appt.durationMinutes} דק׳)
-                      {appt.price > 0 ? ` • ₪${appt.price}` : ''}
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: 700, marginTop: '0.18rem' }}>
-                      {getSourceLabel(appt.source)}
-                    </div>
-                    {appt.notes && (
-                      <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '0.25rem' }}>📝 {appt.notes}</div>
-                    )}
-                  </div>
-                </div>
+          onTapAppointment={(appt) => openApptSheet(appt, false)}
+        />
+      )}
 
-                {/* 1-Tap Actions */}
-                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => openApptSheet(appt, false)}
-                    style={{
-                      padding: '0.4rem 0.72rem',
-                      borderRadius: '10px',
-                      border: '1px solid #bfdbfe',
-                      background: '#eff6ff',
-                      color: '#1d4ed8',
-                      fontWeight: 700,
-                      fontSize: '0.78rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ✏️ עריכה ותשלום
-                  </button>
-                  {isPending && (
-                    <button
-                      type="button"
-                      disabled={busyId === appt.id}
-                      onClick={() => handleStatusClick(appt.id, 'confirmed')}
-                      style={{
-                        padding: '0.4rem 0.75rem',
-                        borderRadius: '10px',
-                        border: 'none',
-                        background: '#16a34a',
-                        color: '#ffffff',
-                        fontWeight: 700,
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ✅ אשר תור
-                    </button>
-                  )}
-                  {!isCompleted && !isPending && (
-                    <button
-                      type="button"
-                      disabled={busyId === appt.id}
-                      onClick={() => handleStatusClick(appt.id, 'completed')}
-                      style={{
-                        padding: '0.4rem 0.75rem',
-                        borderRadius: '10px',
-                        border: '1px solid #bbf7d0',
-                        background: '#f0fdf4',
-                        color: '#15803d',
-                        fontWeight: 700,
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ✓ סמן כבוצע
-                    </button>
-                  )}
-                  {waUrl && (
-                    <a
-                      href={waUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        padding: '0.4rem 0.75rem',
-                        borderRadius: '10px',
-                        background: '#dcfce7',
-                        color: '#15803d',
-                        fontWeight: 700,
-                        fontSize: '0.78rem',
-                        textDecoration: 'none',
-                      }}
-                    >
-                      💬 וואטסאפ
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    disabled={busyId === appt.id}
-                    onClick={() => handleStatusClick(appt.id, 'cancelled')}
-                    style={{
-                      padding: '0.4rem 0.7rem',
-                      borderRadius: '10px',
-                      border: '1px solid #fecaca',
-                      background: '#fef2f2',
-                      color: '#dc2626',
-                      fontWeight: 700,
-                      fontSize: '0.78rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    בטל
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ))}
+      {loading && (
+        <div style={{ textAlign: 'center', padding: '2rem', color: '#64748b' }}>טוען יומן תורים...</div>
+      )}
     </div>
   );
 }

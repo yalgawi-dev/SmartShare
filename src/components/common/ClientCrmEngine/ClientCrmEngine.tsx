@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import type { CrmClient } from '@/types/booking';
+import type { BookingService, CrmClient } from '@/types/booking';
 import { buildWhatsAppUrl, formatHebrewDate } from '@/utils/bookingSlots';
 
 interface ClientCrmEngineProps {
   spaceId: string;
   ownerId: string;
   clients: CrmClient[];
+  services?: BookingService[];
   loading?: boolean;
   publicBookingUrl?: string;
   businessName?: string;
@@ -18,11 +19,13 @@ interface ClientCrmEngineProps {
  * Standalone Decoupled Client CRM Engine (Rule 2, 16, 19, 22).
  * - Android: 1-Tap native multi-select import directly from Phone Contacts (`navigator.contacts.select`)!
  * - iOS / Desktop: Clean guided 1-Tap WhatsApp invite + collapsible manual add (zero `window.alert`!).
+ * - Supports private per-client custom pricing (`customPrices`) that overrides default service prices!
  */
 export default function ClientCrmEngine({
   spaceId,
   ownerId,
   clients,
+  services = [],
   loading,
   publicBookingUrl,
   businessName,
@@ -41,6 +44,7 @@ export default function ClientCrmEngine({
   const [error, setError] = useState<string | null>(null);
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [editNotesValue, setEditNotesValue] = useState('');
+  const [editCustomPrices, setEditCustomPrices] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const supported =
@@ -147,16 +151,32 @@ export default function ClientCrmEngine({
     }
   };
 
-  const handleSaveNotes = async (clientId: string) => {
+  const handleSaveClientDetails = async (clientId: string) => {
     setSaving(true);
     try {
+      const customPricesPayload: Record<string, number> = {};
+      for (const [srvId, rawVal] of Object.entries(editCustomPrices)) {
+        const trimmed = String(rawVal || '').trim();
+        if (!trimmed) continue;
+        const n = Number(trimmed);
+        if (Number.isFinite(n) && n >= 0) {
+          customPricesPayload[srvId] = Math.round(n);
+        }
+      }
       const res = await fetch('/api/booking/clients', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: clientId, spaceId, notes: editNotesValue }),
+        body: JSON.stringify({
+          id: clientId,
+          spaceId,
+          notes: editNotesValue,
+          ...(services.length > 0 ? { customPrices: customPricesPayload } : {}),
+        }),
       });
       if (res.ok) {
         setEditingClientId(null);
+        setStatusMessage('✅ פרטי הלקוח והמחירון האישי נשמרו');
+        setTimeout(() => setStatusMessage(null), 2400);
         onRefresh();
       }
     } finally {
@@ -417,7 +437,24 @@ export default function ClientCrmEngine({
                       {(client.name || '?').slice(0, 1)}
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.93rem', color: '#0f172a' }}>{client.name}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, fontSize: '0.93rem', color: '#0f172a' }}>{client.name}</span>
+                        {client.customPrices && Object.keys(client.customPrices).length > 0 && (
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              background: '#faf5ff',
+                              color: '#7e22ce',
+                              border: '1px solid #e9d5ff',
+                              padding: '1px 6px',
+                              borderRadius: '999px',
+                            }}
+                          >
+                            💎 מחיר אישי
+                          </span>
+                        )}
+                      </div>
                       <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
                         {client.phone} • {client.totalVisits || 0} ביקורים
                         {client.lastVisitDate ? ` • ${formatHebrewDate(client.lastVisitDate)}` : ''}
@@ -447,8 +484,19 @@ export default function ClientCrmEngine({
                     <button
                       type="button"
                       onClick={() => {
-                        setEditingClientId(isEditing ? null : client.id);
-                        setEditNotesValue(client.notes || '');
+                        if (isEditing) {
+                          setEditingClientId(null);
+                        } else {
+                          setEditingClientId(client.id);
+                          setEditNotesValue(client.notes || '');
+                          const cpMap: Record<string, string> = {};
+                          if (client.customPrices) {
+                            for (const [k, v] of Object.entries(client.customPrices)) {
+                              cpMap[k] = String(v);
+                            }
+                          }
+                          setEditCustomPrices(cpMap);
+                        }
                       }}
                       style={{
                         padding: '0.4rem 0.6rem',
@@ -461,7 +509,7 @@ export default function ClientCrmEngine({
                         cursor: 'pointer',
                       }}
                     >
-                      {isEditing ? 'סגור' : 'הערות'}
+                      {isEditing ? 'סגור' : services.length > 0 ? 'עריכה ומחיר' : 'הערות'}
                     </button>
                   </div>
                 </div>
@@ -481,7 +529,65 @@ export default function ClientCrmEngine({
                 )}
 
                 {isEditing && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.15rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', marginTop: '0.15rem' }}>
+                    {services.length > 0 && (
+                      <div
+                        style={{
+                          background: '#faf5ff',
+                          border: '1px solid #e9d5ff',
+                          borderRadius: '12px',
+                          padding: '0.65rem 0.75rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.4rem',
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, fontSize: '0.8rem', color: '#6b21a8' }}>
+                          💎 מחיר אישי סמוי ללקוח (גובר על ברירת המחדל):
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#7e22ce' }}>
+                          השאר ריק כדי להשתמש במחיר ברירת המחדל של השירות. אף לקוח אחר לא רואה מחיר זה.
+                        </div>
+                        {services
+                          .filter((s) => s.active !== false)
+                          .map((srv) => (
+                            <div
+                              key={srv.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.5rem',
+                              }}
+                            >
+                              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a' }}>
+                                {srv.name}{' '}
+                                <span style={{ color: '#64748b', fontWeight: 600 }}>(ברירת מחדל: ₪{srv.price})</span>
+                              </span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                value={editCustomPrices[srv.id] ?? ''}
+                                onChange={(e) =>
+                                  setEditCustomPrices((prev) => ({ ...prev, [srv.id]: e.target.value }))
+                                }
+                                placeholder={`₪${srv.price}`}
+                                style={{
+                                  width: '92px',
+                                  padding: '0.35rem 0.5rem',
+                                  borderRadius: '9px',
+                                  border: '1px solid #d8b4fe',
+                                  background: '#ffffff',
+                                  fontSize: '0.84rem',
+                                  fontWeight: 800,
+                                  textAlign: 'center',
+                                }}
+                              />
+                            </div>
+                          ))}
+                      </div>
+                    )}
                     <textarea
                       value={editNotesValue}
                       onChange={(e) => setEditNotesValue(e.target.value)}
@@ -497,10 +603,10 @@ export default function ClientCrmEngine({
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() => handleSaveNotes(client.id)}
+                      onClick={() => handleSaveClientDetails(client.id)}
                       style={{
                         alignSelf: 'flex-start',
-                        padding: '0.45rem 0.9rem',
+                        padding: '0.5rem 0.95rem',
                         borderRadius: '10px',
                         border: 'none',
                         background: '#0f172a',
@@ -510,7 +616,7 @@ export default function ClientCrmEngine({
                         cursor: 'pointer',
                       }}
                     >
-                      {saving ? 'שומר...' : 'שמור הערה'}
+                      {saving ? 'שומר...' : '💾 שמור פרטים ומחיר אישי'}
                     </button>
                   </div>
                 )}

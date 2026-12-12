@@ -97,6 +97,17 @@ export async function PATCH(request: Request) {
     const updates: Record<string, any> = { updatedAt: Date.now() };
     if (typeof body?.name === 'string' && body.name.trim()) updates.name = body.name.trim().slice(0, 80);
     if (typeof body?.notes === 'string') updates.notes = body.notes.trim().slice(0, 500);
+    if (body?.customPrices && typeof body.customPrices === 'object') {
+      const sanitized: Record<string, number> = {};
+      for (const [srvId, val] of Object.entries(body.customPrices)) {
+        if (val === '' || val === null || val === undefined) continue;
+        const n = Number(val);
+        if (Number.isFinite(n) && n >= 0) {
+          sanitized[String(srvId)] = Math.round(n);
+        }
+      }
+      updates.customPrices = sanitized;
+    }
 
     await ref.update(updates);
     return NextResponse.json({ ok: true, id, updates });

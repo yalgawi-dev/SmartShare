@@ -103,6 +103,9 @@ export interface WorkingDayHours {
 
 export type HolidayMode = 'close_major' | 'open_all';
 
+/** Smart gap-prevention policy for customer self-booking */
+export type BookingGapPolicy = 'smart_gap_free' | 'tight_cluster' | 'flexible';
+
 export interface HolidayOverrideRule {
   mode: 'closed' | 'custom' | 'regular';
   start?: string;
@@ -143,6 +146,10 @@ export interface BookingBusinessProfile {
   holidayEveHours?: DayTimeRange;
   specialDates?: BookingSpecialDate[];
   bufferMinutes: number;
+  /** Prevents dead unbookable gaps between appointments (default: 'smart_gap_free') */
+  gapPolicy?: BookingGapPolicy;
+  /** Whether default service prices are shown publicly on `/b/[slug]` (default: true) */
+  showPricesPublicly?: boolean;
   requireApproval: boolean;
   bookingAccess: 'public' | 'approved_only';
   cancellationHours: number;
@@ -193,10 +200,27 @@ export interface CrmClient {
   email?: string;
   notes?: string;
   tags?: string[];
+  /** Personal per-service price overrides (keyed by serviceId) — overrides service default price privately */
+  customPrices?: Record<string, number>;
   totalVisits: number;
   lastVisitDate?: string;
   createdAt: number;
   updatedAt: number;
+}
+
+/**
+ * Resolves the effective price for a client & service (Single Source of Truth):
+ * Personal client price ALWAYS overrides the service default price.
+ */
+export function resolveClientServicePrice(
+  service: Pick<BookingService, 'id' | 'price'>,
+  customPrices?: Record<string, number>
+): { price: number; isCustom: boolean } {
+  const custom = customPrices?.[service.id];
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom >= 0) {
+    return { price: custom, isCustom: true };
+  }
+  return { price: Number(service.price) || 0, isCustom: false };
 }
 
 export const DEFAULT_WEEKLY_HOURS: WeeklyWorkingHours = {
@@ -243,6 +267,8 @@ export function createDefaultBookingProfile(params: {
     holidayMode: 'close_major',
     specialDates: [],
     bufferMinutes: 0,
+    gapPolicy: 'smart_gap_free',
+    showPricesPublicly: true,
     requireApproval: false,
     bookingAccess: 'public',
     cancellationHours: 12,

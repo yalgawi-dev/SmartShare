@@ -287,10 +287,38 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
 
       {/* SECTION 2: Services */}
       {activeSection === 'services' && (
-        <SettingsServicesPanel
-          services={draft.services}
-          onChange={(next) => setDraft({ ...draft, services: next })}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <SettingsServicesPanel
+            services={draft.services}
+            onChange={(next) => setDraft({ ...draft, services: next })}
+          />
+          <div style={cardStyle}>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                cursor: 'pointer',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0f172a' }}>
+                  👁️ הצג מחירי ברירת מחדל בדף ההזמנה הציבורי
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.15rem', lineHeight: 1.4 }}>
+                  כבוי = המחיר מוסתר מאורחים (לקוח עם מחיר אישי שנקבע ב־👥 לקוחות עדיין יראה רק את המחיר האישי שלו).
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={draft.showPricesPublicly !== false}
+                onChange={(e) => setDraft({ ...draft, showPricesPublicly: e.target.checked })}
+                style={{ width: '20px', height: '20px', accentColor: '#2563eb', flexShrink: 0 }}
+              />
+            </label>
+          </div>
+        </div>
       )}
 
       {/* SECTION 3: Weekly Schedule & Breaks */}
@@ -298,8 +326,10 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
         <SettingsSchedulePanel
           workingHours={draft.workingHours}
           bufferMinutes={draft.bufferMinutes || 0}
+          gapPolicy={draft.gapPolicy || 'smart_gap_free'}
           onChangeHours={(next) => setDraft({ ...draft, workingHours: next })}
           onChangeBuffer={(mins) => setDraft({ ...draft, bufferMinutes: mins })}
+          onChangeGapPolicy={(policy) => setDraft({ ...draft, gapPolicy: policy })}
         />
       )}
 

@@ -99,6 +99,31 @@ export async function POST(request: Request) {
     const apptRef = adminDb.collection('booking_appointments').doc();
     const status = isBlock ? 'blocked' : source === 'manual' ? 'confirmed' : profile.requireApproval ? 'pending' : 'confirmed';
 
+    // Resolve effective price (Personal client price overrides service default price!)
+    const normalizedClientPhone = isBlock ? '' : validateIsraeliPhone(clientPhone).normalized || normalizePhone(clientPhone);
+    let effectivePrice = isBlock ? 0 : Number(selectedService?.price) || 0;
+    let existingClientSnap: FirebaseFirestore.DocumentSnapshot | null = null;
+    const clientDocId = !isBlock ? `${profile.spaceId}_${normalizedClientPhone || `name_${now}`}` : '';
+    const clientRef = !isBlock ? adminDb.collection('booking_clients').doc(clientDocId) : null;
+
+    if (!isBlock && clientRef) {
+      existingClientSnap = await clientRef.get();
+      if (existingClientSnap.exists && selectedService) {
+        const customPrices = existingClientSnap.data()?.customPrices as Record<string, number> | undefined;
+        const personalPrice = customPrices?.[selectedService.id];
+        if (typeof personalPrice === 'number' && Number.isFinite(personalPrice) && personalPrice >= 0) {
+          effectivePrice = Math.round(personalPrice);
+        }
+      }
+      // Allow explicit manual override by business owner if provided
+      if (source === 'manual' && body?.overridePrice !== undefined && body?.overridePrice !== null && body?.overridePrice !== '') {
+        const manualPrice = Number(body.overridePrice);
+        if (Number.isFinite(manualPrice) && manualPrice >= 0) {
+          effectivePrice = Math.round(manualPrice);
+        }
+      }
+    }
+
     const appointment: BookingAppointment = {
       id: apptRef.id,
       spaceId: profile.spaceId,
@@ -107,13 +132,13 @@ export async function POST(request: Request) {
       serviceId: isBlock ? 'block' : selectedService.id,
       serviceName: isBlock ? notes || 'זמן חסום / הפסקה' : selectedService.name,
       durationMinutes: Math.max(15, endMin - startMin),
-      price: isBlock ? 0 : selectedService.price,
+      price: effectivePrice,
       date,
       startTime,
       endTime,
       status,
       clientName: isBlock ? notes || 'זמן חסום' : clientName,
-      clientPhone: isBlock ? '' : clientPhone,
+      clientPhone: isBlock ? '' : normalizedClientPhone || clientPhone,
       ...(clientEmail ? { clientEmail } : {}),
       ...(notes ? { notes } : {}),
       source: isBlock ? 'manual' : source,
@@ -124,17 +149,13 @@ export async function POST(request: Request) {
     await apptRef.set(appointment);
 
     // 2. Upsert into standalone ClientCrmEngine collection (`booking_clients`) — skip for internal time blocks
-    if (!isBlock) {
-      const phoneKey = normalizePhone(clientPhone) || `name_${now}`;
-      const clientDocId = `${profile.spaceId}_${phoneKey}`;
-      const clientRef = adminDb.collection('booking_clients').doc(clientDocId);
-      const clientSnap = await clientRef.get();
-      if (clientSnap.exists) {
-        const prev = clientSnap.data() || {};
+    if (!isBlock && clientRef) {
+      if (existingClientSnap?.exists) {
+        const prev = existingClientSnap.data() || {};
         await clientRef.set(
           {
             name: clientName || prev.name,
-            phone: clientPhone,
+            phone: normalizedClientPhone || clientPhone,
             ...(clientEmail ? { email: clientEmail } : {}),
             totalVisits: (Number(prev.totalVisits) || 0) + 1,
             lastVisitDate: date,
@@ -148,7 +169,7 @@ export async function POST(request: Request) {
           spaceId: profile.spaceId,
           ownerId: profile.ownerId,
           name: clientName,
-          phone: clientPhone,
+          phone: normalizedClientPhone || clientPhone,
           ...(clientEmail ? { email: clientEmail } : {}),
           notes: '',
           tags: [],

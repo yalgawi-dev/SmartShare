@@ -70,6 +70,42 @@ export default function BookingDayTimeline({
             const minH = Math.max(54, Math.min(110, Math.round(seg.durationMinutes * 0.78)));
 
             if (seg.kind === 'free') {
+              if (seg.isDeadGap) {
+                return (
+                  <button
+                    key={seg.id}
+                    type="button"
+                    onClick={() => onTapFreeGap(seg.startTime)}
+                    style={{
+                      width: '100%',
+                      minHeight: '44px',
+                      padding: '0.45rem 0.75rem',
+                      borderRadius: '12px',
+                      border: '1px dashed #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#64748b',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      textAlign: 'right',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <span style={{ fontWeight: 700, fontSize: '0.78rem', direction: 'ltr' }}>
+                        {seg.startTime}–{seg.endTime}
+                      </span>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700 }}>
+                        ⏸ מרווח קצר ({formatDurationHebrew(seg.durationMinutes)})
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700 }}>
+                      קצר מהשירות הקצר ביותר
+                    </span>
+                  </button>
+                );
+              }
               return (
                 <button
                   key={seg.id}

@@ -1,4 +1,5 @@
 import type {
+  BookingGapPolicy,
   BookingSpecialDate,
   DayTimeRange,
   HolidayMode,
@@ -297,100 +298,6 @@ export function resolveDaySchedule(params: {
   return { enabled: true, shifts, breaks, holiday };
 }
 
-export interface DaySlotTile {
-  time: string;    // HH:mm (start)
-  endTime: string; // HH:mm (end)
-  status: 'available' | 'occupied' | 'break';
-}
-
-/**
- * Generates the FULL service-aligned tile grid for a date so clients & providers see EVERY slot cleanly:
- * - Step matches service duration (`dur`) so a 60-min lesson at 15:00–16:00 appears as ONE clear block
- *   (NEVER duplicated at 15:00 + 15:30 and NEVER falsely marking 14:30 as occupied!).
- * - Each tile includes `time` & `endTime` (e.g. 17:00–18:00) so full closing hours are crystal clear.
- */
-export function generateDaySlotGrid(params: {
-  dateIso: string;
-  workingHours: WeeklyWorkingHours;
-  holidayMode?: HolidayMode;
-  holidayRules?: Record<string, HolidayOverrideRule>;
-  holidayEveHours?: DayTimeRange;
-  specialDates?: BookingSpecialDate[];
-  durationMinutes: number;
-  bufferMinutes: number;
-  occupiedSlots: OccupiedSlot[];
-  nowDate?: Date;
-}): DaySlotTile[] {
-  const {
-    dateIso,
-    workingHours,
-    holidayMode,
-    holidayRules,
-    holidayEveHours,
-    specialDates,
-    durationMinutes,
-    bufferMinutes,
-    occupiedSlots,
-  } = params;
-
-  const resolved = resolveDaySchedule({
-    dateIso,
-    workingHours,
-    holidayMode,
-    holidayRules,
-    holidayEveHours,
-    specialDates,
-  });
-  if (!resolved.enabled || resolved.shifts.length === 0) return [];
-
-  const dur = Math.max(15, Number(durationMinutes) || 30);
-  const buf = Math.max(0, Number(bufferMinutes) || 0);
-  // Step matches service duration + buffer so every tile is a crisp, non-overlapping slot!
-  const step = dur + buf;
-
-  const now = params.nowDate || new Date();
-  const isToday = toLocalIsoDate(now) === dateIso;
-  const minAllowedToday = isToday ? now.getHours() * 60 + now.getMinutes() + 15 : -1;
-
-  const occupiedRanges = (occupiedSlots || [])
-    .filter((o) => o.date === dateIso)
-    .map((o) => ({
-      start: timeToMinutes(o.startTime),
-      end: timeToMinutes(o.endTime) + buf,
-    }));
-
-  const breakRanges = resolved.breaks.map((br) => ({
-    start: timeToMinutes(br.start),
-    end: timeToMinutes(br.end),
-  }));
-
-  const seen = new Set<string>();
-  const tiles: DaySlotTile[] = [];
-
-  for (const shift of resolved.shifts) {
-    const startMin = timeToMinutes(shift.start);
-    const endMin = timeToMinutes(shift.end);
-    for (let t = startMin; t + dur <= endMin; t += step) {
-      if (isToday && t < minAllowedToday) continue;
-      const timeStr = minutesToTime(t);
-      if (seen.has(timeStr)) continue;
-      seen.add(timeStr);
-
-      const candidateEnd = t + dur;
-      const endStr = minutesToTime(candidateEnd);
-      const isBreak = breakRanges.some((b) => t < b.end && candidateEnd > b.start);
-      if (isBreak) {
-        tiles.push({ time: timeStr, endTime: endStr, status: 'break' });
-        continue;
-      }
-      const isOccupied = occupiedRanges.some((o) => t < o.end && candidateEnd > o.start);
-      tiles.push({ time: timeStr, endTime: endStr, status: isOccupied ? 'occupied' : 'available' });
-    }
-  }
-
-  return tiles.sort((a, b) => a.time.localeCompare(b.time));
-}
-
 export interface TimelineSegment {
   id: string;
   kind: 'appointment' | 'blocked' | 'break' | 'free';
@@ -399,10 +306,13 @@ export interface TimelineSegment {
   durationMinutes: number;
   label?: string;
   appointmentId?: string;
+  /** True when a free gap is shorter than the shortest active service in the business */
+  isDeadGap?: boolean;
 }
 
 /**
  * Builds an exact, distortion-free chronological Day Timeline for ANY mix of service durations (15/30/45/60/90/120 min).
+ * Automatically flags unbookable dead gaps (`durationMinutes < minServiceDuration`) so the owner sees them clearly.
  */
 export function buildDayTimeline(params: {
   dateIso: string;
@@ -411,6 +321,7 @@ export function buildDayTimeline(params: {
   holidayRules?: Record<string, HolidayOverrideRule>;
   holidayEveHours?: DayTimeRange;
   specialDates?: BookingSpecialDate[];
+  minServiceDuration?: number;
   appointments: Array<{
     id: string;
     date: string;
@@ -421,7 +332,16 @@ export function buildDayTimeline(params: {
     serviceName?: string;
   }>;
 }): { enabled: boolean; reason?: string; segments: TimelineSegment[] } {
-  const { dateIso, workingHours, holidayMode, holidayRules, holidayEveHours, specialDates, appointments } = params;
+  const {
+    dateIso,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+    minServiceDuration = 0,
+    appointments,
+  } = params;
   const resolved = resolveDaySchedule({
     dateIso,
     workingHours,
@@ -499,12 +419,14 @@ export function buildDayTimeline(params: {
 
     for (const b of shiftBusy) {
       if (b.start > cursor) {
+        const gapDur = b.start - cursor;
         segments.push({
           id: `free_${cursor}_${b.start}`,
           kind: 'free',
           startTime: minutesToTime(cursor),
           endTime: minutesToTime(b.start),
-          durationMinutes: b.start - cursor,
+          durationMinutes: gapDur,
+          isDeadGap: minServiceDuration > 0 && gapDur < minServiceDuration,
         });
       }
       segments.push({
@@ -520,12 +442,14 @@ export function buildDayTimeline(params: {
     }
 
     if (cursor < shiftEnd) {
+      const gapDur = shiftEnd - cursor;
       segments.push({
         id: `free_${cursor}_${shiftEnd}`,
         kind: 'free',
         startTime: minutesToTime(cursor),
         endTime: minutesToTime(shiftEnd),
-        durationMinutes: shiftEnd - cursor,
+        durationMinutes: gapDur,
+        isDeadGap: minServiceDuration > 0 && gapDur < minServiceDuration,
       });
     }
   }
@@ -534,10 +458,13 @@ export function buildDayTimeline(params: {
 }
 
 /**
- * Customer-facing smart slot generator:
- * Scans real free gaps between occupied slots/breaks and returns BOTH:
- * - Exact valid start times for the chosen service duration (in clean 15/30-min starts inside each gap)
- * - Exact real occupied/break blocks (so "09:00–10:30 תפוס" shows as ONE true block with zero fake occupied slots!)
+ * Customer-facing Smart Gap-Free Slot Generator (Apple / Square / Fresha algorithm):
+ * Scans real free intervals `[gapStart, gapEnd]` inside working shifts and prevents dead unbookable gaps:
+ * - `'smart_gap_free'` (default): allows start `t` ONLY if leading gap is `0` or `>= minServiceDuration + buffer`
+ *   AND trailing gap is `0` or `>= minServiceDuration`. Marks adjacent slots (`leadGap === 0 || trailGap === 0`) as `recommended`.
+ * - `'tight_cluster'` (Tetris mode): when the day already has ≥1 booking, offers ONLY slots adjacent to existing bookings
+ *   (or shift boundaries) so the day packs tightly with zero gaps.
+ * - `'flexible'`: allows every non-overlapping start time in clean 15/30-min steps.
  */
 export function buildCustomerDaySchedule(params: {
   dateIso: string;
@@ -549,9 +476,11 @@ export function buildCustomerDaySchedule(params: {
   durationMinutes: number;
   bufferMinutes: number;
   occupiedSlots: OccupiedSlot[];
+  gapPolicy?: BookingGapPolicy;
+  minServiceDuration?: number;
   nowDate?: Date;
 }): {
-  availableStarts: Array<{ startTime: string; endTime: string }>;
+  availableStarts: Array<{ startTime: string; endTime: string; recommended?: boolean }>;
   occupiedBlocks: Array<{ startTime: string; endTime: string }>;
 } {
   const {
@@ -564,6 +493,7 @@ export function buildCustomerDaySchedule(params: {
     durationMinutes,
     bufferMinutes,
     occupiedSlots,
+    gapPolicy = 'smart_gap_free',
   } = params;
 
   const resolved = resolveDaySchedule({
@@ -580,7 +510,8 @@ export function buildCustomerDaySchedule(params: {
 
   const dur = Math.max(15, Number(durationMinutes) || 30);
   const buf = Math.max(0, Number(bufferMinutes) || 0);
-  const step = dur % 30 === 0 ? 30 : 15;
+  const minDur = Math.max(15, Number(params.minServiceDuration) || dur);
+  const step = dur % 30 === 0 && minDur % 30 === 0 ? 30 : 15;
 
   const now = params.nowDate || new Date();
   const isToday = toLocalIsoDate(now) === dateIso;
@@ -596,36 +527,181 @@ export function buildCustomerDaySchedule(params: {
     }))
     .sort((a, b) => a.start - b.start);
 
-  const busyWithBuffer = [
+  const hasExistingBookings = dayOccupied.length > 0;
+
+  // Build merged busy intervals (bookings + buffer, plus recurring breaks)
+  const busyIntervals = [
     ...dayOccupied.map((o) => ({ start: o.start, end: o.end + buf })),
     ...resolved.breaks.map((br) => ({ start: timeToMinutes(br.start), end: timeToMinutes(br.end) })),
-  ];
+  ].sort((a, b) => a.start - b.start || a.end - b.end);
 
-  const availableStarts: Array<{ startTime: string; endTime: string }> = [];
+  const availableStarts: Array<{ startTime: string; endTime: string; recommended?: boolean }> = [];
   const seen = new Set<string>();
 
   for (const shift of resolved.shifts) {
     const sStart = timeToMinutes(shift.start);
     const sEnd = timeToMinutes(shift.end);
-    for (let t = sStart; t + dur <= sEnd; t += step) {
-      if (isToday && t < minAllowedToday) continue;
-      const candEnd = t + dur;
-      const overlaps = busyWithBuffer.some((b) => t < b.end && candEnd > b.start);
-      if (!overlaps) {
+
+    // Extract exact free intervals inside this shift
+    const freeGaps: Array<{ start: number; end: number }> = [];
+    let cursor = sStart;
+    for (const b of busyIntervals) {
+      if (b.end <= cursor) continue;
+      if (b.start >= sEnd) break;
+      if (b.start > cursor) {
+        freeGaps.push({ start: cursor, end: Math.min(b.start, sEnd) });
+      }
+      cursor = Math.max(cursor, b.end);
+    }
+    if (cursor < sEnd) {
+      freeGaps.push({ start: cursor, end: sEnd });
+    }
+
+    for (const gap of freeGaps) {
+      if (gap.end - gap.start < dur) continue;
+
+      // Build candidate start times inside this free gap:
+      // Always include exact `gap.start` (adjacent to previous booking) and `gap.end - dur` (adjacent to next booking/close),
+      // plus clean step-aligned times in between.
+      const candidateSet = new Set<number>();
+      candidateSet.add(gap.start);
+      candidateSet.add(gap.end - dur);
+      for (let t = gap.start; t + dur <= gap.end; t += step) {
+        candidateSet.add(t);
+      }
+      const candidates = Array.from(candidateSet).sort((a, b) => a - b);
+
+      for (const t of candidates) {
+        if (isToday && t < minAllowedToday) continue;
+        const candEnd = t + dur;
+        if (candEnd > gap.end) continue;
+
+        const leadGap = t - gap.start;
+        const trailGap = gap.end - (candEnd + buf);
+        const touchesBoundary = leadGap === 0 || gap.end - candEnd === 0;
+
+        if (gapPolicy === 'tight_cluster' && hasExistingBookings) {
+          // Tetris mode: only adjacent to an existing booking/break/shift edge
+          if (!touchesBoundary) continue;
+        } else if (gapPolicy === 'smart_gap_free' || (gapPolicy === 'tight_cluster' && !hasExistingBookings)) {
+          // Smart Gap-Free: forbid creating a dead leading or trailing gap shorter than the shortest service!
+          const leadOk = leadGap === 0 || leadGap >= minDur + buf;
+          const trailOk = gap.end - candEnd === 0 || trailGap >= minDur;
+          if (!leadOk || !trailOk) continue;
+        }
+
         const st = minutesToTime(t);
         if (!seen.has(st)) {
           seen.add(st);
-          availableStarts.push({ startTime: st, endTime: minutesToTime(candEnd) });
+          availableStarts.push({
+            startTime: st,
+            endTime: minutesToTime(candEnd),
+            recommended: touchesBoundary && hasExistingBookings,
+          });
         }
       }
     }
   }
+
+  availableStarts.sort((a, b) => a.startTime.localeCompare(b.startTime));
 
   const occupiedBlocks = dayOccupied
     .filter((o) => !isToday || o.end > minAllowedToday)
     .map((o) => ({ startTime: o.startTime, endTime: o.endTime }));
 
   return { availableStarts, occupiedBlocks };
+}
+
+/**
+ * Checks whether a provider's manually selected time creates a dead unbookable gap
+ * (< shortest active service) before or after the booking. Non-blocking warning for the owner.
+ */
+export function checkDeadGapWarning(params: {
+  dateIso: string;
+  startTime: string;
+  durationMinutes: number;
+  minServiceDuration: number;
+  bufferMinutes: number;
+  workingHours: WeeklyWorkingHours;
+  holidayMode?: HolidayMode;
+  holidayRules?: Record<string, HolidayOverrideRule>;
+  holidayEveHours?: DayTimeRange;
+  specialDates?: BookingSpecialDate[];
+  occupiedSlots: OccupiedSlot[];
+}): { createsDeadGap: boolean; deadGapMinutes: number; message?: string } {
+  const {
+    dateIso,
+    startTime,
+    durationMinutes,
+    minServiceDuration,
+    bufferMinutes,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+    occupiedSlots,
+  } = params;
+
+  if (!startTime || minServiceDuration <= 15) return { createsDeadGap: false, deadGapMinutes: 0 };
+
+  const resolved = resolveDaySchedule({
+    dateIso,
+    workingHours,
+    holidayMode,
+    holidayRules,
+    holidayEveHours,
+    specialDates,
+  });
+  if (!resolved.enabled || resolved.shifts.length === 0) return { createsDeadGap: false, deadGapMinutes: 0 };
+
+  const t = timeToMinutes(startTime);
+  const candEnd = t + Math.max(15, durationMinutes);
+  const buf = Math.max(0, bufferMinutes || 0);
+
+  const shift = resolved.shifts.find((s) => t >= timeToMinutes(s.start) && candEnd <= timeToMinutes(s.end));
+  if (!shift) return { createsDeadGap: false, deadGapMinutes: 0 };
+
+  const sStart = timeToMinutes(shift.start);
+  const sEnd = timeToMinutes(shift.end);
+
+  const busy = [
+    ...(occupiedSlots || [])
+      .filter((o) => o.date === dateIso)
+      .map((o) => ({ start: timeToMinutes(o.startTime), end: timeToMinutes(o.endTime) + buf })),
+    ...resolved.breaks.map((br) => ({ start: timeToMinutes(br.start), end: timeToMinutes(br.end) })),
+  ];
+
+  // Nearest boundary before t
+  let prevEnd = sStart;
+  for (const b of busy) {
+    if (b.end <= t && b.end > prevEnd) prevEnd = b.end;
+  }
+  // Nearest boundary after candEnd
+  let nextStart = sEnd;
+  for (const b of busy) {
+    if (b.start >= candEnd && b.start < nextStart) nextStart = b.start;
+  }
+
+  const leadGap = t - prevEnd;
+  const trailGap = nextStart - (candEnd + buf);
+
+  if (leadGap > 0 && leadGap < minServiceDuration) {
+    return {
+      createsDeadGap: true,
+      deadGapMinutes: leadGap,
+      message: `שים לב: תיווצר הפסקה מתה של ${formatDurationHebrew(leadGap)} לפני התור (קצר מהשירות הקצר ביותר שלך — ${formatDurationHebrew(minServiceDuration)}).`,
+    };
+  }
+  if (trailGap > 0 && trailGap < minServiceDuration) {
+    return {
+      createsDeadGap: true,
+      deadGapMinutes: trailGap,
+      message: `שים לב: תיווצר הפסקה מתה של ${formatDurationHebrew(trailGap)} אחרי התור (קצר מהשירות הקצר ביותר שלך — ${formatDurationHebrew(minServiceDuration)}).`,
+    };
+  }
+
+  return { createsDeadGap: false, deadGapMinutes: 0 };
 }
 
 /**
@@ -641,6 +717,8 @@ export function generateAvailableSlots(params: {
   durationMinutes: number;
   bufferMinutes: number;
   occupiedSlots: OccupiedSlot[];
+  gapPolicy?: BookingGapPolicy;
+  minServiceDuration?: number;
   nowDate?: Date;
 }): string[] {
   return buildCustomerDaySchedule(params).availableStarts.map((s) => s.startTime);

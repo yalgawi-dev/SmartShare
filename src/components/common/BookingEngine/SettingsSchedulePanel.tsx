@@ -1,14 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { DayTimeRange, WeeklyWorkingHours } from '@/types/booking';
+import type { BookingGapPolicy, DayTimeRange, WeeklyWorkingHours } from '@/types/booking';
 import { getDayLabelShort, TIME_PICKER_OPTIONS } from '@/utils/bookingSlots';
 
 interface SettingsSchedulePanelProps {
   workingHours: WeeklyWorkingHours;
   bufferMinutes: number;
+  gapPolicy?: BookingGapPolicy;
   onChangeHours: (next: WeeklyWorkingHours) => void;
   onChangeBuffer: (minutes: number) => void;
+  onChangeGapPolicy?: (policy: BookingGapPolicy) => void;
 }
 
 /**
@@ -19,8 +21,10 @@ interface SettingsSchedulePanelProps {
 export default function SettingsSchedulePanel({
   workingHours,
   bufferMinutes,
+  gapPolicy = 'smart_gap_free',
   onChangeHours,
   onChangeBuffer,
+  onChangeGapPolicy,
 }: SettingsSchedulePanelProps) {
   const [undoSnapshot, setUndoSnapshot] = useState<WeeklyWorkingHours | null>(null);
   const [undoLabel, setUndoLabel] = useState<string>('');
@@ -371,6 +375,70 @@ export default function SettingsSchedulePanel({
           );
         })}
       </div>
+
+      {/* Smart Gap-Prevention Policy (Apple / Square / Fresha style) */}
+      {onChangeGapPolicy && (
+        <div
+          style={{
+            background: '#ffffff',
+            borderRadius: '16px',
+            padding: '0.85rem',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem',
+          }}
+        >
+          <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>
+            🧲 מניעת חורים מתים ביומן (הזמנת לקוחות)
+          </div>
+          <div style={{ fontSize: '0.76rem', color: '#64748b', lineHeight: 1.4 }}>
+            קובע אילו שעות פנויות יוצגו ללקוחות כדי למנוע רווחים מבוזבזים בין תור לתור:
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            {[
+              {
+                id: 'smart_gap_free' as BookingGapPolicy,
+                title: '🧲 מניעת חורים חכמה (מומלץ)',
+                desc: 'חוסם אוטומטית שעות שמשאירות רווח מת שקצר מהשירות הקצר ביותר שלך.',
+              },
+              {
+                id: 'tight_cluster' as BookingGapPolicy,
+                title: '🧱 צמוד לתורים בלבד (טטריס)',
+                desc: 'כשיש כבר תור ביום, מציע רק שעות שצמודות לתורים הקיימים — אפס חורים.',
+              },
+              {
+                id: 'flexible' as BookingGapPolicy,
+                title: '🔓 גמיש מלא',
+                desc: 'מאפשר ללקוח לבחור כל שעה פנויה ללא הגבלת מרווחים.',
+              },
+            ].map((opt) => {
+              const active = gapPolicy === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeGapPolicy(opt.id)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'right',
+                    padding: '0.62rem 0.75rem',
+                    borderRadius: '12px',
+                    border: active ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                    background: active ? '#eff6ff' : '#f8fafc',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontWeight: 800, fontSize: '0.82rem', color: active ? '#1d4ed8' : '#0f172a' }}>
+                    {opt.title}
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: '#64748b', marginTop: '0.12rem' }}>{opt.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Buffer between appointments */}
       <div

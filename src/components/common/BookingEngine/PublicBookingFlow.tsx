@@ -14,7 +14,7 @@ import {
   validateIsraeliPhone,
   type OccupiedSlot,
 } from '@/utils/bookingSlots';
-import { BUSINESS_CATEGORIES } from '@/types/booking';
+import { BUSINESS_CATEGORIES, resolveClientServicePrice } from '@/types/booking';
 
 interface PublicBookingFlowProps {
   slug: string;
@@ -45,6 +45,7 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
   const [clientPhone, setClientPhone] = useState('');
   const [backupPhone, setBackupPhone] = useState('');
   const [showBackupPhone, setShowBackupPhone] = useState(false);
+  const [personalCustomPrices, setPersonalCustomPrices] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState('');
   const [agreedTerms, setAgreedTerms] = useState(true);
 
@@ -119,6 +120,40 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
+  // Privacy-safe personal price lookup: ONLY fetches customPrices for THIS verified phone!
+  useEffect(() => {
+    if (!profile?.slug || !clientPhone) {
+      setPersonalCustomPrices({});
+      return;
+    }
+    const check = validateIsraeliPhone(clientPhone);
+    if (!check.valid) return;
+
+    let cancelled = false;
+    fetch('/api/booking/client-price', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: profile.slug, phone: check.normalized }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.customPrices && typeof data.customPrices === 'object') {
+          setPersonalCustomPrices(data.customPrices);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.slug, clientPhone]);
+
+  const minServiceDuration = useMemo(() => {
+    const active = (profile?.services || []).filter((s) => s.active !== false);
+    if (active.length === 0) return 30;
+    return Math.min(...active.map((s) => Math.max(15, Number(s.durationMinutes) || 30)));
+  }, [profile?.services]);
+
   const customerDaySchedule = useMemo(() => {
     if (!profile || !selectedService || !selectedDate) {
       return { availableStarts: [], occupiedBlocks: [] };
@@ -133,8 +168,10 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
       durationMinutes: selectedService.durationMinutes,
       bufferMinutes: profile.bufferMinutes || 0,
       occupiedSlots,
+      gapPolicy: profile.gapPolicy || 'smart_gap_free',
+      minServiceDuration,
     });
-  }, [profile, selectedService, selectedDate, occupiedSlots]);
+  }, [profile, selectedService, selectedDate, occupiedSlots, minServiceDuration]);
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -499,9 +536,21 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                     <div style={{ fontWeight: 800, fontSize: '0.94rem', color: '#0f172a' }}>{srv.name}</div>
                     <div style={{ fontSize: '0.8rem', color: '#64748b' }}>⏱️ {srv.durationMinutes} דקות</div>
                   </div>
-                  {srv.price > 0 && (
-                    <div style={{ fontWeight: 800, fontSize: '0.98rem', color: '#1d4ed8' }}>₪{srv.price}</div>
-                  )}
+                  {(() => {
+                    const resolvedPrice = resolveClientServicePrice(srv, personalCustomPrices);
+                    const canShowPrice = resolvedPrice.isCustom || profile.showPricesPublicly !== false;
+                    if (!canShowPrice || resolvedPrice.price <= 0) return null;
+                    return (
+                      <div style={{ textAlign: 'left' }}>
+                        <div style={{ fontWeight: 800, fontSize: '0.98rem', color: resolvedPrice.isCustom ? '#7e22ce' : '#1d4ed8' }}>
+                          ₪{resolvedPrice.price}
+                        </div>
+                        {resolvedPrice.isCustom && (
+                          <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#7e22ce' }}>מחיר אישי</div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </button>
               );
             })}
@@ -659,8 +708,14 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                           <span style={{ fontWeight: 800, fontSize: '0.82rem', direction: 'ltr' }}>
                             {slot.startTime}–{slot.endTime}
                           </span>
-                          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: isSelected ? 'rgba(255,255,255,0.9)' : '#16a34a' }}>
-                            פנוי
+                          <span
+                            style={{
+                              fontSize: '0.66rem',
+                              fontWeight: 700,
+                              color: isSelected ? 'rgba(255,255,255,0.92)' : slot.recommended ? '#2563eb' : '#16a34a',
+                            }}
+                          >
+                            {slot.recommended ? '✨ מומלץ' : 'פנוי'}
                           </span>
                         </button>
                       );

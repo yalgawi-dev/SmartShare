@@ -13,6 +13,7 @@ import {
   type CrmClient,
 } from '@/types/booking';
 import BookingCalendarView from '@/components/common/BookingEngine/BookingCalendarView';
+import BookingReportsView from '@/components/common/BookingEngine/BookingReportsView';
 import BusinessSettingsView from '@/components/common/BookingEngine/BusinessSettingsView';
 import ClientCrmEngine from '@/components/common/ClientCrmEngine/ClientCrmEngine';
 import { toLocalIsoDate } from '@/utils/bookingSlots';
@@ -22,7 +23,7 @@ interface BookingStudioHubProps {
   onGoHome: () => void;
 }
 
-type StudioTab = 'appointments' | 'clients' | 'settings';
+type StudioTab = 'appointments' | 'clients' | 'reports' | 'settings';
 
 /**
  * Flagship Apple 3-Tab Shell for Template #3 (`booking_studio` — עסק, תורים ולקוחות).
@@ -267,9 +268,18 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
                 spaceId={spaceId}
                 ownerId={ownerId}
                 clients={clients}
+                services={profile.services}
                 loading={loading}
                 publicBookingUrl={publicUrl}
                 businessName={profile.businessName}
+                onRefresh={loadAll}
+              />
+            )}
+
+            {activeTab === 'reports' && (
+              <BookingReportsView
+                profile={profile}
+                appointments={appointments}
                 onRefresh={loadAll}
               />
             )}
@@ -415,13 +425,14 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
             maxWidth: '520px',
             margin: '0 auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '0.4rem',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '0.35rem',
           }}
         >
           {[
             { id: 'appointments' as StudioTab, icon: '📅', label: 'תורים', badge: pendingCount },
             { id: 'clients' as StudioTab, icon: '👥', label: 'לקוחות', badge: clients.length },
+            { id: 'reports' as StudioTab, icon: '📊', label: 'דוחות', badge: 0 },
             { id: 'settings' as StudioTab, icon: '⚙️', label: 'העסק', badge: 0 },
           ].map((tab) => {
             const active = activeTab === tab.id;
