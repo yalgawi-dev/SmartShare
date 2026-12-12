@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/app/context/AuthContext';
 import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
 import {
@@ -373,10 +374,9 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
                 💬 שלח בוואטסאפ
               </a>
             </div>
-            <a
-              href={publicUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href={`/b/${profile?.slug}`}
+              onClick={() => setShowShareSheet(false)}
               style={{
                 padding: '0.7rem',
                 borderRadius: '12px',
@@ -390,7 +390,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
               }}
             >
               👁️ פתח וצפה איך הלקוח רואה את הדף
-            </a>
+            </Link>
           </div>
         </div>
       )}

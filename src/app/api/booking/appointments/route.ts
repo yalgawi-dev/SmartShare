@@ -84,6 +84,24 @@ export async function PATCH(request: Request) {
     if (typeof body?.rescheduleReason === 'string') {
       updates.rescheduleReason = body.rescheduleReason.trim().slice(0, 300);
     }
+    if (typeof body?.cancelReason === 'string') {
+      updates.cancelReason = body.cancelReason.trim().slice(0, 300);
+    }
+    if (body?.paymentStatus === 'unpaid' || body?.paymentStatus === 'partial' || body?.paymentStatus === 'paid') {
+      updates.paymentStatus = body.paymentStatus;
+    }
+    if (typeof body?.paidAmount === 'number' && body.paidAmount >= 0) {
+      updates.paidAmount = body.paidAmount;
+    }
+    if (
+      body?.paymentMethod === 'bit' ||
+      body?.paymentMethod === 'paybox' ||
+      body?.paymentMethod === 'cash' ||
+      body?.paymentMethod === 'transfer' ||
+      body?.paymentMethod === 'card'
+    ) {
+      updates.paymentMethod = body.paymentMethod;
+    }
 
     await ref.update(updates);
     return NextResponse.json({ ok: true, id, updates });

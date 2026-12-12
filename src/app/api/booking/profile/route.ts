@@ -39,19 +39,20 @@ export async function GET(request: Request) {
     const profile = docSnap.data() as BookingBusinessProfile;
 
     // Fetch ONLY non-cancelled upcoming occupied time ranges (ZERO client PII exposed publicly!)
+    // Single-field query (`spaceId == ...`) + in-memory date filter avoids requiring a Firestore composite index!
     const todayIso = toLocalIsoDate(new Date());
     const apptSnap = await adminDb
       .collection('booking_appointments')
       .where('spaceId', '==', profile.spaceId)
-      .where('date', '>=', todayIso)
       .get();
 
     const occupiedSlots: Array<{ date: string; startTime: string; endTime: string }> = [];
     apptSnap.forEach((d) => {
       const data = d.data();
-      if (data?.status !== 'cancelled') {
+      const apptDate = String(data?.date || '');
+      if (data?.status !== 'cancelled' && apptDate >= todayIso) {
         occupiedSlots.push({
-          date: String(data.date || ''),
+          date: apptDate,
           startTime: String(data.startTime || ''),
           endTime: String(data.endTime || ''),
         });

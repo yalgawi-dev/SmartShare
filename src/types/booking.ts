@@ -155,6 +155,8 @@ export interface BookingBusinessProfile {
 }
 
 export type AppointmentStatus = 'confirmed' | 'pending' | 'cancelled' | 'completed' | 'no_show' | 'blocked';
+export type AppointmentPaymentStatus = 'unpaid' | 'partial' | 'paid';
+export type AppointmentPaymentMethod = 'bit' | 'paybox' | 'cash' | 'transfer' | 'card';
 
 export interface BookingAppointment {
   id: string;
@@ -169,6 +171,10 @@ export interface BookingAppointment {
   startTime: string; // HH:mm
   endTime: string;   // HH:mm
   status: AppointmentStatus;
+  paymentStatus?: AppointmentPaymentStatus;
+  paidAmount?: number;
+  paymentMethod?: AppointmentPaymentMethod;
+  cancelReason?: string;
   clientName: string;
   clientPhone: string;
   clientEmail?: string;

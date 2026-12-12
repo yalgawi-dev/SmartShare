@@ -1,7 +1,14 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import type { AppointmentStatus, BookingAppointment, BookingBusinessProfile, CrmClient } from '@/types/booking';
+import type {
+  AppointmentPaymentMethod,
+  AppointmentPaymentStatus,
+  AppointmentStatus,
+  BookingAppointment,
+  BookingBusinessProfile,
+  CrmClient,
+} from '@/types/booking';
 import {
   buildWhatsAppUrl,
   formatHebrewDate,
@@ -56,6 +63,11 @@ export default function BookingCalendarView({
   const [editReason, setEditReason] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editSavedNotice, setEditSavedNotice] = useState<{ waUrl: string; summary: string } | null>(null);
+  const [isCancellingAppt, setIsCancellingAppt] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [payAmountText, setPayAmountText] = useState('');
+  const [payMethod, setPayMethod] = useState<AppointmentPaymentMethod>('bit');
+  const [paySaving, setPaySaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [delaySaving, setDelaySaving] = useState(false);
 
@@ -78,7 +90,7 @@ export default function BookingCalendarView({
 
   const visibleAppointments = useMemo(() => {
     if (showAllUpcoming) {
-      return appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled');
+      return appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'blocked');
     }
     return appointments.filter((a) => a.date === selectedDate && a.status !== 'cancelled');
   }, [appointments, selectedDate, showAllUpcoming, todayIso]);
@@ -247,12 +259,96 @@ export default function BookingCalendarView({
   const openApptSheet = (appt: BookingAppointment, startInEdit = false) => {
     setActiveTileAppt(appt);
     setIsEditingAppt(startInEdit);
+    setIsCancellingAppt(false);
+    setCancelReason('');
     setEditDate(appt.date);
     setEditStart(appt.startTime);
     setEditServiceId(appt.serviceId || profile.services?.[0]?.id || '');
     setEditNotes(appt.notes || '');
     setEditReason('');
     setEditSavedNotice(null);
+    setPayAmountText(
+      typeof appt.paidAmount === 'number' && appt.paidAmount > 0
+        ? String(appt.paidAmount)
+        : appt.price > 0
+        ? String(appt.price)
+        : ''
+    );
+    setPayMethod(appt.paymentMethod || 'bit');
+  };
+
+  const handleSavePayment = async (status: AppointmentPaymentStatus, customAmount?: number) => {
+    if (!activeTileAppt) return;
+    const parsedAmt =
+      typeof customAmount === 'number'
+        ? customAmount
+        : status === 'unpaid'
+        ? 0
+        : payAmountText.trim() === ''
+        ? activeTileAppt.price || 0
+        : Math.max(0, parseInt(payAmountText, 10) || 0);
+
+    setPaySaving(true);
+    try {
+      const res = await fetch('/api/booking/appointments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: activeTileAppt.id,
+          spaceId: profile.spaceId,
+          paymentStatus: status,
+          paidAmount: parsedAmt,
+          paymentMethod: payMethod,
+        }),
+      });
+      if (res.ok) {
+        setActiveTileAppt({
+          ...activeTileAppt,
+          paymentStatus: status,
+          paidAmount: parsedAmt,
+          paymentMethod: payMethod,
+        });
+        if (parsedAmt > 0) setPayAmountText(String(parsedAmt));
+        onRefresh();
+      }
+    } finally {
+      setPaySaving(false);
+    }
+  };
+
+  const handleConfirmCancelWithReason = async () => {
+    if (!activeTileAppt) return;
+    setBusyId(activeTileAppt.id);
+    try {
+      const res = await fetch('/api/booking/appointments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: activeTileAppt.id,
+          spaceId: profile.spaceId,
+          status: 'cancelled',
+          ...(cancelReason.trim() ? { cancelReason: cancelReason.trim() } : {}),
+        }),
+      });
+      if (res.ok) {
+        const waMsg = `היי ${activeTileAppt.clientName}, לצערי נאלץ ${activeTileAppt.status === 'pending' ? 'לדחות את בקשת התור' : 'לבטל את התור'} ב-${profile.businessName} (${formatHebrewDate(activeTileAppt.date)} בשעה ${activeTileAppt.startTime}).${
+          cancelReason.trim() ? `\nסיבה: ${cancelReason.trim()}` : ''
+        }`;
+        const waUrl = activeTileAppt.clientPhone ? buildWhatsAppUrl(activeTileAppt.clientPhone, waMsg) : '';
+        setIsCancellingAppt(false);
+        onRefresh();
+        if (waUrl && activeTileAppt.status !== 'blocked') {
+          setEditSavedNotice({
+            waUrl,
+            summary: activeTileAppt.status === 'pending' ? '❌ הבקשה נדחתה' : '❌ התור בוטל',
+          });
+        } else {
+          setActiveTileAppt(null);
+        }
+      }
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleSaveApptEdit = async (e: React.FormEvent) => {
@@ -994,12 +1090,142 @@ export default function BookingCalendarView({
               </div>
             )}
 
-            {/* Inline Edit / Reschedule Form */}
+            {/* Payment Tracking Section (for real client appointments — supports exact custom amount!) */}
+            {activeTileAppt.status !== 'blocked' && !isEditingAppt && !isCancellingAppt && (
+              <div
+                style={{
+                  background: activeTileAppt.paymentStatus === 'paid' ? '#f0fdf4' : '#f8fafc',
+                  border: activeTileAppt.paymentStatus === 'paid' ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                  borderRadius: '14px',
+                  padding: '0.7rem 0.8rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 800, fontSize: '0.84rem', color: '#0f172a' }}>💳 תשלום לפגישה</span>
+                  <span
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      color:
+                        activeTileAppt.paymentStatus === 'paid'
+                          ? '#15803d'
+                          : activeTileAppt.paymentStatus === 'partial'
+                          ? '#b45309'
+                          : '#64748b',
+                    }}
+                  >
+                    {activeTileAppt.paymentStatus === 'paid'
+                      ? `✅ שולם ₪${activeTileAppt.paidAmount ?? activeTileAppt.price}`
+                      : activeTileAppt.paymentStatus === 'partial'
+                      ? `⏳ שולם חלקית ₪${activeTileAppt.paidAmount || 0}`
+                      : 'טרם שולם'}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={payAmountText}
+                    onChange={(e) => setPayAmountText(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="סכום ששולם ₪"
+                    style={{
+                      width: '105px',
+                      padding: '0.42rem 0.6rem',
+                      borderRadius: '9px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      fontSize: '0.84rem',
+                      fontWeight: 700,
+                    }}
+                  />
+                  <select
+                    value={payMethod}
+                    onChange={(e) => setPayMethod(e.target.value as AppointmentPaymentMethod)}
+                    style={{
+                      flex: 1,
+                      padding: '0.42rem 0.5rem',
+                      borderRadius: '9px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <option value="bit">ביט</option>
+                    <option value="paybox">פייבוקס</option>
+                    <option value="cash">מזומן</option>
+                    <option value="transfer">העברה</option>
+                    <option value="card">אשראי</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    disabled={paySaving}
+                    onClick={() => handleSavePayment('paid')}
+                    style={{
+                      padding: '0.45rem 0.25rem',
+                      borderRadius: '9px',
+                      border: activeTileAppt.paymentStatus === 'paid' ? '1.5px solid #16a34a' : '1px solid #bbf7d0',
+                      background: activeTileAppt.paymentStatus === 'paid' ? '#16a34a' : '#ffffff',
+                      color: activeTileAppt.paymentStatus === 'paid' ? '#ffffff' : '#15803d',
+                      fontWeight: 800,
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ✅ שולם
+                  </button>
+                  <button
+                    type="button"
+                    disabled={paySaving}
+                    onClick={() => handleSavePayment('partial')}
+                    style={{
+                      padding: '0.45rem 0.25rem',
+                      borderRadius: '9px',
+                      border: activeTileAppt.paymentStatus === 'partial' ? '1.5px solid #d97706' : '1px solid #fde68a',
+                      background: activeTileAppt.paymentStatus === 'partial' ? '#d97706' : '#ffffff',
+                      color: activeTileAppt.paymentStatus === 'partial' ? '#ffffff' : '#b45309',
+                      fontWeight: 800,
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    חלקי
+                  </button>
+                  <button
+                    type="button"
+                    disabled={paySaving}
+                    onClick={() => handleSavePayment('unpaid', 0)}
+                    style={{
+                      padding: '0.45rem 0.25rem',
+                      borderRadius: '9px',
+                      border: !activeTileAppt.paymentStatus || activeTileAppt.paymentStatus === 'unpaid' ? '1.5px solid #475569' : '1px solid #cbd5e1',
+                      background: !activeTileAppt.paymentStatus || activeTileAppt.paymentStatus === 'unpaid' ? '#475569' : '#ffffff',
+                      color: !activeTileAppt.paymentStatus || activeTileAppt.paymentStatus === 'unpaid' ? '#ffffff' : '#475569',
+                      fontWeight: 800,
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    טרם שולם
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Inline Edit / Reschedule Form (ONLY Edit — separate from Reject/Cancel!) */}
             {isEditingAppt ? (
               <form onSubmit={handleSaveApptEdit} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
                   <div>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>תאריך חדש</div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>תאריך</div>
                     <input
                       type="date"
                       value={editDate}
@@ -1008,7 +1234,7 @@ export default function BookingCalendarView({
                     />
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>שעה חדשה</div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>שעה</div>
                     <select
                       value={editStart}
                       onChange={(e) => setEditStart(e.target.value)}
@@ -1031,13 +1257,15 @@ export default function BookingCalendarView({
                     ))}
                   </select>
                 )}
-                <input
-                  type="text"
-                  value={editReason}
-                  onChange={(e) => setEditReason(e.target.value)}
-                  placeholder="סיבת הדחייה / הודעה ללקוח (אופציונלי)"
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
-                />
+                {(editDate !== activeTileAppt.date || editStart !== activeTileAppt.startTime) && (
+                  <input
+                    type="text"
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    placeholder="הסבר ללקוח על שינוי המועד (אופציונלי)"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', borderRadius: '10px', border: '1px solid #93c5fd', background: '#eff6ff', fontSize: '0.84rem' }}
+                  />
+                )}
                 <input
                   type="text"
                   value={editNotes}
@@ -1051,7 +1279,7 @@ export default function BookingCalendarView({
                     disabled={editSaving}
                     style={{ flex: 1.5, padding: '0.7rem', borderRadius: '11px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
                   >
-                    {editSaving ? 'שומר...' : '💾 שמור שינוי / דחייה'}
+                    {editSaving ? 'שומר...' : '💾 שמור עריכה'}
                   </button>
                   <button
                     type="button"
@@ -1062,14 +1290,44 @@ export default function BookingCalendarView({
                   </button>
                 </div>
               </form>
+            ) : isCancellingAppt ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: '#fef2f2', padding: '0.75rem', borderRadius: '13px', border: '1px solid #fecaca' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#991b1b' }}>
+                  {activeTileAppt.status === 'pending' ? '❌ דחיית בקשת תור' : '❌ ביטול תור'}
+                </div>
+                <input
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="סיבת הביטול / הדחייה להודעה ללקוח (אופציונלי)"
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', borderRadius: '10px', border: '1px solid #fca5a5', background: '#ffffff', fontSize: '0.84rem' }}
+                />
+                <div style={{ display: 'flex', gap: '0.45rem' }}>
+                  <button
+                    type="button"
+                    disabled={busyId === activeTileAppt.id}
+                    onClick={handleConfirmCancelWithReason}
+                    style={{ flex: 1.5, padding: '0.68rem', borderRadius: '11px', border: 'none', background: '#dc2626', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    {activeTileAppt.status === 'pending' ? 'אשר דחיית בקשה' : 'אשר ביטול תור'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCancellingAppt(false)}
+                    style={{ flex: 1, padding: '0.68rem', borderRadius: '11px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    חזור
+                  </button>
+                </div>
+              </div>
             ) : (
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={() => setIsEditingAppt(true)}
-                  style={{ flex: 1, minWidth: '120px', padding: '0.7rem', borderRadius: '12px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontWeight: 800, cursor: 'pointer' }}
+                  style={{ flex: 1, minWidth: '110px', padding: '0.7rem', borderRadius: '12px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontWeight: 800, cursor: 'pointer' }}
                 >
-                  ✏️ ערוך / דחה תור
+                  ✏️ ערוך פגישה
                 </button>
                 {activeTileAppt.status === 'pending' && (
                   <button
@@ -1111,12 +1369,20 @@ export default function BookingCalendarView({
                 <button
                   type="button"
                   onClick={async () => {
-                    await handleStatusClick(activeTileAppt.id, 'cancelled');
-                    setActiveTileAppt(null);
+                    if (activeTileAppt.status === 'blocked') {
+                      await handleStatusClick(activeTileAppt.id, 'cancelled');
+                      setActiveTileAppt(null);
+                    } else {
+                      setIsCancellingAppt(true);
+                    }
                   }}
                   style={{ flex: 1, padding: '0.7rem', borderRadius: '12px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontWeight: 800, cursor: 'pointer' }}
                 >
-                  {activeTileAppt.status === 'blocked' ? 'שחרר זמן' : 'בטל תור'}
+                  {activeTileAppt.status === 'blocked'
+                    ? 'שחרר זמן'
+                    : activeTileAppt.status === 'pending'
+                    ? '❌ דחה בקשה'
+                    : 'בטל תור'}
                 </button>
               </div>
             )}
@@ -1376,6 +1642,34 @@ export default function BookingCalendarView({
                           בוצע ✓
                         </span>
                       )}
+                      {appt.paymentStatus === 'paid' && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            background: '#dcfce7',
+                            color: '#15803d',
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '999px',
+                          }}
+                        >
+                          💳 שולם ₪{appt.paidAmount ?? appt.price}
+                        </span>
+                      )}
+                      {appt.paymentStatus === 'partial' && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            background: '#fef3c7',
+                            color: '#b45309',
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '999px',
+                          }}
+                        >
+                          💳 חלקי ₪{appt.paidAmount || 0}
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '0.25rem' }}>
                       {showAllUpcoming ? `${formatHebrewDate(appt.date)} • ` : ''}
@@ -1395,7 +1689,7 @@ export default function BookingCalendarView({
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => openApptSheet(appt, true)}
+                    onClick={() => openApptSheet(appt, false)}
                     style={{
                       padding: '0.4rem 0.72rem',
                       borderRadius: '10px',
@@ -1407,7 +1701,7 @@ export default function BookingCalendarView({
                       cursor: 'pointer',
                     }}
                   >
-                    ✏️ ערוך / דחה
+                    ✏️ עריכה ותשלום
                   </button>
                   {isPending && (
                     <button
