@@ -35,6 +35,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
   const [clients, setClients] = useState<CrmClient[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showShareSheet, setShowShareSheet] = useState(false);
 
   const ownerId = String(user?.id || space?.creatorId || '');
   const spaceId = String(space?.id || '');
@@ -152,7 +153,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
       style={{
         minHeight: '100dvh',
         background: '#f8fafc',
-        paddingBottom: '5.5rem',
+        paddingBottom: '6.8rem',
         display: 'flex',
         flexDirection: 'column',
       }}
@@ -220,12 +221,12 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
           {publicUrl && (
             <button
               type="button"
-              onClick={handleCopyPublicLink}
+              onClick={() => setShowShareSheet(true)}
               style={{
                 padding: '0.45rem 0.78rem',
                 borderRadius: '999px',
                 border: 'none',
-                background: copiedLink ? '#16a34a' : '#2563eb',
+                background: '#2563eb',
                 color: '#ffffff',
                 fontWeight: 700,
                 fontSize: '0.78rem',
@@ -234,7 +235,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
                 flexShrink: 0,
               }}
             >
-              {copiedLink ? '✓ הקישור הועתק' : '🔗 שתף תורים'}
+              🔗 דף הזמנה
             </button>
           )}
         </div>
@@ -278,6 +279,121 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
           </>
         )}
       </main>
+
+      {/* Clean Apple Share Sheet for Public Booking Page (`/b/[slug]`) */}
+      {showShareSheet && publicUrl && (
+        <div
+          onClick={() => setShowShareSheet(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.48)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            padding: '0.6rem',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '480px',
+              background: '#ffffff',
+              borderRadius: '24px',
+              padding: '0.95rem 1.15rem 1.2rem',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.7rem',
+            }}
+          >
+            <div style={{ width: '38px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 800, fontSize: '1rem', color: '#0f172a' }}>🔗 שיתוף דף קביעת התורים שלך</div>
+              <button
+                type="button"
+                onClick={() => setShowShareSheet(false)}
+                style={{ width: '30px', height: '30px', borderRadius: '50%', border: 'none', background: '#f1f5f9', color: '#475569', fontWeight: 800, cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ fontSize: '0.82rem', color: '#475569', lineHeight: 1.5, background: '#f8fafc', padding: '0.7rem 0.85rem', borderRadius: '12px' }}>
+              זהו <strong>דף ההזמנה הציבורי של העסק שלך</strong>. כל לקוח (גם חדש לגמרי מוואטסאפ, פייסבוק או אינסטגרם) שילחץ על הקישור יוכל לראות <strong>שעות פנויות/תפוסות בלבד</strong> (ללא שמות של לקוחות אחרים!) ולקבוע תור ב-3 קליקים.
+            </div>
+            <div
+              dir="ltr"
+              style={{
+                background: '#f1f5f9',
+                padding: '0.6rem 0.75rem',
+                borderRadius: '11px',
+                fontSize: '0.8rem',
+                color: '#0f172a',
+                wordBreak: 'break-all',
+                fontFamily: 'monospace',
+              }}
+            >
+              {publicUrl}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={handleCopyPublicLink}
+                style={{
+                  padding: '0.75rem',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: copiedLink ? '#16a34a' : '#2563eb',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {copiedLink ? '✓ הועתק!' : '📋 העתק קישור'}
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(`היי! מוזמנים לקבוע תור בקלות ב-${profile?.businessName || 'העסק שלי'}:\n${publicUrl}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  padding: '0.75rem',
+                  borderRadius: '12px',
+                  background: '#16a34a',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
+                  textDecoration: 'none',
+                  textAlign: 'center',
+                }}
+              >
+                💬 שלח בוואטסאפ
+              </a>
+            </div>
+            <a
+              href={publicUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                padding: '0.7rem',
+                borderRadius: '12px',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#0f172a',
+                fontWeight: 700,
+                fontSize: '0.86rem',
+                textDecoration: 'none',
+                textAlign: 'center',
+              }}
+            >
+              👁️ פתח וצפה איך הלקוח רואה את הדף
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Clean Apple 3-Tab Bottom Dock (Zero Clutter!) */}
       <nav

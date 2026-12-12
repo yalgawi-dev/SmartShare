@@ -650,8 +650,8 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   if (!isLoaded) return <div className={styles.container} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><h2>טוען מרחב...</h2></div>;
   if (!space) return <div className={styles.container}><h1>המרחב לא נמצא.</h1></div>;
 
-  // Flagship Booking & Client Studio Shell (Template #3 — clean 3-tab Apple UX, zero clutter)
-  if ((space as any)?.templateId === 'booking_studio') {
+  // Flagship Booking & Client Studio Shell (Template #3 — clean 3-tab Apple UX, zero flash of SmartCalendarWidget!)
+  if ((space as any)?.templateId === 'booking_studio' || spaceFeatures.includes('booking')) {
     return <BookingStudioHub space={space} onGoHome={() => router.push('/')} />;
   }
 

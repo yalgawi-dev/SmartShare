@@ -86,7 +86,7 @@ export default function BookingCalendarView({
   const countByDate = useMemo(() => {
     const map: Record<string, number> = {};
     appointments.forEach((a) => {
-      if (a.status !== 'cancelled') {
+      if (a.status !== 'cancelled' && a.status !== 'blocked') {
         map[a.date] = (map[a.date] || 0) + 1;
       }
     });
@@ -405,7 +405,7 @@ export default function BookingCalendarView({
             { id: 'tiles' as const, label: 'קוביות' },
             { id: 'month' as const, label: 'חודשי' },
             { id: 'list' as const, label: 'רשימה' },
-            { id: 'upcoming' as const, label: `קרובים (${appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled').length})` },
+            { id: 'upcoming' as const, label: `קרובים (${appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'blocked').length})` },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -663,8 +663,8 @@ export default function BookingCalendarView({
         </div>
       )}
 
-      {/* Horizontal Day Selector */}
-      {!showAllUpcoming && (
+      {/* Horizontal Day Selector (hidden in `חודשי` and `קרובים` modes so Month Grid fits cleanly above bottom bar!) */}
+      {!showAllUpcoming && viewMode !== 'month' && (
         <div style={{ display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
           {days.map((d) => {
             const isSelected = selectedDate === d.iso;
