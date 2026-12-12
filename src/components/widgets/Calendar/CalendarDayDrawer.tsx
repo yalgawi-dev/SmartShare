@@ -35,6 +35,8 @@ import {
   VaultDocOption,
 } from './CalendarEventAttachmentsBar';
 import { CalendarPersonPicker, SelectedPersonValue } from './CalendarPersonPicker';
+import { AlimonyCalendarActionCard } from '../CoParenting/AlimonyCalendarActionCard';
+import type { AlimonyPaymentRecord } from '@/types/calendar';
 
 interface CalendarDayDrawerProps {
   selectedDate: string;
@@ -67,6 +69,12 @@ interface CalendarDayDrawerProps {
   onToggleBagItem: (bagId: string) => Promise<void>;
   onAddBagItem?: (label: string) => Promise<void>;
   onRemoveBagItem?: (bagId: string) => Promise<void>;
+  spaceId?: string;
+  onUpdateAlimonyRecord?: (
+    ym: string,
+    record: AlimonyPaymentRecord | null,
+    eventType: 'paid' | 'confirmed' | 'unpaid'
+  ) => Promise<void>;
 }
 
 const CUSTOM_CATS_KEY = 'smartshare_calendar_custom_cats_v1';
@@ -131,6 +139,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onToggleBagItem,
   onAddBagItem,
   onRemoveBagItem,
+  spaceId,
+  onUpdateAlimonyRecord,
 }) => {
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
@@ -707,7 +717,25 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         {/* Context Row: Holiday Badge + Active Target Layer Indicator when adding + Collapsible Custody Pill (ONLY in Parenting mode & NOT while adding!) */}
         {(israeliHoliday || showAddForm || (config.mode === 'parenting' && resolution)) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap' }}>
-            {showAddForm && (() => {
+            {/* Interactive Monthly Alimony Card (automatically shown on the due day of every month, e.g. 10th!) */}
+          {!showAddForm &&
+            config.mode === 'parenting' &&
+            config.alimony?.enabled &&
+            onUpdateAlimonyRecord &&
+            parseYMD(selectedDate).getDate() === (config.alimony.dueDayOfMonth || 10) && (
+              <div style={{ marginTop: '0.55rem', width: '100%' }}>
+                <AlimonyCalendarActionCard
+                  spaceId={spaceId}
+                  dateYmd={selectedDate}
+                  config={config}
+                  currentUserId={currentUserId}
+                  currentUserName={currentUserName}
+                  onUpdateAlimonyRecord={onUpdateAlimonyRecord}
+                />
+              </div>
+            )}
+
+          {showAddForm && (() => {
               const activeTarget =
                 visibility === 'private'
                   ? { icon: '🔒', title: 'היומן האישי שלי', color: '#7c3aed' }

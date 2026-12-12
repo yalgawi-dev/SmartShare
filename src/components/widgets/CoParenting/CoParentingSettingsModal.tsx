@@ -9,13 +9,49 @@ import { compressAvatarFileToWebPBlob } from './ChildProfileModal';
 import { HolidayBreaksEditor } from './HolidayBreaksEditor';
 import { AlimonySettingsCard } from './AlimonySettingsCard';
 
-const CUSTODY_PRESETS: Array<{ id: CustodyPresetId; label: string; desc: string }> = [
-  { id: 'primary_midweek_alt_wknd', label: 'אמצע שבוע + שבת לסירוגין', desc: 'משמורת ראשית + ימים קבועים באמצע השבוע ושבתות לסירוגין' },
-  { id: 'equal_2_2_3', label: 'שוויוני 2-2-3', desc: 'חלוקה שווה 50/50 עם סופ״ש לסירוגין' },
-  { id: 'equal_2_2_5_5', label: 'שוויוני 2-2-5-5', desc: 'ימים קבועים באמצע השבוע (א-ב / ג-ד) + סופ״ש לסירוגין' },
-  { id: 'equal_alt_weeks', label: 'שבוע / שבוע', desc: 'החלפה מלאה אחת לשבוע' },
-  { id: 'primary_alt_wknd', label: 'שבתות לסירוגין בלבד', desc: 'ימי חול אצל הורה א׳ וסופי שבוע לסירוגין' },
-  { id: 'custom', label: '✏️ הגדרה ידנית מותאמת אישית', desc: 'סמן ידנית כל יום בשבוע (א׳–ה׳) וקבע את סבב השבתות' },
+const CUSTODY_PRESETS: Array<{
+  id: CustodyPresetId;
+  label: string;
+  desc: string;
+  /** Visual 7-day preview (Sun..Sat): 'a' = Parent A, 'b' = Parent B, 'alt' = Alternating */
+  visualWeek: Array<'a' | 'b' | 'alt'>;
+}> = [
+  {
+    id: 'primary_midweek_alt_wknd',
+    label: 'הורה עיקרי + יום באמצע שבוע וסופ״ש לסירוגין',
+    desc: 'רוב השבוע אצל הורה אחד, יום/יומיים קבועים אצל ההורה השני וסופי שבוע מתחלפים',
+    visualWeek: ['a', 'a', 'b', 'a', 'a', 'alt', 'alt'],
+  },
+  {
+    id: 'equal_2_2_5_5',
+    label: 'חלוקה שווה — ימים קבועים + סופ״ש לסירוגין',
+    desc: 'א׳–ב׳ תמיד אצל הורה א׳, ג׳–ד׳ תמיד אצל הורה ב׳, ושישי–שבת מתחלפים (50/50)',
+    visualWeek: ['a', 'a', 'b', 'b', 'alt', 'alt', 'alt'],
+  },
+  {
+    id: 'equal_2_2_3',
+    label: 'חלוקה שווה — מתחלפים כל יומיים-שלושה',
+    desc: 'יומיים אצלך, יומיים אצל ההורה השני, וסופ״ש ארוך מתחלף בכל שבוע (50/50)',
+    visualWeek: ['a', 'a', 'b', 'b', 'a', 'a', 'a'],
+  },
+  {
+    id: 'equal_alt_weeks',
+    label: 'שבוע אצלי / שבוע אצלו',
+    desc: 'שבוע מלא רצוף אצל כל הורה — החלפה פעם בשבוע (50/50)',
+    visualWeek: ['a', 'a', 'a', 'a', 'a', 'a', 'a'],
+  },
+  {
+    id: 'primary_alt_wknd',
+    label: 'סופי שבוע לסירוגין בלבד',
+    desc: 'ימי חול (א׳–ה׳) אצל הורה עיקרי, שישי–שבת מתחלפים',
+    visualWeek: ['a', 'a', 'a', 'a', 'a', 'alt', 'alt'],
+  },
+  {
+    id: 'custom',
+    label: '✏️ בחירה חופשית לפי ימים',
+    desc: 'לוחצים על כל יום בשבוע למטה ובוחרים בדיוק אצל מי הילדים',
+    visualWeek: ['alt', 'alt', 'alt', 'alt', 'alt', 'alt', 'alt'],
+  },
 ];
 
 const WEEKEND_CYCLES: Array<{ id: WeekendCycleType; label: string }> = [
@@ -628,6 +664,35 @@ export const CoParentingSettingsModal: React.FC<CoParentingSettingsModalProps> =
                     >
                       <div style={{ fontSize: '0.84rem', fontWeight: 800, color: active ? '#3730a3' : '#0f172a' }}>{pr.label}</div>
                       <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>{pr.desc}</div>
+                      {/* Visual 7-day Apple mini-bar so parents understand the pattern in 0.5 seconds! */}
+                      {pr.id !== 'custom' && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px', marginTop: '0.45rem' }}>
+                          {pr.visualWeek.map((slot, idx) => {
+                            const bg =
+                              slot === 'a'
+                                ? pA.color
+                                : slot === 'b'
+                                ? pB.color
+                                : `linear-gradient(135deg, ${pA.color} 50%, ${pB.color} 50%)`;
+                            return (
+                              <div
+                                key={idx}
+                                style={{
+                                  background: bg,
+                                  color: '#ffffff',
+                                  borderRadius: '6px',
+                                  padding: '2px 0',
+                                  textAlign: 'center',
+                                  fontSize: '0.64rem',
+                                  fontWeight: 800,
+                                }}
+                              >
+                                {HEBREW_DAYS_SHORT[idx]}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </button>
                   );
                 })}

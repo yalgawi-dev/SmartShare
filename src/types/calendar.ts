@@ -286,6 +286,11 @@ export interface AlimonyPaymentRecord {
   paidAt: string;
   amount?: number;
   markedBy: string;
+  markedByName?: string;
+  receiptUrl?: string;
+  confirmedAt?: string;
+  confirmedBy?: string;
+  confirmedByName?: string;
   note?: string;
 }
 

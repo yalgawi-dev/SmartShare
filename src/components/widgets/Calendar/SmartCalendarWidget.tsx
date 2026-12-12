@@ -258,6 +258,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   // Visual Interactive Swap Mode directly on the Calendar!
   const [visualSwapMode, setVisualSwapMode] = useState(false);
+  const [lastCreatedSwapUndo, setLastCreatedSwapUndo] = useState<{ hostId: string; swapId: string; label: string } | null>(null);
   const [swapFirstDate, setSwapFirstDate] = useState<string | null>(null);
   const [swapSecondDate, setSwapSecondDate] = useState<string | null>(null);
   const [visualSwapSaving, setVisualSwapSaving] = useState(false);
@@ -937,6 +938,60 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
     await saveCalendarConfig(activeHostId, next);
     showToast('✅ הגדרות לוח השנה נשמרו והלוח עודכן!');
+  };
+
+  const handleUpdateAlimonyRecord = async (
+    ym: string,
+    record: any | null,
+    eventType: 'paid' | 'confirmed' | 'unpaid'
+  ) => {
+    if (!activeHostId) return;
+    const baseAlimony = effectiveConfig.alimony || {
+      enabled: true,
+      payingParent: 'parent_a' as ParentRole,
+      dueDayOfMonth: 10,
+      paidMonths: {},
+    };
+    const nextPaidMonths = { ...(baseAlimony.paidMonths || {}) };
+    if (record) nextPaidMonths[ym] = record;
+    else delete nextPaidMonths[ym];
+
+    const nextConfig: SmartCalendarConfig = {
+      ...effectiveConfig,
+      alimony: { ...baseAlimony, paidMonths: nextPaidMonths },
+    };
+    await saveCalendarConfig(activeHostId, nextConfig);
+
+    const otherPartnerIds = (space?.members || [])
+      .filter((m: any) => m?.userId && m.userId !== user?.id && m.isActive !== false && m.status !== 'removed')
+      .map((m: any) => String(m.userId));
+
+    const actor = user?.realName || user?.nickname || 'ההורה השני';
+    if (otherPartnerIds.length > 0 && (eventType === 'paid' || eventType === 'confirmed')) {
+      const amountLabel = record?.amount ? ` (₪${Number(record.amount).toLocaleString('he-IL')})` : '';
+      const title =
+        eventType === 'paid'
+          ? `💳 דווח תשלום מזונות — ${space?.title || 'הורות משותפת'}`
+          : `✅ אושרה קבלת מזונות — ${space?.title || 'הורות משותפת'}`;
+      const body =
+        eventType === 'paid'
+          ? `${actor} סימן/ה שתשלום המזונות${amountLabel} בוצע${record?.receiptUrl ? ' וצורפה אסמכתא' : ''} — לחץ לאישור קבלה.`
+          : `${actor} אישר/ה את קבלת תשלום המזונות לחודש ${ym}!`;
+      triggerPushNotification(
+        otherPartnerIds,
+        title,
+        body,
+        space?.id ? `/space/${space.id}?tab=smart_calendar` : '/calendar'
+      ).catch(() => {});
+    }
+
+    showToast(
+      eventType === 'paid'
+        ? '✅ תשלום המזונות נשמר ונשלחה התראת Push להורה השני!'
+        : eventType === 'confirmed'
+        ? '🤝 קבלת המזונות אושרה ונשמרה בתיעוד!'
+        : '↩️ סימון התשלום בוטל.'
+    );
   };
 
   const handleToggleBagItem = async (bagId: string) => {
@@ -1748,6 +1803,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onToggleBagItem={handleToggleBagItem}
             onAddBagItem={handleAddBagItem}
             onRemoveBagItem={handleRemoveBagItem}
+            spaceId={space?.id}
+            onUpdateAlimonyRecord={handleUpdateAlimonyRecord}
           />
         </div>
       )}
@@ -1968,6 +2025,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onToggleBagItem={handleToggleBagItem}
                 onAddBagItem={handleAddBagItem}
                 onRemoveBagItem={handleRemoveBagItem}
+                spaceId={space?.id}
+                onUpdateAlimonyRecord={handleUpdateAlimonyRecord}
               />
               </div>
             </div>
@@ -2075,7 +2134,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               showToast('כדי לבצע החלפת ימים יש לבחור שכבת יומן ב-📚 שכבות.');
               return;
             }
-            await requestCustodySwap(activeHostId, payload);
+            const createdSwap = await requestCustodySwap(activeHostId, payload);
+            setLastCreatedSwapUndo({
+              hostId: activeHostId,
+              swapId: createdSwap.id,
+              label: `החלפה ב-${payload.targetDate}`,
+            });
+            setTimeout(() => {
+              setLastCreatedSwapUndo((cur) => (cur?.swapId === createdSwap.id ? null : cur));
+            }, 8500);
             if (payload.status === 'pending') {
               notifyOtherParentOfSwap('requested', {
                 targetDate: payload.targetDate,
@@ -2200,6 +2267,55 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           </div>,
           document.body
         )}
+
+      {/* 8-Second Apple Undo Bar after Custody Swap */}
+      {lastCreatedSwapUndo && (
+        <div
+          dir="rtl"
+          style={{
+            position: 'fixed',
+            bottom: '5.5rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 99999,
+            background: '#0f172a',
+            color: '#ffffff',
+            padding: '0.65rem 0.95rem',
+            borderRadius: '14px',
+            boxShadow: '0 10px 28px rgba(15,23,42,0.34)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            maxWidth: '92vw',
+          }}
+        >
+          <span>✅ {lastCreatedSwapUndo.label} נשמרה</span>
+          <button
+            type="button"
+            onClick={async () => {
+              const target = lastCreatedSwapUndo;
+              setLastCreatedSwapUndo(null);
+              await deleteSwapRequest(target.hostId, target.swapId);
+              showToast('↩️ ההחלפה בוטלה והלוח חזר לקדמותו!');
+            }}
+            style={{
+              border: '1px solid rgba(255,255,255,0.35)',
+              background: 'rgba(255,255,255,0.16)',
+              color: '#ffffff',
+              borderRadius: '9px',
+              padding: '0.32rem 0.7rem',
+              fontWeight: 800,
+              fontSize: '0.78rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            ↩️ בטל פעולה
+          </button>
+        </div>
+      )}
 
       {calActiveReminder && (
         <CalendarAlarmOverlay

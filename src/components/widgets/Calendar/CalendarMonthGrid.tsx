@@ -310,6 +310,37 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 </div>
               )}
 
+              {/* Monthly Alimony Due-Day Pill (e.g. 10th of every month!) */}
+              {config.mode === 'parenting' && config.alimony?.enabled && Number(cell.ymd.slice(8, 10)) === (config.alimony.dueDayOfMonth || 10) && (() => {
+                const ymKey = cell.ymd.slice(0, 7);
+                const rec = config.alimony?.paidMonths?.[ymKey];
+                const confirmed = Boolean(rec?.confirmedAt);
+                const paid = Boolean(rec?.paidAt);
+                return (
+                  <div
+                    title={confirmed ? 'מזונות שולמו ואושרו' : paid ? 'מזונות דווחו כשולמו — ממתין לאישור' : 'יום תשלום מזונות חודשי'}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      background: confirmed ? '#dcfce7' : paid ? '#dbeafe' : '#fef3c7',
+                      borderRight: `2px solid ${confirmed ? '#16a34a' : paid ? '#2563eb' : '#d97706'}`,
+                      borderRadius: '3px',
+                      padding: '0.5px 2px',
+                      fontSize: '0.54rem',
+                      fontWeight: 900,
+                      color: confirmed ? '#166534' : paid ? '#1e40af' : '#92400e',
+                      lineHeight: 1.12,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'right',
+                    }}
+                  >
+                    {confirmed ? '✅ מזונות' : paid ? '💳 שולם' : '💳 מזונות'}
+                  </div>
+                );
+              })()}
+
               {/* Automatic Israeli Holiday OR School Break Name Pill (never an unlabeled 🏖️ icon!) */}
               {(israeliHoliday || resolutionDay?.activeSchoolBreak) && (
                 <div
