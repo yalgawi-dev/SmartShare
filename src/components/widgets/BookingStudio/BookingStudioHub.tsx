@@ -9,6 +9,7 @@ import {
   type AppointmentStatus,
   type BookingAppointment,
   type BookingBusinessProfile,
+  type BookingWaitlistEntry,
   type BusinessCategoryId,
   type CrmClient,
 } from '@/types/booking';
@@ -35,6 +36,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
   const [profile, setProfile] = useState<BookingBusinessProfile | null>(null);
   const [appointments, setAppointments] = useState<BookingAppointment[]>([]);
   const [clients, setClients] = useState<CrmClient[]>([]);
+  const [waitlist, setWaitlist] = useState<BookingWaitlistEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
@@ -46,10 +48,11 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
     if (!spaceId) return;
     setLoading(true);
     try {
-      const [profRes, apptRes, cliRes] = await Promise.all([
+      const [profRes, apptRes, cliRes, wlRes] = await Promise.all([
         fetch(`/api/booking/profile?spaceId=${encodeURIComponent(spaceId)}`, { cache: 'no-store' }),
         fetch(`/api/booking/appointments?spaceId=${encodeURIComponent(spaceId)}`, { cache: 'no-store' }),
         fetch(`/api/booking/clients?spaceId=${encodeURIComponent(spaceId)}`, { cache: 'no-store' }),
+        fetch(`/api/booking/waitlist?spaceId=${encodeURIComponent(spaceId)}`, { cache: 'no-store' }),
       ]);
 
       const profData = await profRes.json();
@@ -86,6 +89,10 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
       if (cliRes.ok) {
         const cData = await cliRes.json();
         setClients(Array.isArray(cData?.clients) ? cData.clients : []);
+      }
+      if (wlRes.ok) {
+        const wData = await wlRes.json();
+        setWaitlist(Array.isArray(wData?.entries) ? wData.entries : []);
       }
     } catch (err) {
       console.error('[BookingStudioHub] load error:', err);
@@ -224,7 +231,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
               {/* DEV TESTING SHORTCUT (Rule 12 — temporary 1-tap customer preview button, remind user before production!) */}
               <Link
-                href={`/b/${profile?.slug}`}
+                href={`/b/${profile?.slug}?returnTo=${encodeURIComponent(`/space/${spaceId}`)}`}
                 title="תצוגת לקוח (זמני לבדיקה)"
                 style={{
                   padding: '0.45rem 0.62rem',
@@ -275,6 +282,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
                 profile={profile}
                 appointments={appointments}
                 clients={clients}
+                waitlist={waitlist}
                 loading={loading}
                 onUpdateStatus={handleUpdateAppointmentStatus}
                 onUpdateDelay={handleUpdateDelay}
@@ -404,7 +412,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
               </a>
             </div>
             <Link
-              href={`/b/${profile?.slug}`}
+              href={`/b/${profile?.slug}?returnTo=${encodeURIComponent(`/space/${spaceId}`)}`}
               onClick={() => setShowShareSheet(false)}
               style={{
                 padding: '0.7rem',

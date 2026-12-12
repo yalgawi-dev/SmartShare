@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { uploadBlobToStorage } from '@/lib/firebase';
 import {
   BUSINESS_CATEGORIES,
   type BookingBusinessProfile,
@@ -27,6 +28,8 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
   const [draft, setDraft] = useState<BookingBusinessProfile>(profile);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('menu');
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -47,6 +50,26 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
       // ignore
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingLogo(true);
+    setError(null);
+    try {
+      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const path = `spaces/${draft.spaceId}/booking/logo_${Date.now()}.${ext}`;
+      const url = await uploadBlobToStorage(file, path);
+      setDraft((prev) => ({ ...prev, logoUrl: url }));
+      setToast('✅ הלוגו הועלה! לחץ "שמור שינויים" לעדכון בדף הלקוח.');
+      setTimeout(() => setToast(null), 3000);
+    } catch (err: any) {
+      setError(err?.message || 'שגיאה בהעלאת הלוגו');
+    } finally {
+      setUploadingLogo(false);
     }
   };
 
@@ -350,6 +373,86 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
       {/* SECTION 5: Business Details, Waze & Policies */}
       {activeSection === 'details' && (
         <div style={cardStyle}>
+          {/* Business Logo / Provider Portrait (Native Binary Blob — zero Base64!) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', paddingBottom: '0.4rem', borderBottom: '1px solid #f1f5f9' }}>
+            <div
+              style={{
+                width: '58px',
+                height: '58px',
+                borderRadius: '16px',
+                background: '#0f172a',
+                color: '#ffffff',
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '1.5rem',
+                flexShrink: 0,
+                border: '1px solid #cbd5e1',
+              }}
+            >
+              {draft.logoUrl ? (
+                <img
+                  src={draft.logoUrl}
+                  alt={draft.businessName}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                BUSINESS_CATEGORIES.find((c) => c.id === draft.category)?.icon || '✨'
+              )}
+            </div>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+              <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0f172a' }}>לוגו העסק / תמונת פרופיל</div>
+              <div style={{ fontSize: '0.73rem', color: '#64748b' }}>
+                מוצג קבוע בראש דף קביעת התורים כדי שלקוחות יזהו אותך מיד.
+              </div>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoUpload}
+                  style={{ display: 'none' }}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingLogo}
+                  onClick={() => logoInputRef.current?.click()}
+                  style={{
+                    padding: '0.38rem 0.72rem',
+                    borderRadius: '9px',
+                    border: '1px solid #bfdbfe',
+                    background: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontWeight: 700,
+                    fontSize: '0.76rem',
+                    cursor: uploadingLogo ? 'wait' : 'pointer',
+                  }}
+                >
+                  {uploadingLogo ? 'מעלה...' : draft.logoUrl ? '📷 החלף לוגו' : '📷 העלה לוגו / תמונה'}
+                </button>
+                {draft.logoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft((prev) => ({ ...prev, logoUrl: '' }))}
+                    style={{
+                      padding: '0.38rem 0.65rem',
+                      borderRadius: '9px',
+                      border: '1px solid #fecaca',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      fontWeight: 700,
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    הסר
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <label style={labelStyle}>שם העסק</label>
           <input
             type="text"

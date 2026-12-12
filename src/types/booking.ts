@@ -130,6 +130,8 @@ export interface BookingBusinessProfile {
   spaceId: string;
   ownerId: string;
   businessName: string;
+  /** Optional business logo or provider portrait (Firebase Storage URL, zero Base64) */
+  logoUrl?: string;
   category: BusinessCategoryId;
   tagline: string;
   address: string;
@@ -189,6 +191,22 @@ export interface BookingAppointment {
   source: 'public_link' | 'embed' | 'manual';
   createdAt: number;
   updatedAt: number;
+}
+
+export interface BookingWaitlistEntry {
+  id: string;
+  spaceId: string;
+  slug: string;
+  ownerId: string;
+  serviceId: string;
+  serviceName: string;
+  preferredDate: string; // YYYY-MM-DD
+  preferredWindow: 'morning' | 'noon' | 'evening' | 'any';
+  clientName: string;
+  clientPhone: string;
+  notes?: string;
+  status: 'waiting' | 'offered' | 'booked' | 'dismissed';
+  createdAt: number;
 }
 
 export interface CrmClient {

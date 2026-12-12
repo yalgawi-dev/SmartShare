@@ -28,6 +28,7 @@ import { compressImage } from '../utils/imageOptimizer';
 import { sortSpacesByUsagePriority, recordSpaceVisit, getPinnedSpaceIds, savePinnedSpaceIdsLocal } from '../utils/spaceSorting';
 import VersionBadge from '../components/common/VersionBadge';
 import SavedSharedLinksHub from '../components/share/SavedSharedLinksHub';
+import HomeMyBookingsStrip from '../components/common/BookingEngine/HomeMyBookingsStrip';
 import { SpaceQuickMenuSheet } from '../components/dashboard/SpaceQuickMenuSheet';
 import { LinkedContractsHomeSection } from '../components/widgets/Rental/LinkedContractsHomeSection';
 
@@ -696,6 +697,7 @@ export default function Dashboard() {
         )}
 
         <PushNotificationReminder userId={user?.id} />
+        <HomeMyBookingsStrip />
 
         {user && user.phone && user.phoneVerified === false && (
           <div style={{

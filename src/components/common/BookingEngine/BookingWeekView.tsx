@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { BookingAppointment, BookingBusinessProfile } from '@/types/booking';
 import {
   formatDurationHebrew,
@@ -46,6 +46,25 @@ export default function BookingWeekView({
 }: BookingWeekViewProps) {
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
   const [weekOffset, setWeekOffset] = useState(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    const t = e.changedTouches[0];
+    touchStartRef.current = null;
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    // Trigger only on intentional horizontal swipe (RTL: swipe right = next week, swipe left = prev week)
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      setWeekOffset((w) => (dx > 0 ? w + 1 : w - 1));
+    }
+  };
 
   const weekDays = useMemo(() => {
     const start = getStartOfHebrewWeek(selectedDate || todayIso);
@@ -108,7 +127,12 @@ export default function BookingWeekView({
       : '';
 
   return (
-    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '1.05rem' }}>
+    <div
+      dir="rtl"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      style={{ display: 'flex', flexDirection: 'column', gap: '1.05rem', touchAction: 'pan-y' }}
+    >
       {/* Unified Apple Week Strip Card (Navigator + 7-Day Dot Overview) */}
       <div
         style={{

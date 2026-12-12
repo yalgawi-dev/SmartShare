@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { BookingAppointment } from '@/types/booking';
 import { getDayLabelShort, toLocalIsoDate } from '@/utils/bookingSlots';
 import { getIsraeliHoliday } from '@/utils/israeliHolidays';
@@ -34,6 +34,7 @@ export default function BookingMonthGrid({
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Count ONLY real client appointments (zero breaks/blocks in monthly work plan!)
   const statsByDate = useMemo(() => {
@@ -75,9 +76,29 @@ export default function BookingMonthGrid({
     }
   };
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    const t = e.changedTouches[0];
+    touchStartRef.current = null;
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx > 0) nextMonth();
+      else prevMonth();
+    }
+  };
+
   return (
     <div
       dir="rtl"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       style={{
         background: '#ffffff',
         borderRadius: '18px',
@@ -86,6 +107,7 @@ export default function BookingMonthGrid({
         display: 'flex',
         flexDirection: 'column',
         gap: '0.6rem',
+        touchAction: 'pan-y',
       }}
     >
       {/* Month Navigation Header */}

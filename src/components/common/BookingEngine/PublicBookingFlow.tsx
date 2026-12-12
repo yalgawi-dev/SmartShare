@@ -19,6 +19,7 @@ import { BUSINESS_CATEGORIES, resolveClientServicePrice } from '@/types/booking'
 interface PublicBookingFlowProps {
   slug: string;
   embedMode?: boolean;
+  returnTo?: string;
 }
 
 const CLIENT_STORAGE_KEY = 'myspace_booking_client_v1';
@@ -26,7 +27,7 @@ const CLIENT_STORAGE_KEY = 'myspace_booking_client_v1';
 /**
  * Standalone 3-Tap Apple Public Booking Engine (`/b/[slug]` & `?embed=1`).
  */
-export default function PublicBookingFlow({ slug, embedMode = false }: PublicBookingFlowProps) {
+export default function PublicBookingFlow({ slug, embedMode = false, returnTo = '' }: PublicBookingFlowProps) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<BookingBusinessProfile | null>(null);
   const [occupiedSlots, setOccupiedSlots] = useState<OccupiedSlot[]>([]);
@@ -52,6 +53,14 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmedAppt, setConfirmedAppt] = useState<BookingAppointment | null>(null);
+
+  // Waitlist form state ("לא מצאת שעה מתאימה?")
+  const [showWaitlistForm, setShowWaitlistForm] = useState(false);
+  const [wlWindow, setWlWindow] = useState<'morning' | 'noon' | 'evening' | 'any'>('any');
+  const [wlNote, setWlNote] = useState('');
+  const [wlSaving, setWlSaving] = useState(false);
+  const [wlError, setWlError] = useState<string | null>(null);
+  const [wlJoined, setWlJoined] = useState(false);
 
   const upcomingDays = useMemo(() => getNextDays(14), []);
 
@@ -172,6 +181,46 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
       minServiceDuration,
     });
   }, [profile, selectedService, selectedDate, occupiedSlots, minServiceDuration]);
+
+  const handleJoinWaitlist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || !selectedService || !selectedDate) return;
+    if (!clientName.trim() || !clientPhone.trim()) {
+      setWlError('נא להזין שם מלא ומספר טלפון כדי שבעל העסק יוכל לחזור אליך.');
+      return;
+    }
+    const phoneCheck = validateIsraeliPhone(clientPhone);
+    if (!phoneCheck.valid) {
+      setWlError(phoneCheck.error || 'מספר טלפון אינו תקין');
+      return;
+    }
+    setWlSaving(true);
+    setWlError(null);
+    try {
+      const res = await fetch('/api/booking/waitlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: profile.slug,
+          serviceId: selectedService.id,
+          preferredDate: selectedDate,
+          preferredWindow: wlWindow,
+          clientName: clientName.trim(),
+          clientPhone: phoneCheck.normalized,
+          notes: wlNote.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'שגיאה ברישום להמתנה');
+      setWlJoined(true);
+      setShowWaitlistForm(false);
+      setWlNote('');
+    } catch (err: any) {
+      setWlError(err?.message || 'שגיאה');
+    } finally {
+      setWlSaving(false);
+    }
+  };
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -388,36 +437,146 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
       style={{
         minHeight: embedMode ? 'auto' : '100dvh',
         background: embedMode ? 'transparent' : 'linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%)',
-        padding: embedMode ? '0.4rem' : '1rem 0.9rem 6rem',
+        padding: embedMode ? '0.4rem' : '0 0.9rem 6rem',
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
+      {/* Apple Frosted-Glass Sticky Business Identity Bar (ALWAYS reminds client WHO they are booking with + exact Return button!) */}
+      {!embedMode && (
+        <div
+          style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 35,
+            margin: '0 -0.9rem 0.85rem',
+            padding: '0.62rem 0.9rem 0.62rem 4.3rem',
+            background: 'rgba(255, 255, 255, 0.92)',
+            backdropFilter: 'blur(14px)',
+            borderBottom: '1px solid #e2e8f0',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: '520px',
+              margin: '0 auto',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+              <div
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '10px',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '1.05rem',
+                  flexShrink: 0,
+                }}
+              >
+                {profile.logoUrl ? (
+                  <img src={profile.logoUrl} alt={profile.businessName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  categoryMeta.icon
+                )}
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b' }}>קביעת תור אצל</div>
+                <div
+                  style={{
+                    fontWeight: 900,
+                    fontSize: '0.92rem',
+                    color: '#0f172a',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {profile.businessName}
+                </div>
+              </div>
+            </div>
+
+            {returnTo ? (
+              <Link
+                href={returnTo}
+                style={{
+                  padding: '0.42rem 0.72rem',
+                  borderRadius: '999px',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.74rem',
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                ← חזרה לניהול העסק
+              </Link>
+            ) : (
+              user?.phone && (
+                <Link
+                  href="/my-bookings"
+                  style={{
+                    padding: '0.4rem 0.68rem',
+                    borderRadius: '999px',
+                    background: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontWeight: 800,
+                    fontSize: '0.74rem',
+                    textDecoration: 'none',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  📅 התורים שלי
+                </Link>
+              )
+            )}
+          </div>
+        </div>
+      )}
+
       <div style={{ maxWidth: '520px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-        {/* Clean Business Header Card (safe left padding so floating Maya avatar never overlaps text) */}
+        {/* Clean Business Header Card (shows real Business Logo or Category Icon) */}
         <header
           style={{
             background: '#0f172a',
             color: '#ffffff',
             borderRadius: '22px',
-            padding: embedMode ? '1rem 1.15rem' : '1.25rem 1.2rem 1.25rem 4.3rem',
+            padding: embedMode ? '1rem 1.15rem' : '1.2rem 1.2rem',
             boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div
               style={{
-                width: '48px',
-                height: '48px',
-                borderRadius: '14px',
+                width: '52px',
+                height: '52px',
+                borderRadius: '15px',
                 background: 'rgba(255,255,255,0.14)',
+                overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: '1.6rem',
                 flexShrink: 0,
+                border: profile.logoUrl ? '1.5px solid rgba(255,255,255,0.3)' : 'none',
               }}
             >
-              {categoryMeta.icon}
+              {profile.logoUrl ? (
+                <img src={profile.logoUrl} alt={profile.businessName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                categoryMeta.icon
+              )}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, lineHeight: 1.2 }}>
@@ -839,6 +998,170 @@ export default function PublicBookingFlow({ slug, embedMode = false }: PublicBoo
                 )}
               </>
             )}
+
+            {/* Waitlist & Direct Owner Contact Card ("לא מצאת שעה שמתאימה לך?") */}
+            <div
+              style={{
+                marginTop: '0.85rem',
+                paddingTop: '0.75rem',
+                borderTop: '1px solid #f1f5f9',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem',
+              }}
+            >
+              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>
+                לא מצאת שעה שמתאימה לך ב-{formatHebrewDate(selectedDate)}?
+              </div>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowWaitlistForm((v) => !v);
+                    setWlJoined(false);
+                    setWlError(null);
+                  }}
+                  style={{
+                    flex: 1,
+                    minWidth: '140px',
+                    padding: '0.58rem 0.7rem',
+                    borderRadius: '11px',
+                    border: '1px solid #bfdbfe',
+                    background: showWaitlistForm ? '#2563eb' : '#eff6ff',
+                    color: showWaitlistForm ? '#ffffff' : '#1d4ed8',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🔔 כניסה לרשימת המתנה
+                </button>
+                {(profile.whatsapp || profile.phone) && (
+                  <a
+                    href={buildWhatsAppUrl(
+                      profile.whatsapp || profile.phone,
+                      `היי ${profile.businessName}, אשמח לתאם ${selectedService.name} ב-${formatHebrewDate(selectedDate)}, אך לא מצאתי שעה מתאימה ביומן. אפשר לבדוק אם יש אפשרות לסדר משהו?`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      flex: 1,
+                      minWidth: '140px',
+                      padding: '0.58rem 0.7rem',
+                      borderRadius: '11px',
+                      background: '#dcfce7',
+                      color: '#15803d',
+                      fontWeight: 800,
+                      fontSize: '0.78rem',
+                      textDecoration: 'none',
+                      textAlign: 'center',
+                    }}
+                  >
+                    💬 בקש מבעל העסק לסדר שעה
+                  </a>
+                )}
+              </div>
+
+              {wlJoined && (
+                <div
+                  style={{
+                    background: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                    color: '#15803d',
+                    borderRadius: '11px',
+                    padding: '0.6rem 0.75rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  ✅ נרשמת לרשימת ההמתנה אצל {profile.businessName} ל-{formatHebrewDate(selectedDate)}! בעל העסק קיבל התראה ויפנה אליך מיד אם יתפנה תור.
+                </div>
+              )}
+
+              {showWaitlistForm && (
+                <form
+                  onSubmit={handleJoinWaitlist}
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '14px',
+                    padding: '0.75rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0f172a' }}>
+                    באיזה חלק של היום הכי נוח לך?
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.3rem' }}>
+                    {[
+                      { id: 'morning' as const, label: '☀️ בוקר' },
+                      { id: 'noon' as const, label: '🌤️ צהריים' },
+                      { id: 'evening' as const, label: '🌙 ערב' },
+                      { id: 'any' as const, label: 'הכל' },
+                    ].map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => setWlWindow(w.id)}
+                        style={{
+                          padding: '0.4rem 0.2rem',
+                          borderRadius: '9px',
+                          border: wlWindow === w.id ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                          background: wlWindow === w.id ? '#eff6ff' : '#ffffff',
+                          color: wlWindow === w.id ? '#1d4ed8' : '#334155',
+                          fontWeight: 700,
+                          fontSize: '0.72rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="שם מלא *"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.7rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                  />
+                  <input
+                    type="tel"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    placeholder="טלפון * (למשל 050-1234567)"
+                    dir="ltr"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.7rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.84rem', textAlign: 'right' }}
+                  />
+                  <input
+                    type="text"
+                    value={wlNote}
+                    onChange={(e) => setWlNote(e.target.value)}
+                    placeholder="הערה אופציונלית (למשל: פנוי אחרי 14:00)"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.7rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                  />
+                  {wlError && <div style={{ color: '#dc2626', fontSize: '0.76rem', fontWeight: 700 }}>{wlError}</div>}
+                  <button
+                    type="submit"
+                    disabled={wlSaving}
+                    style={{
+                      padding: '0.62rem',
+                      borderRadius: '11px',
+                      border: 'none',
+                      background: '#2563eb',
+                      color: '#ffffff',
+                      fontWeight: 800,
+                      fontSize: '0.84rem',
+                      cursor: wlSaving ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {wlSaving ? 'רושם להמתנה...' : '🔔 הצטרף לרשימת ההמתנה'}
+                  </button>
+                </form>
+              )}
+            </div>
           </section>
         )}
 

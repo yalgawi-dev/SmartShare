@@ -8,6 +8,7 @@ import {
   type AppointmentStatus,
   type BookingAppointment,
   type BookingBusinessProfile,
+  type BookingWaitlistEntry,
   type CrmClient,
 } from '@/types/booking';
 import {
@@ -33,6 +34,7 @@ interface BookingCalendarViewProps {
   profile: BookingBusinessProfile;
   appointments: BookingAppointment[];
   clients?: CrmClient[];
+  waitlist?: BookingWaitlistEntry[];
   loading?: boolean;
   onUpdateStatus: (id: string, status: AppointmentStatus) => Promise<void>;
   onUpdateDelay: (minutes: number) => Promise<void>;
@@ -50,11 +52,13 @@ export default function BookingCalendarView({
   profile,
   appointments,
   clients = [],
+  waitlist = [],
   loading,
   onUpdateStatus,
   onUpdateDelay,
   onRefresh,
 }: BookingCalendarViewProps) {
+  const [showWaitlistDrawer, setShowWaitlistDrawer] = useState(false);
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
   const days = useMemo(() => getNextDays(14), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayIso);
@@ -571,6 +575,131 @@ export default function BookingCalendarView({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Active Waitlist Banner — ONLY shown when ≥1 customer is waiting for an opening */}
+      {waitlist.length > 0 && (
+        <div
+          style={{
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: '15px',
+            padding: '0.65rem 0.85rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowWaitlistDrawer((v) => !v)}
+            style={{
+              width: '100%',
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              cursor: 'pointer',
+              color: '#1e40af',
+              fontWeight: 800,
+              fontSize: '0.84rem',
+            }}
+          >
+            <span>🔔 רשימת המתנה לתור שהתפנה ({waitlist.length})</span>
+            <span>{showWaitlistDrawer ? '▲' : '▼'}</span>
+          </button>
+
+          {showWaitlistDrawer && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {waitlist.map((w) => {
+                const winLabel =
+                  w.preferredWindow === 'morning'
+                    ? 'בוקר'
+                    : w.preferredWindow === 'noon'
+                    ? 'צהריים'
+                    : w.preferredWindow === 'evening'
+                    ? 'ערב'
+                    : 'כל שעה';
+                const offerUrl = buildWhatsAppUrl(
+                  w.clientPhone,
+                  `היי ${w.clientName}! התפנה אצלי תור ל-${w.serviceName} ב-${formatHebrewDate(w.preferredDate)} ב-${profile.businessName}. רוצה שאשריין לך אותו?`
+                );
+                return (
+                  <div
+                    key={w.id}
+                    style={{
+                      background: '#ffffff',
+                      borderRadius: '12px',
+                      padding: '0.6rem 0.72rem',
+                      border: '1px solid #dbeafe',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                      <span style={{ fontWeight: 800, fontSize: '0.85rem', color: '#0f172a' }}>{w.clientName}</span>
+                      <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#1d4ed8' }}>
+                        {formatHebrewDate(w.preferredDate)} • {winLabel}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                      {w.serviceName} • {w.clientPhone}
+                      {w.notes ? ` • 📝 ${w.notes}` : ''}
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.35rem' }}>
+                      {offerUrl && (
+                        <a
+                          href={offerUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            flex: 1,
+                            padding: '0.38rem 0.6rem',
+                            borderRadius: '9px',
+                            background: '#16a34a',
+                            color: '#ffffff',
+                            fontWeight: 800,
+                            fontSize: '0.74rem',
+                            textDecoration: 'none',
+                            textAlign: 'center',
+                          }}
+                        >
+                          💬 הצע תור שהתפנה בוואטסאפ
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch('/api/booking/waitlist', {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ id: w.id, spaceId: profile.spaceId, status: 'dismissed' }),
+                          });
+                          onRefresh();
+                        }}
+                        style={{
+                          padding: '0.38rem 0.6rem',
+                          borderRadius: '9px',
+                          border: '1px solid #e2e8f0',
+                          background: '#f8fafc',
+                          color: '#64748b',
+                          fontWeight: 700,
+                          fontSize: '0.74rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        הסר
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
