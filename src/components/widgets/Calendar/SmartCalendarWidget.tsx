@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
@@ -356,6 +356,81 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [manualHostId, setManualHostId] = useState<string | null>(null);
   // Completely decoupled Settings Sheet target (editing another layer's name/color NEVER alters calendar custody background!)
   const [settingsLayerId, setSettingsLayerId] = useState<string | null>(null);
+
+  // Managed Read-Only Mirror Layer (`📅 תורים`) — ONLY in Personal Calendar (`/calendar`), 100% private to user!
+  const [syncedBookingEvents, setSyncedBookingEvents] = useState<CalendarEventItem[]>([]);
+  const loadSyncedBookings = useCallback(async () => {
+    if (space?.id || !user?.phone) {
+      setSyncedBookingEvents([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/booking/my-bookings?phone=${encodeURIComponent(user.phone)}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const appts = Array.isArray(data?.appointments) ? data.appointments : [];
+      const mapped: CalendarEventItem[] = appts
+        .filter((a: any) => a && a.status !== 'cancelled' && a.status !== 'blocked' && a.date)
+        .map((a: any) => ({
+          id: `synced_booking_${a.id}`,
+          spaceId: 'synced_bookings',
+          title: `${a.serviceName || 'תור'} • ${a.businessName || ''}`.trim(),
+          date: a.date,
+          time: a.startTime || undefined,
+          endTime: a.endTime || undefined,
+          category: 'meeting' as const,
+          customCategoryIcon: '💈',
+          customCategoryLabel: a.businessName || 'תור',
+          visibility: 'private' as const,
+          childIds: 'all' as const,
+          location: a.businessAddress || undefined,
+          notes: a.notes || undefined,
+          createdBy: user.id || 'me',
+          createdAt: a.createdAt ? new Date(a.createdAt).toISOString() : new Date().toISOString(),
+          syncedBooking: {
+            appointmentId: a.id,
+            slug: a.slug || '',
+            businessName: a.businessName || 'עסק',
+            serviceName: a.serviceName || 'תור',
+            address: a.businessAddress || '',
+            whatsapp: a.businessWhatsapp || a.businessPhone || '',
+            phone: a.businessPhone || '',
+            liveDelayMinutes: Number(a.liveDelayMinutes) || 0,
+            price: Number(a.price) || 0,
+          },
+        }));
+      setSyncedBookingEvents(mapped);
+      if (mapped.length > 0) {
+        setSelectedLayerIds((prev) => (prev.includes('synced_bookings') ? prev : [...prev, 'synced_bookings']));
+      }
+    } catch {
+      // non-fatal
+    }
+  }, [space?.id, user?.phone, user?.id]);
+
+  useEffect(() => {
+    loadSyncedBookings();
+  }, [loadSyncedBookings]);
+
+  const handleCancelSyncedBooking = useCallback(
+    async (appointmentId: string) => {
+      if (!user?.phone) return;
+      const res = await fetch('/api/booking/my-bookings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: appointmentId, phone: user.phone, action: 'cancel' }),
+      });
+      if (res.ok) {
+        showToast('✅ התור בוטל מול בעל העסק והוסר מהיומן');
+        await loadSyncedBookings();
+      } else {
+        showToast('לא ניתן היה לבטל את התור כרגע — נסה שוב.');
+      }
+    },
+    [user?.phone, loadSyncedBookings]
+  );
 
   // Subscribe to all standalone Calendar Layers where user is owner or partner (skipped in dedicated Co-Parenting / Rental spaces for instant load & isolation!)
   const isDedicatedCoParenting = (space as any)?.templateId === 'coparenting';
@@ -789,6 +864,19 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         partnerNames: [],
         eventCount: personalEvents.length,
       },
+      ...(!space?.id && syncedBookingEvents.length > 0
+        ? [
+            {
+              id: 'synced_bookings',
+              title: 'תורים (בעלי מקצוע)',
+              color: '#0284c7',
+              icon: '💈',
+              isPersonal: true,
+              partnerNames: [],
+              eventCount: syncedBookingEvents.length,
+            },
+          ]
+        : []),
     ];
     standaloneLayers.forEach((lay) => {
       // Only count actual invited partners — never count the owner himself as a "partner"
@@ -849,7 +937,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       });
     });
     return list;
-  }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, guestDocsBySpaceId, guestSpaceCalendarsOnly, eventsBySpaceId, personalEvents.length, space?.id, user?.id]);
+  }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, guestDocsBySpaceId, guestSpaceCalendarsOnly, eventsBySpaceId, personalEvents.length, syncedBookingEvents.length, space?.id, user?.id]);
 
   // Quick lookup of layer color/icon/title for colored dots on Month Grid & badges in Day Drawer
   const layerMetaMap = useMemo(() => {
@@ -872,6 +960,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     if (selectedLayerIds.includes('personal')) {
       merged.push(...personalEvents);
     }
+    if (!space?.id && selectedLayerIds.includes('synced_bookings')) {
+      merged.push(...syncedBookingEvents);
+    }
     activeStandaloneLayerIds.forEach((layId) => {
       const layEvents = eventsByStandaloneLayerId[layId] || [];
       merged.push(...layEvents);
@@ -887,7 +978,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       }
     });
     return merged.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-  }, [selectedLayerIds, personalEvents, activeStandaloneLayerIds, eventsByStandaloneLayerId, activeSpaceLayerIds, eventsBySpaceId, guestSpaceCalendarsOnly]);
+  }, [selectedLayerIds, personalEvents, syncedBookingEvents, space?.id, activeStandaloneLayerIds, eventsByStandaloneLayerId, activeSpaceLayerIds, eventsBySpaceId, guestSpaceCalendarsOnly]);
 
   const pendingSwapsCount = swaps.filter((s) => s.status === 'pending').length;
 
@@ -1796,6 +1887,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onUpdateEvent={handleUpdateCalendarEvent}
             onMoveEvent={handleMoveCalendarEvent}
             onDeleteEvent={handleDeleteCalendarEvent}
+            onCancelSyncedBooking={handleCancelSyncedBooking}
             onToggleComplete={handleToggleEventCompleted}
             onOpenSwapModal={(from) =>
               setSwapModalState({ fromParent: from, initialDate: selectedDate })
@@ -1846,6 +1938,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               onUpdateEvent={handleUpdateCalendarEvent}
             onMoveEvent={handleMoveCalendarEvent}
               onDeleteEvent={handleDeleteCalendarEvent}
+            onCancelSyncedBooking={handleCancelSyncedBooking}
               onToggleComplete={handleToggleEventCompleted}
               onOpenSwapModal={(from) =>
                 setSwapModalState({ fromParent: from, initialDate: selectedDate })
@@ -1986,6 +2079,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onUpdateEvent={handleUpdateCalendarEvent}
             onMoveEvent={handleMoveCalendarEvent}
                 onDeleteEvent={handleDeleteCalendarEvent}
+            onCancelSyncedBooking={handleCancelSyncedBooking}
                 onToggleComplete={handleToggleEventCompleted}
                 onOpenSwapModal={() => {
                   // Launch instant 2-tap Visual Swap Mode with this day pre-selected as Day #1!

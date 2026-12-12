@@ -7,33 +7,41 @@ import { formatHebrewDate, toLocalIsoDate } from '@/utils/bookingSlots';
 import type { EnrichedClientAppointment } from '@/app/api/booking/my-bookings/route';
 
 /**
- * Ultra-compact Apple Home Strip for `/home`.
- * Renders ONLY when the logged-in user has ≥1 upcoming booking or saved provider (0 clutter otherwise!).
+ * Ultra-compact Apple Live-Activity Home Strip for `/home`.
+ * Strictly follows the 48-Hour Rule: ONLY appears when the user has a booking TODAY or TOMORROW
+ * (never clutters `/home` for a booking 6 months away!).
+ * Users can ALWAYS access all bookings spontaneously via the permanent `🗓️` icon in the top header.
  */
 export default function HomeMyBookingsStrip() {
   const { user } = useAuth();
   const [nextAppt, setNextAppt] = useState<EnrichedClientAppointment | null>(null);
-  const [upcomingCount, setUpcomingCount] = useState(0);
-  const [providersCount, setProvidersCount] = useState(0);
+  const [soonCount, setSoonCount] = useState(0);
 
   useEffect(() => {
     const phone = user?.phone;
     if (!phone) return;
     let cancelled = false;
-    const todayIso = toLocalIsoDate(new Date());
+    const now = new Date();
+    const todayIso = toLocalIsoDate(now);
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    const tomorrowIso = toLocalIsoDate(tomorrow);
 
     fetch(`/api/booking/my-bookings?phone=${encodeURIComponent(phone)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
         const appts: EnrichedClientAppointment[] = Array.isArray(data.appointments) ? data.appointments : [];
-        const provs = Array.isArray(data.providers) ? data.providers : [];
-        const upcoming = appts.filter(
-          (a) => a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'completed'
+        // Strict 48-hour window: Today or Tomorrow ONLY!
+        const within48h = appts.filter(
+          (a) =>
+            a.date >= todayIso &&
+            a.date <= tomorrowIso &&
+            a.status !== 'cancelled' &&
+            a.status !== 'completed'
         );
-        setUpcomingCount(upcoming.length);
-        setProvidersCount(provs.length);
-        setNextAppt(upcoming[0] || null);
+        setSoonCount(within48h.length);
+        setNextAppt(within48h[0] || null);
       })
       .catch(() => {});
 
@@ -42,7 +50,7 @@ export default function HomeMyBookingsStrip() {
     };
   }, [user?.phone]);
 
-  if (upcomingCount === 0 && providersCount === 0) return null;
+  if (!nextAppt) return null;
 
   return (
     <Link
@@ -67,9 +75,7 @@ export default function HomeMyBookingsStrip() {
         <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>📅</span>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#1e3a8a' }}>
-            {nextAppt
-              ? `התור הבא שלך: ${formatHebrewDate(nextAppt.date)} • ${nextAppt.startTime}`
-              : 'התורים והעסקים שלי'}
+            התור הקרוב שלך: {formatHebrewDate(nextAppt.date)} • {nextAppt.startTime}
           </div>
           <div
             style={{
@@ -80,9 +86,7 @@ export default function HomeMyBookingsStrip() {
               textOverflow: 'ellipsis',
             }}
           >
-            {nextAppt
-              ? `${nextAppt.businessName} • ${nextAppt.serviceName}`
-              : `${providersCount} בעלי מקצוע שמורים`}
+            {nextAppt.businessName} • {nextAppt.serviceName}
           </div>
         </div>
       </div>
@@ -99,7 +103,7 @@ export default function HomeMyBookingsStrip() {
           flexShrink: 0,
         }}
       >
-        {upcomingCount > 1 ? `כל התורים (${upcomingCount}) ‹` : 'לצפייה ‹'}
+        {soonCount > 1 ? `כל התורים (${soonCount}) ‹` : 'לצפייה ‹'}
       </span>
     </Link>
   );

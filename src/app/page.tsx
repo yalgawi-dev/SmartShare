@@ -417,6 +417,9 @@ export default function Dashboard() {
                 </Link>
               </>
             )}
+            <Link href="/my-bookings" style={{ padding: '0.35rem', color: 'var(--text-primary)', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.05rem', transition: 'transform 0.2s', borderRadius: '50%' }} title="התורים והעסקים שלי" onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+              🗓️
+            </Link>
             <Link href="/settings" style={{ padding: '0.35rem', color: 'var(--text-primary)', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', transition: 'transform 0.2s', borderRadius: '50%' }} title="הגדרות" onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
               ⚙️
             </Link>

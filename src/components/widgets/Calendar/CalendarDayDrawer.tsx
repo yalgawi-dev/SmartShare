@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import { buildWazeUrl, buildWhatsAppUrl } from '@/utils/bookingSlots';
 import { useSpeechToText } from '@/hooks/useSpeechToText';
 import {
   CalendarEventAttachment,
@@ -62,6 +64,7 @@ interface CalendarDayDrawerProps {
   onUpdateEvent?: (ev: CalendarEventItem, patch: Partial<Omit<CalendarEventItem, 'id' | 'createdAt'>>) => Promise<void>;
   onMoveEvent?: (ev: CalendarEventItem, targetDate: string, targetLayerId?: string) => Promise<void>;
   onDeleteEvent: (ev: CalendarEventItem) => Promise<void>;
+  onCancelSyncedBooking?: (appointmentId: string) => Promise<void>;
   onToggleComplete?: (ev: CalendarEventItem, completed: boolean) => Promise<void>;
   onOpenSwapModal: (defaultFrom: ParentRole) => void;
   onNavigateDay?: (delta: number) => void;
@@ -132,6 +135,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onUpdateEvent,
   onMoveEvent,
   onDeleteEvent,
+  onCancelSyncedBooking,
   onToggleComplete,
   onOpenSwapModal,
   onNavigateDay,
@@ -142,6 +146,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   spaceId,
   onUpdateAlimonyRecord,
 }) => {
+  const [confirmCancelSyncedId, setConfirmCancelSyncedId] = useState<string | null>(null);
+  const [cancellingSyncedId, setCancellingSyncedId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showCustodyTools, setShowCustodyTools] = useState(false);
@@ -1595,6 +1601,165 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             )}
           </div>
           {filteredDayEvents.map((ev) => {
+            // Read-Only Managed Mirror Card for Synced Business Bookings (`📅 תורים` layer)
+            // Strictly non-editable locally: changes & cancellations go directly through the business engine!
+            if (ev.syncedBooking) {
+              const sb = ev.syncedBooking;
+              const wazeUrl = buildWazeUrl(sb.address || '');
+              const waUrl = buildWhatsAppUrl(
+                sb.whatsapp || sb.phone || '',
+                `היי ${sb.businessName}, לגבי התור שלי (${sb.serviceName}) ב-${ev.date}${ev.time ? ` בשעה ${ev.time}` : ''}: `
+              );
+              const isConfirmingCancel = confirmCancelSyncedId === sb.appointmentId;
+              return (
+                <div
+                  key={ev.id}
+                  style={{
+                    padding: '0.78rem 0.85rem',
+                    borderRadius: '15px',
+                    background: 'linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%)',
+                    border: '1.5px solid #bae6fd',
+                    borderRight: '4px solid #0284c7',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.45rem' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0c4a6e' }}>
+                          💈 {sb.businessName}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            background: '#e0f2fe',
+                            color: '#0369a1',
+                            padding: '1px 7px',
+                            borderRadius: '999px',
+                          }}
+                        >
+                          🔒 מסונכרן מול העסק
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginTop: '0.15rem' }}>
+                        {sb.serviceName}
+                        {sb.price && sb.price > 0 ? ` • ₪${sb.price}` : ''}
+                      </div>
+                    </div>
+                    {ev.time && (
+                      <span
+                        style={{
+                          fontWeight: 900,
+                          fontSize: '0.86rem',
+                          color: '#0369a1',
+                          background: '#ffffff',
+                          border: '1px solid #bae6fd',
+                          padding: '0.2rem 0.5rem',
+                          borderRadius: '9px',
+                          direction: 'ltr',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {ev.time}{ev.endTime ? `–${ev.endTime}` : ''}
+                      </span>
+                    )}
+                  </div>
+
+                  {sb.address && (
+                    <div style={{ fontSize: '0.76rem', color: '#475569' }}>📍 {sb.address}</div>
+                  )}
+
+                  {(sb.liveDelayMinutes || 0) > 0 && (
+                    <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#92400e', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '9px', padding: '0.35rem 0.55rem' }}>
+                      ⏱️ עדכון חי מהעסק: עיכוב של כ-{sb.liveDelayMinutes} דק׳
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {wazeUrl && (
+                      <a
+                        href={wazeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#e0f2fe', color: '#0369a1', fontWeight: 800, fontSize: '0.74rem', textDecoration: 'none' }}
+                      >
+                        🚗 Waze
+                      </a>
+                    )}
+                    {waUrl && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#dcfce7', color: '#15803d', fontWeight: 800, fontSize: '0.74rem', textDecoration: 'none' }}
+                      >
+                        💬 וואטסאפ
+                      </a>
+                    )}
+                    {sb.slug && (
+                      <Link
+                        href={`/b/${sb.slug}?returnTo=/calendar`}
+                        style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#eff6ff', color: '#1d4ed8', fontWeight: 800, fontSize: '0.74rem', textDecoration: 'none' }}
+                      >
+                        🔄 שנה / קבע חדש
+                      </Link>
+                    )}
+                    <Link
+                      href="/my-bookings"
+                      style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#f1f5f9', color: '#334155', fontWeight: 700, fontSize: '0.74rem', textDecoration: 'none' }}
+                    >
+                      📋 התורים שלי
+                    </Link>
+                    {onCancelSyncedBooking && !isConfirmingCancel && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancelSyncedId(sb.appointmentId)}
+                        style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', border: 'none', background: '#fef2f2', color: '#dc2626', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}
+                      >
+                        ❌ בטל מול העסק
+                      </button>
+                    )}
+                  </div>
+
+                  {isConfirmingCancel && onCancelSyncedBooking && (
+                    <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#991b1b' }}>
+                        לבטל את התור מול {sb.businessName}? (בעל העסק יקבל עדכון מיידי)
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.35rem' }}>
+                        <button
+                          type="button"
+                          disabled={cancellingSyncedId === sb.appointmentId}
+                          onClick={async () => {
+                            setCancellingSyncedId(sb.appointmentId);
+                            try {
+                              await onCancelSyncedBooking(sb.appointmentId);
+                              setConfirmCancelSyncedId(null);
+                            } finally {
+                              setCancellingSyncedId(null);
+                            }
+                          }}
+                          style={{ flex: 1, padding: '0.42rem', borderRadius: '8px', border: 'none', background: '#dc2626', color: '#ffffff', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}
+                        >
+                          {cancellingSyncedId === sb.appointmentId ? 'מבטל...' : 'כן, בטל מול העסק'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelSyncedId(null)}
+                          style={{ flex: 1, padding: '0.42rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer' }}
+                        >
+                          לא, השאר
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             const meta = EVENT_CAT_META[ev.category] || EVENT_CAT_META.general;
             const displayIcon = ev.customCategoryIcon || meta.icon;
             const displayCatLabel = ev.customCategoryLabel || meta.label;

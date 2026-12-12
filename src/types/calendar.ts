@@ -131,6 +131,21 @@ export interface SpecialPeriodItem {
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
   deletedAt?: string;
   deletedBy?: string;
+  /**
+   * Read-Only Mirror metadata for appointments synced from Booking Engine (`📅 תורים` layer).
+   * Strictly non-editable locally (Single Source of Truth — changes/cancellations go through `/api/booking/my-bookings`).
+   */
+  syncedBooking?: {
+    appointmentId: string;
+    slug: string;
+    businessName: string;
+    serviceName: string;
+    address?: string;
+    whatsapp?: string;
+    phone?: string;
+    liveDelayMinutes?: number;
+    price?: number;
+  };
   deletedByName?: string;
   /** Optional deep-link back to a financial record (invoice / receipt / settlement) logged automatically */
   linkedEntityType?: 'invoice' | 'settlement';
@@ -250,6 +265,21 @@ export interface CalendarEventItem {
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
   deletedAt?: string;
   deletedBy?: string;
+  /**
+   * Read-Only Mirror metadata for appointments synced from Booking Engine (`📅 תורים` layer).
+   * Strictly non-editable locally (Single Source of Truth — changes/cancellations go through `/api/booking/my-bookings`).
+   */
+  syncedBooking?: {
+    appointmentId: string;
+    slug: string;
+    businessName: string;
+    serviceName: string;
+    address?: string;
+    whatsapp?: string;
+    phone?: string;
+    liveDelayMinutes?: number;
+    price?: number;
+  };
   deletedByName?: string;
   /** Optional deep-link back to a financial record (invoice / receipt / settlement) logged automatically */
   linkedEntityType?: 'invoice' | 'settlement';

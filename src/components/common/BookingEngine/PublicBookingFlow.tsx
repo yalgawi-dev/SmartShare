@@ -407,6 +407,24 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
             )}
           </div>
 
+          <Link
+            href="/my-bookings"
+            style={{
+              display: 'block',
+              marginTop: '0.75rem',
+              padding: '0.72rem 1rem',
+              borderRadius: '14px',
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              color: '#1d4ed8',
+              fontWeight: 800,
+              fontSize: '0.88rem',
+              textDecoration: 'none',
+            }}
+          >
+            📅 לכל התורים שלי (נהל / בטל תור)
+          </Link>
+
           <button
             type="button"
             onClick={() => {
