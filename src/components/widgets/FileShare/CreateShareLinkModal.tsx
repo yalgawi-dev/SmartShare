@@ -99,7 +99,8 @@ export function CreateShareLinkModal({
 
   const [recipients, setRecipients] = useState<RecipientShareLink[]>([]);
   const [newRecipientName, setNewRecipientName] = useState('');
-  const [newRecipientRole, setNewRecipientRole] = useState<RecipientRole>('client');
+  const [newRecipientProfession, setNewRecipientProfession] = useState('');
+  const [newRecipientRole, setNewRecipientRole] = useState<RecipientRole>('provider');
   const [newRecipientPhone, setNewRecipientPhone] = useState('');
   const [newRecipientInternalNote, setNewRecipientInternalNote] = useState('');
   const [newRecipientPublicMessage, setNewRecipientPublicMessage] = useState('');
@@ -207,7 +208,9 @@ export function CreateShareLinkModal({
         setShareAdText(link.shareAdText || '');
         setShareCtaText(link.shareCtaText || SHARE_CARD_CTA_PRESETS[0]);
         setCampaignCards(link.campaignCards && typeof link.campaignCards === 'object' ? { ...link.campaignCards } : {});
-        const initialLocal = Array.isArray(link.recipients) ? link.recipients : [];
+        const initialLocal = Array.isArray(link.recipients)
+          ? [...link.recipients].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+          : [];
         setRecipients(initialLocal);
 
         if (!link.expiresAt) {
@@ -264,6 +267,7 @@ export function CreateShareLinkModal({
       }
       setCopied(false);
       setNewRecipientName('');
+      setNewRecipientProfession('');
       setNewRecipientPhone('');
       setNewRecipientRole('client');
       setShowNoteFields(false);
@@ -475,6 +479,7 @@ export function CreateShareLinkModal({
       recipientName: contact.name.trim(),
       role: contact.role || newRecipientRole,
       phone: contact.phone || '',
+      ...(newRecipientProfession.trim() ? { profession: newRecipientProfession.trim() } : {}),
       token: recipientToken,
       enabled: true,
       createdAt: Date.now(),
@@ -483,7 +488,7 @@ export function CreateShareLinkModal({
       lastViewedAt: null,
       chatChannelId: `guest_${recipientToken}`,
     };
-    const nextRecipients = [...recipients, newRecipient];
+    const nextRecipients = [newRecipient, ...recipients];
     setRecipients(nextRecipients);
     setQuickPickPanel('none');
     if (token) await ensurePersisted(token, nextRecipients);
@@ -521,21 +526,23 @@ export function CreateShareLinkModal({
     setQuickPickPanel('none');
     if (toAdd.length === 0) return;
     if (!isEnabled) setIsEnabled(true);
-    const nextRecipients = [...recipients, ...toAdd];
+    const nextRecipients = [...toAdd, ...recipients];
     setRecipients(nextRecipients);
     if (token) await ensurePersisted(token, nextRecipients);
   };
 
   const handleAddRecipient = async () => {
-    if (!newRecipientName.trim()) return;
+    if (!newRecipientName.trim() || !newRecipientProfession.trim()) return;
     if (!isEnabled) setIsEnabled(true);
     const recipientToken = generateShareToken();
     const phoneVal = newRecipientPhone.trim();
     const cleanName = newRecipientName.trim();
+    const cleanProfession = newRecipientProfession.trim();
     const newRecipient: RecipientShareLink = {
       id: `rcp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       recipientName: cleanName,
       role: newRecipientRole,
+      profession: cleanProfession,
       phone: phoneVal || '',
       token: recipientToken,
       enabled: true,
@@ -548,9 +555,10 @@ export function CreateShareLinkModal({
       chatChannelId: `guest_${recipientToken}`,
     };
 
-    const nextRecipients = [...recipients, newRecipient];
+    const nextRecipients = [newRecipient, ...recipients];
     setRecipients(nextRecipients);
     setNewRecipientName('');
+    setNewRecipientProfession('');
     setNewRecipientPhone('');
     setNewRecipientInternalNote('');
     setNewRecipientPublicMessage('');
@@ -605,7 +613,8 @@ export function CreateShareLinkModal({
           if (c.tel?.[0]) setNewRecipientPhone(c.tel[0].replace(/[^\d+]/g, ''));
         }
       } else {
-        alert('התכונה "בחירה מאנשי קשר" נתמכת ישירות במכשיר הנייד (Chrome / Android PWA).');
+        setSaveSuccessMsg('הבחירה מאנשי קשר בטלפון נתמכת במכשיר הנייד (Android Chrome / PWA).');
+        setTimeout(() => setSaveSuccessMsg(null), 3500);
       }
     } catch (_) {}
   };
@@ -1042,6 +1051,8 @@ export function CreateShareLinkModal({
               supportsContactPicker={supportsContactPicker}
               newRecipientName={newRecipientName}
               setNewRecipientName={setNewRecipientName}
+              newRecipientProfession={newRecipientProfession}
+              setNewRecipientProfession={setNewRecipientProfession}
               newRecipientPhone={newRecipientPhone}
               setNewRecipientPhone={setNewRecipientPhone}
               newRecipientRole={newRecipientRole}

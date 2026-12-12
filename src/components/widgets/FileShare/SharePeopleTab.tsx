@@ -20,6 +20,8 @@ interface SharePeopleTabProps {
   supportsContactPicker: boolean;
   newRecipientName: string;
   setNewRecipientName: (v: string) => void;
+  newRecipientProfession: string;
+  setNewRecipientProfession: (v: string) => void;
   newRecipientPhone: string;
   setNewRecipientPhone: (v: string) => void;
   newRecipientRole: RecipientRole;
@@ -60,6 +62,8 @@ export function SharePeopleTab({
   supportsContactPicker,
   newRecipientName,
   setNewRecipientName,
+  newRecipientProfession,
+  setNewRecipientProfession,
   newRecipientPhone,
   setNewRecipientPhone,
   newRecipientRole,
@@ -95,14 +99,18 @@ export function SharePeopleTab({
   const [contactSearchQuery, setContactSearchQuery] = useState('');
   const [recipientFilterQuery, setRecipientFilterQuery] = useState('');
 
+  // ALWAYS sort newest recipient first (top of list!) so user immediately sees who was just added
   const filteredRecipients = useMemo(() => {
     const q = recipientFilterQuery.trim().toLowerCase();
-    if (!q) return recipients;
-    return recipients.filter((r) =>
-      String(r.recipientName || '').toLowerCase().includes(q) ||
-      String(r.phone || '').toLowerCase().includes(q) ||
-      String(r.profession || '').toLowerCase().includes(q)
-    );
+    const base = !q
+      ? recipients
+      : recipients.filter(
+          (r) =>
+            String(r.recipientName || '').toLowerCase().includes(q) ||
+            String(r.phone || '').toLowerCase().includes(q) ||
+            String(r.profession || '').toLowerCase().includes(q)
+        );
+    return [...base].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
   }, [recipients, recipientFilterQuery]);
 
   const filteredSavedContacts = useMemo(
@@ -360,32 +368,84 @@ export function SharePeopleTab({
           <div style={{ flex: 1, height: '1px', background: '#cbd5e1' }} />
         </div>
 
-        {/* Full-Width Name Input + Clear Role & Prominent Add Row */}
+        {/* Full-Width Name + Mandatory Profession/Trade Input + 1-Tap Profession Chips */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
           <input
             type="text"
             value={newRecipientName}
             onChange={(e) => setNewRecipientName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              if (e.key === 'Enter' && newRecipientName.trim() && newRecipientProfession.trim()) {
                 e.preventDefault();
                 onAddRecipient();
               }
             }}
-            placeholder="הקלד שם מלא (למשל: עלי קבלן שלד)..."
+            placeholder="שם הנמען * (למשל: אדם / משה כהן)..."
             style={{
               width: '100%',
               boxSizing: 'border-box',
-              padding: '0.65rem 0.75rem',
+              padding: '0.62rem 0.75rem',
               borderRadius: '11px',
               border: '1.5px solid #cbd5e1',
               background: '#ffffff',
               color: '#0f172a',
-              fontSize: '0.9rem',
+              fontSize: '0.88rem',
               fontWeight: 600,
               outline: 'none',
             }}
           />
+
+          <input
+            type="text"
+            value={newRecipientProfession}
+            onChange={(e) => setNewRecipientProfession(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && newRecipientName.trim() && newRecipientProfession.trim()) {
+                e.preventDefault();
+                onAddRecipient();
+              }
+            }}
+            placeholder="מקצוע / עיסוק * (חובה — למשל: גבס, חשמלאי, אינסטלטור, לקוח)..."
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '0.62rem 0.75rem',
+              borderRadius: '11px',
+              border: newRecipientName.trim() && !newRecipientProfession.trim() ? '1.5px solid #f59e0b' : '1.5px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              fontSize: '0.86rem',
+              fontWeight: 600,
+              outline: 'none',
+            }}
+          />
+
+          {/* 1-Tap Quick Profession Chips so mandatory profession takes 1 second */}
+          <div style={{ display: 'flex', gap: '0.3rem', overflowX: 'auto', paddingBottom: '0.1rem' }}>
+            {['חשמלאי', 'גבס / שיפוץ', 'אינסטלטור', 'אלומיניום', 'צבעי', 'אדריכל', 'קבלן', 'לקוח', 'אחר'].map((prof) => {
+              const active = newRecipientProfession.trim() === prof;
+              return (
+                <button
+                  key={prof}
+                  type="button"
+                  onClick={() => setNewRecipientProfession(prof)}
+                  style={{
+                    flexShrink: 0,
+                    padding: '0.26rem 0.55rem',
+                    borderRadius: '999px',
+                    border: active ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                    background: active ? '#eff6ff' : '#ffffff',
+                    color: active ? '#1d4ed8' : '#475569',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🏷️ {prof}
+                </button>
+              );
+            })}
+          </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr)', gap: '0.45rem' }}>
             <select
@@ -404,32 +464,40 @@ export function SharePeopleTab({
                 fontWeight: 700,
               }}
             >
+              <option value="provider">תפקיד: קבלן / בעל מקצוע</option>
               <option value="client">תפקיד: לקוח</option>
-              <option value="provider">תפקיד: קבלן / ספק</option>
               <option value="general">תפקיד: שותף / כללי</option>
             </select>
 
             <button
               type="button"
               onClick={onAddRecipient}
-              disabled={!newRecipientName.trim()}
+              disabled={!newRecipientName.trim() || !newRecipientProfession.trim()}
               style={{
                 width: '100%',
                 padding: '0.6rem 0.85rem',
                 borderRadius: '11px',
-                border: newRecipientName.trim() ? 'none' : '1.5px solid #cbd5e1',
-                background: newRecipientName.trim() ? 'linear-gradient(135deg, #4f46e5, #2563eb)' : '#e2e8f0',
-                color: newRecipientName.trim() ? '#ffffff' : '#64748b',
+                border: newRecipientName.trim() && newRecipientProfession.trim() ? 'none' : '1.5px solid #cbd5e1',
+                background:
+                  newRecipientName.trim() && newRecipientProfession.trim()
+                    ? 'linear-gradient(135deg, #4f46e5, #2563eb)'
+                    : '#e2e8f0',
+                color: newRecipientName.trim() && newRecipientProfession.trim() ? '#ffffff' : '#64748b',
                 fontWeight: 900,
                 fontSize: '0.86rem',
-                cursor: newRecipientName.trim() ? 'pointer' : 'not-allowed',
-                boxShadow: newRecipientName.trim() ? '0 4px 12px rgba(79,70,229,0.28)' : 'none',
+                cursor: newRecipientName.trim() && newRecipientProfession.trim() ? 'pointer' : 'not-allowed',
+                boxShadow: newRecipientName.trim() && newRecipientProfession.trim() ? '0 4px 12px rgba(79,70,229,0.28)' : 'none',
                 whiteSpace: 'nowrap',
               }}
             >
               ➕ הוסף לשיתוף
             </button>
           </div>
+          {newRecipientName.trim() && !newRecipientProfession.trim() && (
+            <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#b45309' }}>
+              * חובה להזין או לבחור מקצוע / עיסוק למעלה כדי להוסיף (כך נוכל למיין בעלי מקצוע בעתיד).
+            </div>
+          )}
         </div>
 
         {/* Optional Phone & Notes Toggle (Progressive Disclosure) */}
