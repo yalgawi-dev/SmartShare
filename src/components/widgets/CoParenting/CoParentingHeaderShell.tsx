@@ -180,8 +180,7 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
       </div>
         </div>
       </div>
-      {/* Exact-height spacer (+ safe-area) so TwoHomesStageCard top pill is NEVER clipped under the fixed header */}
-      <div style={{ height: 'calc(124px + env(safe-area-inset-top, 0px))', width: '100%' }} aria-hidden="true" />
+      {/* Top clearance is owned by the parent Space container so global banners are never clipped */}
     </>
   );
 };

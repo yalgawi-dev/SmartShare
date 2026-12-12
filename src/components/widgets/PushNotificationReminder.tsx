@@ -31,13 +31,16 @@ export function PushNotificationReminder({ userId }: { userId?: string }) {
   }, []);
 
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isRequesting, setIsRequesting] = useState(false);
 
   const handleAction = async (type: 'enable' | 'later' | 'forever') => {
     if (type === 'enable') {
+      if (isRequesting) return;
+      setIsRequesting(true);
       try {
-        const success = userId ? await requestNotificationPermission(userId) : false;
+        const success = await requestNotificationPermission(userId);
         const isGranted = (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted');
-        
+
         if (success || isGranted) {
           setIsSuccess(true);
           localStorage.setItem('pushReminderDismiss_v2Type', 'forever');
@@ -51,6 +54,8 @@ export function PushNotificationReminder({ userId }: { userId?: string }) {
       } catch (err) {
         console.error('Notification enable error:', err);
         setShowNotificationHelp(true);
+      } finally {
+        setIsRequesting(false);
       }
     } else {
       setShow(false);
@@ -118,14 +123,26 @@ export function PushNotificationReminder({ userId }: { userId?: string }) {
           {Notification.permission !== 'denied' && (
             <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
               <button 
+                type="button"
+                disabled={isRequesting}
                 onClick={() => handleAction('enable')}
                 style={{ 
-                  background: '#22c55e', color: 'white', border: 'none', padding: '0.7rem 1rem', 
-                  borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', flex: 1, 
-                  fontSize: '0.95rem', boxShadow: '0 2px 4px rgba(34, 197, 94, 0.2)'
+                  background: isRequesting ? '#16a34a' : '#22c55e',
+                  color: 'white',
+                  border: 'none',
+                  padding: '0.75rem 1rem',
+                  borderRadius: '10px',
+                  fontWeight: 'bold',
+                  cursor: isRequesting ? 'wait' : 'pointer',
+                  flex: 1,
+                  fontSize: '0.95rem',
+                  opacity: isRequesting ? 0.85 : 1,
+                  touchAction: 'manipulation',
+                  boxShadow: '0 2px 6px rgba(34, 197, 94, 0.25)',
+                  transition: 'all 0.15s ease'
                 }}
               >
-                הפעל התראות עכשיו
+                {isRequesting ? 'מפעיל התראות...' : 'הפעל התראות עכשיו'}
               </button>
             </div>
           )}

@@ -1,49 +1,86 @@
 import { messaging } from '../lib/firebase';
 import { getToken, onMessage } from 'firebase/messaging';
-import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { doc, setDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
-export const requestNotificationPermission = async (userId: string) => {
+const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+
+export const requestNotificationPermission = async (userId?: string): Promise<boolean> => {
   try {
-    if (!('Notification' in window)) {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
       console.log('This browser does not support desktop notification');
       return false;
     }
-    console.log('[FCM] requestNotificationPermission called for userId:', userId);
-    const permission = await Notification.requestPermission();
-    console.log('[FCM] Notification.permission:', permission);
-    if (permission === 'granted') {
-      const msg = await messaging();
-      if (!msg) { console.error('[FCM] messaging() returned null'); return false; }
-      
-      const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || 'BLuKqBHM0BJVmFNMaKiPjdI3eGyjwQ0vzi-kMLS1UeyS6428AzvUk3P63UD3wMN1gTG0HUwLVS3MsWOsaiI622M';
-      if (!vapidKey) {
-        console.error('[FCM] VAPID key not found');
-        return false;
-      }
 
-      const currentToken = await getToken(msg, { vapidKey });
-      console.log('[FCM] getToken result:', currentToken ? currentToken.substring(0, 20) + '...' : 'NULL');
-      
-      if (currentToken) {
-        // Save the token to Firestore
-        const userRef = doc(db, 'users', userId);
-        await updateDoc(userRef, {
-          fcmTokens: arrayUnion(currentToken)
-        });
-        console.log('[FCM] Token saved to Firestore for userId:', userId);
-        return true;
-      } else {
-        console.log('[FCM] No registration token available. Check VAPID key and SW registration.');
-        return false;
-      }
-    } else {
-      console.log('[FCM] Notification permission not granted.');
+    // Call Notification.requestPermission() FIRST (before any other await) to preserve the user gesture!
+    let permission: NotificationPermission | 'timeout' = Notification.permission;
+    if (permission === 'default') {
+      permission = await withTimeout<NotificationPermission | 'timeout'>(
+        Notification.requestPermission(),
+        10000,
+        'timeout'
+      );
+    }
+
+    console.log('[FCM] Notification.permission:', permission);
+    if (permission !== 'granted') {
       return false;
     }
+
+    // Permission is GRANTED — now attempt FCM token registration with strict timeouts so Samsung Internet never hangs
+    try {
+      const msg = await withTimeout(messaging(), 4000, null);
+      if (!msg) {
+        console.warn('[FCM] messaging() unavailable or timed out, but OS permission is granted');
+        return true;
+      }
+
+      const vapidKey =
+        process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
+        'BLuKqBHM0BJVmFNMaKiPjdI3eGyjwQ0vzi-kMLS1UeyS6428AzvUk3P63UD3wMN1gTG0HUwLVS3MsWOsaiI622M';
+      if (!vapidKey) return true;
+
+      let swReg: ServiceWorkerRegistration | undefined;
+      if ('serviceWorker' in navigator) {
+        try {
+          swReg =
+            (await withTimeout<ServiceWorkerRegistration | undefined>(
+              navigator.serviceWorker.register('/firebase-messaging-sw.js'),
+              4000,
+              undefined
+            )) || undefined;
+        } catch (swErr) {
+          console.warn('[FCM] SW register warning:', swErr);
+        }
+      }
+
+      const currentToken = await withTimeout<string | null>(
+        getToken(msg, swReg ? { vapidKey, serviceWorkerRegistration: swReg } : { vapidKey }),
+        7000,
+        null
+      );
+
+      if (currentToken && userId) {
+        const userRef = doc(db, 'users', userId);
+        await withTimeout(
+          setDoc(userRef, { fcmTokens: arrayUnion(currentToken) }, { merge: true }),
+          5000,
+          undefined
+        );
+        console.log('[FCM] Token saved to Firestore for userId:', userId);
+      }
+    } catch (tokenErr) {
+      console.warn('[FCM] Token registration failed after permission grant:', tokenErr);
+    }
+
+    return true;
   } catch (error) {
-    console.error('An error occurred while retrieving token. ', error);
-    return false;
+    console.error('An error occurred while requesting notification permission:', error);
+    return typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted';
   }
 };
 

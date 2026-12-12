@@ -457,8 +457,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
         </div>
       </div>
 
-      {/* Exact Fixed Header Spacer so content starts cleanly below the frozen header */}
-      <div style={{ height: 'calc(96px + env(safe-area-inset-top, 0px))', flexShrink: 0 }} />
+      {/* Top clearance is owned by the parent Space container so global banners (PushNotificationReminder etc.) are never clipped */}
 
       {toast && (
         <div
