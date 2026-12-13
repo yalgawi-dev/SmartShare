@@ -346,3 +346,113 @@ export function findMatchingUiMacro(
     requiresAiContinuation: uncoveredQueryTokens.length > 0,
   };
 }
+
+/**
+ * Parameterized UI Macro (0-Token Form Fill & Submit Learner):
+ * Learns form templates (primary input label + submit button label + route) from successful AI batch/form loops
+ * so repeated form submissions on the same screen can run locally without 5 AI calls!
+ */
+export interface ParameterizedUiMacro {
+  id: string;
+  routePattern: string;
+  triggerKeywords: string[];
+  primaryInputLabel: string;
+  submitButtonLabel: string;
+  successCount: number;
+  lastUsedAt: number;
+}
+
+const PARAM_MACROS_STORAGE_KEY = 'agent_param_ui_macros_v1';
+
+export function loadParameterizedUiMacros(): ParameterizedUiMacro[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(PARAM_MACROS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordParameterizedMacroFromAiLoop(
+  query: string,
+  route: string,
+  primaryInputLabel: string,
+  submitButtonLabel: string
+): void {
+  if (typeof window === 'undefined') return;
+  if (!primaryInputLabel || !submitButtonLabel) return;
+  if (!isSafeMacroLabel(submitButtonLabel) || DESTRUCTIVE_RE.test(query)) return;
+
+  const normRoute = normalizeRoutePattern(route || '/');
+  const keywords = extractTokens(query).slice(0, 6);
+  if (keywords.length === 0) return;
+
+  const list = loadParameterizedUiMacros();
+  const normInput = normalizeLabel(primaryInputLabel);
+  const normSubmit = normalizeLabel(submitButtonLabel);
+  const existing = list.find(
+    (m) =>
+      m.routePattern === normRoute &&
+      m.primaryInputLabel.toLowerCase() === normInput.toLowerCase() &&
+      m.submitButtonLabel.toLowerCase() === normSubmit.toLowerCase()
+  );
+
+  const now = Date.now();
+  if (existing) {
+    existing.successCount += 1;
+    existing.lastUsedAt = now;
+    existing.triggerKeywords = Array.from(new Set([...existing.triggerKeywords, ...keywords])).slice(0, 12);
+  } else {
+    list.push({
+      id: `pmacro_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      routePattern: normRoute,
+      triggerKeywords: keywords,
+      primaryInputLabel: normInput,
+      submitButtonLabel: normSubmit,
+      successCount: 1,
+      lastUsedAt: now,
+    });
+  }
+
+  try {
+    localStorage.setItem(PARAM_MACROS_STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {}
+}
+
+export function findMatchingParameterizedMacro(
+  query: string,
+  route: string,
+  currentDom: LiveScreenDomInspection
+): { macro: ParameterizedUiMacro; inputAgentId: string; submitAgentId: string } | null {
+  if (!query || DESTRUCTIVE_RE.test(query)) return null;
+  const list = loadParameterizedUiMacros();
+  if (list.length === 0) return null;
+
+  const normRoute = normalizeRoutePattern(route || '/');
+  const queryTokens = extractTokens(query);
+  if (queryTokens.length < 2) return null;
+
+  const elements = currentDom.interactiveElements || [];
+  for (const m of list) {
+    if (m.routePattern !== normRoute || m.successCount < 1) continue;
+    const overlap = m.triggerKeywords.filter((k) => queryTokens.includes(k)).length;
+    if (overlap < 1) continue;
+
+    const inputEl = elements.find(
+      (e) =>
+        (e.tag === 'input' || e.tag === 'textarea') &&
+        normalizeLabel(e.label).toLowerCase().includes(m.primaryInputLabel.toLowerCase())
+    );
+    const submitEl = elements.find(
+      (e) =>
+        e.tag === 'button' &&
+        normalizeLabel(e.label).toLowerCase().includes(m.submitButtonLabel.toLowerCase())
+    );
+    if (inputEl && submitEl) {
+      return { macro: m, inputAgentId: inputEl.agentId, submitAgentId: submitEl.agentId };
+    }
+  }
+  return null;
+}

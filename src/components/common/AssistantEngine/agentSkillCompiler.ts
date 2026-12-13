@@ -78,7 +78,12 @@ function saveCompiledSkills(skills: CompiledAgentSkill[]): void {
  * Stage 1 -> Stage 2: Crystallize a successful AI-proposed action into a local Apprentice Skill.
  */
 export function recordSkillSuccessFromAI(userQuery: string, proposal: AgentActionProposal): CompiledAgentSkill | null {
-  if (!proposal?.tool || proposal.tool.startsWith('ui_')) return null;
+  if (!proposal?.tool) return null;
+  // Allow compiling safe read/navigation UI clicks (never destructive or arbitrary batch fills with variable data)
+  if (proposal.tool.startsWith('ui_')) {
+    const isSafeNavClick = proposal.tool === 'ui_click_element' && !proposal.requiresConfirmation;
+    if (!isSafeNavClick) return null;
+  }
   const norm = normalizeIntent(userQuery);
   const keywords = extractKeywords(norm);
   if (keywords.length === 0) return null;

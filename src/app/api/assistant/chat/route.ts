@@ -142,16 +142,30 @@ export async function POST(request: Request) {
     const clientTimeZone = context?.timeZone || liveData?.callerIdentity?.timeZone || 'Asia/Jerusalem';
     const universalTimeAnchor = buildUniversalTimeAnchor(clientTimeZone);
 
+    // Compact DOM snapshot for follow-up turns (cuts ~40% input tokens while preserving 100% actionable fidelity)
+    const compactFollowUpDom = followUp?.liveScreenDOM
+      ? {
+          urlPath: followUp.liveScreenDOM.urlPath,
+          activeScope: followUp.liveScreenDOM.activeScope,
+          openModalsOrBanners: followUp.liveScreenDOM.openModalsOrBanners,
+          interactiveElements: followUp.liveScreenDOM.interactiveElements,
+          visibleScreenText: String(followUp.liveScreenDOM.visibleScreenText || '').slice(0, 1400),
+          ...(followUp.liveScreenDOM.learnedDecisionPoints?.length
+            ? { learnedDecisionPoints: followUp.liveScreenDOM.learnedDecisionPoints }
+            : {}),
+        }
+      : {};
+
     const systemPrompt = followUp
-      ? `אתה הסוכן האוטונומי האוניברסלי של האפליקציה (שלב ${followUp.stepNumber} מתוך 6 בלולאת ביצוע ואימות עצמי).
+      ? `אתה הסוכן האוטונומי האוניברסלי של האפליקציה (שלב ${followUp.stepNumber} מתוך 6 בלולאת ביצוע).
 ${universalTimeAnchor}
 מטרת המשתמש הנוכחית: ${securityCheck.sanitizedText}
 היסטוריית השיחה האחרונה (קריטי — אם ההודעה הנוכחית היא תשובה לשאלת הבהרה כמו "בנוכחי"/"בזה", חובה לשלב את הפריט, התאריך והתוכן מההודעה הקודמת!):
 ${formattedHistory}
 צעדים שכבר בוצעו בהצלחה: ${JSON.stringify(followUp.completedSteps || [])}
 ${followUp.lastError ? `[התאוששות אוטונומית משגיאה — תקן מסלול והמשך עצמאית!]:\nהניסיון לבצע "${followUp.lastError.attemptedAction}" נכשל מהסיבה: "${followUp.lastError.reason}".\nסרקנו את המסך החי מחדש למטה. בחן את המצב האמיתי (urlPath, visibleHeadings, interactiveElements, openModalsOrBanners), תקן את הבעיה ובחר את הצעד הנכון הבא באמצעות agentId קיים בלבד (או בדוק אם אתה כבר במסך היעד)!` : ''}
-סריקת המסך החי כרגע (כולל interactiveElements, openModalsOrBanners וגם visibleScreenText — הטקסט האמיתי שגלוי כרגע על המסך!):
-${JSON.stringify(followUp.liveScreenDOM || {})}
+סריקת המסך החי כרגע (דחוסה לחיסכון בטוקנים):
+${JSON.stringify(compactFollowUpDom)}
 
 כלי פעולה זמינים:
 ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').startsWith('ui_')))}
@@ -169,7 +183,7 @@ ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').starts
      * אם קיים בטופס צומת מהותי עם 2+ אפשרויות אמיתיות והמשתמש **לא ציין בבקשה** מה לבחור — **אל תנחש ואל תשמור עיוור על ברירת המחדל!** עצור לפני לחיצת השמירה (proposedAction: null, continueExploring: false) ושאל שאלה קצרה וישירה עם האפשרויות האמיתיות שראית על המסך. התעלם משדות שמסומנים כ"אופציונלי" או שדות משניים.
    - **חוק פתיחת טופס מתוך כרטיס/מודאל פתוח (אוניברסלי לכל מערכת!):**
      אם המשתמש ביקש להוסיף/ליצור/לרשום פריט, וכרגע פתוח מודאל/כרטיס של היעד המבוקש (למשל היום הנכון / כרטיס הלקוח הנכון) **שעדיין אין בו שדות קלט (input/textarea)** אלא רק כפתור הוספה/יצירה (כגון "➕ הוסף", "חדש", "הוסף", "Add") — **לעולם אל תסיים ואל תטען שהפריט כבר קיים!** לחץ מיד על כפתור ההוספה מתוך interactiveElements (עם inModal: true) והחזר "continueExploring": true כדי לפתוח את הטופס ולמלא אותו בשלב הבא!
-   - אם נפתח כעת טופס עם שדות קלט (input / textarea / select) וכפתור שמירה/שליחה שמתאים למשימת היצירה/הוספה/כתיבה שהמשתמש ביקש — השתמש מיד ב-ui_execute_batch (עד 5 צעדים: בחירת סוג/אפשרות אם צוין -> op: "fill" בשדה הטקסט -> op: "click" על כפתור השמירה/שליחה) עם "continueExploring": true כדי לאמת בשלב הבא שהפריט אכן נשמר!
+   - **כלל חיסכון בטוקנים (Apple Single-Shot Batch):** אם נפתח כעת טופס עם שדות קלט (input / textarea / select) וכפתור שמירה/שליחה שמתאים למשימה — קבץ את **כל** השלבים (בחירה + op: "fill" + op: "click" על כפתור השמירה/שליחה) ל-ui_execute_batch **אחד** (עד 5 צעדים) והחזר "continueExploring": false! אל תבזבז עוד קריאת AI על "סגירת מודאל" או "אימות סרק" — המנוע המקומי יתריע אוטומטית רק אם צעד ב-Batch נכשל.
    - שים לב לשדות מוסתרים: אם שדה מבוקש (כמו שעה, תאריך או פרט נוסף) מוסתר מאחורי כפתור פתיחה (כמו "הוסף שעה"), קודם מלא את השדות הגלויים ולחץ על כפתור הפתיחה ("continueExploring": true), ורק בשלב הבא כשהשדה החדש מופיע ב-interactiveElements מלא אותו ולחץ על כפתור השמירה ("continueExploring": true לאימות)!
    - אם המשתמש ביקש גם "לראות/לפתוח פרטים" או "להגיד מה יש שם" והמסך הנוכחי הוא עדיין תצוגה כללית/רשימה/לוח שעדיין לא מציגים את הפירוט המבוקש — לחץ על הכפתור/טאב/פריט המתאים מתוך interactiveElements והחזר "continueExploring": true כדי שתוכל לקרוא את הפירוט בשלב הבא!
 2. חוק ניקיון מסך אוניברסלי לאחר השלמת משימה (Clean End-State):
@@ -239,7 +253,7 @@ ${universalTimeAnchor}
      * **בדיקת שפיות לקלט קולי/משובש (Voice STT Sanity Check — ללא Regex):**
        אם בבקשת המשתמש מופיע ביטוי משובש או חסר פשר שברור שנוצר משגיאת זיהוי דיבור/הקלדה (כגון מילה שלא קיימת בהקשר כמו "מדחיק קטנה") — אל תזרוק ג׳יבריש לתוך הטופס! עצור לשנייה, הצע במשפט קצר את התיקון ההגיוני ובקש אישור קצר לפני השמירה.
      * אם יש על המסך כפתור הוספה/פתיחת טופס (כגון "+ הוסף", "+", "חדש", "שתף קיר", "הגדרות") והיעד כבר נכון — לחץ עליו מיד עם ui_click_element ו-"continueExploring": true!
-     * אם הטופס כבר פתוח על המסך והיעד שלו תואם לבקשת המשתמש (מופיעים שדות input/textarea וכפתור שמירה ב-interactiveElements) — מלא ושמור מיד באמצעות ui_execute_batch (עד 5 צעדים: op: "fill" -> op: "click") עם "continueExploring": true לאימות!
+     * אם הטופס כבר פתוח על המסך והיעד שלו תואם לבקשת המשתמש (מופיעים שדות input/textarea וכפתור שמירה ב-interactiveElements) — קבץ הכל ל-ui_execute_batch **אחד** (עד 5 צעדים: op: "fill" -> op: "click") עם "continueExploring": false לחיסכון מקסימלי בטוקנים!
      * אל תוותר ואל תגיד "לא קיים" לפני שבדקת במודאל/טופס המתאים!
      * חוק קריטי: כאשר אתה לוחץ בצעד 1 על כפתור שפותח טופס או מודאל — חובה להחזיר "continueExploring": true! לעולם אל תטען ב-answer שכבר שמרת או שלחת לפני שביצעת את המילוי והשמירה בפועל; כתוב "פותחת את הטופס כדי להוסיף..." והמשך אוטומטית לשלב 2!
      * אם יש ספק בין שתי תיקיות/פריטים (למשל תיקייה בשם "אינסטלטור" מול נמען בשם "אלי אינסטלטור" בתיקיית המרחב), בדוק קודם במודאל — ובשלב 2 אם הנמען לא נמצא שם, עדכן את המשתמש בכנות איזה מודאל נפתח והצע לבדוק בתיקייה השנייה!

@@ -2160,6 +2160,41 @@ export const GlobalAssistantDrawer: React.FC = () => {
                   </div>
                 )}
 
+                {/* Transparent Engine & Token Cost Pill (Apple Clarity — always shows what actually ran!) */}
+                {m.sender === 'assistant' && m.executionMeta && (
+                  <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                    {(() => {
+                      const meta = m.executionMeta!;
+                      const cfg =
+                        meta.mode === 'local_zero_tokens'
+                          ? { label: '⚡ מקומי • 0 טוקנים', bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' }
+                          : meta.mode === 'skill_single_call'
+                          ? { label: `🎯 סקיל ישיר${meta.skillName ? ` (${meta.skillName})` : ''} • קריאה 1`, bg: '#eef2ff', color: '#3730a3', border: '#c7d2fe' }
+                          : meta.mode === 'batch_plan'
+                          ? { label: '🚀 ביצוע מקובץ • קריאה 1', bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe' }
+                          : meta.mode === 'autonomous_loop'
+                          ? { label: `🤖 אוטונומי • ${meta.aiCalls} קריאות AI`, bg: '#fffbeb', color: '#b45309', border: '#fde68a' }
+                          : { label: '🧠 AI • קריאה 1', bg: '#f8fafc', color: '#475569', border: '#e2e8f0' };
+                      return (
+                        <span
+                          style={{
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            borderRadius: '999px',
+                            background: cfg.bg,
+                            color: cfg.color,
+                            border: `1px solid ${cfg.border}`,
+                          }}
+                        >
+                          {cfg.label}
+                          {meta.tokensUsed && meta.tokensUsed > 0 ? ` • ~${meta.tokensUsed.toLocaleString('he-IL')} טוקנים` : ''}
+                        </span>
+                      );
+                    })()}
+                  </div>
+                )}
+
                 {/* Follow-up suggestions from connected neural edges */}
                 {m.sender === 'assistant' && m.followUps && m.followUps.length > 0 && (
                   <div style={{ marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '5px' }}>

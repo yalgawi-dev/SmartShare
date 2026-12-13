@@ -31,7 +31,7 @@ import {
   buildHumanGreeting
 } from './assistantPersonas';
 import { inspectLiveScreenDOM, executeLiveDomElementAction, normalizeLiveDomBatchSteps, isDestructiveUiLabel } from './assistantDomIntrospector';
-import { findMatchingUiMacro, recordAiMacroSuccess } from './agentUiMacroLearner';
+import { findMatchingUiMacro, recordAiMacroSuccess, recordParameterizedMacroFromAiLoop } from './agentUiMacroLearner';
 import {
   installPassiveUiMapLearner,
   installAutonomousScreenWatcher,
@@ -71,6 +71,12 @@ interface ChatMessage {
   planStatus?: 'pending' | 'executing' | 'executed' | 'rejected' | 'failed';
   planReport?: AgentPlanExecutionReport;
   executionSteps?: AgentExecutionStep[];
+  executionMeta?: {
+    mode: 'local_zero_tokens' | 'skill_single_call' | 'batch_plan' | 'autonomous_loop' | 'ai_answer';
+    aiCalls: number;
+    tokensUsed?: number;
+    skillName?: string;
+  };
 }
 
 interface AssistantContextType {
@@ -1048,6 +1054,10 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let selfHealRetries = 0;
     const initialIntentType: 'read_only' | 'action_mutation' = aiResult.intentType || 'read_only';
     let hasExecutedBatchOrFill = false;
+    let turnAiCalls = aiResult.source === 'cloud_llm' ? 1 : 0;
+    let turnTokensUsed = Number(aiResult.tokensUsed || 0);
+    let executedSkillName: string | undefined =
+      proposal && !proposal.tool.startsWith('ui_') ? proposal.tool : undefined;
 
     for (let stepNum = 1; stepNum <= MAX_AUTONOMOUS_STEPS; stepNum++) {
       if (!proposal || proposal.requiresConfirmation) break;
@@ -1140,6 +1150,8 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             }
           );
           recordTelemetry(aiResult);
+          if (aiResult.source === 'cloud_llm') turnAiCalls += 1;
+          turnTokensUsed += Number(aiResult.tokensUsed || 0);
           finalAnswer = filterAssistantResponse(aiResult.text);
           proposal = enforceDestructiveGuard(aiResult.proposedAction || null, currentDom);
 
@@ -1181,13 +1193,22 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         )
       );
 
-      // Stop if action failed or we reached step cap.
-      // OPTION A (100% Universal, Zero Regex): Always verify physically after any UI action that changes the screen/modal!
-      const isUiAction = proposal.tool === 'ui_click_element' || proposal.tool === 'ui_execute_batch';
-      if (execRes.success && proposal.tool === 'ui_execute_batch') {
+      // Stop if action failed, reached step cap, or AI completed a single-shot batch (`ui_execute_batch` with continueExploring: false)
+      const isBatchAction = proposal.tool === 'ui_execute_batch';
+      const isUiClick = proposal.tool === 'ui_click_element';
+      if (execRes.success && isBatchAction) {
         hasExecutedBatchOrFill = true;
+        // Learn parameterized form macro for future 0-token acceleration
+        const stepsArr = Array.isArray(proposal.params?.steps) ? proposal.params.steps : [];
+        const fillStep = stepsArr.find((s: any) => s?.op === 'fill' && s?.agentId);
+        const clickStep = [...stepsArr].reverse().find((s: any) => s?.op === 'click' && s?.agentId);
+        const fillEl = fillStep ? currentDom.interactiveElements.find((e) => e.agentId === String(fillStep.agentId)) : null;
+        const clickEl = clickStep ? currentDom.interactiveElements.find((e) => e.agentId === String(clickStep.agentId)) : null;
+        if (fillEl?.label && clickEl?.label) {
+          recordParameterizedMacroFromAiLoop(sanitizedText, beforePath, fillEl.label, clickEl.label);
+        }
       }
-      if (!execRes.success || stepNum >= MAX_AUTONOMOUS_STEPS || (!aiResult.continueExploring && !isUiAction)) {
+      if (!execRes.success || stepNum >= MAX_AUTONOMOUS_STEPS || (!aiResult.continueExploring && !isUiClick)) {
         break;
       }
 
@@ -1250,6 +1271,8 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       );
       recordTelemetry(aiResult);
+      if (aiResult.source === 'cloud_llm') turnAiCalls += 1;
+      turnTokensUsed += Number(aiResult.tokensUsed || 0);
 
       finalAnswer = filterAssistantResponse(aiResult.text);
       proposal = enforceDestructiveGuard(aiResult.proposedAction || null, currentDom);
@@ -1269,6 +1292,22 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         )
       );
     }
+
+    // Attach transparent execution/token badge onto the assistant message
+    const resolvedExecutionMeta: ChatMessage['executionMeta'] =
+      turnAiCalls === 0
+        ? { mode: 'local_zero_tokens', aiCalls: 0, tokensUsed: 0 }
+        : executedSkillName && turnAiCalls === 1
+        ? { mode: 'skill_single_call', aiCalls: 1, tokensUsed: turnTokensUsed || undefined, skillName: executedSkillName }
+        : hasExecutedBatchOrFill && turnAiCalls === 1
+        ? { mode: 'batch_plan', aiCalls: 1, tokensUsed: turnTokensUsed || undefined }
+        : turnAiCalls > 1
+        ? { mode: 'autonomous_loop', aiCalls: turnAiCalls, tokensUsed: turnTokensUsed || undefined }
+        : { mode: 'ai_answer', aiCalls: 1, tokensUsed: turnTokensUsed || undefined };
+
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, executionMeta: resolvedExecutionMeta } : m))
+    );
 
     // Smart Auto-Collapse ONLY when autonomous UI actions truly finished!
     // NEVER collapse if Dana stopped to ask the user a clarifying question (?) OR an empty modal form still awaits input!
