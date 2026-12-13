@@ -188,13 +188,14 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const id = String(body?.id || '').trim();
     const rawPhone = String(body?.phone || '').trim();
+    const ownerId = String(body?.ownerId || '').trim();
     const action = String(body?.action || '').trim();
 
-    if (!id || !rawPhone || action !== 'cancel') {
+    if (!id || (!rawPhone && !ownerId) || action !== 'cancel') {
       return NextResponse.json({ error: 'Invalid cancellation request' }, { status: 400 });
     }
 
-    const phoneCheck = validateIsraeliPhone(rawPhone);
+    const phoneCheck = rawPhone ? validateIsraeliPhone(rawPhone) : { valid: false, normalized: '' };
     const norm = phoneCheck.valid ? phoneCheck.normalized : normalizePhone(rawPhone);
 
     const ref = adminDb.collection('booking_appointments').doc(id);
@@ -204,18 +205,20 @@ export async function PATCH(request: Request) {
     }
 
     const appt = snap.data() as BookingAppointment;
-    if (normalizePhone(appt.clientPhone) !== norm) {
+    const isClientMatch = Boolean(norm && normalizePhone(appt.clientPhone) === norm);
+    const isOwnerMatch = Boolean(ownerId && appt.ownerId === ownerId);
+    if (!isClientMatch && !isOwnerMatch) {
       return NextResponse.json({ error: 'אין הרשאה לבטל תור זה' }, { status: 403 });
     }
 
     await ref.update({
       status: 'cancelled',
-      cancelReason: 'בוטל ע״י הלקוח',
+      cancelReason: isOwnerMatch && !isClientMatch ? 'בוטל ע״י בעל העסק' : 'בוטל ע״י הלקוח',
       updatedAt: Date.now(),
     });
 
-    // Notify business owner via Push (non-blocking)
-    if (appt.ownerId) {
+    // Notify business owner via Push ONLY when cancelled by the client (not when owner cancelled it themselves)
+    if (appt.ownerId && !isOwnerMatch) {
       try {
         const ownerDoc = await adminDb.collection('users').doc(appt.ownerId).get();
         const rawTokens: string[] = ownerDoc.exists ? ownerDoc.data()?.fcmTokens || [] : [];

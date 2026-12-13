@@ -403,11 +403,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           syncedBooking: {
             appointmentId: a.id,
             slug: a.slug || '',
+            spaceId: a.spaceId || '',
             businessName: a.businessName || 'עסק',
             serviceName: a.serviceName || 'תור',
+            isOwnerBooking: Boolean(a.isOwnerBooking),
+            clientName: a.clientName || '',
+            clientPhone: a.clientPhone || '',
+            notes: a.notes || '',
             address: a.businessAddress || '',
-            whatsapp: a.businessWhatsapp || a.businessPhone || '',
-            phone: a.businessPhone || '',
+            whatsapp: a.isOwnerBooking ? (a.clientPhone || '') : (a.businessWhatsapp || a.businessPhone || ''),
+            phone: a.isOwnerBooking ? (a.clientPhone || '') : (a.businessPhone || ''),
             liveDelayMinutes: Number(a.liveDelayMinutes) || 0,
             price: Number(a.price) || 0,
           },
@@ -427,20 +432,20 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const handleCancelSyncedBooking = useCallback(
     async (appointmentId: string) => {
-      if (!user?.phone) return;
+      if (!user?.phone && !user?.id) return;
       const res = await fetch('/api/booking/my-bookings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: appointmentId, phone: user.phone, action: 'cancel' }),
+        body: JSON.stringify({ id: appointmentId, phone: user?.phone || '', ownerId: user?.id || '', action: 'cancel' }),
       });
       if (res.ok) {
-        showToast('✅ התור בוטל מול בעל העסק והוסר מהיומן');
+        showToast('✅ התור בוטל והוסר מהיומן');
         await loadSyncedBookings();
       } else {
         showToast('לא ניתן היה לבטל את התור כרגע — נסה שוב.');
       }
     },
-    [user?.phone, loadSyncedBookings]
+    [user?.phone, user?.id, loadSyncedBookings]
   );
 
   // Subscribe to all standalone Calendar Layers where user is owner or partner (skipped in dedicated Co-Parenting / Rental spaces for instant load & isolation!)

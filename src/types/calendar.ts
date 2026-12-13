@@ -138,8 +138,13 @@ export interface SpecialPeriodItem {
   syncedBooking?: {
     appointmentId: string;
     slug: string;
+    spaceId?: string;
     businessName: string;
     serviceName: string;
+    isOwnerBooking?: boolean;
+    clientName?: string;
+    clientPhone?: string;
+    notes?: string;
     address?: string;
     whatsapp?: string;
     phone?: string;
@@ -272,8 +277,13 @@ export interface CalendarEventItem {
   syncedBooking?: {
     appointmentId: string;
     slug: string;
+    spaceId?: string;
     businessName: string;
     serviceName: string;
+    isOwnerBooking?: boolean;
+    clientName?: string;
+    clientPhone?: string;
+    notes?: string;
     address?: string;
     whatsapp?: string;
     phone?: string;

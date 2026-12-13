@@ -1655,10 +1655,16 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             // Strictly non-editable locally: changes & cancellations go directly through the business engine!
             if (ev.syncedBooking) {
               const sb = ev.syncedBooking;
-              const wazeUrl = buildWazeUrl(sb.address || '');
+              const isOwner = Boolean(sb.isOwnerBooking);
+              const navTarget = sb.address || ev.location || '';
+              const wazeUrl = buildWazeUrl(navTarget);
+              const targetPhone = isOwner ? (sb.clientPhone || sb.phone || '') : (sb.whatsapp || sb.phone || '');
+              const cleanTel = targetPhone.replace(/[^\d+]/g, '');
               const waUrl = buildWhatsAppUrl(
-                sb.whatsapp || sb.phone || '',
-                `היי ${sb.businessName}, לגבי התור שלי (${sb.serviceName}) ב-${ev.date}${ev.time ? ` בשעה ${ev.time}` : ''}: `
+                targetPhone,
+                isOwner
+                  ? `היי ${sb.clientName || ''}, לגבי התור (${sb.serviceName}) ב-${ev.date}${ev.time ? ` בשעה ${ev.time}` : ''}: `
+                  : `היי ${sb.businessName}, לגבי התור שלי (${sb.serviceName}) ב-${ev.date}${ev.time ? ` בשעה ${ev.time}` : ''}: `
               );
               const isConfirmingCancel = confirmCancelSyncedId === sb.appointmentId;
               return (
@@ -1678,25 +1684,26 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.45rem' }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0c4a6e' }}>
-                          💈 {sb.businessName}
+                        <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0c4a6e' }}>
+                          {isOwner ? `👤 ${sb.clientName || 'לקוח'}` : `💈 ${sb.businessName}`}
                         </span>
                         <span
                           style={{
                             fontSize: '0.66rem',
                             fontWeight: 800,
-                            background: '#e0f2fe',
-                            color: '#0369a1',
+                            background: isOwner ? '#eef2ff' : '#e0f2fe',
+                            color: isOwner ? '#3730a3' : '#0369a1',
                             padding: '1px 7px',
                             borderRadius: '999px',
                           }}
                         >
-                          🔒 מסונכרן מול העסק
+                          {isOwner ? `💈 ${sb.businessName}` : '🔒 מסונכרן מול העסק'}
                         </span>
                       </div>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginTop: '0.15rem' }}>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginTop: '0.18rem' }}>
                         {sb.serviceName}
                         {sb.price && sb.price > 0 ? ` • ₪${sb.price}` : ''}
+                        {isOwner && sb.clientPhone ? ` • 📞 ${sb.clientPhone}` : ''}
                       </div>
                     </div>
                     {ev.time && (
@@ -1718,8 +1725,14 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     )}
                   </div>
 
-                  {sb.address && (
-                    <div style={{ fontSize: '0.76rem', color: '#475569' }}>📍 {sb.address}</div>
+                  {navTarget && (
+                    <div style={{ fontSize: '0.76rem', color: '#334155', fontWeight: 600 }}>📍 {navTarget}</div>
+                  )}
+
+                  {(sb.notes || ev.notes) && (
+                    <div style={{ fontSize: '0.76rem', color: '#475569', background: '#f8fafc', borderRadius: '8px', padding: '0.35rem 0.55rem', border: '1px solid #e2e8f0' }}>
+                      📝 {sb.notes || ev.notes}
+                    </div>
                   )}
 
                   {(sb.liveDelayMinutes || 0) > 0 && (
@@ -1746,30 +1759,49 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         rel="noopener noreferrer"
                         style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#dcfce7', color: '#15803d', fontWeight: 800, fontSize: '0.74rem', textDecoration: 'none' }}
                       >
-                        💬 וואטסאפ
+                        💬 {isOwner ? 'וואטסאפ ללקוח' : 'וואטסאפ'}
                       </a>
                     )}
-                    {sb.slug && (
+                    {isOwner && cleanTel && (
+                      <a
+                        href={`tel:${cleanTel}`}
+                        style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#f0f9ff', color: '#0369a1', fontWeight: 800, fontSize: '0.74rem', textDecoration: 'none' }}
+                      >
+                        📞 חייג
+                      </a>
+                    )}
+                    {isOwner && sb.spaceId ? (
                       <Link
-                        href={`/b/${sb.slug}?returnTo=/calendar`}
+                        href={`/space/${sb.spaceId}`}
                         style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#eff6ff', color: '#1d4ed8', fontWeight: 800, fontSize: '0.74rem', textDecoration: 'none' }}
                       >
-                        🔄 שנה / קבע חדש
+                        📅 יומן העסק
                       </Link>
+                    ) : (
+                      <>
+                        {sb.slug && (
+                          <Link
+                            href={`/b/${sb.slug}?returnTo=/calendar`}
+                            style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#eff6ff', color: '#1d4ed8', fontWeight: 800, fontSize: '0.74rem', textDecoration: 'none' }}
+                          >
+                            🔄 שנה / קבע חדש
+                          </Link>
+                        )}
+                        <Link
+                          href="/my-bookings"
+                          style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#f1f5f9', color: '#334155', fontWeight: 700, fontSize: '0.74rem', textDecoration: 'none' }}
+                        >
+                          📋 התורים שלי
+                        </Link>
+                      </>
                     )}
-                    <Link
-                      href="/my-bookings"
-                      style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', background: '#f1f5f9', color: '#334155', fontWeight: 700, fontSize: '0.74rem', textDecoration: 'none' }}
-                    >
-                      📋 התורים שלי
-                    </Link>
                     {onCancelSyncedBooking && !isConfirmingCancel && (
                       <button
                         type="button"
                         onClick={() => setConfirmCancelSyncedId(sb.appointmentId)}
                         style={{ padding: '0.34rem 0.62rem', borderRadius: '9px', border: 'none', background: '#fef2f2', color: '#dc2626', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}
                       >
-                        ❌ בטל מול העסק
+                        ❌ {isOwner ? 'בטל תור' : 'בטל מול העסק'}
                       </button>
                     )}
                   </div>
@@ -1777,7 +1809,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   {isConfirmingCancel && onCancelSyncedBooking && (
                     <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                       <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#991b1b' }}>
-                        לבטל את התור מול {sb.businessName}? (בעל העסק יקבל עדכון מיידי)
+                        {isOwner
+                          ? `לבטל את התור של ${sb.clientName || 'הלקוח'} (${sb.serviceName})?`
+                          : `לבטל את התור מול ${sb.businessName}? (בעל העסק יקבל עדכון מיידי)`}
                       </div>
                       <div style={{ display: 'flex', gap: '0.35rem' }}>
                         <button
@@ -1794,7 +1828,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           }}
                           style={{ flex: 1, padding: '0.42rem', borderRadius: '8px', border: 'none', background: '#dc2626', color: '#ffffff', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}
                         >
-                          {cancellingSyncedId === sb.appointmentId ? 'מבטל...' : 'כן, בטל מול העסק'}
+                          {cancellingSyncedId === sb.appointmentId ? 'מבטל...' : isOwner ? 'כן, בטל תור' : 'כן, בטל מול העסק'}
                         </button>
                         <button
                           type="button"
