@@ -61,6 +61,16 @@ export interface InvoiceDeletionRequest {
   status: 'pending' | 'rejected' | 'approved';
 }
 
+export interface InvoiceSupportingDoc {
+  id: string;
+  url: string;
+  title: string;
+  kind?: 'bank_transfer' | 'delivery_note' | 'other';
+  mimeType?: string;
+  uploadedAt: string;
+  uploadedBy?: string;
+}
+
 export interface Invoice {
   isActive?: boolean;
   isStoreCredit?: boolean;
@@ -99,6 +109,9 @@ export interface Invoice {
   attachmentPages?: string[];
   /** Optional raw original PDF URL (preserved for digitally signed or vector original invoices) */
   rawPdfUrl?: string;
+  /** Non-accounting supporting attachments (e.g. bank transfer confirmation, delivery note).
+   * Strictly excluded from calculations, Excel/ZIP exports, and NEVER clears the missing-invoice warning! */
+  supportingDocs?: InvoiceSupportingDoc[];
   /** Amount before the last invoice-driven correction (a single number – no files are kept, to save storage). */
   previousAmount?: number | null;
   ocrData?: any;
@@ -112,6 +125,9 @@ export interface AttachFilePayload {
   pages?: string[];
   /** Optional raw original PDF URL (preserved for digitally signed or vector original invoices) */
   rawPdfUrl?: string;
+  /** Non-accounting supporting attachments (e.g. bank transfer confirmation, delivery note).
+   * Strictly excluded from calculations, Excel/ZIP exports, and NEVER clears the missing-invoice warning! */
+  supportingDocs?: InvoiceSupportingDoc[];
   /** Optional correction of the expense amount to the invoice amount. */
   newAmount?: number | null;
 }

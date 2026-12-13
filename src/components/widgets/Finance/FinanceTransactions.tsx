@@ -10,6 +10,7 @@ import { convertImagesToPdfBlob } from '../../../utils/documentUtils';
 import PdfThumbnail from '../../shared/PdfThumbnail';
 import { recordTelemetryAction } from '../../../utils/telemetryTracker';
 import InvoiceAttachMatchModal from './InvoiceAttachMatchModal';
+import { InvoiceSupportingDocsStrip } from './InvoiceSupportingDocsStrip';
 import UniversalViewerModal, { ViewerDocument } from '../../common/ViewerEngine/UniversalViewerModal';
 import { CreateShareLinkModal } from '../FileShare/CreateShareLinkModal';
 import { FileShareItem, ShareLinkConfig } from '@/utils/fileShareUtils';
@@ -826,6 +827,35 @@ export function FinanceTransactions({
                       </div>
                     )}
                     <div style={{ flex: '2 1 300px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                      {/* Supporting Non-Accounting Documents (Bank Transfer Confirmation / Delivery Note) — 100% transparent to calculations, Excel, ZIP & missing-invoice warning! */}
+                      {updateInvoice && (
+                        <InvoiceSupportingDocsStrip
+                          spaceId={space.id}
+                          invoiceId={inv.id}
+                          docs={Array.isArray(inv.supportingDocs) ? inv.supportingDocs : []}
+                          uploadedByName={user?.realName || user?.nickname || 'שותף'}
+                          compact
+                          onChangeDocs={(nextDocs) => {
+                            updateInvoice(
+                              space.id,
+                              inv.id,
+                              { supportingDocs: nextDocs },
+                              user?.realName || 'שותף',
+                              nextDocs.length > (inv.supportingDocs?.length || 0)
+                                ? 'צורפה אסמכתא / אישור העברה (מסמך נלווה)'
+                                : 'הוסר מסמך נלווה'
+                            );
+                          }}
+                          onPreviewDoc={(doc) => {
+                            const isPdf = doc.mimeType === 'application/pdf' || doc.url.toLowerCase().includes('.pdf');
+                            if (isPdf) {
+                              window.open(doc.url, '_blank', 'noopener,noreferrer');
+                            } else {
+                              setPreviewImage(doc.url);
+                            }
+                          }}
+                        />
+                      )}
                       <div>
                         {(() => {
                         const meta = getInvoiceApprovalMeta(inv);
@@ -1489,8 +1519,16 @@ export function FinanceTransactions({
                           </td>
                           <td style={{ padding: '0.8rem 0.4rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{formatDisplayDate(inv.date)}</td>
                           <td style={{ padding: '0.8rem 0.4rem', fontWeight: 'bold', color: inv.type === 'income' ? '#10b981' : 'inherit', whiteSpace: 'nowrap' }}>₪{Number(inv.amount || 0).toLocaleString()}</td>
-                          <td style={{ padding: '0.8rem 0.4rem', textAlign: 'center' }}>
+                          <td style={{ padding: '0.8rem 0.4rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
                             {inv.hasAttachment ? <span title="מצורפת חשבונית">📎</span> : <span style={{ color: '#ef4444' }} title="חסרה חשבונית">⚠️</span>}
+                            {Array.isArray(inv.supportingDocs) && inv.supportingDocs.length > 0 && (
+                              <span
+                                title={`צורפו ${inv.supportingDocs.length} מסמכים נלווים (אישור העברה / אסמכתא — לא במקום חשבונית)`}
+                                style={{ marginRight: '3px', fontSize: '0.82rem' }}
+                              >
+                                🏦
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );

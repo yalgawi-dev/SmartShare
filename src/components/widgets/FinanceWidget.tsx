@@ -595,7 +595,7 @@ const [isMounted, setIsMounted] = useState(false);
     validMembers.push(createVirtualTreasury());
   }
 
-  const handleAddExpense = async (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string, customPayerId?: string, attachmentUrl?: string | null, rawPdfUrl?: string | null, targetSpaceId?: string, linkedContractLedgerId?: string }) => {
+  const handleAddExpense = async (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string, customPayerId?: string, attachmentUrl?: string | null, rawPdfUrl?: string | null, targetSpaceId?: string, linkedContractLedgerId?: string, supportingDocs?: any[] }) => {
     e.preventDefault();
     const destinationSpace =
       options?.targetSpaceId && options.targetSpaceId !== space.id
@@ -794,6 +794,9 @@ const [isMounted, setIsMounted] = useState(false);
     }
     if (finalRawPdfUrl) {
       newInvoice.rawPdfUrl = finalRawPdfUrl;
+    }
+    if (options?.supportingDocs && options.supportingDocs.length > 0) {
+      newInvoice.supportingDocs = options.supportingDocs;
     }
     if (reviewingInboxItemId) {
       newInvoice.source = 'inbox';

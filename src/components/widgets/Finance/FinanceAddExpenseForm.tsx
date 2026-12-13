@@ -4,7 +4,8 @@ import ScannerModal from '../ScannerModal';
 import { APP_VERSION } from '@/constants/version';
 import { uploadBlobToStorage } from '@/lib/firebase';
 import { parseCleanAmount, matchInvoiceToExpenses } from '@/utils/invoiceMatcher';
-import { useSpaces } from '@/app/context/SpacesContext';
+import { useSpaces, InvoiceSupportingDoc } from '@/app/context/SpacesContext';
+import { InvoiceSupportingDocsStrip } from './InvoiceSupportingDocsStrip';
 import { calculateCurrentSharesSnapshot } from '@/utils/partnerUtils';
 import { PayerSplitEditor, PayerSplitMode, SplitPartnerOption, buildSpacePartnerOptions, computeSplitsFromPercents } from './PayerSplitEditor';
 import { formatAmountInputDisplay, stripAmountCommas } from '@/utils/numberFormat';
@@ -21,7 +22,7 @@ interface FinanceAddExpenseFormProps {
   isAnalyzing: boolean;
   ocrElapsedTime: number;
   ocrDebugMessage: string | null;
-  handleAddExpense: (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string; customPayerId?: string; attachmentUrl?: string | null; rawPdfUrl?: string | null; targetSpaceId?: string; linkedContractLedgerId?: string }) => void;
+  handleAddExpense: (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string; customPayerId?: string; attachmentUrl?: string | null; rawPdfUrl?: string | null; targetSpaceId?: string; linkedContractLedgerId?: string; supportingDocs?: InvoiceSupportingDoc[] }) => void;
   contractLedgers?: Array<{ id: string; title: string; counterpartyName?: string; profile?: string; partnerShares?: Record<string, number> }>;
   handleCloseForm: () => void;
   isScanning: boolean;
@@ -70,6 +71,9 @@ export function FinanceAddExpenseForm({
   const [manualAttachmentRawPdfUrl, setManualAttachmentRawPdfUrl] = React.useState<string | null>(null);
   const [manualAttachmentName, setManualAttachmentName] = React.useState<string>('');
   const [manualUploadPercent, setManualUploadPercent] = React.useState<number | null>(null);
+  const [supportingDocs, setSupportingDocs] = React.useState<InvoiceSupportingDoc[]>(() =>
+    Array.isArray(retroInvoiceToEdit?.supportingDocs) ? retroInvoiceToEdit.supportingDocs : []
+  );
 
   const handleManualAttachWithoutOcr = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -403,6 +407,7 @@ export function FinanceAddExpenseForm({
                 ...(manualAttachmentUrl
                   ? { attachmentUrl: manualAttachmentUrl, rawPdfUrl: manualAttachmentRawPdfUrl }
                   : {}),
+                ...(supportingDocs.length > 0 ? { supportingDocs } : {}),
               }
             )
           }
@@ -1023,10 +1028,29 @@ export function FinanceAddExpenseForm({
                   }}
                 >
                   <span>📎</span>
-                  <span>צרף קבלה / PDF ידנית (ללא חישוב OCR)</span>
+                  <span>צרף חשבונית / קבלה (תמונה או PDF)</span>
                 </button>
               )}
             </div>
+          )}
+
+          {/* Non-Accounting Supporting Documents (e.g. Bank Transfer Confirmation while waiting for Tax Invoice) */}
+          {currentSpace?.id && (
+            <InvoiceSupportingDocsStrip
+              spaceId={currentSpace.id}
+              docs={supportingDocs}
+              uploadedByName={user?.realName || user?.nickname || 'שותף'}
+              compact
+              onChangeDocs={setSupportingDocs}
+              onPreviewDoc={(doc) => {
+                const isPdf = doc.mimeType === 'application/pdf' || doc.url.toLowerCase().includes('.pdf');
+                if (isPdf) {
+                  window.open(doc.url, '_blank', 'noopener,noreferrer');
+                } else {
+                  setPreviewImage(doc.url);
+                }
+              }}
+            />
           )}
 
           <div style={{ marginTop: '0.5rem' }}>
