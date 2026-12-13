@@ -130,32 +130,79 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
       ? { ...ledger.partnerShares }
       : buildEqualSharesMap(extractSpaceShareMembers(space, currentUser))
   );
-  const [savingShares, setSavingShares] = useState(false);
+  const [sharesSaveStatus, setSharesSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+  // Snapshot of exact shares BEFORE the user started editing so 1-Tap Undo ALWAYS restores the previous state!
+  const [previousSharesSnapshot, setPreviousSharesSnapshot] = useState<{
+    hadCustom: boolean;
+    shares: Record<string, number>;
+  } | null>(null);
+  const sharesAutoSaveTimerRef = useRef<number | null>(null);
 
-  const handleSaveCardShares = async () => {
-    if (useCustomShares) {
-      const sumPct = Object.values(draftShares).reduce((s, v) => s + (Number(v) || 0), 0);
-      if (Math.abs(sumPct - 100) > 0.2) {
-        setStatusMsg(`⚠️ סכום האחוזים חייב להיות 100% (כרגע ${sumPct.toFixed(1)}%).`);
-        return;
-      }
+  const persistSharesNow = async (nextCustom: boolean, nextSharesMap: Record<string, number>) => {
+    if (nextCustom) {
+      const sumPct = Object.values(nextSharesMap).reduce((s, v) => s + (Number(v) || 0), 0);
+      if (Math.abs(sumPct - 100) > 0.2) return;
     }
-    setSavingShares(true);
+    setSharesSaveStatus('saving');
     try {
-      const nextShares = useCustomShares ? draftShares : undefined;
+      const payload = nextCustom ? nextSharesMap : undefined;
       await updateContractLedger(space.id, ledger.id, {
-        partnerShares: nextShares || {},
+        partnerShares: payload || {},
       });
-      onSyncContractLedgerShares?.(ledger.id, nextShares);
-      setShowSharesPanel(false);
-      setStatusMsg(
-        useCustomShares
-          ? '✅ אחוזי השותפים בכרטיסייה עודכנו וסונכרנו להתחשבנות הראשית!'
-          : '✅ הכרטיסייה חזרה להשתמש באחוזים הכלליים של המרחב.'
-      );
-    } finally {
-      setSavingShares(false);
+      onSyncContractLedgerShares?.(ledger.id, payload);
+      setSharesSaveStatus('saved');
+    } catch (err) {
+      console.error('Auto-save shares failed:', err);
+      setSharesSaveStatus('error');
     }
+  };
+
+  const handleOpenSharesPanel = () => {
+    setShowSharesPanel((prev) => {
+      const next = !prev;
+      if (next) {
+        const hadCustom = Boolean(ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0);
+        const currentMap = hadCustom
+          ? { ...ledger.partnerShares }
+          : buildEqualSharesMap(spaceShareMembers);
+        setPreviousSharesSnapshot({ hadCustom, shares: { ...currentMap } });
+        setUseCustomShares(hadCustom);
+        setDraftShares(currentMap);
+        setSharesSaveStatus('idle');
+      }
+      return next;
+    });
+  };
+
+  const handleInstantSharesChange = (nextMap: Record<string, number>) => {
+    setUseCustomShares(true);
+    setDraftShares(nextMap);
+    if (sharesAutoSaveTimerRef.current) window.clearTimeout(sharesAutoSaveTimerRef.current);
+    const sumPct = Object.values(nextMap).reduce((s, v) => s + (Number(v) || 0), 0);
+    if (Math.abs(sumPct - 100) <= 0.2) {
+      setSharesSaveStatus('saving');
+      sharesAutoSaveTimerRef.current = window.setTimeout(() => {
+        void persistSharesNow(true, nextMap);
+      }, 320);
+    } else {
+      setSharesSaveStatus('idle');
+    }
+  };
+
+  const handleResetSharesToDefault = () => {
+    if (sharesAutoSaveTimerRef.current) window.clearTimeout(sharesAutoSaveTimerRef.current);
+    setUseCustomShares(false);
+    setDraftShares(buildEqualSharesMap(spaceShareMembers));
+    void persistSharesNow(false, {});
+  };
+
+  const handleUndoShares = () => {
+    if (!previousSharesSnapshot) return;
+    if (sharesAutoSaveTimerRef.current) window.clearTimeout(sharesAutoSaveTimerRef.current);
+    setUseCustomShares(previousSharesSnapshot.hadCustom);
+    setDraftShares({ ...previousSharesSnapshot.shares });
+    void persistSharesNow(previousSharesSnapshot.hadCustom, previousSharesSnapshot.shares);
   };
 
   // Add Claim (Invoice Request — NEVER rolls up until paid!)
@@ -557,6 +604,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
 
   return createPortal(
     <>
+      <style>{`[data-assistant-drawer="true"] { display: none !important; }`}</style>
       <div
         style={{
           position: 'fixed',
@@ -573,11 +621,14 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
       >
         <div
           dir="rtl"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (showHeaderMenu) setShowHeaderMenu(false);
+          }}
           style={{
             width: '100%',
             maxWidth: '560px',
-            maxHeight: '92dvh',
+            maxHeight: '94dvh',
             background: '#ffffff',
             borderRadius: '22px',
             overflow: 'hidden',
@@ -586,58 +637,130 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             boxShadow: '0 24px 60px rgba(15, 23, 42, 0.36)',
           }}
         >
-          {/* Top Header & Financial Balance Summary */}
+          {/* Clean Apple Top Header & Financial Balance Summary */}
           <div
             style={{
-              padding: '0.9rem 1.05rem',
+              padding: '0.78rem 0.95rem',
               background:
                 ledger.direction === 'income'
-                  ? 'linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%)'
+                  ? 'linear-gradient(135deg, #ecfdf5 0%, #f8fafc 100%)'
                   : 'linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%)',
               borderBottom: '1px solid #e2e8f0',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.6rem',
+              gap: '0.5rem',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0f172a' }}>
-                    {ledger.profile === 'rental' ? '🏠' : ledger.profile === 'client' ? '💼' : '👷'} {ledger.title}
-                  </h3>
-                  <span
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
+                {ledger.profile === 'rental' ? '🏠' : ledger.profile === 'client' ? '💼' : '👷'} {ledger.title}
+              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', position: 'relative', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowHeaderMenu((v) => !v);
+                  }}
+                  title="פעולות נוספות"
+                  style={{
+                    border: 'none',
+                    background: '#ffffff',
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    cursor: 'pointer',
+                    fontWeight: 900,
+                    color: '#475569',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '1rem',
+                  }}
+                >
+                  ⋯
+                </button>
+                {showHeaderMenu && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
                     style={{
-                      fontSize: '0.67rem',
-                      fontWeight: 800,
-                      padding: '2px 7px',
-                      borderRadius: '999px',
-                      background: ledger.direction === 'income' ? '#dcfce7' : '#dbeafe',
-                      color: ledger.direction === 'income' ? '#065f46' : '#1e40af',
+                      position: 'absolute',
+                      top: '36px',
+                      left: 0,
+                      minWidth: '185px',
+                      background: '#ffffff',
+                      borderRadius: '14px',
+                      border: '1px solid #e2e8f0',
+                      boxShadow: '0 14px 36px rgba(15, 23, 42, 0.18)',
+                      padding: '0.35rem',
+                      zIndex: 50,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
                     }}
                   >
-                    {ledger.direction === 'income' ? '💰 כסף נכנס' : '💸 כסף יוצא'}
-                  </span>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderMenu(false);
+                        void handleEditExtras();
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        textAlign: 'right',
+                        padding: '0.5rem 0.65rem',
+                        borderRadius: '9px',
+                        fontSize: '0.78rem',
+                        fontWeight: 800,
+                        color: '#334155',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ✏️ {ledger.extrasAmount > 0 ? `ערוך חריגים (${ledger.extrasAmount.toLocaleString('he-IL')} ₪)` : 'הוסף חריגים להסכם'}
+                    </button>
+                    <div style={{ height: '1px', background: '#f1f5f9', margin: '2px 0' }} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderMenu(false);
+                        setShowDeleteModal(true);
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        textAlign: 'right',
+                        padding: '0.5rem 0.65rem',
+                        borderRadius: '9px',
+                        fontSize: '0.78rem',
+                        fontWeight: 800,
+                        color: '#dc2626',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🗑️ מחק / ארכב כרטיסייה
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  style={{
+                    border: 'none',
+                    background: '#ffffff',
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    cursor: 'pointer',
+                    fontWeight: 900,
+                    color: '#475569',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+                  }}
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                style={{
-                  border: 'none',
-                  background: '#ffffff',
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '50%',
-                  cursor: 'pointer',
-                  fontWeight: 900,
-                  color: '#475569',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
-                  flexShrink: 0,
-                }}
-              >
-                ✕
-              </button>
             </div>
 
             {/* Counterparty / Tenant Profile Strip + 1-Tap Contact + Dedicated Tenant Portal Invite */}
@@ -698,11 +821,11 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowSharesPanel((v) => !v)}
+                    onClick={handleOpenSharesPanel}
                     style={{
                       border: hasCustom ? '1px solid #059669' : '1px solid #cbd5e1',
                       borderRadius: '9px',
-                      padding: '0.35rem 0.65rem',
+                      padding: '0.32rem 0.62rem',
                       background: '#ffffff',
                       color: hasCustom ? '#065f46' : '#334155',
                       fontSize: '0.73rem',
@@ -712,7 +835,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                       flexShrink: 0,
                     }}
                   >
-                    ⚖️ {showSharesPanel ? 'סגור' : hasCustom ? 'ערוך אחוזים' : 'הגדר אחוזים'}
+                    ⚖️ {showSharesPanel ? 'סיום' : hasCustom ? 'ערוך אחוזים' : 'הגדר אחוזים'}
                   </button>
                 </div>
               );
@@ -780,52 +903,25 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   </div>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                  <ContractPartnerSharesEditor
-                    space={space}
-                    currentUser={currentUser}
-                    enabled={useCustomShares}
-                    shares={draftShares}
-                    direction={ledger.direction}
-                    onToggleEnabled={setUseCustomShares}
-                    onChangeShares={setDraftShares}
-                  />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowSharesPanel(false)}
-                      style={{
-                        padding: '0.35rem 0.7rem',
-                        borderRadius: '9px',
-                        border: '1px solid #cbd5e1',
-                        background: '#ffffff',
-                        color: '#475569',
-                        fontSize: '0.74rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ביטול
-                    </button>
-                    <button
-                      type="button"
-                      disabled={savingShares}
-                      onClick={() => void handleSaveCardShares()}
-                      style={{
-                        padding: '0.35rem 0.85rem',
-                        borderRadius: '9px',
-                        border: 'none',
-                        background: '#059669',
-                        color: '#ffffff',
-                        fontSize: '0.74rem',
-                        fontWeight: 900,
-                        cursor: savingShares ? 'wait' : 'pointer',
-                      }}
-                    >
-                      {savingShares ? '⏳ שומר...' : '💾 שמור אחוזי כרטיסייה'}
-                    </button>
-                  </div>
-                </div>
+                <ContractPartnerSharesEditor
+                  space={space}
+                  currentUser={currentUser}
+                  enabled={true}
+                  shares={draftShares}
+                  direction={ledger.direction}
+                  onToggleEnabled={setUseCustomShares}
+                  onChangeShares={handleInstantSharesChange}
+                  instantMode={true}
+                  saveStatus={sharesSaveStatus}
+                  isUsingDefault={!useCustomShares}
+                  onResetToDefault={handleResetSharesToDefault}
+                  canUndo={Boolean(
+                    previousSharesSnapshot &&
+                      (previousSharesSnapshot.hadCustom !== useCustomShares ||
+                        JSON.stringify(previousSharesSnapshot.shares) !== JSON.stringify(draftShares))
+                  )}
+                  onUndo={handleUndoShares}
+                />
               )
             )}
 
@@ -866,47 +962,65 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 </div>
               </div>
             ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
-              <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>סה״כ הסכם</div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>
-                  {totals.totalContract.toLocaleString('he-IL')} ₪
-                </div>
-                <button
-                  type="button"
-                  onClick={handleEditExtras}
-                  style={{ border: 'none', background: 'transparent', padding: 0, fontSize: '0.64rem', color: '#4f46e5', fontWeight: 700, cursor: 'pointer' }}
-                >
-                  {ledger.extrasAmount > 0 ? `+ חריגים: ${ledger.extrasAmount.toLocaleString('he-IL')} ₪ ✏️` : '+ הוסף חריגים'}
-                </button>
-              </div>
-              <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>
-                  {ledger.direction === 'income' ? 'התקבל בפועל' : 'שולם בפועל'}
-                </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#059669' }}>
-                  {totals.totalPaid.toLocaleString('he-IL')} ₪
-                </div>
-                <div style={{ fontSize: '0.64rem', color: '#64748b', fontWeight: 700 }}>{totals.percentPaid}% מההסכם</div>
-              </div>
-              <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.45rem 0.55rem', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>יתרה פתוחה</div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: totals.overBudget > 0 ? '#dc2626' : '#1e293b' }}>
-                  {totals.overBudget > 0
-                    ? `חריגה ${totals.overBudget.toLocaleString('he-IL')} ₪`
-                    : `${totals.remaining.toLocaleString('he-IL')} ₪`}
-                </div>
-                {totals.openClaimsCount > 0 && (
-                  <div style={{ fontSize: '0.64rem', color: '#d97706', fontWeight: 800 }}>
-                    ⏳ {totals.openClaimsCount} דרישות פתוחות
+              /* Apple Wallet Single Hero Financial Card (zero duplicate 52,800 boxes!) */
+              <div
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '14px',
+                  padding: '0.62rem 0.8rem',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.4rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem' }}>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>
+                      {totals.overBudget > 0 ? 'חריגה מההסכם' : 'יתרה פתוחה'}
+                    </div>
+                    <div
+                      dir="ltr"
+                      style={{
+                        fontSize: '1.22rem',
+                        fontWeight: 900,
+                        color: totals.overBudget > 0 ? '#dc2626' : '#0f172a',
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {totals.overBudget > 0
+                        ? `${totals.overBudget.toLocaleString('he-IL')} ₪`
+                        : `${totals.remaining.toLocaleString('he-IL')} ₪`}
+                    </div>
                   </div>
-                )}
+                  <div style={{ textAlign: 'left', fontSize: '0.72rem', color: '#475569', fontWeight: 700 }}>
+                    <div>
+                      {ledger.direction === 'income' ? 'התקבל' : 'שולם'}{' '}
+                      <strong style={{ color: '#059669' }}>{totals.totalPaid.toLocaleString('he-IL')} ₪</strong>{' '}
+                      מתוך {totals.totalContract.toLocaleString('he-IL')} ₪ ({totals.percentPaid}%)
+                    </div>
+                    {totals.openClaimsCount > 0 && (
+                      <div style={{ fontSize: '0.66rem', color: '#d97706', fontWeight: 800 }}>
+                        ⏳ {totals.openClaimsCount} דרישות פתוחות
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div style={{ height: '6px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${totals.percentPaid}%`,
+                      height: '100%',
+                      background: totals.overBudget > 0 ? '#dc2626' : 'linear-gradient(90deg, #10b981, #059669)',
+                      transition: 'width 0.3s ease',
+                    }}
+                  />
+                </div>
               </div>
-            </div>
             )}
 
-            {/* Progress Bar + Quick View Pills for Signed Contract & Move-In Video */}
-            <div style={{ height: '8px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+            {ledger.direction === 'income' && totals.totalExpenses > 0 && (
+            <div style={{ height: '6px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
               <div
                 style={{
                   width: `${totals.percentPaid}%`,
@@ -916,6 +1030,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                 }}
               />
             </div>
+            )}
 
             {(ledger.contractUrl || ledger.entryVideoUrl) && (
               <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -2166,23 +2281,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             )}
           </div>
 
-          {/* Footer */}
-          <div style={{ padding: '0.6rem 1rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => setShowDeleteModal(true)}
-              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
-            >
-              🗑️ מחק / ארכב כרטיסייה
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{ border: 'none', borderRadius: '10px', padding: '0.45rem 1.1rem', background: '#0f172a', color: '#fff', fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer' }}
-            >
-              סגור
-            </button>
-          </div>
+          {/* Duplicate bottom footer removed — close (`✕`) and destructive archive/delete (`⋯`) live cleanly in the Apple top bar! */}
         </div>
       </div>
 

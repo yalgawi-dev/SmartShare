@@ -16,6 +16,13 @@ interface ContractPartnerSharesEditorProps {
   direction: 'income' | 'expense';
   onToggleEnabled: (next: boolean) => void;
   onChangeShares: (next: Record<string, number>) => void;
+  /** Instant Apple Mode: opens directly without requiring an extra enable checkbox, supports Auto-Save + Undo */
+  instantMode?: boolean;
+  saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
+  canUndo?: boolean;
+  onUndo?: () => void;
+  onResetToDefault?: () => void;
+  isUsingDefault?: boolean;
 }
 
 /**
@@ -71,6 +78,12 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
   direction,
   onToggleEnabled,
   onChangeShares,
+  instantMode = false,
+  saveStatus = 'idle',
+  canUndo = false,
+  onUndo,
+  onResetToDefault,
+  isUsingDefault = false,
 }) => {
   const members = useMemo(
     () => extractSpaceShareMembers(space, currentUser),
@@ -129,81 +142,156 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
     }
   };
 
+  const showEditorBody = instantMode || enabled;
+  const myUserId = currentUser?.id || members[0]?.userId;
+
+  const handleNumberChange = (memberId: string, rawVal: number) => {
+    const val = Math.min(100, Math.max(0, Number(rawVal) || 0));
+    const participating = members.filter(
+      (item) => item.userId === memberId || (Number(shares[item.userId]) || 0) > 0
+    );
+    // Smart Auto-Balance: when exactly 2 partners are active, updating one automatically balances the other to 100%!
+    if (participating.length === 2) {
+      const other = participating.find((item) => item.userId !== memberId);
+      if (other) {
+        const remainder = Math.max(0, Number((100 - val).toFixed(1)));
+        onChangeShares({ ...shares, [memberId]: val, [other.userId]: remainder });
+        return;
+      }
+    }
+    onChangeShares({ ...shares, [memberId]: val });
+  };
+
   return (
     <div
       style={{
-        background: enabled ? (direction === 'income' ? '#f0fdf4' : '#eff6ff') : '#f8fafc',
-        border: enabled
+        background: showEditorBody ? (direction === 'income' ? '#f0fdf4' : '#eff6ff') : '#f8fafc',
+        border: showEditorBody
           ? `1.5px solid ${direction === 'income' ? '#86efac' : '#93c5fd'}`
           : '1px solid #e2e8f0',
-        borderRadius: '12px',
-        padding: '0.6rem 0.72rem',
+        borderRadius: '14px',
+        padding: '0.65rem 0.75rem',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.5rem',
       }}
     >
-      <label
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.5rem',
-          cursor: 'pointer',
-          fontSize: '0.78rem',
-          fontWeight: 800,
-          color: '#0f172a',
-        }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => handleToggle(e.target.checked)}
-            style={{ accentColor: direction === 'income' ? '#059669' : '#4f46e5', width: '16px', height: '16px' }}
-          />
-          <span>
-            ⚖️ אחוזי שותפים ייעודיים לכרטיסייה זו ({direction === 'income' ? 'חלוקת הכנסה' : 'חלוקת הוצאה'})
+      {!instantMode && (
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            cursor: 'pointer',
+            fontSize: '0.78rem',
+            fontWeight: 800,
+            color: '#0f172a',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(e) => handleToggle(e.target.checked)}
+              style={{ accentColor: direction === 'income' ? '#059669' : '#4f46e5', width: '16px', height: '16px' }}
+            />
+            <span>
+              ⚖️ אחוזי שותפים ייעודיים לכרטיסייה זו ({direction === 'income' ? 'חלוקת הכנסה' : 'חלוקת הוצאה'})
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+      )}
 
-      {!enabled ? (
+      {!showEditorBody ? (
         <div style={{ fontSize: '0.71rem', color: '#64748b' }}>
           כבוי — הכרטיסייה משתמשת אוטומטית באחוזי השותפות הכלליים של המרחב.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71rem', gap: '0.4rem' }}>
-            <span style={{ color: '#475569', fontWeight: 700 }}>
-              סמן רק את השותפים בנכס זה (מי שלא מסומן מקבל 0% אוטומטית ולא רואה את הכרטיסייה):
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                const selected = members.filter((m) => (Number(shares[m.userId]) || 0) > 0);
-                const targetList = selected.length > 0 ? selected : members;
-                const eq = buildEqualSharesMap(targetList);
-                const full: Record<string, number> = {};
-                members.forEach((m) => {
-                  full[m.userId] = eq[m.userId] ?? 0;
-                });
-                onChangeShares(full);
-              }}
-              style={{
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#334155',
-                borderRadius: '8px',
-                padding: '2px 7px',
-                fontSize: '0.68rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              חלוקה שווה
-            </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+          {/* 1-Tap Quick Split Presets */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const eq = buildEqualSharesMap(members);
+                  onChangeShares(eq);
+                }}
+                style={{
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  borderRadius: '999px',
+                  padding: '3px 9px',
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ⚖️ חלוקה שווה
+              </button>
+              {myUserId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const onlyMe: Record<string, number> = {};
+                    members.forEach((m) => {
+                      onlyMe[m.userId] = m.userId === myUserId ? 100 : 0;
+                    });
+                    onChangeShares(onlyMe);
+                  }}
+                  style={{
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    borderRadius: '999px',
+                    padding: '3px 9px',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  👤 100% לי
+                </button>
+              )}
+              {instantMode && onResetToDefault && !isUsingDefault && (
+                <button
+                  type="button"
+                  onClick={onResetToDefault}
+                  style={{
+                    border: '1px solid #e2e8f0',
+                    background: 'transparent',
+                    color: '#475569',
+                    borderRadius: '999px',
+                    padding: '3px 8px',
+                    fontSize: '0.69rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  ברירת מחדל
+                </button>
+              )}
+            </div>
+            {instantMode && canUndo && onUndo && (
+              <button
+                type="button"
+                onClick={onUndo}
+                style={{
+                  border: '1px solid #bfdbfe',
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  borderRadius: '999px',
+                  padding: '3px 9px',
+                  fontSize: '0.7rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                ↩️ בטל שינוי
+              </button>
+            )}
           </div>
 
           {members.map((m) => {
@@ -232,19 +320,19 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
                   gap: '0.5rem',
                   background: isParticipating ? '#ffffff' : '#f8fafc',
                   opacity: isParticipating ? 1 : 0.65,
-                  borderRadius: '9px',
+                  borderRadius: '11px',
                   border: isParticipating ? '1px solid #cbd5e1' : '1px dashed #cbd5e1',
-                  padding: '0.35rem 0.55rem',
+                  padding: '0.38rem 0.6rem',
                 }}
               >
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', flex: 1 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer', flex: 1 }}>
                   <input
                     type="checkbox"
                     checked={isParticipating}
                     onChange={(e) => handleToggleMember(e.target.checked)}
-                    style={{ accentColor: direction === 'income' ? '#059669' : '#4f46e5', width: '15px', height: '15px' }}
+                    style={{ accentColor: direction === 'income' ? '#059669' : '#4f46e5', width: '16px', height: '16px' }}
                   />
-                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>
                     {m.name} {m.userId === currentUser?.id ? '(אני)' : ''}
                   </span>
                 </label>
@@ -255,27 +343,24 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
                       type="number"
                       min={0}
                       max={100}
-                      step="0.5"
+                      step="1"
                       value={curVal}
-                      onChange={(e) => {
-                        const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
-                        onChangeShares({ ...shares, [m.userId]: val });
-                      }}
+                      onChange={(e) => handleNumberChange(m.userId, Number(e.target.value))}
                       style={{
-                        width: '64px',
+                        width: '62px',
                         padding: '0.28rem 0.4rem',
                         borderRadius: '8px',
                         border: '1px solid #cbd5e1',
                         textAlign: 'center',
                         fontWeight: 900,
-                        fontSize: '0.82rem',
+                        fontSize: '0.84rem',
                       }}
                     />
                     <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>%</span>
                   </div>
                 ) : (
                   <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b' }}>
-                    🔒 לא משתתף (0% אוטומטי)
+                    🔒 לא צופה (0%)
                   </span>
                 )}
               </div>
@@ -284,15 +369,27 @@ export const ContractPartnerSharesEditor: React.FC<ContractPartnerSharesEditorPr
 
           <div
             style={{
-              fontSize: '0.73rem',
-              fontWeight: 900,
-              color: isValidSum ? '#047857' : '#dc2626',
-              textAlign: 'left',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              color: !isValidSum ? '#dc2626' : saveStatus === 'error' ? '#dc2626' : '#047857',
             }}
           >
-            {isValidSum
-              ? `✅ סה״כ חלוקה: ${totalPct.toFixed(1)}%`
-              : `⚠️ סה״כ כרגע ${totalPct.toFixed(1)}% — יש להגיע ל־100%`}
+            <span>
+              {!isValidSum
+                ? `⚠️ סה״כ ${totalPct.toFixed(0)}% — יש להשלים ל־100%`
+                : instantMode
+                  ? saveStatus === 'saving'
+                    ? '⏳ שומר אוטומטית...'
+                    : saveStatus === 'saved'
+                      ? '✓ נשמר אוטומטית (100%)'
+                      : saveStatus === 'error'
+                        ? '⚠️ שגיאת שמירה — נסה שוב'
+                        : '✓ סה״כ 100% (שמירה אוטומטית)'
+                  : `✅ סה״כ חלוקה: ${totalPct.toFixed(0)}%`}
+            </span>
           </div>
         </div>
       )}

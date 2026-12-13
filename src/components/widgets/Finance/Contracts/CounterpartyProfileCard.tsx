@@ -282,11 +282,11 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
                 </span>
               )}
             </div>
-            <div style={{ fontSize: '0.69rem', color: '#475569', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-              <span>{ledger.counterpartyJoinedAt ? '🟢 מחובר/ת' : '⚪ טרם חובר/ה'}</span>
+            <div style={{ fontSize: '0.69rem', color: '#64748b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+              <span>{ledger.counterpartyJoinedAt ? '🟢 מחובר' : '⚪ טרם חובר'}</span>
               {ledger.counterpartyPhone && <span dir="ltr">• {ledger.counterpartyPhone}</span>}
               <span style={{ color: '#4f46e5', fontWeight: 800 }}>
-                {expanded ? '▲ הסתר פרטים' : '✏️ ערוך / הוסף שוכר או ערב'}
+                {expanded ? '▲ סגור' : '· ערוך ✎'}
               </span>
             </div>
           </div>
@@ -384,13 +384,14 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
         </div>
         </div>
 
-        {/* Dedicated Counterparty Portal Access Strip (100% separated from Property Co-Owners!) */}
+        {/* Slim Counterparty Invite Strip (shown prominently only when not yet connected, or inside expanded card) */}
+        {(!ledger.counterpartyJoinedAt || expanded) && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '0.4rem',
-            paddingTop: '0.45rem',
+            gap: '0.38rem',
+            paddingTop: '0.38rem',
             borderTop: '1px solid #f1f5f9',
           }}
         >
@@ -401,12 +402,12 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
               flex: 1,
               border: 'none',
               borderRadius: '10px',
-              padding: '0.42rem 0.65rem',
+              padding: '0.36rem 0.6rem',
               background: ledger.counterpartyJoinedAt
                 ? '#ecfdf5'
                 : 'linear-gradient(135deg, #059669 0%, #0f766e 100%)',
               color: ledger.counterpartyJoinedAt ? '#065f46' : '#ffffff',
-              fontSize: '0.75rem',
+              fontSize: '0.73rem',
               fontWeight: 900,
               cursor: 'pointer',
               display: 'inline-flex',
@@ -432,10 +433,10 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
             style={{
               border: '1px solid #cbd5e1',
               borderRadius: '10px',
-              padding: '0.42rem 0.65rem',
+              padding: '0.36rem 0.6rem',
               background: '#f8fafc',
               color: '#334155',
-              fontSize: '0.73rem',
+              fontSize: '0.71rem',
               fontWeight: 800,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -444,6 +445,7 @@ export const CounterpartyProfileCard: React.FC<CounterpartyProfileCardProps> = (
             {copiedInvite ? '✓ הועתק' : '📋 קישור'}
           </button>
         </div>
+        )}
       </div>
 
       {/* Expandable Full Counterparty / Multi-Tenant / Guarantors / Security Deposit Editor */}
