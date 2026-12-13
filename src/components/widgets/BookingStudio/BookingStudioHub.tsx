@@ -21,6 +21,7 @@ import BookingReportsView from '@/components/common/BookingEngine/BookingReports
 import BusinessSettingsView from '@/components/common/BookingEngine/BusinessSettingsView';
 import ClientCrmEngine from '@/components/common/ClientCrmEngine/ClientCrmEngine';
 import { toLocalIsoDate } from '@/utils/bookingSlots';
+import { useTabHistoryStack } from '@/hooks/useTabHistoryStack';
 
 interface BookingStudioHubProps {
   space: any;
@@ -35,7 +36,7 @@ type StudioTab = 'appointments' | 'clients' | 'reports' | 'settings';
  */
 export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubProps) {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<StudioTab>('appointments');
+  const [activeTab, setActiveTab] = useTabHistoryStack<StudioTab>('appointments', 'bookingStudioTab');
   const [profile, setProfile] = useState<BookingBusinessProfile | null>(null);
   const [appointments, setAppointments] = useState<BookingAppointment[]>([]);
   const [clients, setClients] = useState<CrmClient[]>([]);

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/app/context/AuthContext';
-import { toLocalIsoDate } from '@/utils/bookingSlots';
+import { isAppointmentUpcoming, toLocalIsoDate } from '@/utils/bookingSlots';
 import type { EnrichedClientAppointment } from '@/app/api/booking/my-bookings/route';
 
 /**
@@ -32,13 +32,11 @@ export default function HomeMyBookingsStrip() {
       .then((data) => {
         if (cancelled || !data) return;
         const appts: EnrichedClientAppointment[] = Array.isArray(data.appointments) ? data.appointments : [];
-        // Strict 48-hour window: Today or Tomorrow ONLY!
+        // Strict 48-hour window: Today (not yet finished!) or Tomorrow ONLY!
         const within48h = appts.filter(
           (a) =>
-            a.date >= todayIso &&
             a.date <= tomorrowIso &&
-            a.status !== 'cancelled' &&
-            a.status !== 'completed'
+            isAppointmentUpcoming(a.date, a.endTime, a.startTime, a.status, now)
         );
         setSoonCount(within48h.length);
         setNextAppt(within48h[0] || null);

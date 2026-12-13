@@ -362,7 +362,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
             <div style={{ fontWeight: 700, color: '#2563eb', fontSize: '1.05rem' }}>
               🕒 {confirmedAppt.startTime} – {confirmedAppt.endTime} ({confirmedAppt.durationMinutes} דק׳)
             </div>
-            {confirmedAppt.price > 0 && (
+            {confirmedAppt.price > 0 && profile.showPricesPublicly !== false && (
               <div style={{ color: '#334155', fontSize: '0.88rem' }}>💳 מחיר שירות: ₪{confirmedAppt.price}</div>
             )}
             {profile.address && (

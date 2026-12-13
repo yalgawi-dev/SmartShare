@@ -8,6 +8,7 @@ import {
   buildWhatsAppUrl,
   formatDurationHebrew,
   formatHebrewDate,
+  isAppointmentUpcoming,
   toLocalIsoDate,
 } from '@/utils/bookingSlots';
 import { BUSINESS_CATEGORIES } from '@/types/booking';
@@ -61,17 +62,18 @@ export default function ClientBookingsDashboard() {
   }, [loadBookings]);
 
   const filteredAppointments = useMemo(() => {
+    const now = new Date();
     return appointments.filter((a) => {
       if (selectedProviderSlug !== 'all' && a.slug !== selectedProviderSlug) return false;
-      const isUpcoming = a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'completed';
+      const isUpcoming = isAppointmentUpcoming(a.date, a.endTime, a.startTime, a.status, now);
       return timeFilter === 'upcoming' ? isUpcoming : !isUpcoming;
     });
-  }, [appointments, selectedProviderSlug, timeFilter, todayIso]);
+  }, [appointments, selectedProviderSlug, timeFilter]);
 
-  const upcomingCount = useMemo(
-    () => appointments.filter((a) => a.date >= todayIso && a.status !== 'cancelled' && a.status !== 'completed').length,
-    [appointments, todayIso]
-  );
+  const upcomingCount = useMemo(() => {
+    const now = new Date();
+    return appointments.filter((a) => isAppointmentUpcoming(a.date, a.endTime, a.startTime, a.status, now)).length;
+  }, [appointments]);
 
   const handleCancelBooking = async (id: string) => {
     if (!phone) return;
@@ -262,7 +264,8 @@ export default function ClientBookingsDashboard() {
                     `היי ${a.businessName}, לגבי התור שלי ב-${formatHebrewDate(a.date)} בשעה ${a.startTime}: `
                   );
                   const isCancelled = a.status === 'cancelled';
-                  const isUpcoming = a.date >= todayIso && !isCancelled && a.status !== 'completed';
+                  const isUpcoming = isAppointmentUpcoming(a.date, a.endTime, a.startTime, a.status);
+                  const isPastCompleted = !isCancelled && !isUpcoming;
 
                   return (
                     <div
@@ -305,14 +308,18 @@ export default function ClientBookingsDashboard() {
                           <div style={{ fontWeight: 900, fontSize: '0.94rem', color: '#0f172a' }}>{a.businessName}</div>
                           <div style={{ fontSize: '0.78rem', color: '#475569' }}>
                             {a.serviceName} • {formatDurationHebrew(a.durationMinutes)}
-                            {a.price > 0 ? ` • ₪${a.price}` : ''}
+                            {a.price > 0 && a.showPricesPublicly !== false ? ` • ₪${a.price}` : ''}
                           </div>
                         </div>
-                        {isCancelled && (
+                        {isCancelled ? (
                           <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#fef2f2', color: '#dc2626', padding: '2px 8px', borderRadius: '999px' }}>
                             בוטל
                           </span>
-                        )}
+                        ) : isPastCompleted ? (
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#f0fdf4', color: '#15803d', padding: '2px 8px', borderRadius: '999px' }}>
+                            ✓ הסתיים
+                          </span>
+                        ) : null}
                       </div>
 
                       <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '0.58rem 0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>

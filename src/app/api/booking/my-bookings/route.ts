@@ -14,6 +14,7 @@ export interface EnrichedClientAppointment extends BookingAppointment {
   businessCategory?: string;
   liveDelayMinutes?: number;
   cancellationHours?: number;
+  showPricesPublicly?: boolean;
 }
 
 export interface ClientProviderSummary {
@@ -121,6 +122,7 @@ export async function GET(request: Request) {
         businessCategory: p?.category || 'other',
         liveDelayMinutes: delayFresh ? p.liveDelayMinutes : 0,
         cancellationHours: p?.cancellationHours ?? 12,
+        showPricesPublicly: p?.showPricesPublicly !== false,
       };
     });
 

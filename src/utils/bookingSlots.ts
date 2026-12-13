@@ -760,3 +760,29 @@ export function generateAvailableSlots(params: {
 }): string[] {
   return buildCustomerDaySchedule(params).availableStarts.map((s) => s.startTime);
 }
+
+
+/**
+ * DRY Single Source of Truth (Rules 2 & 4):
+ * True ONLY if the appointment is still active (not cancelled/completed) AND its actual
+ * local END time (`date` + `endTime`, e.g. `2026-12-13 16:00`) has NOT passed yet!
+ * Prevents finished same-day appointments (e.g. 15:00-16:00 when it is 16:24) from showing as "upcoming".
+ */
+export function isAppointmentUpcoming(
+  date: string,
+  endTime?: string,
+  startTime?: string,
+  status?: string,
+  now: Date = new Date()
+): boolean {
+  if (status === 'cancelled' || status === 'completed') return false;
+  if (!date) return false;
+  const todayIso = toLocalIsoDate(now);
+  if (date > todayIso) return true;
+  if (date < todayIso) return false;
+  const refTime = (endTime || startTime || '23:59').slice(0, 5);
+  const [hStr, mStr] = refTime.split(':');
+  const endMins = (Number(hStr) || 0) * 60 + (Number(mStr) || 0);
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  return endMins > nowMins;
+}
