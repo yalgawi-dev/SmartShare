@@ -2401,6 +2401,53 @@ export const GlobalAssistantDrawer: React.FC = () => {
             </div>
           )}
 
+          {/* Smart 1-Tap Pro Skill Quick Chips */}
+          {!isBugComposerOpen && (() => {
+            const quickChips: Array<{ label: string; prompt: string }> = [
+              { label: '☀️ תמונת מצב', prompt: 'תני לי תמונת מצב להיום' },
+              { label: '📅 תורים השבוע', prompt: 'אילו תורים יש לי השבוע ומה צפי ההכנסות?' },
+              { label: '🏘️ שכירות ממתינה', prompt: 'מה מצב תיק השכירות ומי טרם שילם?' },
+              { label: '🧾 בלי חשבונית', prompt: 'אילו הוצאות עדיין בלי חשבונית מס?' },
+            ];
+            return (
+              <div
+                dir="rtl"
+                style={{
+                  display: 'flex',
+                  gap: '6px',
+                  overflowX: 'auto',
+                  padding: '6px 10px 4px',
+                  background: '#f8fafc',
+                  borderTop: '1px solid #e2e8f0',
+                  scrollbarWidth: 'none',
+                }}
+              >
+                {quickChips.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => void sendMessage(chip.prompt)}
+                    style={{
+                      flexShrink: 0,
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      borderRadius: '999px',
+                      padding: '4px 10px',
+                      fontSize: '0.73rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+                    }}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
+
           {/* Input & Voice Controls (Only shown when not composing a bug report) */}
           {!isBugComposerOpen && (
             <form
