@@ -15,6 +15,7 @@ export interface EnrichedClientAppointment extends BookingAppointment {
   liveDelayMinutes?: number;
   cancellationHours?: number;
   showPricesPublicly?: boolean;
+  isOwnerBooking?: boolean;
 }
 
 export interface ClientProviderSummary {
@@ -40,45 +41,62 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const rawPhone = String(searchParams.get('phone') || '').trim();
-    if (!rawPhone) {
+    const includeOwnerId = String(searchParams.get('includeOwnerId') || '').trim();
+    if (!rawPhone && !includeOwnerId) {
       return NextResponse.json({ appointments: [], providers: [] });
     }
 
-    const phoneCheck = validateIsraeliPhone(rawPhone);
+    const phoneCheck = rawPhone ? validateIsraeliPhone(rawPhone) : { valid: false, normalized: '' };
     const norm = phoneCheck.valid ? phoneCheck.normalized : normalizePhone(rawPhone);
-    if (!norm || norm.length < 9) {
-      return NextResponse.json({ appointments: [], providers: [] });
-    }
 
-    // Query both normalized (`0501234567`) and raw format if formatted with dashes
-    const snap = await adminDb
-      .collection('booking_appointments')
-      .where('clientPhone', '==', norm)
-      .get();
-
-    const rawAppts: BookingAppointment[] = [];
+    const rawAppts: Array<BookingAppointment & { isOwnerBooking?: boolean }> = [];
     const seenIds = new Set<string>();
-    snap.forEach((d) => {
-      const data = d.data() as BookingAppointment;
-      if (data.status !== 'blocked') {
-        seenIds.add(d.id);
-        rawAppts.push({ ...data, id: d.id });
-      }
-    });
 
-    // Also match dashed Israeli format `050-1234567` for any legacy rows
-    const dashed = norm.length === 10 ? `${norm.slice(0, 3)}-${norm.slice(3)}` : '';
-    if (dashed && dashed !== norm) {
-      const dashedSnap = await adminDb
+    if (norm && norm.length >= 9) {
+      // Query both normalized (`0501234567`) and raw format if formatted with dashes
+      const snap = await adminDb
         .collection('booking_appointments')
-        .where('clientPhone', '==', dashed)
+        .where('clientPhone', '==', norm)
         .get();
-      dashedSnap.forEach((d) => {
-        if (seenIds.has(d.id)) return;
+
+      snap.forEach((d) => {
         const data = d.data() as BookingAppointment;
         if (data.status !== 'blocked') {
           seenIds.add(d.id);
           rawAppts.push({ ...data, id: d.id });
+        }
+      });
+
+      // Also match dashed Israeli format `050-1234567` for any legacy rows
+      const dashed = norm.length === 10 ? `${norm.slice(0, 3)}-${norm.slice(3)}` : '';
+      if (dashed && dashed !== norm) {
+        const dashedSnap = await adminDb
+          .collection('booking_appointments')
+          .where('clientPhone', '==', dashed)
+          .get();
+        dashedSnap.forEach((d) => {
+          if (seenIds.has(d.id)) return;
+          const data = d.data() as BookingAppointment;
+          if (data.status !== 'blocked') {
+            seenIds.add(d.id);
+            rawAppts.push({ ...data, id: d.id });
+          }
+        });
+      }
+    }
+
+    // Optional: for Personal Calendar `💈 תורים` layer, also include appointments in the user's OWN business
+    if (includeOwnerId) {
+      const ownerSnap = await adminDb
+        .collection('booking_appointments')
+        .where('ownerId', '==', includeOwnerId)
+        .get();
+      ownerSnap.forEach((d) => {
+        if (seenIds.has(d.id)) return;
+        const data = d.data() as BookingAppointment;
+        if (data.status !== 'blocked') {
+          seenIds.add(d.id);
+          rawAppts.push({ ...data, id: d.id, isOwnerBooking: true });
         }
       });
     }

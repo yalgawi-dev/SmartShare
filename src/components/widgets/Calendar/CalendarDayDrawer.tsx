@@ -152,7 +152,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 }) => {
   const [confirmCancelSyncedId, setConfirmCancelSyncedId] = useState<string | null>(null);
   const [cancellingSyncedId, setCancellingSyncedId] = useState<string | null>(null);
-  const [showAddForm, setShowAddForm] = useState(initialShowAddForm);
+  const [showAddForm, setShowAddForm] = useState(initialShowAddForm && !readOnlyLayerNotice);
+
+  React.useEffect(() => {
+    if (readOnlyLayerNotice && showAddForm) {
+      setShowAddForm(false);
+    }
+  }, [readOnlyLayerNotice, showAddForm]);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showCustodyTools, setShowCustodyTools] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEventItem | null>(null);

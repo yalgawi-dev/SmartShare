@@ -366,12 +366,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   // Managed Read-Only Mirror Layer (`📅 תורים`) — ONLY in Personal Calendar (`/calendar`), 100% private to user!
   const [syncedBookingEvents, setSyncedBookingEvents] = useState<CalendarEventItem[]>([]);
   const loadSyncedBookings = useCallback(async () => {
-    if (space?.id || !user?.phone) {
+    if (space?.id || (!user?.phone && !user?.id)) {
       setSyncedBookingEvents([]);
       return;
     }
     try {
-      const res = await fetch(`/api/booking/my-bookings?phone=${encodeURIComponent(user.phone)}`, {
+      const qs = new URLSearchParams();
+      if (user?.phone) qs.set('phone', user.phone);
+      if (user?.id) qs.set('includeOwnerId', user.id);
+      const res = await fetch(`/api/booking/my-bookings?${qs.toString()}`, {
         cache: 'no-store',
       });
       if (!res.ok) return;
@@ -382,7 +385,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         .map((a: any) => ({
           id: `synced_booking_${a.id}`,
           spaceId: 'synced_bookings',
-          title: `${a.serviceName || 'תור'} • ${a.businessName || ''}`.trim(),
+          title: a.isOwnerBooking
+            ? `${a.clientName || 'לקוח'} • ${a.serviceName || 'תור'}`.trim()
+            : `${a.serviceName || 'תור'} • ${a.businessName || ''}`.trim(),
           date: a.date,
           time: a.startTime || undefined,
           endTime: a.endTime || undefined,
@@ -1338,6 +1343,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     ev: Omit<CalendarEventItem, 'id' | 'createdAt'>,
     targetLayerId?: string
   ) => {
+    // Hard Read-Only Mirror Guard: NEVER allow manual tasks/events to save or silently fall back
+    // into another shared layer (like kids/divorce) when viewing the `💈 תורים` layer!
+    if (isSyncedBookingsOnly || targetLayerId === 'synced_bookings') {
+      showToast('🔒 שכבת התורים מסונכרנת אוטומטית — לא ניתן להוסיף אליה משימות ידנית.');
+      return;
+    }
     const authorName = user?.realName || user?.nickname || (user as any)?.displayName || 'שותף';
     const enrichedEv = { ...ev, createdByName: ev.createdByName || authorName };
     const destId = ev.visibility === 'private' ? null : (targetLayerId || activeHostId || sharedSpaceOptions[0]?.id || null);
