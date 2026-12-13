@@ -43,6 +43,13 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
   const [selectedMethods, setSelectedMethods] = useState<Record<string, ContractPaymentMethod>>({});
   const [selectedReceivers, setSelectedReceivers] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+
+  const formatShortName = (raw?: string) => {
+    const clean = (raw || 'שותף').trim();
+    const parts = clean.split(/\s+/);
+    return parts[0].length <= 2 ? clean : parts[0];
+  };
 
   const spaceMembers = useMemo(
     () => extractSpaceShareMembers(space, currentUser),
@@ -159,37 +166,85 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
     }
   };
 
+  const totalDueAmount = dueItems.reduce((sum, it) => sum + it.remainingAmount, 0);
+
   return (
     <div
       style={{
-        background: 'linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%)',
+        background: expanded ? 'linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%)' : '#ecfdf5',
         border: '1.5px solid #10b981',
-        borderRadius: '18px',
-        padding: '0.9rem',
-        boxShadow: '0 8px 22px rgba(16, 185, 129, 0.14)',
+        borderRadius: '16px',
+        padding: expanded ? '0.8rem' : '0.68rem 0.85rem',
+        boxShadow: '0 4px 14px rgba(16, 185, 129, 0.12)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.65rem',
+        gap: expanded ? '0.6rem' : 0,
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-        <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#065f46' }}>
-          🔔 {isLandlord ? 'תשלומי שכירות שהגיע מועדם — ממתינים לאישורך' : 'תשלום שכירות שהגיע מועדו'}
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        style={{
+          border: 'none',
+          background: 'transparent',
+          padding: 0,
+          width: '100%',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.5rem',
+          cursor: 'pointer',
+          textAlign: 'right',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+          <span
+            style={{
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              background: '#059669',
+              color: '#ffffff',
+              borderRadius: '999px',
+              minWidth: '22px',
+              height: '22px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '0 6px',
+              flexShrink: 0,
+            }}
+          >
+            {dueItems.length}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#065f46', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              🔔 {isLandlord ? 'תשלומי שכירות ממתינים לאישור' : 'תשלום שכירות שהגיע מועדו'}
+            </div>
+            {!expanded && (
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#047857' }}>
+                סה״כ {totalDueAmount.toLocaleString('he-IL')} ₪ • לחץ לאישור מהיר
+              </div>
+            )}
+          </div>
         </div>
         <span
           style={{
-            fontSize: '0.7rem',
+            fontSize: '0.73rem',
             fontWeight: 900,
-            background: '#059669',
-            color: '#ffffff',
+            color: '#065f46',
+            background: '#ffffff',
+            border: '1px solid #a7f3d0',
             borderRadius: '999px',
-            padding: '2px 8px',
+            padding: '3px 9px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
         >
-          {dueItems.length}
+          {expanded ? 'כווץ ▲' : 'אשר ▾'}
         </span>
-      </div>
+      </button>
 
+      {expanded && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
         {dueItems.slice(0, 5).map((item) => {
           const key = `${item.ledger.id}:${item.milestone.id}`;
@@ -255,7 +310,7 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
                 const owedParts = !isDirect && receiverPartner
                   ? partners
                       .filter((p) => p.userId !== activeReceiver)
-                      .map((p) => `${p.name.split(' ')[0]} (${Math.round((item.remainingAmount * p.pct) / 100).toLocaleString('he-IL')} ₪)`)
+                      .map((p) => `${formatShortName(p.name)} (${Math.round((item.remainingAmount * p.pct) / 100).toLocaleString('he-IL')} ₪)`)
                   : [];
 
                 return (
@@ -293,7 +348,7 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
                               cursor: 'pointer',
                             }}
                           >
-                            👤 {isMe ? 'אליי' : p.name.split(' ')[0]}
+                            👤 {isMe ? 'אליי' : formatShortName(p.name)}
                           </button>
                         );
                       })}
@@ -370,6 +425,7 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
           );
         })}
       </div>
+      )}
     </div>
   );
 };

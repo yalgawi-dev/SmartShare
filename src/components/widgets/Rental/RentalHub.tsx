@@ -749,7 +749,74 @@ export const RentalHub: React.FC<RentalHubProps> = ({
             </div>
           </div>
 
-          {/* 1-Tap Approval Queue for Due Monthly Rent Payments (Checks / Bank Transfers) */}
+          {/* 3-Column Bento Quick KPI Strip (Directly below Hero Card — Executive Apple Bento Layout!) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.5rem' }}>
+            <button
+              type="button"
+              onClick={() => onSelectTab('shelves')}
+              style={{
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '15px',
+                padding: '0.62rem 0.6rem',
+                textAlign: 'right',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <div style={{ fontSize: '0.7rem', color: '#0f766e', fontWeight: 800 }}>📁 מסמכים</div>
+              <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
+                {docsCount} קבצים
+              </div>
+              <div style={{ fontSize: '0.65rem', color: '#64748b' }}>חוזים וחשבונות ←</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (isLandlord ? onOpenPartnersModal() : onSelectTab('summary'))}
+              style={{
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '15px',
+                padding: '0.62rem 0.6rem',
+                textAlign: 'right',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <div style={{ fontSize: '0.7rem', color: '#0284c7', fontWeight: 800 }}>
+                {isLandlord ? '👥 שותפים' : '💰 הוצאות'}
+              </div>
+              <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
+                {isLandlord ? `${activePartnersCount} שותפים` : `${summary.totalPaid.toLocaleString('he-IL')} ₪`}
+              </div>
+              <div style={{ fontSize: '0.65rem', color: '#64748b' }}>
+                {isLandlord ? 'חלוקת אחוזים ←' : 'פירוט מלא ←'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (hasCalendar ? onSelectTab('smart_calendar') : setShowSettings(true))}
+              style={{
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '15px',
+                padding: '0.62rem 0.6rem',
+                textAlign: 'right',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <div style={{ fontSize: '0.7rem', color: '#7c3aed', fontWeight: 800 }}>📅 יומן</div>
+              <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
+                {hasCalendar ? 'פעיל' : 'הפעל'}
+              </div>
+              <div style={{ fontSize: '0.65rem', color: '#64748b' }}>תזכורות שכ״ד ←</div>
+            </button>
+          </div>
+
+          {/* Compact Collapsible 1-Tap Approval Queue for Due Monthly Rent Payments */}
           <DueRentApprovalsCard
             space={space}
             currentUser={user}
@@ -765,14 +832,14 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                 background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
                 border: '1.5px solid #f59e0b',
                 borderRadius: '16px',
-                padding: '0.8rem 0.95rem',
+                padding: '0.72rem 0.9rem',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: '0.6rem',
               }}
             >
-              <div style={{ fontSize: '0.82rem', color: '#92400e', fontWeight: 800, lineHeight: 1.4 }}>
+              <div style={{ fontSize: '0.8rem', color: '#92400e', fontWeight: 800, lineHeight: 1.4 }}>
                 ⏰ <strong>תזכורת סיום חוזה:</strong> {summary.expiringSoon[0].ledger.title} —{' '}
                 {summary.expiringSoon[0].daysLeft <= 0
                   ? 'החוזה הסתיים!'
@@ -782,12 +849,12 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                 type="button"
                 onClick={() => onSelectTab('contracts')}
                 style={{
-                  padding: '0.4rem 0.7rem',
+                  padding: '0.38rem 0.68rem',
                   borderRadius: '10px',
                   border: 'none',
                   background: '#d97706',
                   color: '#ffffff',
-                  fontSize: '0.75rem',
+                  fontSize: '0.74rem',
                   fontWeight: 900,
                   cursor: 'pointer',
                   flexShrink: 0,
@@ -797,73 +864,6 @@ export const RentalHub: React.FC<RentalHubProps> = ({
               </button>
             </div>
           )}
-
-          {/* 3-Column Bento Quick KPI Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.55rem' }}>
-            <button
-              type="button"
-              onClick={() => onSelectTab('shelves')}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: '16px',
-                padding: '0.75rem 0.65rem',
-                textAlign: 'right',
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)',
-              }}
-            >
-              <div style={{ fontSize: '0.74rem', color: '#0f766e', fontWeight: 800 }}>📁 מסמכים</div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
-                {docsCount} קבצים
-              </div>
-              <div style={{ fontSize: '0.68rem', color: '#64748b' }}>חוזים וחשבונות ←</div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => (isLandlord ? onOpenPartnersModal() : onSelectTab('summary'))}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: '16px',
-                padding: '0.75rem 0.65rem',
-                textAlign: 'right',
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)',
-              }}
-            >
-              <div style={{ fontSize: '0.74rem', color: '#0284c7', fontWeight: 800 }}>
-                {isLandlord ? '👥 שותפים' : '💰 הוצאות'}
-              </div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
-                {isLandlord ? `${activePartnersCount} שותפים` : `${summary.totalPaid.toLocaleString('he-IL')} ₪`}
-              </div>
-              <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
-                {isLandlord ? 'חלוקת אחוזים ←' : 'פירוט מלא ←'}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => (hasCalendar ? onSelectTab('smart_calendar') : setShowSettings(true))}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: '16px',
-                padding: '0.75rem 0.65rem',
-                textAlign: 'right',
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)',
-              }}
-            >
-              <div style={{ fontSize: '0.74rem', color: '#7c3aed', fontWeight: 800 }}>📅 יומן</div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
-                {hasCalendar ? 'פעיל' : 'הפעל'}
-              </div>
-              <div style={{ fontSize: '0.68rem', color: '#64748b' }}>תזכורות שכ״ד ←</div>
-            </button>
-          </div>
 
           {/* Active Properties / Contracts List */}
           <div
@@ -971,19 +971,26 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                             {l.leaseEndDate ? ` • עד ${l.leaseEndDate}` : ''}
                           </div>
                         </div>
-                        <span
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isLandlord) void handleCopyPortalLink(l);
+                          }}
                           style={{
                             fontSize: '0.69rem',
                             fontWeight: 800,
-                            padding: '3px 8px',
+                            padding: '4px 9px',
                             borderRadius: '999px',
+                            border: l.counterpartyJoinedAt ? '1px solid #bbf7d0' : '1px solid #bae6fd',
                             background: l.counterpartyJoinedAt ? '#dcfce7' : '#e0f2fe',
                             color: l.counterpartyJoinedAt ? '#166534' : '#0369a1',
                             whiteSpace: 'nowrap',
+                            cursor: isLandlord ? 'pointer' : 'default',
                           }}
                         >
-                          {l.counterpartyJoinedAt ? '🟢 מחובר באפליקציה' : '📤 הזמן שוכר'}
-                        </span>
+                          {l.counterpartyJoinedAt ? '🟢 מחובר' : '📲 הזמן שוכר'}
+                        </button>
                       </div>
 
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', fontWeight: 800 }}>
@@ -1003,20 +1010,23 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                               .filter(([, pct]) => Number(pct) > 0)
                               .map(([uid, pct]) => {
                                 const m = members.find((x) => x.userId === uid);
-                                return `${(m?.name || 'שותף').split(' ')[0]} ${pct}%`;
+                                const rawName = (m?.name || 'שותף').trim();
+                                const parts = rawName.split(/\s+/);
+                                const shortName = parts[0].length <= 2 ? rawName : parts[0];
+                                return `${shortName} ${pct}%`;
                               })
                               .join(' • ')
                           : members.length > 1
-                            ? 'חלוקה לפי ברירת המחדל של המרחב'
+                            ? 'חלוקה לפי ברירת המחדל'
                             : '100% בבעלותך';
                         return (
                           <div style={{ fontSize: '0.71rem', color: '#0369a1', fontWeight: 800 }}>
-                            👥 שותפות בנכס: {sharesSummary}
+                            👥 {sharesSummary}
                           </div>
                         );
                       })()}
 
-                      <div style={{ height: '6px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+                      <div style={{ height: '5px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
                         <div
                           style={{
                             width: `${t.percentPaid}%`,
@@ -1025,30 +1035,6 @@ export const RentalHub: React.FC<RentalHubProps> = ({
                           }}
                         />
                       </div>
-
-                      {isLandlord && (
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem', marginTop: '0.15rem' }}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleCopyPortalLink(l);
-                            }}
-                            style={{
-                              padding: '0.35rem 0.65rem',
-                              borderRadius: '9px',
-                              border: '1px solid #99f6e4',
-                              background: '#f0fdfa',
-                              color: '#0f766e',
-                              fontSize: '0.73rem',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            📲 שתף גישה לשוכר
-                          </button>
-                        </div>
-                      )}
                     </div>
                   );
                 })}

@@ -231,6 +231,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
 
   // Add Milestone
   const [showAddMilestone, setShowAddMilestone] = useState(false);
+  const [showAllMilestones, setShowAllMilestones] = useState(false);
   const [msTitle, setMsTitle] = useState('');
   const [msAmount, setMsAmount] = useState('');
   const [msDueDate, setMsDueDate] = useState('');
@@ -1992,43 +1993,49 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
             {/* TAB 2: MILESTONES & PAYMENT SCHEDULE */}
             {innerTab === 'milestones' && (
               <>
-                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddMilestone((v) => !v)}
-                    style={{
-                      flex: 1,
-                      padding: '0.52rem',
-                      borderRadius: '10px',
-                      border: '1.5px dashed #4f46e5',
-                      background: '#eef2ff',
-                      color: '#3730a3',
-                      fontSize: '0.78rem',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ➕ הוסף שלב תשלום
-                  </button>
-                  {(ledger.milestones || []).some((m) => m.dueDate && m.status !== 'paid' && !m.reminderLoggedToCalendar) && (
+                {/* Clean Apple Schedule Header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>
+                    לוח תשלומים ({ledger.milestones.filter((m) => m.status === 'paid').length}/{ledger.milestones.length})
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    {(ledger.milestones || []).some((m) => m.dueDate && m.status !== 'paid' && !m.reminderLoggedToCalendar) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSyncReminders()}
+                        style={{
+                          padding: '0.32rem 0.62rem',
+                          borderRadius: '999px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#334155',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        🔔 תזכורות ביומן
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => void handleSyncReminders()}
+                      onClick={() => setShowAddMilestone((v) => !v)}
                       style={{
-                        flex: 1,
-                        padding: '0.52rem',
-                        borderRadius: '10px',
-                        border: 'none',
-                        background: '#0f172a',
-                        color: '#ffffff',
-                        fontSize: '0.76rem',
-                        fontWeight: 800,
+                        padding: '0.32rem 0.65rem',
+                        borderRadius: '999px',
+                        border: '1px solid #c7d2fe',
+                        background: '#eef2ff',
+                        color: '#3730a3',
+                        fontSize: '0.72rem',
+                        fontWeight: 900,
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
                       }}
                     >
-                      🔔 שלח תזכורות יום לפני ליומן
+                      + שלב
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 {showAddMilestone && (
@@ -2039,7 +2046,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                     <input
                       type="text"
                       required
-                      placeholder="שם השלב (למשל: סיום שלד, מקדמה בחתימה, שכ״ד חודש 1)..."
+                      placeholder="שם השלב (למשל: שכ״ד חודש 13, מקדמה)..."
                       value={msTitle}
                       onChange={(e) => setMsTitle(e.target.value)}
                       style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
@@ -2071,50 +2078,114 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   <div style={{ textAlign: 'center', padding: '1.25rem', color: '#94a3b8', fontSize: '0.8rem', background: '#f8fafc', borderRadius: '12px' }}>
                     לא הוגדרו שלבי תשלום עדיין — הוסף שלבים לפי ההסכם כדי לעקוב אחרי כל אבן דרך.
                   </div>
-                ) : (
-                  ledger.milestones.map((ms) => {
-                    const pct = ms.amount > 0 ? Math.min(100, Math.round(((ms.paidAmount || 0) / ms.amount) * 100)) : 0;
-                    return (
-                      <div
-                        key={ms.id}
-                        style={{
-                          background: ms.status === 'paid' ? '#f0fdf4' : '#ffffff',
-                          border: ms.status === 'paid' ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
-                          borderRadius: '11px',
-                          padding: '0.6rem 0.75rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.32rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
-                          <div>
-                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>
-                              {ms.status === 'paid' ? '✅' : ms.status === 'partial' ? '🟠' : '⬜'} {ms.title}
+                ) : (() => {
+                  const todayStr = new Date().toISOString().slice(0, 10);
+                  const visibleMilestones = showAllMilestones ? ledger.milestones : ledger.milestones.slice(0, 4);
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      {visibleMilestones.map((ms) => {
+                        const pct = ms.amount > 0 ? Math.min(100, Math.round(((ms.paidAmount || 0) / ms.amount) * 100)) : 0;
+                        const isOverdue = Boolean(ms.dueDate && ms.status !== 'paid' && ms.dueDate < todayStr);
+                        const isDueToday = Boolean(ms.dueDate && ms.status !== 'paid' && ms.dueDate === todayStr);
+                        const formattedDate = ms.dueDate ? ms.dueDate.split('-').reverse().join('.') : '';
+                        return (
+                          <div
+                            key={ms.id}
+                            style={{
+                              background: ms.status === 'paid' ? '#f0fdf4' : isOverdue ? '#fffbeb' : '#ffffff',
+                              border: ms.status === 'paid' ? '1px solid #bbf7d0' : isOverdue ? '1px solid #fde68a' : '1px solid #e2e8f0',
+                              borderRadius: '13px',
+                              padding: '0.58rem 0.72rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.3rem',
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: '0.83rem', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {ms.title}
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '2px', flexWrap: 'wrap' }}>
+                                  {ms.status === 'paid' ? (
+                                    <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#047857', background: '#dcfce7', padding: '1px 6px', borderRadius: '999px' }}>
+                                      ✓ שולם
+                                    </span>
+                                  ) : isOverdue ? (
+                                    <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#b45309', background: '#fef3c7', padding: '1px 6px', borderRadius: '999px' }}>
+                                      ⏰ ממתין ({formattedDate})
+                                    </span>
+                                  ) : isDueToday ? (
+                                    <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#0369a1', background: '#e0f2fe', padding: '1px 6px', borderRadius: '999px' }}>
+                                      📅 היום
+                                    </span>
+                                  ) : formattedDate ? (
+                                    <span style={{ fontSize: '0.69rem', fontWeight: 700, color: '#64748b' }}>
+                                      {formattedDate}
+                                    </span>
+                                  ) : null}
+                                  {ms.reminderLoggedToCalendar && (
+                                    <span style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 700 }}>🔔 ביומן</span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                                <div dir="ltr" style={{ fontSize: '0.88rem', fontWeight: 900, color: ms.status === 'paid' ? '#059669' : '#0f172a', whiteSpace: 'nowrap' }}>
+                                  {Number(ms.amount).toLocaleString('he-IL')} ₪
+                                </div>
+                                {ms.status !== 'paid' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleQuickPayMilestone(ms)}
+                                    style={{
+                                      border: 'none',
+                                      borderRadius: '999px',
+                                      padding: '0.34rem 0.72rem',
+                                      background: '#059669',
+                                      color: '#ffffff',
+                                      fontSize: '0.73rem',
+                                      fontWeight: 900,
+                                      cursor: 'pointer',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {ledger.direction === 'income' ? '✓ קלוט' : '💳 שלם'}
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                            <div style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700 }}>
-                              {Number(ms.paidAmount || 0).toLocaleString('he-IL')} / {Number(ms.amount).toLocaleString('he-IL')} ₪
-                              {ms.dueDate ? ` • יעד: ${ms.dueDate.split('-').reverse().join('.')}` : ''}
-                              {ms.reminderLoggedToCalendar ? ' • 🔔 ביומן' : ''}
-                            </div>
+                            {ms.status === 'partial' && (
+                              <div style={{ height: '4px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                                <div style={{ width: `${pct}%`, height: '100%', background: '#10b981' }} />
+                              </div>
+                            )}
                           </div>
-                          {ms.status !== 'paid' && (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickPayMilestone(ms)}
-                              style={{ border: 'none', borderRadius: '8px', padding: '0.35rem 0.6rem', background: '#059669', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
-                            >
-                              💳 שלם
-                            </button>
-                          )}
-                        </div>
-                        <div style={{ height: '5px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                          <div style={{ width: `${pct}%`, height: '100%', background: '#10b981' }} />
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
+                        );
+                      })}
+                      {ledger.milestones.length > 4 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllMilestones((v) => !v)}
+                          style={{
+                            border: '1px solid #e2e8f0',
+                            background: '#f8fafc',
+                            color: '#334155',
+                            borderRadius: '11px',
+                            padding: '0.48rem',
+                            fontSize: '0.76rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {showAllMilestones
+                            ? 'הצג פחות ▲'
+                            : `הצג את כל ${ledger.milestones.length} החודשים ▾`}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </>
             )}
 
