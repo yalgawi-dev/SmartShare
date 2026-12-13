@@ -184,6 +184,14 @@ export interface BookingAppointment {
   paidAmount?: number;
   paymentMethod?: AppointmentPaymentMethod;
   cancelReason?: string;
+  cancelledBy?: 'owner' | 'client';
+  cancelledByName?: string;
+  cancelledAt?: number;
+  cancellationAck?: {
+    acknowledgedBy: 'owner' | 'client';
+    acknowledgedByName: string;
+    acknowledgedAt: number;
+  };
   clientName: string;
   clientPhone: string;
   clientEmail?: string;

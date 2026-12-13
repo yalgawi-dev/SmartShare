@@ -20,8 +20,9 @@ import BookingCalendarView from '@/components/common/BookingEngine/BookingCalend
 import BookingReportsView from '@/components/common/BookingEngine/BookingReportsView';
 import BusinessSettingsView from '@/components/common/BookingEngine/BusinessSettingsView';
 import ClientCrmEngine from '@/components/common/ClientCrmEngine/ClientCrmEngine';
-import { toLocalIsoDate } from '@/utils/bookingSlots';
+import { buildWhatsAppUrl, formatHebrewDate, toLocalIsoDate } from '@/utils/bookingSlots';
 import { useTabHistoryStack } from '@/hooks/useTabHistoryStack';
+import { BookingCancellationAckPopup } from './BookingCancellationAckPopup';
 
 interface BookingStudioHubProps {
   space: any;
@@ -44,6 +45,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
   const [loading, setLoading] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
+  const [dismissedCancelAckIds, setDismissedCancelAckIds] = useState<Record<string, boolean>>({});
 
   const ownerId = String(user?.id || space?.creatorId || '');
   const spaceId = String(space?.id || '');
@@ -170,19 +172,51 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
   };
 
   const handleUpdateAppointmentStatus = async (id: string, status: AppointmentStatus) => {
+    const actorName = profile?.businessName || user?.realName || user?.nickname || 'בעל העסק';
     const res = await fetch('/api/booking/appointments', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, spaceId, status }),
+      body: JSON.stringify({ id, spaceId, status, actorName }),
     });
     if (res.ok) {
-      setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
+      const data = await res.json().catch(() => ({}));
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, status, ...(data?.updates || {}) } : a))
+      );
+    }
+  };
+
+  const handleAcknowledgeClientCancellation = async (appt: BookingAppointment) => {
+    const actorName = profile?.businessName || user?.realName || user?.nickname || 'בעל העסק';
+    const res = await fetch('/api/booking/appointments', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: appt.id, spaceId, action: 'acknowledge_cancellation', actorName }),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setDismissedCancelAckIds((prev) => ({ ...prev, [appt.id]: true }));
+      setAppointments((prev) =>
+        prev.map((a) => (a.id === appt.id ? { ...a, cancellationAck: data?.cancellationAck } : a))
+      );
     }
   };
 
   const todayIso = toLocalIsoDate(new Date());
   const todayCount = appointments.filter((a) => a.date === todayIso && a.status !== 'cancelled').length;
   const pendingCount = appointments.filter((a) => a.status === 'pending').length;
+  const pendingClientCancelAck =
+    appointments.find(
+      (a) =>
+        a.status === 'cancelled' &&
+        a.cancelledBy === 'client' &&
+        !a.cancellationAck &&
+        a.date >= todayIso &&
+        !dismissedCancelAckIds[a.id]
+    ) || null;
+  const unackedOwnerCancels = appointments.filter(
+    (a) => a.status === 'cancelled' && a.cancelledBy === 'owner' && !a.cancellationAck && a.date >= todayIso
+  );
   const publicUrl = profile ? `${MAIN_APP_ORIGIN}/b/${profile.slug}` : '';
 
   const handleCopyPublicLink = async () => {
@@ -318,16 +352,84 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
         ) : (
           <>
             {activeTab === 'appointments' && (
-              <BookingCalendarView
-                profile={profile}
-                appointments={appointments}
-                clients={clients}
-                waitlist={waitlist}
-                loading={loading}
-                onUpdateStatus={handleUpdateAppointmentStatus}
-                onUpdateDelay={handleUpdateDelay}
-                onRefresh={loadAll}
-              />
+              <>
+                {unackedOwnerCancels.length > 0 && (
+                  <div
+                    style={{
+                      background: '#fffbeb',
+                      border: '1px solid #fcd34d',
+                      borderRadius: '16px',
+                      padding: '0.75rem 0.9rem',
+                      marginBottom: '0.8rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <div style={{ fontWeight: 900, fontSize: '0.83rem', color: '#92400e' }}>
+                      ⏳ ממתין שהלקוח יאשר שראה את הביטול ({unackedOwnerCancels.length})
+                    </div>
+                    {unackedOwnerCancels.slice(0, 3).map((appt) => {
+                      const waUrl = appt.clientPhone
+                        ? buildWhatsAppUrl(
+                            appt.clientPhone,
+                            `היי ${appt.clientName}, נאלצתי לבטל את התור שלך (${appt.serviceName}) ב-${formatHebrewDate(appt.date)} בשעה ${appt.startTime}. אשמח לאישור שראית את ההודעה 🙏`
+                          )
+                        : '';
+                      return (
+                        <div
+                          key={appt.id}
+                          style={{
+                            background: '#ffffff',
+                            border: '1px solid #fde68a',
+                            borderRadius: '12px',
+                            padding: '0.55rem 0.7rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ fontSize: '0.78rem', color: '#0f172a', fontWeight: 700 }}>
+                            {appt.clientName} • {formatHebrewDate(appt.date)} ({appt.startTime})
+                          </div>
+                          {waUrl && (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                padding: '0.35rem 0.7rem',
+                                borderRadius: '9px',
+                                background: '#16a34a',
+                                color: '#ffffff',
+                                fontWeight: 800,
+                                fontSize: '0.74rem',
+                                textDecoration: 'none',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              💬 שלח וואטסאפ ללקוח
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <BookingCalendarView
+                  profile={profile}
+                  appointments={appointments}
+                  clients={clients}
+                  waitlist={waitlist}
+                  loading={loading}
+                  onUpdateStatus={handleUpdateAppointmentStatus}
+                  onUpdateDelay={handleUpdateDelay}
+                  onRefresh={loadAll}
+                />
+              </>
             )}
 
             {activeTab === 'clients' && (
@@ -470,6 +572,19 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
             </Link>
           </div>
         </div>
+      )}
+
+      {pendingClientCancelAck && (
+        <BookingCancellationAckPopup
+          appointment={pendingClientCancelAck}
+          viewerRole="owner"
+          otherPartyName={pendingClientCancelAck.clientName}
+          otherPartyPhone={pendingClientCancelAck.clientPhone}
+          onAcknowledge={() => handleAcknowledgeClientCancellation(pendingClientCancelAck)}
+          onDismissLater={() =>
+            setDismissedCancelAckIds((prev) => ({ ...prev, [pendingClientCancelAck.id]: true }))
+          }
+        />
       )}
 
       {/* Clean Apple 3-Tab Bottom Dock (Zero Clutter!) */}

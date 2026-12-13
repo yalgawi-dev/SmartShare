@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
+import { sendPushToClientByPhone } from '@/lib/bookingPushHelper';
+import { formatHebrewDate } from '@/utils/bookingSlots';
 import type { AppointmentStatus, BookingAppointment } from '@/types/booking';
+
+const PROD_ORIGIN = 'https://smart-share-tvwn-delta.vercel.app';
 
 const ALLOWED_STATUSES: AppointmentStatus[] = ['confirmed', 'pending', 'cancelled', 'completed', 'no_show', 'blocked'];
 
@@ -53,9 +57,39 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Appointment not found' }, { status: 404 });
     }
 
-    const updates: Record<string, any> = { updatedAt: Date.now() };
+    const existingAppt = snap.data() as BookingAppointment;
+    const now = Date.now();
+
+    // Fair Cancellation Acknowledgment by business owner (for client-cancelled bookings)
+    if (body?.action === 'acknowledge_cancellation') {
+      const ackName = String(body?.actorName || '').trim() || 'בעל העסק';
+      const ackObj = {
+        acknowledgedBy: 'owner' as const,
+        acknowledgedByName: ackName,
+        acknowledgedAt: now,
+      };
+      await ref.update({ cancellationAck: ackObj, updatedAt: now });
+      if (existingAppt.clientPhone) {
+        await sendPushToClientByPhone(existingAppt.clientPhone, {
+          title: `✅ ביטול התור אושר ע״י ${ackName}`,
+          body: `${ackName} אישר/ה שראה את ביטול התור ב-${formatHebrewDate(existingAppt.date)} בשעה ${existingAppt.startTime}.`,
+          targetUrl: `${PROD_ORIGIN}/my-bookings`,
+          tag: `booking_cancel_ack_${id}`,
+          type: 'booking_cancel_ack',
+          spaceId,
+        });
+      }
+      return NextResponse.json({ ok: true, id, cancellationAck: ackObj });
+    }
+
+    const updates: Record<string, any> = { updatedAt: now };
     if (status && ALLOWED_STATUSES.includes(status)) {
       updates.status = status;
+      if (status === 'cancelled' && existingAppt.status !== 'cancelled') {
+        updates.cancelledBy = 'owner';
+        updates.cancelledByName = String(body?.actorName || '').trim() || 'בעל העסק';
+        updates.cancelledAt = now;
+      }
     }
     if (typeof body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date.trim())) {
       updates.date = body.date.trim();
@@ -104,6 +138,20 @@ export async function PATCH(request: Request) {
     }
 
     await ref.update(updates);
+
+    // If owner just cancelled a client appointment, push high-priority notice to client asking for confirmation
+    if (status === 'cancelled' && existingAppt.status !== 'cancelled' && existingAppt.clientPhone) {
+      const ownerLabel = String(updates.cancelledByName || 'בעל העסק');
+      await sendPushToClientByPhone(existingAppt.clientPhone, {
+        title: `⚠️ התור שלך בוטל — לחץ לאישור שראית`,
+        body: `${ownerLabel} ביטל את התור (${existingAppt.serviceName}) ב-${formatHebrewDate(existingAppt.date)} בשעה ${existingAppt.startTime}. לחץ כדי לאשר שקיבלת את ההודעה.`,
+        targetUrl: `${PROD_ORIGIN}/my-bookings`,
+        tag: `booking_cancel_${id}`,
+        type: 'booking_cancelled',
+        spaceId,
+      });
+    }
+
     return NextResponse.json({ ok: true, id, updates });
   } catch (err: any) {
     console.error('[api/booking/appointments PATCH] error:', err);

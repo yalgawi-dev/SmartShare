@@ -12,6 +12,7 @@ import {
   toLocalIsoDate,
 } from '@/utils/bookingSlots';
 import { BUSINESS_CATEGORIES } from '@/types/booking';
+import { BookingCancellationAckPopup } from '@/components/widgets/BookingStudio/BookingCancellationAckPopup';
 import type {
   ClientProviderSummary,
   EnrichedClientAppointment,
@@ -33,6 +34,8 @@ export default function ClientBookingsDashboard() {
   const [loading, setLoading] = useState(true);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [dismissedCancelAckIds, setDismissedCancelAckIds] = useState<Record<string, boolean>>({});
+  const [justCancelledBanner, setJustCancelledBanner] = useState<EnrichedClientAppointment | null>(null);
 
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
   const phone = user?.phone || '';
@@ -75,17 +78,55 @@ export default function ClientBookingsDashboard() {
     return appointments.filter((a) => isAppointmentUpcoming(a.date, a.endTime, a.startTime, a.status, now)).length;
   }, [appointments]);
 
+  const pendingOwnerCancelAck = useMemo(() => {
+    return (
+      appointments.find(
+        (a) =>
+          a.status === 'cancelled' &&
+          a.cancelledBy === 'owner' &&
+          !a.cancellationAck &&
+          a.date >= todayIso &&
+          !dismissedCancelAckIds[a.id]
+      ) || null
+    );
+  }, [appointments, todayIso, dismissedCancelAckIds]);
+
+  const handleAcknowledgeCancellation = async (appt: EnrichedClientAppointment) => {
+    if (!phone) return;
+    const res = await fetch('/api/booking/my-bookings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: appt.id,
+        phone,
+        action: 'acknowledge_cancellation',
+        actorName: user?.realName || user?.nickname || appt.clientName || 'הלקוח',
+      }),
+    });
+    if (res.ok) {
+      setDismissedCancelAckIds((prev) => ({ ...prev, [appt.id]: true }));
+      await loadBookings();
+    }
+  };
+
   const handleCancelBooking = async (id: string) => {
     if (!phone) return;
+    const targetAppt = appointments.find((a) => a.id === id) || null;
     setCancellingId(id);
     try {
       const res = await fetch('/api/booking/my-bookings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, phone, action: 'cancel' }),
+        body: JSON.stringify({
+          id,
+          phone,
+          action: 'cancel',
+          actorName: user?.realName || user?.nickname || targetAppt?.clientName || 'הלקוח',
+        }),
       });
       if (res.ok) {
         setConfirmCancelId(null);
+        if (targetAppt) setJustCancelledBanner(targetAppt);
         await loadBookings();
       }
     } finally {
@@ -159,6 +200,58 @@ export default function ClientBookingsDashboard() {
       </header>
 
       <main style={{ maxWidth: '580px', margin: '0 auto', padding: '0.95rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+        {justCancelledBanner && (
+          <div
+            style={{
+              background: '#fffbeb',
+              border: '1px solid #fcd34d',
+              borderRadius: '16px',
+              padding: '0.85rem 0.95rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 900, fontSize: '0.86rem', color: '#92400e' }}>
+                ⏳ התור בוטל — ממתין לאישור צפייה מ-{justCancelledBanner.businessName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setJustCancelledBanner(null)}
+                style={{ border: 'none', background: 'transparent', color: '#92400e', fontWeight: 900, cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#78350f', lineHeight: 1.4 }}>
+              שלחנו התראה ל-{justCancelledBanner.businessName}. רוצה לזרז תגובה ולוודא שראה מיד?
+            </div>
+            {(justCancelledBanner.businessWhatsapp || justCancelledBanner.businessPhone) && (
+              <a
+                href={buildWhatsAppUrl(
+                  justCancelledBanner.businessWhatsapp || justCancelledBanner.businessPhone || '',
+                  `היי ${justCancelledBanner.businessName}, נאלצתי לבטל את התור שלי (${justCancelledBanner.serviceName}) ב-${formatHebrewDate(justCancelledBanner.date)} בשעה ${justCancelledBanner.startTime}. אשמח לאישור שראית 🙏`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  padding: '0.6rem 0.85rem',
+                  borderRadius: '12px',
+                  background: '#16a34a',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.82rem',
+                  textDecoration: 'none',
+                  textAlign: 'center',
+                }}
+              >
+                💬 שלח הודעת ביטול בוואטסאפ ל-{justCancelledBanner.businessName}
+              </a>
+            )}
+          </div>
+        )}
+
         {/* Main 2-Tab Segmented Switcher */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: '#e2e8f0', padding: '3px', borderRadius: '13px', gap: '3px' }}>
           {[
@@ -331,6 +424,74 @@ export default function ClientBookingsDashboard() {
                         </span>
                       </div>
 
+                      {isCancelled && (
+                        <div
+                          style={{
+                            background: a.cancellationAck ? '#f0fdf4' : '#fffbeb',
+                            border: `1px solid ${a.cancellationAck ? '#bbf7d0' : '#fcd34d'}`,
+                            borderRadius: '11px',
+                            padding: '0.52rem 0.7rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.4rem',
+                            fontSize: '0.76rem',
+                            fontWeight: 800,
+                            color: a.cancellationAck ? '#166534' : '#92400e',
+                          }}
+                        >
+                          {a.cancellationAck ? (
+                            <div>✅ {a.cancellationAck.acknowledgedByName} אישר/ה שראה את הביטול</div>
+                          ) : a.cancelledBy === 'owner' ? (
+                            <>
+                              <div>⚠️ {a.businessName} ביטל את התור — אשר שראית כדי לעדכן אותו</div>
+                              <button
+                                type="button"
+                                onClick={() => handleAcknowledgeCancellation(a)}
+                                style={{
+                                  alignSelf: 'flex-start',
+                                  padding: '0.42rem 0.78rem',
+                                  borderRadius: '10px',
+                                  border: 'none',
+                                  background: '#16a34a',
+                                  color: '#ffffff',
+                                  fontWeight: 800,
+                                  fontSize: '0.76rem',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                ✅ הבנתי, התור בוטל
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <div>⏳ ממתין ש-{a.businessName} יאשר שראה את הביטול</div>
+                              {(a.businessWhatsapp || a.businessPhone) && (
+                                <a
+                                  href={buildWhatsAppUrl(
+                                    a.businessWhatsapp || a.businessPhone || '',
+                                    `היי ${a.businessName}, ביטלתי את התור שלי (${a.serviceName}) ב-${formatHebrewDate(a.date)} בשעה ${a.startTime}. אשמח לאישור שראית 🙏`
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    alignSelf: 'flex-start',
+                                    padding: '0.38rem 0.72rem',
+                                    borderRadius: '9px',
+                                    background: '#16a34a',
+                                    color: '#ffffff',
+                                    fontWeight: 800,
+                                    fontSize: '0.74rem',
+                                    textDecoration: 'none',
+                                  }}
+                                >
+                                  💬 שלח תזכורת ביטול בוואטסאפ
+                                </a>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+
                       {isUpcoming && a.date === todayIso && (a.liveDelayMinutes || 0) > 0 && (
                         <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', borderRadius: '10px', padding: '0.45rem 0.65rem', fontSize: '0.76rem', fontWeight: 800 }}>
                           ⏱️ עדכון חי מהעסק: יש עיכוב של כ-{a.liveDelayMinutes} דקות היום.
@@ -493,6 +654,19 @@ export default function ClientBookingsDashboard() {
           )
         )}
       </main>
+
+      {pendingOwnerCancelAck && (
+        <BookingCancellationAckPopup
+          appointment={pendingOwnerCancelAck}
+          viewerRole="client"
+          otherPartyName={pendingOwnerCancelAck.businessName}
+          otherPartyPhone={pendingOwnerCancelAck.businessWhatsapp || pendingOwnerCancelAck.businessPhone}
+          onAcknowledge={() => handleAcknowledgeCancellation(pendingOwnerCancelAck)}
+          onDismissLater={() =>
+            setDismissedCancelAckIds((prev) => ({ ...prev, [pendingOwnerCancelAck.id]: true }))
+          }
+        />
+      )}
     </div>
   );
 }

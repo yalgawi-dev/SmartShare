@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { adminDb, adminMessaging } from '@/lib/firebaseAdmin';
+import { adminDb } from '@/lib/firebaseAdmin';
+import { sendPushToClientByPhone, sendPushToOwner } from '@/lib/bookingPushHelper';
 import { formatHebrewDate, normalizePhone, validateIsraeliPhone } from '@/utils/bookingSlots';
 import type { BookingAppointment, BookingBusinessProfile } from '@/types/booking';
 
@@ -190,8 +191,10 @@ export async function PATCH(request: Request) {
     const rawPhone = String(body?.phone || '').trim();
     const ownerId = String(body?.ownerId || '').trim();
     const action = String(body?.action || '').trim();
+    const actorNameInput = String(body?.actorName || '').trim();
+    const reasonInput = String(body?.cancelReason || '').trim().slice(0, 240);
 
-    if (!id || (!rawPhone && !ownerId) || action !== 'cancel') {
+    if (!id || (!rawPhone && !ownerId) || (action !== 'cancel' && action !== 'acknowledge_cancellation')) {
       return NextResponse.json({ error: 'Invalid cancellation request' }, { status: 400 });
     }
 
@@ -208,54 +211,83 @@ export async function PATCH(request: Request) {
     const isClientMatch = Boolean(norm && normalizePhone(appt.clientPhone) === norm);
     const isOwnerMatch = Boolean(ownerId && appt.ownerId === ownerId);
     if (!isClientMatch && !isOwnerMatch) {
-      return NextResponse.json({ error: 'אין הרשאה לבטל תור זה' }, { status: 403 });
+      return NextResponse.json({ error: 'אין הרשאה לבצע פעולה על תור זה' }, { status: 403 });
     }
+
+    const actorRole: 'owner' | 'client' = isOwnerMatch && !isClientMatch ? 'owner' : 'client';
+    const now = Date.now();
+
+    if (action === 'acknowledge_cancellation') {
+      const ackName = actorNameInput || (actorRole === 'owner' ? 'בעל העסק' : appt.clientName || 'הלקוח');
+      const ackObj = {
+        acknowledgedBy: actorRole,
+        acknowledgedByName: ackName,
+        acknowledgedAt: now,
+      };
+      await ref.update({
+        cancellationAck: ackObj,
+        updatedAt: now,
+      });
+
+      // Reverse Push back to the cancelling party so they have 100% certainty the other side saw it!
+      if (actorRole === 'client' && appt.ownerId) {
+        await sendPushToOwner(appt.ownerId, {
+          title: `✅ ${ackName} אישר/ה את ביטול התור`,
+          body: `ראיתי שהתור (${appt.serviceName}) ב-${formatHebrewDate(appt.date)} בשעה ${appt.startTime} בוטל.`,
+          targetUrl: `${PROD_ORIGIN}/space/${appt.spaceId}`,
+          tag: `booking_cancel_ack_${id}`,
+          type: 'booking_cancel_ack',
+          spaceId: appt.spaceId,
+        });
+      } else if (actorRole === 'owner' && appt.clientPhone) {
+        await sendPushToClientByPhone(appt.clientPhone, {
+          title: `✅ ביטול התור אושר ע״י העסק`,
+          body: `${ackName} אישר/ה שראה את ביטול התור ב-${formatHebrewDate(appt.date)} בשעה ${appt.startTime}.`,
+          targetUrl: `${PROD_ORIGIN}/my-bookings`,
+          tag: `booking_cancel_ack_${id}`,
+          type: 'booking_cancel_ack',
+          spaceId: appt.spaceId,
+        });
+      }
+
+      return NextResponse.json({ ok: true, id, cancellationAck: ackObj });
+    }
+
+    // action === 'cancel'
+    const cancelledByName = actorNameInput || (actorRole === 'owner' ? 'בעל העסק' : appt.clientName || 'הלקוח');
+    const cancelReason = reasonInput || (actorRole === 'owner' ? 'בוטל ע״י בעל העסק' : 'בוטל ע״י הלקוח');
 
     await ref.update({
       status: 'cancelled',
-      cancelReason: isOwnerMatch && !isClientMatch ? 'בוטל ע״י בעל העסק' : 'בוטל ע״י הלקוח',
-      updatedAt: Date.now(),
+      cancelReason,
+      cancelledBy: actorRole,
+      cancelledByName,
+      cancelledAt: now,
+      updatedAt: now,
     });
 
-    // Notify business owner via Push ONLY when cancelled by the client (not when owner cancelled it themselves)
-    if (appt.ownerId && !isOwnerMatch) {
-      try {
-        const ownerDoc = await adminDb.collection('users').doc(appt.ownerId).get();
-        const rawTokens: string[] = ownerDoc.exists ? ownerDoc.data()?.fcmTokens || [] : [];
-        const uniqueTokens = Array.from(new Set(rawTokens.map((t) => String(t || '').trim()).filter(Boolean)));
-        if (uniqueTokens.length > 0) {
-          const title = `❌ ביטול תור ע״י לקוח`;
-          const msgBody = `${appt.clientName} ביטל את התור (${appt.serviceName}) ב-${formatHebrewDate(appt.date)} בשעה ${appt.startTime}.`;
-          const targetUrl = `${PROD_ORIGIN}/space/${appt.spaceId}`;
-          const iconUrl = `${PROD_ORIGIN}/myspace_logo.png`;
-          await adminMessaging.sendEach(
-            uniqueTokens.map((token) => ({
-              token,
-              notification: { title, body: msgBody },
-              data: { url: targetUrl, icon: iconUrl, spaceId: appt.spaceId, type: 'booking_cancelled' },
-              webpush: {
-                headers: { Urgency: 'high', TTL: '86400' },
-                notification: {
-                  title,
-                  body: msgBody,
-                  icon: iconUrl,
-                  badge: iconUrl,
-                  dir: 'rtl',
-                  lang: 'he',
-                  tag: `booking_cancel_${id}`,
-                  renotify: true,
-                },
-                fcmOptions: { link: targetUrl },
-              },
-            }))
-          );
-        }
-      } catch {
-        // non-fatal
-      }
+    // Notify the OTHER side with high-priority Push asking them to confirm they saw the cancellation
+    if (actorRole === 'client' && appt.ownerId) {
+      await sendPushToOwner(appt.ownerId, {
+        title: `⚠️ ביטול תור ע״י ${appt.clientName} — נדרש אישור צפייה`,
+        body: `${appt.clientName} ביטל את התור (${appt.serviceName}) ב-${formatHebrewDate(appt.date)} בשעה ${appt.startTime}. לחץ לאישור שראית.`,
+        targetUrl: `${PROD_ORIGIN}/space/${appt.spaceId}`,
+        tag: `booking_cancel_${id}`,
+        type: 'booking_cancelled',
+        spaceId: appt.spaceId,
+      });
+    } else if (actorRole === 'owner' && appt.clientPhone) {
+      await sendPushToClientByPhone(appt.clientPhone, {
+        title: `⚠️ התור שלך בוטל — לחץ לאישור שראית`,
+        body: `${cancelledByName} ביטל את התור (${appt.serviceName}) ב-${formatHebrewDate(appt.date)} בשעה ${appt.startTime}. לחץ כדי לאשר שקיבלת את ההודעה.`,
+        targetUrl: `${PROD_ORIGIN}/my-bookings`,
+        tag: `booking_cancel_${id}`,
+        type: 'booking_cancelled',
+        spaceId: appt.spaceId,
+      });
     }
 
-    return NextResponse.json({ ok: true, id, status: 'cancelled' });
+    return NextResponse.json({ ok: true, id, status: 'cancelled', cancelledBy: actorRole, cancelledAt: now });
   } catch (err: any) {
     console.error('[api/booking/my-bookings PATCH] error:', err);
     return NextResponse.json({ error: err?.message || 'שגיאה בביטול התור' }, { status: 500 });
