@@ -24,6 +24,7 @@ import {
   type ShareLinkConfig,
 } from '@/utils/fileShareUtils';
 import { buildPersonalHebrewShareMessage } from '@/utils/shareMessageFormatter';
+import { registerSmartShareProSkills } from './smartShareProSkills';
 
 let smartSharePrimitivesRegistered = false;
 
@@ -38,6 +39,9 @@ export function getSmartShareHostManifest(): HostAppManifest {
       { kind: 'vault_folder', label: 'תיקייה בכספת', description: 'תיקייה לסידור מסמכים בתוך מדף' },
       { kind: 'fileshare_item', label: 'קובץ או תיקייה בקיר שיתוף', description: 'פריט המיועד לשיתוף מהיר עם לקוחות, קבלנים ושותפים' },
       { kind: 'share_link', label: 'קישור שיתוף אישי', description: 'קישור מאובטח לנמען ספציפי או ציבורי עם מעקב צפיות' },
+      { kind: 'booking_appointment', label: 'תור / פגישה עסקית', description: 'תור לקוח או חסימת זמן במרחב קביעת התורים' },
+      { kind: 'rental_contract', label: 'כרטיסיית שכירות ונכס', description: 'חוזה שכירות, תשלומי שוכר ואחוזי שותפים בנכס' },
+      { kind: 'finance_invoice', label: 'הוצאה / חשבונית', description: 'הוצאה, חשבונית מס או מסמך נלווה (אישור העברה)' },
     ],
     capabilities: agentActionRegistry.listSchemas(),
   };
@@ -46,6 +50,7 @@ export function getSmartShareHostManifest(): HostAppManifest {
 export function registerSmartShareUniversalPrimitives(): void {
   if (smartSharePrimitivesRegistered) return;
   smartSharePrimitivesRegistered = true;
+  registerSmartShareProSkills();
 
   /**
    * UNIVERSAL PRIMITIVE #1: transfer_items
