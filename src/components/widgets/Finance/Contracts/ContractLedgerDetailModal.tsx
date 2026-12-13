@@ -422,15 +422,16 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
         const up = await uploadBinaryAttachment(payFile, `vault/${space.id}/contracts/${ledger.id}`);
         attachmentUrl = up.url;
       }
-      const chosenPayer = activeMembers.find((m: any) => m.userId === payPayerId);
+      const isDirectSplit = payPayerId === '__shared_direct__';
+      const chosenPayer = !isDirectSplit ? activeMembers.find((m: any) => m.userId === payPayerId) : undefined;
       await recordContractPayment({
         spaceId: space.id,
         ledger,
         amount: amt,
         date: payDate,
         method: payMethod,
-        payerId: chosenPayer?.userId || currentUser?.id || 'me',
-        payerName: chosenPayer?.name || actorName,
+        payerId: isDirectSplit ? '__shared_direct__' : (chosenPayer?.userId || currentUser?.id || 'me'),
+        payerName: isDirectSplit ? 'חולק ישירות בין השותפים' : (chosenPayer?.name || actorName),
         actorId: currentUser?.id || 'me',
         attachmentUrl,
         claimId: payClaimId,
@@ -1604,6 +1605,11 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                               {ledger.direction === 'income' ? `🏦 נכנס לחשבון של: ${m.name}` : `שילם: ${m.name}`}
                             </option>
                           ))}
+                          {ledger.direction === 'income' && (
+                            <option value="__shared_direct__">
+                              🏛️ חולק ישירות בין השותפים (לפי אחוזי הנכס)
+                            </option>
+                          )}
                         </select>
                       )}
                     </div>

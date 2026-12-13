@@ -321,66 +321,85 @@ export function FinanceSummary({
   });
 
   balances.forEach(b => { b.expected = 0; b.incomeExpected = 0; });
-  
-  incomesOnly.forEach((inv) => {
-    const invAmount = inv.amount || 0;
-    let holderId = inv.targetId || inv.payerId || creatorId;
-    if ((isCreatorMe && holderId === user?.id) || (space.creatorId && holderId === space.creatorId) || (space.createdBy && holderId === space.createdBy)) {
-      holderId = creatorId;
-    }
-    if (unifiedBalances.has(holderId)) {
-      unifiedBalances.get(holderId)!.incomeHeld += invAmount;
-    }
 
-    const excluded = inv.excludedMembers || [];
-    const participating = balances.filter(b => b.isMember && !excluded.includes(b.userId));
-    
-    // If invoice/card locked a custom sharesSnapshot (e.g. 90%/10% per property!), respect it strictly:
-    // any partner NOT included in a non-empty snapshot has 0% on that specific card!
+  const resolveEffectiveSharesForInvoice = (inv: any) => {
+    const linkedLedger = inv.linkedContractLedgerId
+      ? (liveContractLedgers || []).find((l: any) => l.id === inv.linkedContractLedgerId)
+      : null;
+    const hasLiveLedgerShares = Boolean(
+      linkedLedger?.partnerShares && Object.keys(linkedLedger.partnerShares).length > 0
+    );
     const hasCustomSnap = Boolean(inv.sharesSnapshot && Object.keys(inv.sharesSnapshot).length > 0);
-    const getShareForInvoice = (b: any) => {
-      if (hasCustomSnap) {
-        if (inv.sharesSnapshot[b.userId] !== undefined) return Number(inv.sharesSnapshot[b.userId]);
-        if (b.isCreator && space.creatorId && inv.sharesSnapshot[space.creatorId] !== undefined) {
-          return Number(inv.sharesSnapshot[space.creatorId]);
+    // Single Source of Truth: for contract-linked invoices, ALWAYS prefer the live ledger's current partnerShares
+    // (or live space default `b.p` if the ledger uses default!) so stale pre-join snapshots never lock 100%/0%!
+    const activeMap: Record<string, number> | null = hasLiveLedgerShares
+      ? linkedLedger.partnerShares
+      : linkedLedger
+        ? null
+        : hasCustomSnap
+          ? inv.sharesSnapshot
+          : null;
+
+    const getShare = (b: any): number => {
+      if (activeMap) {
+        if (activeMap[b.userId] !== undefined) return Number(activeMap[b.userId]) || 0;
+        if (b.isCreator && space.creatorId && activeMap[space.creatorId] !== undefined) {
+          return Number(activeMap[space.creatorId]) || 0;
         }
         return 0;
       }
-      return Number(b.p);
+      return Number(b.p) || 0;
     };
 
-    const totalParticipatingShares = participating.reduce((sum, b) => sum + getShareForInvoice(b), 0);
-    
+    const excluded = inv.excludedMembers || [];
+    const participating = balances.filter((b) => {
+      if (!b.isMember) return false;
+      // If a partner explicitly has >0% on the live property ledger, NEVER let an old pre-join excludedMembers hide their share!
+      if (hasLiveLedgerShares && getShare(b) > 0) return true;
+      if (linkedLedger && !hasLiveLedgerShares) return true;
+      return !excluded.includes(b.userId);
+    });
+
+    const totalParticipatingShares = participating.reduce((sum, b) => sum + getShare(b), 0);
+    return { participating, getShare, totalParticipatingShares };
+  };
+
+  incomesOnly.forEach((inv) => {
+    const invAmount = inv.amount || 0;
+    const isDirectSplit =
+      inv.payerId === '__shared_direct__' ||
+      inv.targetId === '__shared_direct__' ||
+      inv.splitDirectly === true;
+
+    const { participating, getShare, totalParticipatingShares } = resolveEffectiveSharesForInvoice(inv);
+
     if (totalParticipatingShares > 0) {
-      participating.forEach(b => {
-        b.incomeExpected += invAmount * (getShareForInvoice(b) / totalParticipatingShares);
+      participating.forEach((b) => {
+        const shareAmt = invAmount * (getShare(b) / totalParticipatingShares);
+        b.incomeExpected += shareAmt;
+        if (isDirectSplit) {
+          b.incomeHeld += shareAmt;
+        }
       });
+    }
+
+    if (!isDirectSplit) {
+      let holderId = inv.targetId || inv.payerId || creatorId;
+      if ((isCreatorMe && holderId === user?.id) || (space.creatorId && holderId === space.creatorId) || (space.createdBy && holderId === space.createdBy)) {
+        holderId = creatorId;
+      }
+      if (unifiedBalances.has(holderId)) {
+        unifiedBalances.get(holderId)!.incomeHeld += invAmount;
+      }
     }
   });
 
   expensesOnly.forEach((inv) => {
     const invAmount = inv.amount || 0;
-    const excluded = inv.excludedMembers || [];
-    const participating = balances.filter(b => b.isMember && !excluded.includes(b.userId));
-
-    // If invoice/card locked a custom sharesSnapshot (e.g. 90%/10% per property!), respect it strictly:
-    // any partner NOT included in a non-empty snapshot has 0% on that specific card!
-    const hasCustomSnap = Boolean(inv.sharesSnapshot && Object.keys(inv.sharesSnapshot).length > 0);
-    const getShareForInvoice = (b: any) => {
-      if (hasCustomSnap) {
-        if (inv.sharesSnapshot[b.userId] !== undefined) return Number(inv.sharesSnapshot[b.userId]);
-        if (b.isCreator && space.creatorId && inv.sharesSnapshot[space.creatorId] !== undefined) {
-          return Number(inv.sharesSnapshot[space.creatorId]);
-        }
-        return 0;
-      }
-      return Number(b.p);
-    };
-
-    const totalParticipatingShares = participating.reduce((sum, b) => sum + getShareForInvoice(b), 0);
+    const { participating, getShare, totalParticipatingShares } = resolveEffectiveSharesForInvoice(inv);
     if (totalParticipatingShares > 0) {
-      participating.forEach(b => {
-        b.expected += invAmount * (getShareForInvoice(b) / totalParticipatingShares);
+      participating.forEach((b) => {
+        b.expected += invAmount * (getShare(b) / totalParticipatingShares);
       });
     }
   });
@@ -759,7 +778,7 @@ export function FinanceSummary({
         )}
       </div>
 
-      <div style={{ marginBottom: '1.5rem' }}>
+      <div style={{ marginBottom: '1.5rem', paddingBottom: '5.5rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
           <h4 style={{ margin: 0, fontSize: '1.1rem' }}>
             {isSharedOnly
@@ -773,15 +792,14 @@ export function FinanceSummary({
         </div>
           
           <div style={{ overflowX: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.78rem' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '0.76rem' }}>
               <thead>
                 <tr style={{ background: 'var(--bg-main)', borderBottom: '1px solid var(--border-light)', whiteSpace: 'nowrap' }}>
-                  <th style={{ padding: '0.5rem 0.4rem' }}>שם</th>
-                  {!isSharedOnly && <th style={{ padding: '0.5rem 0.25rem', textAlign: 'center' }}>%</th>}
-                  {hasIncomes && <th style={{ padding: '0.5rem 0.3rem', color: '#047857' }}>גבה</th>}
-                  {hasIncomes && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.5rem 0.3rem', color: '#334155' }}>חלקו</th>}
-                  {(!hasIncomes || hasExpenses) && <th style={{ padding: '0.5rem 0.3rem' }}>שולם</th>}
-                  {hasPartners && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.5rem 0.35rem' }}>מאזן</th>}
+                  <th style={{ padding: '0.48rem 0.45rem' }}>שותף</th>
+                  {hasIncomes && <th style={{ padding: '0.48rem 0.25rem', color: '#047857', textAlign: 'center' }}>גבה</th>}
+                  {hasIncomes && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.48rem 0.25rem', color: '#334155', textAlign: 'center' }}>חלקו</th>}
+                  {(!hasIncomes || hasExpenses) && <th style={{ padding: '0.48rem 0.25rem', textAlign: 'center' }}>שולם</th>}
+                  {hasPartners && activePartnersCount > 0 && !isSharedOnly && <th style={{ padding: '0.48rem 0.35rem', textAlign: 'left' }}>מאזן</th>}
                 </tr>
               </thead>
               <tbody>
@@ -852,59 +870,48 @@ export function FinanceSummary({
                               🛡️ ללא הוצאות עבר
                             </span>
                           )}
+                          {!isSharedOnly && (() => {
+                            const isRentalPortfolio = space?.templateId === 'rental';
+                            const hasActivity = totalIncomes > 0 || totalExpenses > 0;
+                            const showWeighted = (hasCustomCardSplits || isRentalPortfolio) && hasActivity;
+                            const effectivePct = showWeighted
+                              ? totalIncomes > 0
+                                ? (Number(b.incomeExpected || 0) / totalIncomes) * 100
+                                : (Number(b.expected || 0) / totalExpenses) * 100
+                              : b.p;
+                            return (
+                              <span style={{ fontSize: '0.64rem', color: '#0f766e', fontWeight: 800, marginTop: '1px' }}>
+                                {isRentalPortfolio && !hasActivity ? 'לפי נכס' : `${effectivePct.toFixed(0)}%${isRentalPortfolio ? ' (לפי נכסים)' : ''}`}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </td>
-                      {!isSharedOnly && (() => {
-                        const isRentalPortfolio = space?.templateId === 'rental';
-                        const hasActivity = totalIncomes > 0 || totalExpenses > 0;
-                        // In regular Partner Settlements (no custom card splits), ALWAYS keep exact original b.p untouched!
-                        const showWeighted = (hasCustomCardSplits || isRentalPortfolio) && hasActivity;
-                        if (isRentalPortfolio && !hasActivity) {
-                          return (
-                            <td style={{ padding: '0.45rem 0.3rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                              <span style={{ fontSize: '0.68rem', color: '#0f766e', background: '#f0fdfa', padding: '2px 6px', borderRadius: '6px', fontWeight: 800 }}>
-                                לפי נכס
-                              </span>
-                            </td>
-                          );
-                        }
-                        const effectivePct = showWeighted
-                          ? totalIncomes > 0
-                            ? (Number(b.incomeExpected || 0) / totalIncomes) * 100
-                            : (Number(b.expected || 0) / totalExpenses) * 100
-                          : b.p;
-                        return (
-                          <td style={{ padding: '0.45rem 0.3rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                            <div>{effectivePct.toFixed(1)}%</div>
-                            {showWeighted && (
-                              <div style={{ fontSize: '0.6rem', color: '#0f766e', fontWeight: 800 }}>
-                                {isRentalPortfolio ? 'לפי נכסים' : 'משוקלל'}
-                              </div>
-                            )}
-                          </td>
-                        );
-                      })()}
                       {hasIncomes && (
-                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#047857', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td dir="ltr" style={{ padding: '0.48rem 0.25rem', color: '#047857', fontWeight: 800, textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {Number(b.incomeHeld || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
                         </td>
                       )}
                       {hasIncomes && activePartnersCount > 0 && !isSharedOnly && (
-                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', color: '#334155', fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td dir="ltr" style={{ padding: '0.48rem 0.25rem', color: '#334155', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {Math.round(Number(b.incomeExpected || 0)).toLocaleString()} ₪
                         </td>
                       )}
                       {(!hasIncomes || hasExpenses) && (
-                        <td dir="ltr" style={{ padding: '0.5rem 0.6rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td dir="ltr" style={{ padding: '0.48rem 0.25rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {b.paid.toLocaleString(undefined, { maximumFractionDigits: 0 })} ₪
                         </td>
                       )}
                       {hasPartners && activePartnersCount > 0 && !isSharedOnly && (() => {
                         const displayBalance = Math.round(b.balance);
                         return (
-                          <td style={{ padding: '0.5rem 0.6rem', fontWeight: 'bold', color: displayBalance > 0 ? '#10b981' : displayBalance < 0 ? '#ef4444' : 'var(--text-secondary)' }} dir="ltr">
-                            <span style={{fontSize: '0.75rem', marginRight: '0.25rem', color: 'var(--text-secondary)'}}>{displayBalance < 0 ? '(חובה)' : displayBalance > 0 ? '(זכות)' : ''}</span>
+                          <td style={{ padding: '0.48rem 0.35rem', fontWeight: 900, textAlign: 'left', whiteSpace: 'nowrap', color: displayBalance > 0 ? '#10b981' : displayBalance < 0 ? '#ef4444' : 'var(--text-secondary)' }} dir="ltr">
                             {displayBalance > 0 ? '+' : (displayBalance < 0 ? '-' : '')}{'₪'}{Math.abs(displayBalance).toLocaleString(undefined, {maximumFractionDigits: 0})}
+                            {displayBalance !== 0 && (
+                              <div style={{ fontSize: '0.6rem', fontWeight: 800, opacity: 0.85 }}>
+                                {displayBalance < 0 ? 'להעביר' : 'מגיע לו'}
+                              </div>
+                            )}
                           </td>
                         );
                       })()}

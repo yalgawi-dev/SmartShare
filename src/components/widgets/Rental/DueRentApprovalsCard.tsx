@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { recordContractPayment } from '@/services/contractLedgerService';
+import { extractSpaceShareMembers } from '@/components/widgets/Finance/Contracts/ContractPartnerSharesEditor';
 import type { ContractLedger, ContractMilestone, ContractPaymentMethod } from '@/types/contractLedger';
 
 interface DueRentApprovalsCardProps {
@@ -40,7 +41,25 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
   const { addInvoice } = useSpaces();
   const [dismissedKeys, setDismissedKeys] = useState<Record<string, boolean>>({});
   const [selectedMethods, setSelectedMethods] = useState<Record<string, ContractPaymentMethod>>({});
+  const [selectedReceivers, setSelectedReceivers] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const spaceMembers = useMemo(
+    () => extractSpaceShareMembers(space, currentUser),
+    [space, currentUser]
+  );
+
+  // Determine the participating partners & their exact share % for a specific property ledger
+  const getLedgerPartners = (ledger: ContractLedger) => {
+    const custom = ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0 ? ledger.partnerShares : null;
+    if (custom) {
+      return spaceMembers
+        .map((m) => ({ ...m, pct: Number(custom[m.userId] || 0) }))
+        .filter((m) => m.pct > 0);
+    }
+    const equalPct = spaceMembers.length > 0 ? Number((100 / spaceMembers.length).toFixed(1)) : 100;
+    return spaceMembers.map((m) => ({ ...m, pct: equalPct }));
+  };
 
   const todayYMD = useMemo(() => {
     const now = new Date();
@@ -71,9 +90,15 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
   const handleApprove = async (item: DueItem) => {
     const key = `${item.ledger.id}:${item.milestone.id}`;
     const method: ContractPaymentMethod = selectedMethods[key] || 'transfer';
-    const payerId = currentUser?.id || 'me';
-    const payerName =
+    const actorId = currentUser?.id || 'me';
+    const actorName =
       currentUser?.realName || currentUser?.nickname || currentUser?.displayName || 'מנהל';
+    const receiverId = selectedReceivers[key] || actorId;
+    const isDirectSplit = receiverId === '__shared_direct__';
+    const chosenMember = spaceMembers.find((m) => m.userId === receiverId);
+    const receiverName = isDirectSplit
+      ? 'חולק ישירות בין השותפים'
+      : chosenMember?.name || actorName;
 
     setBusyKey(key);
     try {
@@ -83,11 +108,11 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
         amount: item.remainingAmount,
         date: todayYMD,
         method,
-        payerId,
-        payerName,
-        actorId: payerId,
+        payerId: receiverId,
+        payerName: receiverName,
+        actorId,
         milestoneId: item.milestone.id,
-        note: `אישור תשלום חודשי אוטומטי (${item.milestone.title || item.milestone.dueDate})`,
+        note: `אישור תשלום חודשי (${item.milestone.title || item.milestone.dueDate})${isDirectSplit ? ' • חולק ישירות לפי אחוזים' : ''}`,
         onRollupToMainFinance: item.ledger.syncToMainFinance
           ? (payload) => {
               const existing = (space?.invoices || []).find(
@@ -102,8 +127,9 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
                 type: payload.type,
                 amount: payload.amount,
                 supplier: payload.supplier,
-                payerId: payload.payerId,
-                payerName: payload.payerName,
+                payerId: receiverId,
+                payerName: receiverName,
+                ...(isDirectSplit ? { splitDirectly: true } : {}),
                 date: payload.date,
                 category: payload.category,
                 note: payload.note,
@@ -111,7 +137,7 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
                 status: 'approved',
                 approvalsNeeded: 0,
                 approvalsReceived: 1,
-                approvedBy: [payerId],
+                approvedBy: [actorId],
                 createdAt: new Date().toISOString(),
                 linkedContractLedgerId: payload.linkedContractLedgerId,
                 linkedContractPaymentId: payload.linkedContractPaymentId,
@@ -218,6 +244,86 @@ export const DueRentApprovalsCard: React.FC<DueRentApprovalsCardProps> = ({
                   </button>
                 ))}
               </div>
+
+              {/* Where did the money land? (Shown ONLY on shared properties with 2+ partners — zero clutter on 100% solo properties!) */}
+              {isLandlord && (() => {
+                const partners = getLedgerPartners(item.ledger);
+                if (partners.length < 2) return null;
+                const activeReceiver = selectedReceivers[key] || currentUser?.id || partners[0]?.userId;
+                const isDirect = activeReceiver === '__shared_direct__';
+                const receiverPartner = partners.find((p) => p.userId === activeReceiver);
+                const owedParts = !isDirect && receiverPartner
+                  ? partners
+                      .filter((p) => p.userId !== activeReceiver)
+                      .map((p) => `${p.name.split(' ')[0]} (${Math.round((item.remainingAmount * p.pct) / 100).toLocaleString('he-IL')} ₪)`)
+                  : [];
+
+                return (
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '10px',
+                      padding: '0.45rem 0.55rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.32rem',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#475569' }}>
+                      🏦 לאן נכנס הכסף בפועל?
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.28rem', flexWrap: 'wrap' }}>
+                      {partners.map((p) => {
+                        const isMe = p.userId === currentUser?.id;
+                        const selected = activeReceiver === p.userId;
+                        return (
+                          <button
+                            key={p.userId}
+                            type="button"
+                            onClick={() => setSelectedReceivers((prev) => ({ ...prev, [key]: p.userId }))}
+                            style={{
+                              padding: '0.22rem 0.52rem',
+                              borderRadius: '999px',
+                              border: selected ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
+                              background: selected ? '#f0fdfa' : '#ffffff',
+                              color: selected ? '#0f766e' : '#334155',
+                              fontSize: '0.69rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            👤 {isMe ? 'אליי' : p.name.split(' ')[0]}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedReceivers((prev) => ({ ...prev, [key]: '__shared_direct__' }))}
+                        style={{
+                          padding: '0.22rem 0.52rem',
+                          borderRadius: '999px',
+                          border: isDirect ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                          background: isDirect ? '#ecfdf5' : '#ffffff',
+                          color: isDirect ? '#065f46' : '#334155',
+                          fontSize: '0.69rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        🏛️ חולק לפי אחוזים
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '0.66rem', fontWeight: 700, color: isDirect ? '#059669' : '#64748b' }}>
+                      {isDirect
+                        ? '✓ מאוזן — כל שותף קיבל את חלקו ישירות (ללא חוב)'
+                        : owedParts.length > 0
+                          ? `⚖️ יירשם קיזוז להעברה אל: ${owedParts.join(', ')}`
+                          : null}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div style={{ display: 'flex', gap: '0.45rem' }}>
                 <button

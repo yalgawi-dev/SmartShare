@@ -288,7 +288,7 @@ export function FinanceAddExpenseForm({
   return (
     <>
       <style dangerouslySetInnerHTML={{__html: `
-        .scanner-fab-button { display: none !important; }
+        .scanner-fab-button, [data-assistant-drawer="true"] { display: none !important; }
       `}} />
       <div className="bottom-sheet-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, background: 'rgba(0,0,0,0.5)' }}></div>
       <div className="bottom-sheet" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1001, background: 'var(--bg-card)', padding: '2rem', borderTopLeftRadius: '24px', borderTopRightRadius: '24px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 -10px 40px rgba(0,0,0,0.2)' }}> 

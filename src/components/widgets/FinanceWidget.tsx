@@ -1207,7 +1207,18 @@ const [isMounted, setIsMounted] = useState(false);
                     return true;
                   })
                   .forEach((inv: any) => {
-                    updateInvoice(space.id, inv.id, { sharesSnapshot: nextSnap });
+                    const activeUids = new Set(
+                      Object.entries(nextSnap || {})
+                        .filter(([, pct]) => Number(pct) > 0)
+                        .map(([uid]) => uid)
+                    );
+                    const nextExcluded = Array.isArray(inv.excludedMembers)
+                      ? inv.excludedMembers.filter((uid: string) => !activeUids.has(uid))
+                      : [];
+                    updateInvoice(space.id, inv.id, {
+                      sharesSnapshot: nextSnap,
+                      excludedMembers: nextExcluded,
+                    });
                   });
               }}
               onDeleteContractInvoices={(filter) => {
