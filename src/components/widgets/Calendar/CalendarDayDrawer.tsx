@@ -199,6 +199,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [locatingGps, setLocatingGps] = useState(false);
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
   const [notes, setNotes] = useState('');
+  const [requireConfirmation, setRequireConfirmation] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showBag, setShowBag] = useState(false);
   const [showKidsNotify, setShowKidsNotify] = useState(false);
@@ -371,6 +372,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         driverParent: visibility === 'private' ? undefined : (driverParent || undefined),
         notes: notes.trim() || undefined,
         attachments: attachments.length > 0 ? attachments : undefined,
+        ...(visibility === 'shared' && requireConfirmation ? { requireConfirmation: true } : {}),
       };
       if (editingEvent && onUpdateEvent) {
         await onUpdateEvent(editingEvent, payload);
@@ -395,6 +397,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       setHasTime(false);
       setLocation('');
       setNotes('');
+      setRequireConfirmation(false);
       setShowAddForm(false);
     } finally {
       setSaving(false);
@@ -1447,6 +1450,38 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             vaultDocuments={vaultDocuments}
           />
 
+          {/* 3.9 Optional 1-Tap Confirmation Request for Shared Events (e.g. Kids / Partners) */}
+          {(lockToCurrentSpace || visibility === 'shared') && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                padding: '0.52rem 0.72rem',
+                borderRadius: '11px',
+                background: requireConfirmation ? '#eff6ff' : '#f8fafc',
+                border: requireConfirmation ? '1.5px solid #93c5fd' : '1px solid #e2e8f0',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a' }}>
+                  ✋ בקש אישור קבלה מהשותף / הילד
+                </div>
+                <div style={{ fontSize: '0.67rem', color: '#64748b' }}>
+                  יקפיץ הודעת אישור בנגיעה אחת ויעדכן אותך ברגע שיאשר שראה
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={requireConfirmation}
+                onChange={(e) => setRequireConfirmation(e.target.checked)}
+                style={{ width: '17px', height: '17px', accentColor: '#2563eb', flexShrink: 0 }}
+              />
+            </label>
+          )}
+
           {/* 4. BIG CLEAR SAVE CTA */}
           <button
             type="submit"
@@ -1900,8 +1935,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   opacity: ev.completed ? 0.62 : 1,
                 }}
               >
-                {/* TOP META ROW: Unmistakable Author Attribution (with real photo!) + Priority Badge only when non-editable */}
-                {(authorName || (!onUpdateEvent && evPriority !== 'normal')) && (
+                {/* TOP META ROW: Unmistakable Author Attribution (with real photo!) + Confirmation Status */}
+                {(authorName || ev.requireConfirmation || (!onUpdateEvent && evPriority !== 'normal')) && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
                     {authorName ? (
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.38rem' }}>
@@ -1941,6 +1976,31 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         )}
                       </div>
                     ) : <span />}
+
+                    {ev.requireConfirmation && (() => {
+                      const list = Array.isArray(ev.confirmations) ? ev.confirmations : [];
+                      const accepted = list.filter((c) => c.status === 'accepted');
+                      const declined = list.filter((c) => c.status === 'declined');
+                      if (accepted.length > 0) {
+                        return (
+                          <span style={{ fontSize: '0.67rem', fontWeight: 900, color: '#047857', background: '#dcfce7', border: '1px solid #86efac', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                            ✅ אושר ע״י {accepted.map((c) => c.name.split(' ')[0]).join(', ')}
+                          </span>
+                        );
+                      }
+                      if (declined.length > 0) {
+                        return (
+                          <span style={{ fontSize: '0.67rem', fontWeight: 900, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                            💬 {declined[0].name.split(' ')[0]}: {declined[0].note || 'לא מסתדר'}
+                          </span>
+                        );
+                      }
+                      return (
+                        <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                          ⏳ ממתין לאישור קבלה
+                        </span>
+                      );
+                    })()}
 
                     {!onUpdateEvent && evPriority !== 'normal' && (
                       <span

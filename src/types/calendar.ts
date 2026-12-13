@@ -128,6 +128,16 @@ export interface SpecialPeriodItem {
   createdBy: string;
   createdByName?: string;
   createdAt: string;
+  /** When true, prompts other shared layer members with an interactive 1-tap confirmation popup + Push */
+  requireConfirmation?: boolean;
+  /** Live confirmation responses from partners/children on shared calendar events */
+  confirmations?: Array<{
+    userId: string;
+    name: string;
+    status: 'accepted' | 'declined';
+    note?: string;
+    respondedAt: string;
+  }>;
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
   deletedAt?: string;
   deletedBy?: string;
@@ -267,6 +277,16 @@ export interface CalendarEventItem {
   createdBy: string;
   createdByName?: string;
   createdAt: string;
+  /** When true, prompts other shared layer members with an interactive 1-tap confirmation popup + Push */
+  requireConfirmation?: boolean;
+  /** Live confirmation responses from partners/children on shared calendar events */
+  confirmations?: Array<{
+    userId: string;
+    name: string;
+    status: 'accepted' | 'declined';
+    note?: string;
+    respondedAt: string;
+  }>;
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
   deletedAt?: string;
   deletedBy?: string;

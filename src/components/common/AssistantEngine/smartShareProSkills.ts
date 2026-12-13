@@ -20,6 +20,11 @@ import { computeLedgerTotals, isLedgerActive } from '@/services/contractLedgerSe
 import type { ContractLedger } from '@/types/contractLedger';
 import { isAppointmentUpcoming, toLocalIsoDate } from '@/utils/bookingSlots';
 import type { BookingAppointment } from '@/types/booking';
+import {
+  createCalendarEvent,
+  createPersonalCalendarEvent,
+} from '@/services/calendarService';
+import { createLayerCalendarEvent } from '@/services/calendarLayerService';
 
 let proSkillsRegistered = false;
 
@@ -399,6 +404,131 @@ export function registerSmartShareProSkills(): void {
       return {
         success: true,
         message: `☀️ תמונת המצב שלך להיום:\n${bullets.join('\n')}`,
+      };
+    },
+  });
+
+  // ── SKILL 5: Direct Headless Calendar Event Creation (Layer 2 — 1 AI call, 80% fewer tokens!) ──
+  agentActionRegistry.register({
+    schema: {
+      name: 'calendar_create_event',
+      description:
+        'הוספת משימה, פגישה, שיעור פרטי או תזכורת ישירות ליומן האישי או לשכבה משותפת (כמו "איתי והילי" או מרחב עבודה) בפעולה ישירה אחת מאחורי הקלעים (קריאת AI אחת בלבד במקום לחיצה על כפתורים!).',
+      riskLevel: 'low',
+      requiresConfirmation: false,
+      parameters: {
+        title: { type: 'string', description: 'כותרת הפגישה או המשימה (למשל: שיעור פרטי עם סופיה)', required: true },
+        date: { type: 'string', description: 'תאריך בפורמט YYYY-MM-DD', required: true },
+        time: { type: 'string', description: 'אופציונלי: שעה בפורמט HH:mm (למשל 16:00)', required: false },
+        layerName: {
+          type: 'string',
+          description: 'אופציונלי: שם היומן/שכבה היעד (למשל "איתי והילי", "אישי"). ריק = יומן אישי.',
+          required: false,
+        },
+        taggedPersonName: { type: 'string', description: 'אופציונלי: שם הילד/אדם המשויך (למשל איתי)', required: false },
+        location: { type: 'string', description: 'אופציונלי: מיקום / כתובת', required: false },
+        notes: { type: 'string', description: 'אופציונלי: הערות נוספות', required: false },
+        reminderMinutesBefore: { type: 'number', description: 'אופציונלי: תזכורת בדקות לפני (ברירת מחדל 30)', required: false },
+        requireConfirmation: {
+          type: 'boolean',
+          description: 'אופציונלי: האם לבקש אישור קבלה קופץ מהשותף/ילד (true בברירת מחדל בשכבה משותפת עם שיוך)',
+          required: false,
+        },
+      },
+    },
+    execute: async (params, rawCtx) => {
+      const ctx = rawCtx as HostActionRuntimeContext;
+      const uid = ctx.user?.id;
+      if (!uid) return { success: false, message: 'יש להתחבר כדי לשמור אירוע ביומן.' };
+
+      const title = String(params.title || '').trim();
+      const date = String(params.date || '').trim();
+      if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return { success: false, message: 'חסרה כותרת או תאריך תקין (YYYY-MM-DD).' };
+      }
+
+      const authorName = ctx.user?.realName || ctx.user?.nickname || 'שותף';
+      const layerNeedle = String(params.layerName || '').trim().toLowerCase();
+      const baseEvent: any = {
+        title,
+        date,
+        ...(params.time ? { time: String(params.time).slice(0, 5) } : {}),
+        ...(params.location ? { location: String(params.location).trim() } : {}),
+        ...(params.notes ? { notes: String(params.notes).trim() } : {}),
+        ...(params.taggedPersonName ? { taggedPersonName: String(params.taggedPersonName).trim() } : {}),
+        category: 'meeting',
+        childIds: 'all',
+        reminderMinutesBefore: typeof params.reminderMinutesBefore === 'number' ? params.reminderMinutesBefore : 30,
+        createdBy: uid,
+        createdByName: authorName,
+      };
+
+      // Try matching a standalone shared calendar layer (e.g. "איתי והילי") first
+      if (layerNeedle && layerNeedle !== 'אישי' && layerNeedle !== 'personal') {
+        try {
+          const layersSnap = await getDocs(collection(db, 'calendar_layers'));
+          let matchedLayer: { id: string; title: string } | null = null;
+          layersSnap.forEach((d) => {
+            const data: any = d.data();
+            const isMember =
+              data.ownerId === uid ||
+              (Array.isArray(data.memberIds) && data.memberIds.includes(uid));
+            if (!isMember) return;
+            const t = String(data.title || '').trim().toLowerCase();
+            if (t && (t === layerNeedle || t.includes(layerNeedle) || layerNeedle.includes(t))) {
+              matchedLayer = { id: d.id, title: data.title };
+            }
+          });
+
+          if (matchedLayer) {
+            const ml = matchedLayer as { id: string; title: string };
+            const askConfirm = params.requireConfirmation !== false;
+            await createLayerCalendarEvent(ml.id, {
+              ...baseEvent,
+              visibility: 'shared',
+              requireConfirmation: askConfirm,
+            });
+            return {
+              success: true,
+              message: `⚡ [סקיל: calendar_create_event] נשמר ישירות ביומן "${ml.title}" ל-${date}${params.time ? ` בשעה ${params.time}` : ''}: "${title}"${askConfirm ? ' (נשלחה בקשת אישור קבלה ✋)' : ''}.`,
+              proofUrl: `/calendar`,
+              proofLabel: '📅 פתח יומן',
+            };
+          }
+        } catch {}
+
+        // Try matching a shared Space with calendar
+        const calSpaces = findAccessibleSpaces(
+          rawCtx,
+          (s) => String(s.title || '').trim().toLowerCase().includes(layerNeedle)
+        );
+        if (calSpaces.length > 0) {
+          const sp = calSpaces[0];
+          const askConfirm = params.requireConfirmation !== false;
+          await createCalendarEvent(sp.id, {
+            ...baseEvent,
+            visibility: 'shared',
+            requireConfirmation: askConfirm,
+          });
+          return {
+            success: true,
+            message: `⚡ [סקיל: calendar_create_event] נשמר ישירות במרחב "${sp.title}" ל-${date}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
+            proofUrl: `/space/${sp.id}?tab=smart_calendar`,
+            proofLabel: '📅 פתח יומן',
+          };
+        }
+      }
+
+      // Default: Personal Calendar
+      await createPersonalCalendarEvent(uid, {
+        ...baseEvent,
+        visibility: 'private',
+      });
+      return {
+        success: true,
+        message: `⚡ [סקיל: calendar_create_event] נשמר ישירות ביומן האישי שלך ל-${date}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
+        proofUrl: `/calendar`,
+        proofLabel: '📅 פתח יומן',
       };
     },
   });

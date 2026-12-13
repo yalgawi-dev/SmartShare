@@ -1,0 +1,281 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { CalendarEventItem } from '@/types/calendar';
+import { formatHebrewDate } from '@/utils/bookingSlots';
+
+interface CalendarEventApprovalPopupProps {
+  event: CalendarEventItem;
+  recipientName: string;
+  onRespond: (status: 'accepted' | 'declined', note?: string) => Promise<void>;
+  onDismissLater: () => void;
+}
+
+/**
+ * Flagship Apple Full-Attention Approval Card for newly assigned shared calendar events
+ * (`requireConfirmation === true`).
+ * - Speaks the announcement warmly via Dana's TTS (`/api/assistant/tts`) on appear (with 1-tap mute).
+ * - Completely independent from the 30-minute-before meeting reminder (controlled by its own toggle in Calendar Settings).
+ */
+export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProps> = ({
+  event,
+  recipientName,
+  onRespond,
+  onDismissLater,
+}) => {
+  const [busy, setBusy] = useState(false);
+  const [showNoteBox, setShowNoteBox] = useState(false);
+  const [note, setNote] = useState('');
+  const [isMuted, setIsMuted] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const creator = event.createdByName || 'שותף';
+    const dayLabel = formatHebrewDate(event.date);
+    const timePart = event.time ? ` בשעה ${event.time}` : '';
+    const spoken = `היי ${recipientName}, ${creator} קבע לך: ${event.title}, ב-${dayLabel}${timePart}. לחץ על מאשר כדי לעדכן שראית.`;
+
+    (async () => {
+      try {
+        const res = await fetch('/api/assistant/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: spoken }),
+        });
+        if (!res.ok || cancelled) return;
+        const blob = await res.blob();
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        audio.onended = () => URL.revokeObjectURL(url);
+        await audio.play().catch(() => {});
+      } catch {}
+    })();
+
+    return () => {
+      cancelled = true;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, [event.id, event.title, event.date, event.time, event.createdByName, recipientName]);
+
+  const toggleMute = () => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      if (next && audioRef.current) audioRef.current.pause();
+      return next;
+    });
+  };
+
+  const handleAction = async (status: 'accepted' | 'declined') => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (audioRef.current) audioRef.current.pause();
+      await onRespond(status, status === 'declined' ? note.trim() : undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      dir="rtl"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 100005,
+        background: 'rgba(15, 23, 42, 0.72)',
+        backdropFilter: 'blur(8px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '1rem',
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '410px',
+          background: '#ffffff',
+          borderRadius: '26px',
+          padding: '1.35rem 1.25rem',
+          boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.9rem',
+          textAlign: 'right',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span
+            style={{
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              color: '#1d4ed8',
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              padding: '3px 10px',
+              borderRadius: '999px',
+            }}
+          >
+            ✋ ממתין לאישור קבלה
+          </span>
+          <div style={{ display: 'flex', gap: '0.35rem' }}>
+            <button
+              type="button"
+              onClick={toggleMute}
+              title={isMuted ? 'השתקה פעילה' : 'השתק הקראה'}
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '50%',
+                border: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                cursor: 'pointer',
+                fontSize: '0.85rem',
+              }}
+            >
+              {isMuted ? '🔇' : '🔊'}
+            </button>
+            <button
+              type="button"
+              onClick={onDismissLater}
+              title="אשר מאוחר יותר"
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '50%',
+                border: 'none',
+                background: '#f1f5f9',
+                color: '#475569',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+          <div style={{ fontSize: '0.86rem', color: '#475569', fontWeight: 700 }}>
+            👋 היי {recipientName}, <strong>{event.createdByName || 'שותף'}</strong> קבע עבורך:
+          </div>
+          <div style={{ fontSize: '1.22rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
+            {event.title}
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+            border: '1px solid #cbd5e1',
+            borderRadius: '16px',
+            padding: '0.78rem 0.9rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.3rem',
+          }}
+        >
+          <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#0f172a' }}>
+            📅 {formatHebrewDate(event.date)}
+            {event.time ? ` • 🕐 ${event.time}` : ''}
+          </div>
+          {event.location && (
+            <div style={{ fontSize: '0.8rem', color: '#334155', fontWeight: 700 }}>📍 {event.location}</div>
+          )}
+          {event.notes && (
+            <div style={{ fontSize: '0.8rem', color: '#475569' }}>📝 {event.notes}</div>
+          )}
+        </div>
+
+        {showNoteBox && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <textarea
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="כתוב הערה או שעה חלופית..."
+              style={{
+                width: '100%',
+                borderRadius: '12px',
+                border: '1.5px solid #cbd5e1',
+                padding: '0.6rem 0.75rem',
+                fontSize: '0.86rem',
+                boxSizing: 'border-box',
+              }}
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleAction('declined')}
+              style={{
+                padding: '0.68rem',
+                borderRadius: '12px',
+                border: 'none',
+                background: '#dc2626',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.86rem',
+                cursor: busy ? 'wait' : 'pointer',
+              }}
+            >
+              {busy ? 'שולח...' : '📤 שלח הערה (לא מסתדר)'}
+            </button>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleAction('accepted')}
+            style={{
+              flex: 1.5,
+              padding: '0.82rem',
+              borderRadius: '14px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              color: '#ffffff',
+              fontWeight: 900,
+              fontSize: '0.94rem',
+              cursor: busy ? 'wait' : 'pointer',
+              boxShadow: '0 6px 16px rgba(16, 185, 129, 0.32)',
+            }}
+          >
+            {busy ? 'מאשר...' : '✅ מאשר, ראיתי!'}
+          </button>
+          {!showNoteBox && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setShowNoteBox(true)}
+              style={{
+                flex: 1,
+                padding: '0.82rem',
+                borderRadius: '14px',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#334155',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+              }}
+            >
+              💬 לא מסתדר
+            </button>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};

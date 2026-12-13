@@ -68,6 +68,24 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [editColor, setEditColor] = useState(targetLayer?.color || '#4f46e5');
   const [savingMeta, setSavingMeta] = useState(false);
   const [togglingMode, setTogglingMode] = useState(false);
+  const [approvalPopupEnabled, setApprovalPopupEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return localStorage.getItem('smartshare_cal_approval_popup') !== '0';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleToggleApprovalPopup = () => {
+    setApprovalPopupEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('smartshare_cal_approval_popup', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     setEditTitle(targetLayer?.title || '');
@@ -262,6 +280,60 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
             </select>
           </div>
         )}
+
+        {/* Dedicated Toggle for New Shared Event Confirmation Popup + Dana Readout (NEVER affects the 30-min-before meeting reminder!) */}
+        <div
+          style={{
+            padding: '0.7rem 0.85rem',
+            borderRadius: '14px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
+              ✋ חלון קופץ + הקראה לאישור פגישות חדשות
+            </div>
+            <div style={{ fontSize: '0.68rem', color: '#64748b', lineHeight: 1.35, marginTop: '2px' }}>
+              כששותף קובע לך פגישה חדשה ומבקש אישור. כיבוי משאיר רק התראה רגילה בוילון (אינו משנה את תזכורת 30 דק׳ לפני פגישה).
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={approvalPopupEnabled}
+            onClick={handleToggleApprovalPopup}
+            style={{
+              width: '44px',
+              height: '26px',
+              borderRadius: '999px',
+              border: 'none',
+              background: approvalPopupEnabled ? '#10b981' : '#cbd5e1',
+              position: 'relative',
+              cursor: 'pointer',
+              flexShrink: 0,
+              transition: 'background 0.2s ease',
+            }}
+          >
+            <span
+              style={{
+                position: 'absolute',
+                top: '3px',
+                right: approvalPopupEnabled ? '3px' : '21px',
+                width: '20px',
+                height: '20px',
+                borderRadius: '50%',
+                background: '#ffffff',
+                boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
+                transition: 'right 0.2s ease',
+              }}
+            />
+          </button>
+        </div>
 
         {/* VIEW A: ZERO CONFIGURABLE LAYERS (Pure Personal Calendar) */}
         {allConfigurableLayers.length === 0 && (

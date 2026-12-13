@@ -72,6 +72,7 @@ import {
 import { CalendarMonthGrid } from './CalendarMonthGrid';
 import { CalendarWeekView } from './CalendarWeekView';
 import { CalendarDayDrawer } from './CalendarDayDrawer';
+import { CalendarEventApprovalPopup } from './CalendarEventApprovalPopup';
 import { SwapRequestModal } from './SwapRequestModal';
 import { FamilySetupModal } from './FamilySetupModal';
 import { ActivitiesAndAlimonyTab } from './ActivitiesAndAlimonyTab';
@@ -1397,6 +1398,59 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
+  const [dismissedApprovalEventIds, setDismissedApprovalEventIds] = useState<Record<string, boolean>>({});
+
+  const pendingApprovalEvent = useMemo(() => {
+    if (!user?.id || typeof window === 'undefined') return null;
+    try {
+      if (localStorage.getItem('smartshare_cal_approval_popup') === '0') return null;
+    } catch {}
+    const todayIso = toYMD(new Date());
+    return (
+      events.find((ev) => {
+        if (!ev || ev.deletedAt || !ev.requireConfirmation) return false;
+        if (ev.date < todayIso) return false;
+        if (ev.createdBy === user.id) return false;
+        if (dismissedApprovalEventIds[ev.id]) return false;
+        const alreadyResponded = Array.isArray(ev.confirmations) && ev.confirmations.some((c) => c.userId === user.id);
+        return !alreadyResponded;
+      }) || null
+    );
+  }, [events, user?.id, dismissedApprovalEventIds]);
+
+  const handleRespondToEventConfirmation = async (
+    ev: CalendarEventItem,
+    status: 'accepted' | 'declined',
+    note?: string
+  ) => {
+    if (!user?.id) return;
+    const myName = user.realName || user.nickname || 'שותף';
+    const existing = Array.isArray(ev.confirmations) ? ev.confirmations.filter((c) => c.userId !== user.id) : [];
+    const nextConfirmations = [
+      ...existing,
+      {
+        userId: user.id,
+        name: myName,
+        status,
+        ...(note ? { note } : {}),
+        respondedAt: new Date().toISOString(),
+      },
+    ];
+    await handleUpdateCalendarEvent(ev, { confirmations: nextConfirmations });
+    setDismissedApprovalEventIds((prev) => ({ ...prev, [ev.id]: true }));
+    if (ev.createdBy && ev.createdBy !== user.id) {
+      void triggerPushNotification(
+        [ev.createdBy],
+        status === 'accepted' ? `✅ ${myName} אישר/ה: ${ev.title}` : `💬 ${myName} שלח/ה הערה: ${ev.title}`,
+        status === 'accepted'
+          ? `ראיתי ואישרתי את הפגישה ב-${ev.date}${ev.time ? ` בשעה ${ev.time}` : ''}.`
+          : `${note || 'לא מסתדר כרגע — נדבר.'}`,
+        { tag: `cal_confirm_${ev.id}`, icon: '/icons/calendar-192x192.png' }
+      );
+    }
+    showToast(status === 'accepted' ? '✅ האישור נשלח בהצלחה!' : '💬 ההערה נשלחה ליוצר הפגישה.');
+  };
+
   const handleUpdateCalendarEvent = async (
     ev: CalendarEventItem,
     patch: Partial<Omit<CalendarEventItem, 'id' | 'createdAt'>>
@@ -2411,6 +2465,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           </div>,
           document.body
         )}
+
+      {pendingApprovalEvent && (
+        <CalendarEventApprovalPopup
+          event={pendingApprovalEvent}
+          recipientName={user?.realName || user?.nickname || 'חבר'}
+          onRespond={(status, note) => handleRespondToEventConfirmation(pendingApprovalEvent, status, note)}
+          onDismissLater={() =>
+            setDismissedApprovalEventIds((prev) => ({ ...prev, [pendingApprovalEvent.id]: true }))
+          }
+        />
+      )}
 
       {/* 8-Second Apple Undo Bar after Custody Swap */}
       {lastCreatedSwapUndo && (
