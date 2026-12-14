@@ -532,7 +532,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               <Link
                 href={returnTo}
                 style={{
-                  padding: '0.42rem 0.72rem',
+                  padding: '0.38rem 0.65rem',
                   borderRadius: '999px',
                   background: '#0f172a',
                   color: '#ffffff',
@@ -543,11 +543,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
                   flexShrink: 0,
                 }}
               >
-                {returnTo === '/calendar'
-                  ? '← חזרה ליומן'
-                  : returnTo === '/my-bookings'
-                  ? '← חזרה לתורים שלי'
-                  : '← חזרה לניהול העסק'}
+                ← חזרה
               </Link>
             ) : (
               user?.phone && (

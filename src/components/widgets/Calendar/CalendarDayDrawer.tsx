@@ -739,13 +739,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               background: '#f0f9ff',
               border: '1px solid #bae6fd',
               borderRadius: '12px',
-              padding: '0.48rem 0.72rem',
+              padding: '0.55rem 0.75rem',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: '0.5rem',
               flexWrap: 'wrap',
-              fontSize: '0.74rem',
+              fontSize: '0.75rem',
               color: '#0369a1',
               fontWeight: 700,
             }}
@@ -756,7 +756,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 type="button"
                 onClick={onSwitchToPersonalLayer}
                 style={{
-                  padding: '0.28rem 0.6rem',
+                  padding: '0.3rem 0.6rem',
                   borderRadius: '8px',
                   border: '1px solid #7dd3fc',
                   background: '#ffffff',
@@ -767,7 +767,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   whiteSpace: 'nowrap',
                 }}
               >
-                🔒 עבור ליומן האישי
+                עבור לשכבת אישי
               </button>
             )}
           </div>
@@ -2457,6 +2457,80 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       ) : (
         !showAddForm &&
         dayActivities.length === 0 && (
+          readOnlyLayerNotice ? (
+            <div
+              style={{
+                flex: fullScreen ? 1 : undefined,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                gap: '0.8rem',
+                padding: fullScreen ? '3rem 1.25rem' : '1.25rem 0.75rem',
+              }}
+            >
+              <div
+                style={{
+                  width: '60px',
+                  height: '60px',
+                  borderRadius: '18px',
+                  background: 'linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%)',
+                  border: '1px solid #bae6fd',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '1.8rem',
+                  boxShadow: '0 6px 18px rgba(2, 132, 199, 0.1)',
+                }}
+              >
+                💈
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', alignItems: 'center' }}>
+                <div style={{ fontSize: '1rem', fontWeight: 900, color: '#0f172a' }}>
+                  אין תורים קבועים ליום זה
+                </div>
+                <div style={{ fontSize: '0.79rem', color: '#64748b', maxWidth: '290px', lineHeight: 1.5 }}>
+                  שכבת התורים מסונכרנת אוטומטית מול בעלי המקצוע שלך (לקריאה וניהול תורים בלבד).
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem', marginTop: '0.3rem' }}>
+                <a
+                  href="/my-bookings"
+                  style={{
+                    padding: '0.56rem 1rem',
+                    borderRadius: '999px',
+                    background: 'linear-gradient(135deg, #0284c7, #2563eb)',
+                    color: '#ffffff',
+                    fontSize: '0.8rem',
+                    fontWeight: 800,
+                    textDecoration: 'none',
+                    boxShadow: '0 6px 16px rgba(37, 99, 235, 0.22)',
+                  }}
+                >
+                  📋 התורים והעסקים שלי
+                </a>
+                {onSwitchToPersonalLayer && (
+                  <button
+                    type="button"
+                    onClick={onSwitchToPersonalLayer}
+                    style={{
+                      padding: '0.56rem 0.95rem',
+                      borderRadius: '999px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#334155',
+                      fontSize: '0.8rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🔒 עבור לשכבת אישי
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
           <div
             style={{
               flex: fullScreen ? 1 : undefined,
@@ -2469,143 +2543,80 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               padding: fullScreen ? '2.5rem 1rem' : '0.85rem 0.5rem',
             }}
           >
-            {readOnlyLayerNotice ? (
-              <>
-                <div
+            <div style={{ fontSize: '2.1rem', opacity: 0.75 }}>📅</div>
+            <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#334155' }}>
+              היום פנוי — אין עדיין משימות או הודעות
+            </div>
+            <div style={{ fontSize: '0.76rem', color: '#64748b', maxWidth: '280px', lineHeight: 1.5 }}>
+              כתוב ישירות בשורה למטה או בחר קיצור דרך להוספה מהירה:
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.45rem', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategory('task');
+                  setHasTime(false);
+                  setShowAddForm(true);
+                }}
+                style={{
+                  padding: '0.45rem 0.78rem',
+                  borderRadius: '999px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15,23,42,0.05)',
+                }}
+              >
+                ✅ משימה חדשה
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategory('meeting');
+                  setHasTime(true);
+                  setShowAddForm(true);
+                }}
+                style={{
+                  padding: '0.45rem 0.78rem',
+                  borderRadius: '999px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15,23,42,0.05)',
+                }}
+              >
+                🤝 פגישה עם שעה
+              </button>
+              {isVoiceSupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddForm(true);
+                    setTimeout(() => handleToggleVoiceForField('title'), 120);
+                  }}
                   style={{
-                    width: '60px',
-                    height: '60px',
-                    borderRadius: '20px',
-                    background: 'linear-gradient(135deg, #e0f2fe 0%, #eff6ff 100%)',
-                    border: '1px solid #bae6fd',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '1.85rem',
+                    padding: '0.45rem 0.78rem',
+                    borderRadius: '999px',
+                    border: '1px solid #c7d2fe',
+                    background: '#eef2ff',
+                    color: '#3730a3',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
                   }}
                 >
-                  💈
-                </div>
-                <div style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0f172a' }}>
-                  אין תורים מתוכננים ליום זה
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#64748b', maxWidth: '285px', lineHeight: 1.55 }}>
-                  שכבת התורים מסונכרנת אוטומטית מול בעלי המקצוע. תורים שייקבעו יופיעו כאן לבד.
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem', marginTop: '0.3rem' }}>
-                  <a
-                    href="/my-bookings"
-                    style={{
-                      padding: '0.55rem 0.95rem',
-                      borderRadius: '999px',
-                      border: 'none',
-                      background: 'linear-gradient(135deg, #0284c7, #2563eb)',
-                      color: '#ffffff',
-                      fontSize: '0.8rem',
-                      fontWeight: 800,
-                      textDecoration: 'none',
-                      boxShadow: '0 4px 12px rgba(2, 132, 199, 0.24)',
-                    }}
-                  >
-                    📋 התורים והעסקים שלי
-                  </a>
-                  {onSwitchToPersonalLayer && (
-                    <button
-                      type="button"
-                      onClick={onSwitchToPersonalLayer}
-                      style={{
-                        padding: '0.55rem 0.95rem',
-                        borderRadius: '999px',
-                        border: '1px solid #cbd5e1',
-                        background: '#ffffff',
-                        color: '#0f172a',
-                        fontSize: '0.8rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      🔒 עבור ליומן האישי
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize: '2.1rem', opacity: 0.75 }}>📅</div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#334155' }}>
-                  היום פנוי — אין עדיין משימות או הודעות
-                </div>
-                <div style={{ fontSize: '0.76rem', color: '#64748b', maxWidth: '280px', lineHeight: 1.5 }}>
-                  כתוב ישירות בשורה למטה או בחר קיצור דרך להוספה מהירה:
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.45rem', marginTop: '0.25rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCategory('task');
-                      setHasTime(false);
-                      setShowAddForm(true);
-                    }}
-                    style={{
-                      padding: '0.45rem 0.78rem',
-                      borderRadius: '999px',
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
-                      color: '#0f172a',
-                      fontSize: '0.76rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 6px rgba(15,23,42,0.05)',
-                    }}
-                  >
-                    ✅ משימה חדשה
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCategory('meeting');
-                      setHasTime(true);
-                      setShowAddForm(true);
-                    }}
-                    style={{
-                      padding: '0.45rem 0.78rem',
-                      borderRadius: '999px',
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
-                      color: '#0f172a',
-                      fontSize: '0.76rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 6px rgba(15,23,42,0.05)',
-                    }}
-                  >
-                    🤝 פגישה עם שעה
-                  </button>
-                  {isVoiceSupported && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowAddForm(true);
-                        setTimeout(() => handleToggleVoiceForField('title'), 120);
-                      }}
-                      style={{
-                        padding: '0.45rem 0.78rem',
-                        borderRadius: '999px',
-                        border: '1px solid #c7d2fe',
-                        background: '#eef2ff',
-                        color: '#3730a3',
-                        fontSize: '0.76rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      🎙️ הכתבה קולית
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
+                  🎙️ הכתבה קולית
+                </button>
+              )}
+            </div>
           </div>
+          )
         )
       )}
 
