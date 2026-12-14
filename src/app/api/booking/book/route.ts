@@ -31,6 +31,8 @@ export async function POST(request: Request) {
     const clientPhone = String(body?.clientPhone || '').trim().slice(0, 30);
     const clientEmail = String(body?.clientEmail || '').trim().slice(0, 100);
     const notes = String(body?.notes || '').trim().slice(0, 300);
+    const staffId = String(body?.staffId || '').trim().slice(0, 60);
+    const staffName = String(body?.staffName || '').trim().slice(0, 60);
     const isBlock = Boolean(body?.isBlock);
     const customEndTime = String(body?.endTime || '').trim();
     const source = (body?.source === 'embed' || body?.source === 'manual' ? body.source : 'public_link') as
@@ -81,6 +83,8 @@ export async function POST(request: Request) {
     daySnap.forEach((doc) => {
       const a = doc.data();
       if (a?.status === 'cancelled') return;
+      // Multi-staff parallel booking: if both appointments target DIFFERENT specific staff members, allow parallel slots!
+      if (staffId && a?.staffId && a.staffId !== staffId && a?.status !== 'blocked') return;
       const aStart = timeToMinutes(a.startTime);
       const aEnd = timeToMinutes(a.endTime) + buffer;
       if (startMin < aEnd && endMin > aStart) {
@@ -131,6 +135,8 @@ export async function POST(request: Request) {
       ownerId: profile.ownerId,
       serviceId: isBlock ? 'block' : selectedService.id,
       serviceName: isBlock ? notes || 'זמן חסום / הפסקה' : selectedService.name,
+      ...(staffId ? { staffId } : {}),
+      ...(staffName ? { staffName } : {}),
       durationMinutes: Math.max(15, endMin - startMin),
       price: effectivePrice,
       date,

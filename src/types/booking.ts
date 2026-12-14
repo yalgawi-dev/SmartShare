@@ -112,6 +112,16 @@ export interface HolidayOverrideRule {
   end?: string;
 }
 
+export interface BookingStaffMember {
+  id: string;
+  name: string;
+  role?: string;
+  phone?: string;
+  active: boolean;
+  /** True when this member acts as a temporary substitute on selected days */
+  isSubstitute?: boolean;
+}
+
 export interface BookingSpecialDate {
   id: string;
   date: string;      // YYYY-MM-DD (start date)
@@ -120,6 +130,8 @@ export interface BookingSpecialDate {
   closed: boolean;
   start?: string;    // Custom start if not closed
   end?: string;      // Custom end if not closed
+  /** Optional substitute provider name covering this special date */
+  substituteStaffName?: string;
 }
 
 /** 0 = Sunday ... 6 = Saturday */
@@ -140,6 +152,8 @@ export interface BookingBusinessProfile {
   websiteUrl?: string;
   accentColor: string;
   services: BookingService[];
+  /** Optional multi-staff / substitute providers (hidden automatically for solo owners!) */
+  staffMembers?: BookingStaffMember[];
   workingHours: WeeklyWorkingHours;
   holidayMode?: HolidayMode;
   /** Per-holiday granular overrides keyed by Hebrew holiday name (e.g. "ראש השנה", "חנוכה", "ערב פסח") */
@@ -174,6 +188,8 @@ export interface BookingAppointment {
   ownerId: string;
   serviceId: string;
   serviceName: string;
+  staffId?: string;
+  staffName?: string;
   durationMinutes: number;
   price: number;
   date: string;      // YYYY-MM-DD

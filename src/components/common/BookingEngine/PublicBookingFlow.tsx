@@ -36,6 +36,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
 
   // 3-step selection state
   const [selectedService, setSelectedService] = useState<BookingService | null>(null);
+  const [selectedStaffId, setSelectedStaffId] = useState<string>('any');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedTime, setSelectedTime] = useState<string>('');
   const [showOccupiedBlocks, setShowOccupiedBlocks] = useState(false);
@@ -169,6 +170,23 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
     return Math.min(...active.map((s) => Math.max(15, Number(s.durationMinutes) || 30)));
   }, [profile?.services]);
 
+  const activeStaffMembers = useMemo(
+    () => (profile?.staffMembers || []).filter((m) => m && m.active),
+    [profile?.staffMembers]
+  );
+
+  const selectedStaffMember = useMemo(
+    () => (selectedStaffId === 'any' ? null : activeStaffMembers.find((m) => m.id === selectedStaffId) || null),
+    [selectedStaffId, activeStaffMembers]
+  );
+
+  const scopedOccupiedSlots = useMemo(() => {
+    if (!selectedStaffMember) return occupiedSlots;
+    return occupiedSlots.filter(
+      (s) => s.kind === 'blocked' || !s.staffId || s.staffId === selectedStaffMember.id
+    );
+  }, [occupiedSlots, selectedStaffMember]);
+
   const customerDaySchedule = useMemo(() => {
     if (!profile || !selectedService || !selectedDate) {
       return { availableStarts: [], occupiedBlocks: [] };
@@ -182,11 +200,11 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
       specialDates: profile.specialDates,
       durationMinutes: selectedService.durationMinutes,
       bufferMinutes: profile.bufferMinutes || 0,
-      occupiedSlots,
+      occupiedSlots: scopedOccupiedSlots,
       gapPolicy: profile.gapPolicy || 'smart_gap_free',
       minServiceDuration,
     });
-  }, [profile, selectedService, selectedDate, occupiedSlots, minServiceDuration]);
+  }, [profile, selectedService, selectedDate, scopedOccupiedSlots, minServiceDuration]);
 
   const handleJoinWaitlist = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,6 +279,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
         body: JSON.stringify({
           slug: profile.slug,
           serviceId: selectedService.id,
+          ...(selectedStaffMember ? { staffId: selectedStaffMember.id, staffName: selectedStaffMember.name } : {}),
           date: selectedDate,
           startTime: selectedTime,
           clientName: clientName.trim(),
@@ -739,6 +758,68 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
             })}
           </div>
         </section>
+
+        {/* Optional Multi-Staff Picker (ONLY shown when business has 2+ active staff / substitutes — zero clutter for solo owners!) */}
+        {activeStaffMembers.length >= 2 && (
+          <section
+            style={{
+              background: '#ffffff',
+              borderRadius: '20px',
+              padding: '0.9rem 1rem',
+              border: '1px solid #e2e8f0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.55rem',
+            }}
+          >
+            <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>
+              👥 בחר נותן שירות
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedStaffId('any');
+                  setSelectedTime('');
+                }}
+                style={{
+                  padding: '0.44rem 0.82rem',
+                  borderRadius: '999px',
+                  border: selectedStaffId === 'any' ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                  background: selectedStaffId === 'any' ? '#eff6ff' : '#ffffff',
+                  color: selectedStaffId === 'any' ? '#1d4ed8' : '#334155',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+              >
+                ✨ כל אחד פנוי
+              </button>
+              {activeStaffMembers.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedStaffId(m.id);
+                    setSelectedTime('');
+                  }}
+                  style={{
+                    padding: '0.44rem 0.82rem',
+                    borderRadius: '999px',
+                    border: selectedStaffId === m.id ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                    background: selectedStaffId === m.id ? '#eff6ff' : '#ffffff',
+                    color: selectedStaffId === m.id ? '#1d4ed8' : '#334155',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  👤 {m.name}{m.isSubstitute ? ' (מחליף)' : ''}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* STEP 2: Choose Day & Available Slot */}
         {selectedService && (

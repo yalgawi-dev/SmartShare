@@ -82,16 +82,27 @@ export default function BookingCalendarView({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [delaySaving, setDelaySaving] = useState(false);
   const [showDayOptimizer, setShowDayOptimizer] = useState(false);
+  const [selectedStaffFilter, setSelectedStaffFilter] = useState<string>('all');
+
+  const activeStaffMembers = useMemo(
+    () => (profile.staffMembers || []).filter((m) => m && m.active),
+    [profile.staffMembers]
+  );
+
+  const visibleAppointments = useMemo(() => {
+    if (selectedStaffFilter === 'all') return appointments;
+    return appointments.filter((a) => a.status === 'blocked' || a.staffId === selectedStaffFilter);
+  }, [appointments, selectedStaffFilter]);
 
   const selectedDayOptPreview = useMemo(() => {
-    const dayAppts = appointments.filter((a) => a.date === selectedDate);
+    const dayAppts = visibleAppointments.filter((a) => a.date === selectedDate);
     return buildDayOptimizationPlan({
       dateIso: selectedDate,
       profile,
       dayAppointments: dayAppts,
       strategy: 'pack_start',
     });
-  }, [appointments, selectedDate, profile]);
+  }, [visibleAppointments, selectedDate, profile]);
 
   // Manual quick booking form
   const [showManual, setShowManual] = useState(false);
@@ -1715,6 +1726,47 @@ export default function BookingCalendarView({
               סגור
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Multi-Staff Filter Bar (ONLY shown when business configured staff/substitutes!) */}
+      {activeStaffMembers.length > 0 && (
+        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={() => setSelectedStaffFilter('all')}
+            style={{
+              padding: '0.34rem 0.72rem',
+              borderRadius: '999px',
+              border: selectedStaffFilter === 'all' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+              background: selectedStaffFilter === 'all' ? '#eef2ff' : '#ffffff',
+              color: selectedStaffFilter === 'all' ? '#3730a3' : '#475569',
+              fontWeight: 800,
+              fontSize: '0.74rem',
+              cursor: 'pointer',
+            }}
+          >
+            👥 כל הצוות
+          </button>
+          {activeStaffMembers.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setSelectedStaffFilter(m.id)}
+              style={{
+                padding: '0.34rem 0.72rem',
+                borderRadius: '999px',
+                border: selectedStaffFilter === m.id ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                background: selectedStaffFilter === m.id ? '#eef2ff' : '#ffffff',
+                color: selectedStaffFilter === m.id ? '#3730a3' : '#475569',
+                fontWeight: 800,
+                fontSize: '0.74rem',
+                cursor: 'pointer',
+              }}
+            >
+              👤 {m.name}{m.isSubstitute ? ' (מחליף)' : ''}
+            </button>
+          ))}
         </div>
       )}
 

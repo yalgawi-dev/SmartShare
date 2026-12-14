@@ -13,6 +13,7 @@ export interface OccupiedSlot {
   startTime: string; // HH:mm
   endTime: string;   // HH:mm
   kind?: 'appointment' | 'blocked';
+  staffId?: string;
 }
 
 export interface HolidayCatalogItem {

@@ -12,13 +12,14 @@ import { normalizeSlug } from '@/utils/bookingSlots';
 import SettingsServicesPanel from './SettingsServicesPanel';
 import SettingsSchedulePanel from './SettingsSchedulePanel';
 import SettingsHolidaysPanel from './SettingsHolidaysPanel';
+import SettingsStaffPanel from './SettingsStaffPanel';
 
 interface BusinessSettingsViewProps {
   profile: BookingBusinessProfile;
   onSaveProfile: (updated: BookingBusinessProfile, previousSlug: string) => Promise<boolean>;
 }
 
-type SettingsSectionId = 'menu' | 'share' | 'services' | 'schedule' | 'holidays' | 'details';
+type SettingsSectionId = 'menu' | 'share' | 'services' | 'staff' | 'schedule' | 'holidays' | 'details';
 
 /**
  * Genuine Apple iOS Settings GUI:
@@ -124,6 +125,16 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
       subtitle: `${draft.services.length} שירותים פעילים`,
     },
     {
+      id: 'staff',
+      icon: '👥',
+      iconBg: '#ede9fe',
+      title: 'צוות, עובדים ומחליפים',
+      subtitle:
+        (draft.staffMembers || []).filter((m) => m.active).length > 0
+          ? `${(draft.staffMembers || []).filter((m) => m.active).length} נותני שירות פעילים`
+          : 'עסק של אדם אחד (אופציונלי)',
+    },
+    {
       id: 'schedule',
       icon: '🕒',
       iconBg: '#e0f2fe',
@@ -150,6 +161,7 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
     menu: 'הגדרות העסק',
     share: '🔗 קישור והטמעה באתר',
     services: '✂️ שירותים ומחירים',
+    staff: '👥 צוות ונותני שירות',
     schedule: '🕒 שעות עבודה והפסקות',
     holidays: '🇮🇱 חגים וחופשות',
     details: '🏢 פרטי העסק ומדיניות',
@@ -342,6 +354,14 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
             </label>
           </div>
         </div>
+      )}
+
+      {/* SECTION 2B: Multi-Staff & Substitute Providers */}
+      {activeSection === 'staff' && (
+        <SettingsStaffPanel
+          draft={draft}
+          onChangeDraft={(updater) => setDraft((prev) => updater(prev))}
+        />
       )}
 
       {/* SECTION 3: Weekly Schedule & Breaks */}
