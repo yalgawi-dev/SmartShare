@@ -138,6 +138,15 @@ export interface SpecialPeriodItem {
     note?: string;
     respondedAt: string;
   }>;
+  /** On-demand urgent popup alert sent by a member with highlighted change notice (e.g. "השיעור הוקדם לשעה 15:00") */
+  urgentAlert?: {
+    id: string;
+    highlight: string;
+    sentBy: string;
+    sentByName: string;
+    sentAt: string;
+    ackedBy?: Array<{ userId: string; name: string; ackedAt: string }>;
+  };
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
   deletedAt?: string;
   deletedBy?: string;
@@ -287,6 +296,15 @@ export interface CalendarEventItem {
     note?: string;
     respondedAt: string;
   }>;
+  /** On-demand urgent popup alert sent by a member with highlighted change notice (e.g. "השיעור הוקדם לשעה 15:00") */
+  urgentAlert?: {
+    id: string;
+    highlight: string;
+    sentBy: string;
+    sentByName: string;
+    sentAt: string;
+    ackedBy?: Array<{ userId: string; name: string; ackedAt: string }>;
+  };
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
   deletedAt?: string;
   deletedBy?: string;

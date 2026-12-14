@@ -8,19 +8,22 @@ import { formatHebrewDate } from '@/utils/bookingSlots';
 interface CalendarEventApprovalPopupProps {
   event: CalendarEventItem;
   recipientName: string;
+  mode?: 'new_event' | 'urgent_update';
   onRespond: (status: 'accepted' | 'declined', note?: string) => Promise<void>;
   onDismissLater: () => void;
 }
 
 /**
- * Flagship Apple Full-Attention Approval Card for newly assigned shared calendar events
- * (`requireConfirmation === true`).
+ * Flagship Apple Full-Attention Approval / Urgent-Update Card for shared calendar events.
+ * - Supports BOTH newly assigned events (`mode === 'new_event'`) AND on-demand urgent highlighted updates
+ *   (`mode === 'urgent_update'`, e.g. "השיעור הוקדם לשעה 15:00!").
  * - Speaks the announcement warmly via Dana's TTS (`/api/assistant/tts`) on appear (with 1-tap mute).
- * - Completely independent from the 30-minute-before meeting reminder (controlled by its own toggle in Calendar Settings).
+ * - Completely independent from the 30-minute-before meeting reminder.
  */
 export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProps> = ({
   event,
   recipientName,
+  mode = 'new_event',
   onRespond,
   onDismissLater,
 }) => {
@@ -30,12 +33,16 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
   const [isMuted, setIsMuted] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const isUrgent = mode === 'urgent_update' && Boolean(event.urgentAlert?.highlight);
+
   useEffect(() => {
     let cancelled = false;
-    const creator = event.createdByName || 'שותף';
+    const creator = isUrgent ? (event.urgentAlert?.sentByName || 'שותף') : (event.createdByName || 'שותף');
     const dayLabel = formatHebrewDate(event.date);
     const timePart = event.time ? ` בשעה ${event.time}` : '';
-    const spoken = `היי ${recipientName}, ${creator} קבע לך: ${event.title}, ב-${dayLabel}${timePart}. לחץ על מאשר כדי לעדכן שראית.`;
+    const spoken = isUrgent
+      ? `היי ${recipientName}, עדכון חשוב מ${creator} לגבי ${event.title}: ${event.urgentAlert?.highlight}. לחץ על מאשר כדי לעדכן שראית.`
+      : `היי ${recipientName}, ${creator} קבע לך: ${event.title}, ב-${dayLabel}${timePart}. לחץ על מאשר כדי לעדכן שראית.`;
 
     (async () => {
       try {
@@ -62,7 +69,7 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
         audioRef.current = null;
       }
     };
-  }, [event.id, event.title, event.date, event.time, event.createdByName, recipientName]);
+  }, [event.id, event.title, event.date, event.time, event.createdByName, event.urgentAlert?.id, event.urgentAlert?.highlight, event.urgentAlert?.sentByName, isUrgent, recipientName]);
 
   const toggleMute = () => {
     setIsMuted((prev) => {
@@ -119,14 +126,14 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
             style={{
               fontSize: '0.74rem',
               fontWeight: 900,
-              color: '#1d4ed8',
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
+              color: isUrgent ? '#b45309' : '#1d4ed8',
+              background: isUrgent ? '#fef3c7' : '#eff6ff',
+              border: `1px solid ${isUrgent ? '#fcd34d' : '#bfdbfe'}`,
               padding: '3px 10px',
               borderRadius: '999px',
             }}
           >
-            ✋ ממתין לאישור קבלה
+            {isUrgent ? '🚨 עדכון דחוף — נדרש אישור צפייה' : '✋ ממתין לאישור קבלה'}
           </span>
           <div style={{ display: 'flex', gap: '0.35rem' }}>
             <button
@@ -167,12 +174,38 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <div style={{ fontSize: '0.86rem', color: '#475569', fontWeight: 700 }}>
-            👋 היי {recipientName}, <strong>{event.createdByName || 'שותף'}</strong> קבע עבורך:
+            {isUrgent ? (
+              <>
+                📢 היי {recipientName}, <strong>{event.urgentAlert?.sentByName || 'שותף'}</strong> שלח עדכון חשוב:
+              </>
+            ) : (
+              <>
+                👋 היי {recipientName}, <strong>{event.createdByName || 'שותף'}</strong> קבע עבורך:
+              </>
+            )}
           </div>
           <div style={{ fontSize: '1.22rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
             {event.title}
           </div>
         </div>
+
+        {isUrgent && event.urgentAlert?.highlight && (
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
+              border: '2px solid #f59e0b',
+              borderRadius: '16px',
+              padding: '0.85rem 0.95rem',
+              color: '#92400e',
+              fontWeight: 900,
+              fontSize: '0.96rem',
+              lineHeight: 1.4,
+              boxShadow: '0 6px 18px rgba(245, 158, 11, 0.18)',
+            }}
+          >
+            ⚡ {event.urgentAlert.highlight}
+          </div>
+        )}
 
         <div
           style={{

@@ -1400,31 +1400,123 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const [dismissedApprovalEventIds, setDismissedApprovalEventIds] = useState<Record<string, boolean>>({});
 
-  const pendingApprovalEvent = useMemo(() => {
+  const pendingApprovalState = useMemo<{ event: CalendarEventItem; mode: 'urgent_update' | 'new_event'; dismissKey: string } | null>(() => {
     if (!user?.id || typeof window === 'undefined') return null;
+    const todayIso = toYMD(new Date());
+
+    // Priority 1: On-demand Urgent Highlighted Alert sent by another member (always pops up like 30-min alarm!)
+    const urgentEv = events.find((ev) => {
+      if (!ev || ev.deletedAt || !ev.urgentAlert?.id || !ev.urgentAlert.highlight) return false;
+      if (ev.date < todayIso) return false;
+      if (ev.urgentAlert.sentBy === user.id) return false;
+      const dismissKey = `ua_${ev.urgentAlert.id}`;
+      if (dismissedApprovalEventIds[dismissKey]) return false;
+      const alreadyAcked =
+        Array.isArray(ev.urgentAlert.ackedBy) && ev.urgentAlert.ackedBy.some((a) => a.userId === user.id);
+      return !alreadyAcked;
+    });
+    if (urgentEv && urgentEv.urgentAlert) {
+      return { event: urgentEv, mode: 'urgent_update', dismissKey: `ua_${urgentEv.urgentAlert.id}` };
+    }
+
+    // Priority 2: Standard new-event confirmation request (respects user's Calendar Settings toggle)
     try {
       if (localStorage.getItem('smartshare_cal_approval_popup') === '0') return null;
     } catch {}
-    const todayIso = toYMD(new Date());
-    return (
-      events.find((ev) => {
-        if (!ev || ev.deletedAt || !ev.requireConfirmation) return false;
-        if (ev.date < todayIso) return false;
-        if (ev.createdBy === user.id) return false;
-        if (dismissedApprovalEventIds[ev.id]) return false;
-        const alreadyResponded = Array.isArray(ev.confirmations) && ev.confirmations.some((c) => c.userId === user.id);
-        return !alreadyResponded;
-      }) || null
-    );
+    const newEv = events.find((ev) => {
+      if (!ev || ev.deletedAt || !ev.requireConfirmation) return false;
+      if (ev.date < todayIso) return false;
+      if (ev.createdBy === user.id) return false;
+      if (dismissedApprovalEventIds[ev.id]) return false;
+      const alreadyResponded = Array.isArray(ev.confirmations) && ev.confirmations.some((c) => c.userId === user.id);
+      return !alreadyResponded;
+    });
+    return newEv ? { event: newEv, mode: 'new_event', dismissKey: newEv.id } : null;
   }, [events, user?.id, dismissedApprovalEventIds]);
+
+  const handleSendUrgentEventAlert = async (ev: CalendarEventItem, highlight: string) => {
+    const cleanHighlight = highlight.trim();
+    if (!user?.id || !cleanHighlight) return;
+    const myName = user.realName || user.nickname || 'שותף';
+    const alertObj = {
+      id: `ua_${Date.now()}`,
+      highlight: cleanHighlight,
+      sentBy: user.id,
+      sentByName: myName,
+      sentAt: new Date().toISOString(),
+      ackedBy: [],
+    };
+    await handleUpdateCalendarEvent(ev, { urgentAlert: alertObj });
+
+    // Send high-priority Push to all other members of this layer/space
+    const targetIds = new Set<string>();
+    if (ev.spaceId?.startsWith('layer:')) {
+      const layId = ev.spaceId.replace(/^layer:/, '');
+      const lay = standaloneLayers.find((l) => l.id === layId);
+      if (lay) {
+        if (lay.ownerId && lay.ownerId !== user.id) targetIds.add(lay.ownerId);
+        (lay.memberIds || []).forEach((mid) => {
+          if (mid && mid !== user.id) targetIds.add(mid);
+        });
+      }
+    } else if (ev.spaceId) {
+      const sp = calendarSpaces.find((s) => s.id === ev.spaceId) || (space?.id === ev.spaceId ? space : undefined);
+      if (sp) {
+        if (sp.creatorId && sp.creatorId !== user.id) targetIds.add(sp.creatorId);
+        (sp.members || []).forEach((m: any) => {
+          if (m?.userId && m.userId !== user.id && m.status !== 'inactive') targetIds.add(m.userId);
+        });
+      }
+    }
+    if (targetIds.size > 0) {
+      void triggerPushNotification(
+        Array.from(targetIds),
+        `🚨 עדכון דחוף: ${ev.title}`,
+        `⚡ ${cleanHighlight} (${myName}) — לחץ לאישור שראית!`,
+        { tag: `cal_urgent_${ev.id}_${alertObj.id}`, icon: '/icons/calendar-192x192.png' }
+      );
+    }
+    showToast('🚨 ההתראה הדחופה נשלחה ותקפוץ לשותפים לאישור!');
+  };
 
   const handleRespondToEventConfirmation = async (
     ev: CalendarEventItem,
     status: 'accepted' | 'declined',
-    note?: string
+    note?: string,
+    mode: 'new_event' | 'urgent_update' = 'new_event'
   ) => {
     if (!user?.id) return;
     const myName = user.realName || user.nickname || 'שותף';
+
+    if (mode === 'urgent_update' && ev.urgentAlert) {
+      const prevAcked = Array.isArray(ev.urgentAlert.ackedBy)
+        ? ev.urgentAlert.ackedBy.filter((a) => a.userId !== user.id)
+        : [];
+      const nextUrgentAlert = {
+        ...ev.urgentAlert,
+        ackedBy: [
+          ...prevAcked,
+          { userId: user.id, name: myName, ackedAt: new Date().toISOString() },
+        ],
+      };
+      await handleUpdateCalendarEvent(ev, { urgentAlert: nextUrgentAlert });
+      setDismissedApprovalEventIds((prev) => ({ ...prev, [`ua_${ev.urgentAlert!.id}`]: true }));
+      if (ev.urgentAlert.sentBy && ev.urgentAlert.sentBy !== user.id) {
+        void triggerPushNotification(
+          [ev.urgentAlert.sentBy],
+          status === 'accepted'
+            ? `✅ ${myName} אישר/ה את העדכון הדחוף: ${ev.title}`
+            : `💬 ${myName} הגיב/ה לעדכון: ${ev.title}`,
+          status === 'accepted'
+            ? `ראיתי ואישרתי: "${ev.urgentAlert.highlight}"`
+            : `${note || 'לא מסתדר כרגע — נדבר.'}`,
+          { tag: `cal_urgent_ack_${ev.urgentAlert.id}`, icon: '/icons/calendar-192x192.png' }
+        );
+      }
+      showToast(status === 'accepted' ? '✅ אישור הצפייה נשלח!' : '💬 ההערה נשלחה לשולח העדכון.');
+      return;
+    }
+
     const existing = Array.isArray(ev.confirmations) ? ev.confirmations.filter((c) => c.userId !== user.id) : [];
     const nextConfirmations = [
       ...existing,
@@ -1989,6 +2081,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onRemoveBagItem={handleRemoveBagItem}
             spaceId={space?.id}
             onUpdateAlimonyRecord={handleUpdateAlimonyRecord}
+                onSendUrgentAlert={handleSendUrgentEventAlert}
           />
         </div>
       )}
@@ -2225,6 +2318,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onRemoveBagItem={handleRemoveBagItem}
                 spaceId={space?.id}
                 onUpdateAlimonyRecord={handleUpdateAlimonyRecord}
+                onSendUrgentAlert={handleSendUrgentEventAlert}
               />
               </div>
             </div>
@@ -2466,13 +2560,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           document.body
         )}
 
-      {pendingApprovalEvent && (
+      {pendingApprovalState && (
         <CalendarEventApprovalPopup
-          event={pendingApprovalEvent}
+          event={pendingApprovalState.event}
+          mode={pendingApprovalState.mode}
           recipientName={user?.realName || user?.nickname || 'חבר'}
-          onRespond={(status, note) => handleRespondToEventConfirmation(pendingApprovalEvent, status, note)}
+          onRespond={(status, note) =>
+            handleRespondToEventConfirmation(pendingApprovalState.event, status, note, pendingApprovalState.mode)
+          }
           onDismissLater={() =>
-            setDismissedApprovalEventIds((prev) => ({ ...prev, [pendingApprovalEvent.id]: true }))
+            setDismissedApprovalEventIds((prev) => ({ ...prev, [pendingApprovalState.dismissKey]: true }))
           }
         />
       )}

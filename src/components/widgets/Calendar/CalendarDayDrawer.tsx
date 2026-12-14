@@ -62,6 +62,7 @@ interface CalendarDayDrawerProps {
   layerMetaMap?: Record<string, { title: string; color: string; icon: string }>;
   onAddEvent: (ev: Omit<CalendarEventItem, 'id' | 'createdAt'>, targetSpaceId?: string) => Promise<void>;
   onUpdateEvent?: (ev: CalendarEventItem, patch: Partial<Omit<CalendarEventItem, 'id' | 'createdAt'>>) => Promise<void>;
+  onSendUrgentAlert?: (ev: CalendarEventItem, highlight: string) => Promise<void>;
   onMoveEvent?: (ev: CalendarEventItem, targetDate: string, targetLayerId?: string) => Promise<void>;
   onDeleteEvent: (ev: CalendarEventItem) => Promise<void>;
   onCancelSyncedBooking?: (appointmentId: string) => Promise<void>;
@@ -149,9 +150,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onRemoveBagItem,
   spaceId,
   onUpdateAlimonyRecord,
+  onSendUrgentAlert,
 }) => {
   const [confirmCancelSyncedId, setConfirmCancelSyncedId] = useState<string | null>(null);
   const [cancellingSyncedId, setCancellingSyncedId] = useState<string | null>(null);
+  const [urgentAlertEventId, setUrgentAlertEventId] = useState<string | null>(null);
+  const [urgentAlertText, setUrgentAlertText] = useState('');
+  const [sendingUrgentAlert, setSendingUrgentAlert] = useState(false);
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm && !readOnlyLayerNotice);
 
   React.useEffect(() => {
@@ -2002,6 +2007,15 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       );
                     })()}
 
+                    {ev.urgentAlert?.highlight && (() => {
+                      const acks = Array.isArray(ev.urgentAlert.ackedBy) ? ev.urgentAlert.ackedBy : [];
+                      return (
+                        <span style={{ fontSize: '0.67rem', fontWeight: 900, color: acks.length > 0 ? '#047857' : '#b45309', background: acks.length > 0 ? '#ecfdf5' : '#fef3c7', border: `1px solid ${acks.length > 0 ? '#86efac' : '#f59e0b'}`, padding: '2px 8px', borderRadius: '999px' }}>
+                          🚨 {ev.urgentAlert.highlight} • {acks.length > 0 ? `✅ אושר ע״י ${acks.map((a) => a.name.split(' ')[0]).join(', ')}` : '⏳ ממתין לאישור'}
+                        </span>
+                      );
+                    })()}
+
                     {!onUpdateEvent && evPriority !== 'normal' && (
                       <span
                         style={{
@@ -2263,7 +2277,33 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         ? `${layerMeta.icon} ${layerMeta.title}`
                         : '🌐 משותף'}
                   </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0, flexWrap: 'wrap' }}>
+                    {!isPrivate && onSendUrgentAlert && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (urgentAlertEventId === ev.id) {
+                            setUrgentAlertEventId(null);
+                          } else {
+                            setUrgentAlertEventId(ev.id);
+                            setUrgentAlertText('');
+                          }
+                        }}
+                        title="שלח התראה קופצת מודגשת עם אישור קבלה לשותפים"
+                        style={{
+                          border: '1px solid #fcd34d',
+                          background: urgentAlertEventId === ev.id ? '#f59e0b' : '#fffbeb',
+                          color: urgentAlertEventId === ev.id ? '#ffffff' : '#b45309',
+                          borderRadius: '8px',
+                          padding: '0.22rem 0.5rem',
+                          fontSize: '0.7rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        📢 התראה
+                      </button>
+                    )}
                     {onUpdateEvent && (
                       <button
                         type="button"
@@ -2322,6 +2362,113 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Apple-Style Inline Urgent Highlighted Alert Composer */}
+                {urgentAlertEventId === ev.id && onSendUrgentAlert && (
+                  <div
+                    style={{
+                      background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
+                      border: '1.5px solid #f59e0b',
+                      borderRadius: '14px',
+                      padding: '0.7rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#92400e' }}>
+                      🚨 שלח התראה קופצת + הקראה (עם אישור צפייה)
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
+                      {[
+                        'השיעור הוקדם לשעה ',
+                        'הפגישה נדחתה לשעה ',
+                        'שינוי מיקום: ',
+                        'חשוב להביא היום: ',
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setUrgentAlertText(preset)}
+                          style={{
+                            border: '1px solid #fcd34d',
+                            background: '#ffffff',
+                            color: '#92400e',
+                            borderRadius: '999px',
+                            padding: '3px 9px',
+                            fontSize: '0.7rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ⚡ {preset.trim()}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={urgentAlertText}
+                      onChange={(e) => setUrgentAlertText(e.target.value)}
+                      placeholder="כתוב הדגשה (למשל: השיעור הוקדם לשעה 15:00)..."
+                      style={{
+                        width: '100%',
+                        padding: '0.52rem 0.7rem',
+                        borderRadius: '10px',
+                        border: '1.5px solid #fbbf24',
+                        background: '#ffffff',
+                        fontSize: '0.84rem',
+                        color: '#0f172a',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <button
+                        type="button"
+                        disabled={sendingUrgentAlert || !urgentAlertText.trim()}
+                        onClick={async () => {
+                          if (!urgentAlertText.trim()) return;
+                          setSendingUrgentAlert(true);
+                          try {
+                            await onSendUrgentAlert(ev, urgentAlertText.trim());
+                            setUrgentAlertEventId(null);
+                            setUrgentAlertText('');
+                          } finally {
+                            setSendingUrgentAlert(false);
+                          }
+                        }}
+                        style={{
+                          flex: 1,
+                          padding: '0.5rem 0.75rem',
+                          borderRadius: '10px',
+                          border: 'none',
+                          background: urgentAlertText.trim() ? 'linear-gradient(135deg, #f59e0b, #d97706)' : '#e2e8f0',
+                          color: urgentAlertText.trim() ? '#ffffff' : '#94a3b8',
+                          fontWeight: 900,
+                          fontSize: '0.78rem',
+                          cursor: urgentAlertText.trim() && !sendingUrgentAlert ? 'pointer' : 'not-allowed',
+                        }}
+                      >
+                        {sendingUrgentAlert ? 'שולח...' : '🚨 שלח התראה קופצת לאישור'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUrgentAlertEventId(null)}
+                        style={{
+                          padding: '0.5rem 0.7rem',
+                          borderRadius: '10px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#475569',
+                          fontWeight: 700,
+                          fontSize: '0.76rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ביטול
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Apple-Style Inline Reschedule & Cross-Layer Move Bar */}
                 {movingEventId === ev.id && (onUpdateEvent || onMoveEvent) && (() => {
