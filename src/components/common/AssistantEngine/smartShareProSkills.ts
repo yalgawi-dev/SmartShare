@@ -31,14 +31,14 @@ let proSkillsRegistered = false;
 function findAccessibleSpaces(rawCtx: Record<string, any>, predicate?: (s: any) => boolean) {
   const ctx = rawCtx as HostActionRuntimeContext;
   const envelope = createSecurityEnvelope(ctx.user);
-  return (ctx.spaces || []).filter(
-    (s: any) => s && !s.deletedAt && canCallerAccessSpace(envelope, s) && (!predicate || predicate(s))
-  );
+  return (ctx.spaces || [])
+    .filter((s: any) => s && !s.deletedAt && canCallerAccessSpace(envelope, s) && (!predicate || predicate(s)))
+    .slice(0, 15);
 }
 
 async function fetchVisibleRentalLedgers(space: any, userId?: string): Promise<ContractLedger[]> {
   try {
-    const snap = await getDocs(collection(db, 'spaces', space.id, 'contractLedgers'));
+    const snap = await getDocs(query(collection(db, 'spaces', space.id, 'contractLedgers'), limit(50)));
     const all: ContractLedger[] = [];
     snap.forEach((d) => all.push({ ...(d.data() as ContractLedger), id: d.id }));
     const isCreatorMe = Boolean(!space?.creatorId || (userId && space.creatorId === userId));

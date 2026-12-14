@@ -745,7 +745,7 @@ export function executeLiveAssistantTools(
       pwaInstalledUsersNames: pwaUsers.map((u: any) => u.realName || u.nickname || 'משתמש').slice(0, 30),
       totalSystemActiveSpacesCount,
       totalSystemArchivedSpacesCount,
-      registeredUsersList: identifiedUsers.map((u: any) => ({
+      registeredUsersList: identifiedUsers.slice(0, 40).map((u: any) => ({
         name: u.realName || u.nickname || 'משתמש רשום',
         isAdmin: Boolean(u.isAdmin),
         pwaInstalled: Boolean(u.pwaInstalled),

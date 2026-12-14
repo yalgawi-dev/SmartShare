@@ -1,4 +1,4 @@
-import { collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
+import { collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, orderBy, limit } from 'firebase/firestore';
 import { db, uploadBlobToStorage } from '@/lib/firebase';
 import { APP_VERSION } from '@/constants/version';
 import { ScreenContext } from './assistantKnowledge';
@@ -616,7 +616,7 @@ export async function submitBugReportToAdmin(params: {
 }
 
 export async function fetchAllBugReportsForAdmin(): Promise<BugReportRecord[]> {
-  const q = query(collection(db, 'bug_reports'), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, 'bug_reports'), orderBy('createdAt', 'desc'), limit(60));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({
     id: d.id,
