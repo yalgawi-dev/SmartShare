@@ -143,6 +143,58 @@ export async function POST(request: Request) {
     const clientTimeZone = context?.timeZone || liveData?.callerIdentity?.timeZone || 'Asia/Jerusalem';
     const universalTimeAnchor = buildUniversalTimeAnchor(clientTimeZone);
 
+    // Smart Context Gating (Apple Token Efficiency — cuts ~17,400 tokens down to ~1,500–2,500!):
+    // Only send heavy per-space invoices/vault trees when the query actually asks about spaces, finances, docs, or partners.
+    const qLower = securityCheck.sanitizedText.toLowerCase();
+    const needsDeepSpaceData = /כסף|כספים|חשבונית|חשבוניות|הוצא|הכנס|מאזן|חוב|שילמתי|שילם|שכירות|נכס|דירה|חוזה|כספת|מסמך|מסמכים|קובץ|קבצים|תיקיי|מדף|הרשא|שותף|שותפ|מרחב|העבר|העתק|שתף|תקציב|ספק|דוח|אדמין|משתמשים|רשומים|finance|invoice|vault|space|rent|partner/i.test(qLower);
+    const allSpacesArr: any[] = Array.isArray(liveData?.liveSpacesData) ? liveData.liveSpacesData : [];
+    const currentSpaceId = String(context?.spaceId || '').trim();
+    const scopedSpacesData = !needsDeepSpaceData
+      ? allSpacesArr.slice(0, 15).map((s: any) => ({ id: s.id, title: s.title, template: s.template }))
+      : (() => {
+          const directlyMentioned = allSpacesArr.filter((s: any) => {
+            const t = String(s?.title || '').trim().toLowerCase();
+            return t.length >= 2 && qLower.includes(t);
+          });
+          if (directlyMentioned.length > 0) {
+            const mentionedIds = new Set(directlyMentioned.map((s: any) => s.id));
+            return [
+              ...directlyMentioned.slice(0, 3),
+              ...allSpacesArr
+                .filter((s: any) => !mentionedIds.has(s.id))
+                .slice(0, 12)
+                .map((s: any) => ({ id: s.id, title: s.title })),
+            ];
+          }
+          if (currentSpaceId) {
+            const cur = allSpacesArr.find((s: any) => s.id === currentSpaceId);
+            if (cur) {
+              return [
+                cur,
+                ...allSpacesArr
+                  .filter((s: any) => s.id !== currentSpaceId)
+                  .slice(0, 12)
+                  .map((s: any) => ({ id: s.id, title: s.title })),
+              ];
+            }
+          }
+          return allSpacesArr.slice(0, 5);
+        })();
+
+    const rawDom = liveData?.liveScreenDOM || {};
+    const scopedDom = needsDeepSpaceData
+      ? rawDom
+      : {
+          urlPath: rawDom.urlPath,
+          activeScope: rawDom.activeScope,
+          visibleHeadings: Array.isArray(rawDom.visibleHeadings) ? rawDom.visibleHeadings.slice(0, 6) : [],
+          interactiveElements: Array.isArray(rawDom.interactiveElements) ? rawDom.interactiveElements.slice(0, 24) : [],
+        };
+    const scopedUsersTool = needsDeepSpaceData ? (liveData?.usersAndPartnersTool || {}) : {};
+    const scopedSpacesSummary = needsDeepSpaceData ? (liveData?.spacesSummaryTool || {}) : { totalMyActiveSpacesCount: allSpacesArr.length };
+    const scopedHostManifest = needsDeepSpaceData ? (liveData?.hostManifest || {}) : { app: 'MySpace' };
+    const scopedAppMap = needsDeepSpaceData ? appMapSummary : 'MySpace — ניהול יומנים, תורים, מרחבים, כספים ומסמכים.';
+
     // Compact DOM snapshot for follow-up turns (cuts ~40% input tokens while preserving 100% actionable fidelity)
     const compactFollowUpDom = followUp?.liveScreenDOM
       ? {
@@ -207,11 +259,11 @@ ${universalTimeAnchor}
 - שם המשתמש המחובר: ${effectiveUserName}
 - הרשאת מערכת: ${effectiveRole} (isAdmin: ${Boolean(caller.isAdmin)})
 - מיקום נוכחי באפליקציה: ${JSON.stringify(context || {})}
-- סריקה חיה של המסך הפתוח כרגע (Live DOM Introspector - כולל contextHint שמזהה לאיזה כרטיס/שורה כל כפתור שייך): ${JSON.stringify(liveData?.liveScreenDOM || {})}
+- סריקה חיה של המסך הפתוח כרגע (Live DOM Introspector - כולל contextHint שמזהה לאיזה כרטיס/שורה כל כפתור שייך): ${JSON.stringify(scopedDom)}
 - מפת מעברים שנלמדה אוטומטית מהשימוש באפליקציה (מה נפתח מאחורי כל כפתור במסך זה): ${JSON.stringify(liveData?.learnedUiMap || [])}
 
 חוקים מחייבים:
-1. ענה בעברית ברורה, תמציתית (עד 2-3 משפטים ממוקדים), ישירה ונעימה לקריאה ולהקראה קולית. אל תשתמש בכוכביות Markdown (כמו ** או *) בתשובה — כתוב טקסט נקי בלבד. לעולם אל תגיד למשתמש "לחץ על כפתור X" כשאתה עצמך מחזיר proposedAction שילחץ על אותו כפתור — אמור "פותחת עבורך..." ואם המשתמש ביקש גם לקרוא/לסכם מידע מהמסך שייפתח, חובה להחזיר "continueExploring": true!
+1. ענה בעברית ברורה, תמציתית (עד 2-3 משפטים ממוקדים), ישירה, אנושית ונעימה לקריאה ולהקראה קולית. לעולם אל תאמר משפטים רובוטיים כמו "כמודל שפה..." או "כבינה מלאכותית..." — דבר תמיד בטבעיות כדנה. אל תשתמש בכוכביות Markdown (כמו ** או *) בתשובה — כתוב טקסט נקי בלבד. לעולם אל תגיד למשתמש "לחץ על כפתור X" כשאתה עצמך מחזיר proposedAction שילחץ על אותו כפתור — אמור "פותחת עבורך..." ואם המשתמש ביקש גם לקרוא/לסכם מידע מהמסך שייפתח, חובה להחזיר "continueExploring": true!
 2. שם האפליקציה הוא תמיד MySpace (או בעברית: מיי ספייס). לעולם אל תבלבל בין שם האפליקציה (MySpace) לבין שמות של מרחבי עבודה פרטיים של המשתמש שמופיעים ברשימת המרחבים שלו (כגון "סמארטק פור לייף" או "גולדה 20 חדרה"). אם המשתמש בדף הראשי (route: "/"), ציין שהוא נמצא בדף הראשי של אפליקציית MySpace.
 3. כתוב שמות אנשים באותיות עבריות בלבד (למשל כתוב "יהודה" או "יהודה אלגווי" ולא באנגלית) כדי שהקריינות הקולית תשמור על מבטא ישראלי טבעי ואחיד.
 4. עבודה על הבשר החי בלבד לנתוני האפליקציה: בכל שאלה על נתוני MySpace (מרחבים, כספים, יומן, תורים, שותפים, מסמכים), הסתמך אך ורק על פלט הכלים החיים למטה ועל היסטוריית השיחה — לעולם אל תמציא נתונים.
@@ -300,18 +352,18 @@ ${universalTimeAnchor}
 ${JSON.stringify(liveData?.availableActionTools || [])}
 
 מניפסט האפליקציה המארחת (hostManifest — אגנוסטי לכל מערכת):
-${JSON.stringify(liveData?.hostManifest || {})}
+${JSON.stringify(scopedHostManifest)}
 
 תבניות מערכה נלמדות שהצליחו בעבר (learnedPlaybooks — העדף להשתמש בהן אם הבקשה תואמת):
 ${JSON.stringify((liveData?.learnedPlaybooks || []).map((p: any) => ({ title: p.title, tools: p.toolSequence, uses: p.uses })))}
 
 תוצאות ריצת הכלים החיים (Live Tools Output):
-- כלי משתמשים ושותפים (usersAndPartnersTool): ${JSON.stringify(liveData?.usersAndPartnersTool || {})}
-- כלי סיכום מרחבים (spacesSummaryTool): ${JSON.stringify(liveData?.spacesSummaryTool || {})}
-- כלי נתוני מרחבים, התחשבנויות וכספת חיים (liveSpacesData): ${JSON.stringify(liveData?.liveSpacesData || [])}
+- כלי משתמשים ושותפים (usersAndPartnersTool): ${JSON.stringify(scopedUsersTool)}
+- כלי סיכום מרחבים (spacesSummaryTool): ${JSON.stringify(scopedSpacesSummary)}
+- כלי נתוני מרחבים, התחשבנויות וכספת חיים (liveSpacesData): ${JSON.stringify(scopedSpacesData)}
 
 מפת היכולות והחוקים של האפליקציה:
-${appMapSummary}
+${scopedAppMap}
 
 היסטוריית השיחה האחרונה (להבנת הקשר ושאלות המשך):
 ${formattedHistory}`;

@@ -10,7 +10,7 @@
  * 100% permission-enforced via `createSecurityEnvelope` + `canCallerAccessSpace` + `filterVisibleContractLedgers`.
  */
 
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { agentActionRegistry } from './assistantActionRegistry';
 import type { HostActionRuntimeContext } from './assistantActionExecutor';
@@ -463,22 +463,24 @@ export function registerSmartShareProSkills(): void {
         createdByName: authorName,
       };
 
-      // Try matching a standalone shared calendar layer (e.g. "איתי והילי") first
+      // Try matching ONLY THIS USER's standalone shared calendar layers (Zero-Trust server-filtered queries, max 30 each!)
       if (layerNeedle && layerNeedle !== 'אישי' && layerNeedle !== 'personal') {
         try {
-          const layersSnap = await getDocs(collection(db, 'calendar_layers'));
+          const [ownedSnap, memberSnap] = await Promise.all([
+            getDocs(query(collection(db, 'calendar_layers'), where('ownerId', '==', uid), limit(30))),
+            getDocs(query(collection(db, 'calendar_layers'), where('memberIds', 'array-contains', uid), limit(30))),
+          ]);
           let matchedLayer: { id: string; title: string } | null = null;
-          layersSnap.forEach((d) => {
+          const inspectDoc = (d: any) => {
+            if (matchedLayer) return;
             const data: any = d.data();
-            const isMember =
-              data.ownerId === uid ||
-              (Array.isArray(data.memberIds) && data.memberIds.includes(uid));
-            if (!isMember) return;
-            const t = String(data.title || '').trim().toLowerCase();
+            const t = String(data?.title || '').trim().toLowerCase();
             if (t && (t === layerNeedle || t.includes(layerNeedle) || layerNeedle.includes(t))) {
               matchedLayer = { id: d.id, title: data.title };
             }
-          });
+          };
+          ownedSnap.forEach(inspectDoc);
+          memberSnap.forEach(inspectDoc);
 
           if (matchedLayer) {
             const ml = matchedLayer as { id: string; title: string };
