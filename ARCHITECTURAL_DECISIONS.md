@@ -261,3 +261,16 @@
 - **Apple iOS (`UNNotificationInterruptionLevel.timeSensitive`):** הפעלת התראות `Time-Sensitive` לעדכוני יומן דחופים (`urgentAlert`) וביטולי תורים, כך שיעקפו מצב "נא לא להפריע" / Focus ויישארו נעוצות על מסך הנעילה של האייפון.
 - **Android Native (`NotificationCompat` High-Priority + Action Buttons):** הוספת כפתור אישור ישיר **`✅ אישרתי, ראיתי`** ישירות בתוך התראת ה-Push על מסך הנעילה, ללא צורך בפתיחת האפליקציה.
 - **In-App Purchases (Apple/Google Compliance):** חיבור מסלול `Pro` של דנה (שאלות ידע כללי וניסוחים חופשיים) דרך RevenueCat / StoreKit / Google Play Billing בלבד.
+
+---
+
+## Planned Roadmap — Template #4 (`🏫 מורה וכיתה` — Teacher & Parents Hub)
+* **Architecture (Rule 16 — Zero Code Duplication):** Composes our two existing decoupled engines:
+  1. **SmartCalendar Engine (`🏫 שכבת כיתה / מורה`):** Broadcast homework, exam dates, and class events (1 teacher → 30 parents/kids); every student's `✓` completion stays private to student + parent + teacher.
+  2. **Booking Studio Engine (`💈 תורים`):** 1-on-1 Parent-Teacher conferences ("יום הורים") synced automatically to both calendars.
+* **Private Student Feedback Engine (1-Tap, Strictly Private per Student/Parent):**
+  - `❤️ פידבק חיובי / לב` (+20 XP to student's Kids Calendar + Push to parent & child).
+  - `🏆 הצטיינות` (+30 XP + gold badge).
+  - `⚠️ הערת התנהגות` (teacher description sent privately to parent only + 1-tap `✅ ראיתי, אטפל בבית` ack; never wipes previously earned XP).
+  - Monthly summary report for Parent-Teacher conferences.
+* **Priority:** Deferred until **Template #3 (`Booking Studio`)** Stage 2 is completed.

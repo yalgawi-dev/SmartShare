@@ -29,6 +29,8 @@ import {
 import BookingMonthGrid from './BookingMonthGrid';
 import BookingDayTimeline from './BookingDayTimeline';
 import BookingWeekView from './BookingWeekView';
+import BookingDayOptimizerModal from './BookingDayOptimizerModal';
+import { buildDayOptimizationPlan } from '@/utils/bookingDayOptimizer';
 
 interface BookingCalendarViewProps {
   profile: BookingBusinessProfile;
@@ -79,6 +81,17 @@ export default function BookingCalendarView({
   const [paySaving, setPaySaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [delaySaving, setDelaySaving] = useState(false);
+  const [showDayOptimizer, setShowDayOptimizer] = useState(false);
+
+  const selectedDayOptPreview = useMemo(() => {
+    const dayAppts = appointments.filter((a) => a.date === selectedDate);
+    return buildDayOptimizationPlan({
+      dateIso: selectedDate,
+      profile,
+      dayAppointments: dayAppts,
+      strategy: 'pack_start',
+    });
+  }, [appointments, selectedDate, profile]);
 
   // Manual quick booking form
   const [showManual, setShowManual] = useState(false);
@@ -1707,18 +1720,68 @@ export default function BookingCalendarView({
 
       {/* Apple Proportional Day Timeline (`יומי` — zero distortion for mixed 45/60/90-min services!) */}
       {viewMode === 'day' && !loading && (
-        <BookingDayTimeline
+        <>
+          {selectedDayOptPreview.totalAppointments >= 2 && selectedDayOptPreview.currentDeadGapMinutes >= 20 && (
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%)',
+                border: '1px solid #c7d2fe',
+                borderRadius: '14px',
+                padding: '0.6rem 0.8rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ fontSize: '0.77rem', fontWeight: 800, color: '#3730a3' }}>
+                ✨ זוהו {selectedDayOptPreview.currentDeadGapMinutes} דק׳ של חורים בין תורים ביום זה
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDayOptimizer(true)}
+                style={{
+                  padding: '0.38rem 0.78rem',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)',
+                }}
+              >
+                ✨ ארגון יום מחדש
+              </button>
+            </div>
+          )}
+
+          <BookingDayTimeline
+            dateIso={selectedDate}
+            enabled={dayTimeline.enabled}
+            reason={dayTimeline.reason}
+            segments={dayTimeline.segments}
+            appointmentsById={appointmentsById}
+            onTapFreeGap={(startTime) => {
+              setMTime(startTime);
+              setShowManual(true);
+              setShowBlock(false);
+            }}
+            onTapAppointment={(appt) => openApptSheet(appt, false)}
+          />
+        </>
+      )}
+
+      {showDayOptimizer && (
+        <BookingDayOptimizerModal
           dateIso={selectedDate}
-          enabled={dayTimeline.enabled}
-          reason={dayTimeline.reason}
-          segments={dayTimeline.segments}
-          appointmentsById={appointmentsById}
-          onTapFreeGap={(startTime) => {
-            setMTime(startTime);
-            setShowManual(true);
-            setShowBlock(false);
-          }}
-          onTapAppointment={(appt) => openApptSheet(appt, false)}
+          profile={profile}
+          dayAppointments={appointments.filter((a) => a.date === selectedDate)}
+          onClose={() => setShowDayOptimizer(false)}
+          onRefresh={onRefresh}
         />
       )}
 
