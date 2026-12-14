@@ -47,6 +47,7 @@ import {
 } from '@/services/calendarPeopleService';
 import {
   addDirectPartnerToCalendarLayer,
+  awardKidsLayerXp,
   createLayerCalendarEvent,
   createStandaloneCalendarLayer,
   deleteLayerCalendarEvent,
@@ -60,6 +61,7 @@ import {
   updateLayerCalendarEvent,
   updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
+import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -919,6 +921,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         isStandalone: true,
         standaloneLayerId: lay.id,
         mode: lay.mode,
+        isKidsLayer: Boolean(lay.isKidsLayer),
+        kidsRewardGoalXp: lay.kidsRewardGoalXp,
+        kidsRewardTitle: lay.kidsRewardTitle,
+        kidsProgressByUser: lay.kidsProgressByUser,
         isOwner: lay.ownerId === user?.id,
         inviteCode: lay.inviteCode,
         members: lay.members || [],
@@ -1523,6 +1529,26 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         );
       }
       showToast(status === 'accepted' ? '✅ אישור הצפייה נשלח!' : '💬 ההערה נשלחה לשולח העדכון.');
+      if (status === 'accepted' && ev.spaceId?.startsWith('layer:')) {
+        const layId = ev.spaceId.replace(/^layer:/, '');
+        const kidsLay = standaloneLayers.find((l) => l.id === layId && l.isKidsLayer && l.ownerId !== user.id);
+        if (kidsLay) {
+          const xpRes = await awardKidsLayerXp(kidsLay, user.id, 15);
+          showToast(
+            xpRes.justReachedGoal
+              ? `🏆 יש!! הגעת ליעד (${xpRes.nextXp} נק׳) — מגיע לך: ${kidsLay.kidsRewardTitle || 'פרס'}!`
+              : `🔥 +15 נק׳! רצף ${xpRes.nextStreak} ימים • סה״כ ${xpRes.nextXp} נק׳`
+          );
+          if (xpRes.justReachedGoal && kidsLay.ownerId) {
+            void triggerPushNotification(
+              [kidsLay.ownerId],
+              `🏆 ${myName} הגיע ליעד ביומן!`,
+              `${myName} צבר/ה ${xpRes.nextXp} נק׳ בשכבת "${kidsLay.title}" — הפרס המוסכם: ${kidsLay.kidsRewardTitle || 'פרס מיוחד'}!`,
+              { url: '/calendar', tag: `kids_goal_${kidsLay.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
+            );
+          }
+        }
+      }
       return;
     }
 
@@ -1550,6 +1576,26 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       );
     }
     showToast(status === 'accepted' ? '✅ האישור נשלח בהצלחה!' : '💬 ההערה נשלחה ליוצר הפגישה.');
+    if (status === 'accepted' && ev.spaceId?.startsWith('layer:')) {
+      const layId = ev.spaceId.replace(/^layer:/, '');
+      const kidsLay = standaloneLayers.find((l) => l.id === layId && l.isKidsLayer && l.ownerId !== user.id);
+      if (kidsLay) {
+        const xpRes = await awardKidsLayerXp(kidsLay, user.id, 15);
+        showToast(
+          xpRes.justReachedGoal
+            ? `🏆 יש!! הגעת ליעד (${xpRes.nextXp} נק׳) — מגיע לך: ${kidsLay.kidsRewardTitle || 'פרס'}!`
+            : `🔥 +15 נק׳! רצף ${xpRes.nextStreak} ימים • סה״כ ${xpRes.nextXp} נק׳`
+        );
+        if (xpRes.justReachedGoal && kidsLay.ownerId) {
+          void triggerPushNotification(
+            [kidsLay.ownerId],
+            `🏆 ${myName} הגיע ליעד ביומן!`,
+            `${myName} צבר/ה ${xpRes.nextXp} נק׳ בשכבת "${kidsLay.title}" — הפרס המוסכם: ${kidsLay.kidsRewardTitle || 'פרס מיוחד'}!`,
+            { url: '/calendar', tag: `kids_goal_${kidsLay.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
+          );
+        }
+      }
+    }
   };
 
   const handleUpdateCalendarEvent = async (
@@ -1661,7 +1707,28 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const handleToggleEventCompleted = async (ev: CalendarEventItem, completed: boolean) => {
     if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
-      await updateLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, { completed });
+      const layId = ev.spaceId.replace(/^layer:/, '');
+      await updateLayerCalendarEvent(layId, ev.id, { completed });
+      if (completed && user?.id) {
+        const kidsLay = standaloneLayers.find((l) => l.id === layId && l.isKidsLayer && l.ownerId !== user.id);
+        if (kidsLay) {
+          const xpRes = await awardKidsLayerXp(kidsLay, user.id, 10);
+          showToast(
+            xpRes.justReachedGoal
+              ? `🏆 כל הכבוד!! הגעת ליעד (${xpRes.nextXp} נק׳) — מגיע לך: ${kidsLay.kidsRewardTitle || 'פרס'}!`
+              : `⭐ +10 נק׳! 🔥 רצף ${xpRes.nextStreak} ימים • ${xpRes.nextXp} נק׳`
+          );
+          if (xpRes.justReachedGoal && kidsLay.ownerId) {
+            const myName = user.realName || user.nickname || 'הילד/ה';
+            void triggerPushNotification(
+              [kidsLay.ownerId],
+              `🏆 ${myName} הגיע ליעד ביומן!`,
+              `${myName} צבר/ה ${xpRes.nextXp} נק׳ בשכבת "${kidsLay.title}" — הפרס המוסכם: ${kidsLay.kidsRewardTitle || 'פרס מיוחד'}!`,
+              { url: '/calendar', tag: `kids_goal_${kidsLay.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
+            );
+          }
+        }
+      }
     } else {
       await toggleCalendarEventCompleted(activeHostSpace?.id || '', user?.id || 'me', ev, completed);
     }
@@ -1686,14 +1753,30 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const handleUpdateStandaloneLayer = async (
     standaloneLayerId: string,
-    patch: { title: string; icon: string; color: string; mode: 'parenting' | 'general' }
+    patch: {
+      title?: string;
+      icon?: string;
+      color?: string;
+      mode?: 'parenting' | 'general';
+      isKidsLayer?: boolean;
+      kidsRewardGoalXp?: number;
+      kidsRewardTitle?: string;
+    }
   ) => {
     await updateStandaloneCalendarLayer(standaloneLayerId, patch);
-    // Keep the layer's calendar config mode in sync
-    if (config && activeHostId === `layer:${standaloneLayerId}`) {
+    // Keep the layer's calendar config mode in sync when mode changed
+    if (patch.mode && config && activeHostId === `layer:${standaloneLayerId}`) {
       await saveCalendarConfig(`layer:${standaloneLayerId}`, { ...config, mode: patch.mode });
     }
-    showToast(`✅ שכבת "${patch.icon} ${patch.title}" עודכנה!`);
+    if (typeof patch.isKidsLayer === 'boolean' && !patch.title) {
+      showToast(
+        patch.isKidsLayer
+          ? '🎮 מצב יומן ילדים / נוער הופעל לשכבה זו!'
+          : '📅 השכבה הוחזרה למצב יומן רגיל.'
+      );
+    } else {
+      showToast(`✅ שכבת "${patch.icon || ''} ${patch.title || ''}" עודכנה!`);
+    }
   };
 
   const handleRemoveLayerPartner = async (standaloneLayerId: string, partnerId: string) => {
@@ -2002,6 +2085,34 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       )}
 
       {/* RESOLUTION 1: GLANCEABLE FULL-MONTH GRID WITH INLINE EVENT TITLES (Swipe Left/Right supported!) */}
+      {(() => {
+        // Teen / Kids Motivation Strip — rendered ONLY for kids/teens (non-owners) on layers marked `isKidsLayer === true`!
+        if (!user?.id) return null;
+        const activeKidsLayer = standaloneLayers.find(
+          (l) => l.isKidsLayer && l.ownerId !== user.id && selectedLayerIds.includes(`layer:${l.id}`)
+        );
+        if (!activeKidsLayer) return null;
+        const todayIsoStr = toYMD(new Date());
+        const kidProg = activeKidsLayer.kidsProgressByUser?.[user.id] || {
+          xp: 0,
+          streakDays: 0,
+          lastActiveDate: '',
+          completedCount: 0,
+        };
+        const nextEv =
+          (eventsByStandaloneLayerId[activeKidsLayer.id] || []).find(
+            (e) => e && !e.deletedAt && !e.completed && e.date >= todayIsoStr
+          ) || null;
+        return (
+          <CalendarKidsStreakBanner
+            layer={activeKidsLayer}
+            progress={kidProg}
+            nextUpcomingEvent={nextEv}
+            todayIso={todayIsoStr}
+          />
+        );
+      })()}
+
       {resolution === 'month' && (
         <div {...swipeHandlers}>
           <CalendarMonthGrid
@@ -2573,6 +2684,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         <CalendarEventApprovalPopup
           event={pendingApprovalState.event}
           mode={pendingApprovalState.mode}
+          isKidsMode={Boolean(
+            pendingApprovalState.event.spaceId?.startsWith('layer:') &&
+              standaloneLayers.some(
+                (l) =>
+                  l.id === pendingApprovalState.event.spaceId?.replace(/^layer:/, '') &&
+                  l.isKidsLayer &&
+                  l.ownerId !== user?.id
+              )
+          )}
           recipientName={user?.realName || user?.nickname || 'חבר'}
           onRespond={(status, note) =>
             handleRespondToEventConfirmation(pendingApprovalState.event, status, note, pendingApprovalState.mode)

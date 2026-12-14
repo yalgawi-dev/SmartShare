@@ -23,12 +23,24 @@ export interface CalendarLayerMember {
   joinedAt: string;
 }
 
+export interface KidsLayerProgress {
+  xp: number;
+  streakDays: number;
+  lastActiveDate: string; // YYYY-MM-DD
+  completedCount: number;
+}
+
 export interface StandaloneCalendarLayer {
   id: string;
   title: string;
   icon: string;
   color: string;
   mode: 'parenting' | 'general';
+  /** Enables Teen/Kids gamification (XP, daily streak, reward progress) ONLY for non-owner kids in this layer */
+  isKidsLayer?: boolean;
+  kidsRewardGoalXp?: number;
+  kidsRewardTitle?: string;
+  kidsProgressByUser?: Record<string, KidsLayerProgress>;
   ownerId: string;
   ownerName: string;
   memberIds: string[];
@@ -215,7 +227,12 @@ export async function removePartnerFromCalendarLayer(
 
 export async function updateStandaloneCalendarLayer(
   layerId: string,
-  patch: Partial<Pick<StandaloneCalendarLayer, 'title' | 'icon' | 'color' | 'mode'>>
+  patch: Partial<
+    Pick<
+      StandaloneCalendarLayer,
+      'title' | 'icon' | 'color' | 'mode' | 'isKidsLayer' | 'kidsRewardGoalXp' | 'kidsRewardTitle'
+    >
+  >
 ): Promise<void> {
   if (!layerId) return;
   await updateDoc(
@@ -225,6 +242,53 @@ export async function updateStandaloneCalendarLayer(
       updatedAt: new Date().toISOString(),
     })
   );
+}
+
+/**
+ * Awards XP & updates Daily Streak for a kid/teen inside a Kids Calendar Layer.
+ * Returns whether the reward goal was just crossed on this action.
+ */
+export async function awardKidsLayerXp(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  deltaXp: number
+): Promise<{ nextXp: number; nextStreak: number; justReachedGoal: boolean }> {
+  if (!layer?.id || !userId || deltaXp <= 0) {
+    return { nextXp: 0, nextStreak: 0, justReachedGoal: false };
+  }
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterdayIso = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+  };
+  const nextXp = (prev.xp || 0) + deltaXp;
+  const nextStreak =
+    prev.lastActiveDate === todayIso
+      ? Math.max(1, prev.streakDays || 1)
+      : prev.lastActiveDate === yesterdayIso
+        ? (prev.streakDays || 0) + 1
+        : 1;
+  const nextProgress: KidsLayerProgress = {
+    xp: nextXp,
+    streakDays: nextStreak,
+    lastActiveDate: todayIso,
+    completedCount: (prev.completedCount || 0) + 1,
+  };
+
+  await updateDoc(doc(db, 'calendar_layers', layer.id), {
+    [`kidsProgressByUser.${userId}`]: nextProgress,
+    updatedAt: new Date().toISOString(),
+  });
+
+  const goal = Number(layer.kidsRewardGoalXp || 200);
+  const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
+  return { nextXp, nextStreak, justReachedGoal };
 }
 
 export async function deleteStandaloneCalendarLayer(layerId: string): Promise<void> {

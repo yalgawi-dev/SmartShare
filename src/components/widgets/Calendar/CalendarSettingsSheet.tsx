@@ -20,7 +20,15 @@ interface CalendarSettingsSheetProps {
   onSelectSettingsLayer: (layerId: string | null) => void;
   onUpdateStandaloneLayer?: (
     standaloneLayerId: string,
-    patch: { title: string; icon: string; color: string; mode: 'parenting' | 'general' }
+    patch: {
+      title?: string;
+      icon?: string;
+      color?: string;
+      mode?: 'parenting' | 'general';
+      isKidsLayer?: boolean;
+      kidsRewardGoalXp?: number;
+      kidsRewardTitle?: string;
+    }
   ) => Promise<void>;
   onOpenFamilySetup: (layerId: string) => void;
   onOpenSwapsDrawer: (layerId: string) => void;
@@ -68,6 +76,9 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [editColor, setEditColor] = useState(targetLayer?.color || '#4f46e5');
   const [savingMeta, setSavingMeta] = useState(false);
   const [togglingMode, setTogglingMode] = useState(false);
+  const [kidsGoalXp, setKidsGoalXp] = useState<number>(targetLayer?.kidsRewardGoalXp || 200);
+  const [kidsRewardText, setKidsRewardText] = useState<string>(targetLayer?.kidsRewardTitle || 'פיצה משפחתית 🍕');
+  const [savingKids, setSavingKids] = useState(false);
   const [approvalPopupEnabled, setApprovalPopupEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     try {
@@ -110,7 +121,9 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
     setEditTitle(targetLayer?.title || '');
     setEditIcon(targetLayer?.icon || '📅');
     setEditColor(targetLayer?.color || '#4f46e5');
-  }, [targetLayer?.id, targetLayer?.title, targetLayer?.icon, targetLayer?.color]);
+    setKidsGoalXp(targetLayer?.kidsRewardGoalXp || 200);
+    setKidsRewardText(targetLayer?.kidsRewardTitle || 'פיצה משפחתית 🍕');
+  }, [targetLayer?.id, targetLayer?.title, targetLayer?.icon, targetLayer?.color, targetLayer?.kidsRewardGoalXp, targetLayer?.kidsRewardTitle]);
 
   if (typeof document === 'undefined') return null;
 
@@ -622,6 +635,191 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                     <span>{item.label}</span>
                   </button>
                 ))}
+              </div>
+            )}
+
+            {/* Teen / Kids Mode Toggle & Reward Goal (ONLY shown to kids in calendar — keeps parent calendar 100% clean!) */}
+            {isStandaloneOwner && onUpdateStandaloneLayer && targetLayer && (
+              <div
+                style={{
+                  padding: '0.85rem 0.9rem',
+                  borderRadius: '16px',
+                  border: `1.5px solid ${targetLayer.isKidsLayer ? '#a78bfa' : '#e2e8f0'}`,
+                  background: targetLayer.isKidsLayer
+                    ? 'linear-gradient(135deg, #f5f3ff 0%, #eff6ff 100%)'
+                    : '#f8fafc',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.65rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.65rem' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 900, fontSize: '0.86rem', color: targetLayer.isKidsLayer ? '#5b21b6' : '#0f172a' }}>
+                      🎮 מצב יומן ילדים / נוער
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: '#64748b', lineHeight: 1.35, marginTop: '2px' }}>
+                      מופעל לילדים בלבד (לא משנה את תצוגת ההורה): רצף יומי 🔥, נקודות על סימון ✓ ואישור פגישות, ופרס בהגעה ליעד 🏆.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(targetLayer.isKidsLayer)}
+                    disabled={savingKids}
+                    onClick={async () => {
+                      if (!targetLayer.standaloneLayerId) return;
+                      setSavingKids(true);
+                      try {
+                        await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
+                          isKidsLayer: !targetLayer.isKidsLayer,
+                          kidsRewardGoalXp: kidsGoalXp,
+                          kidsRewardTitle: kidsRewardText.trim() || 'פיצה משפחתית 🍕',
+                        });
+                      } finally {
+                        setSavingKids(false);
+                      }
+                    }}
+                    style={{
+                      width: '48px',
+                      height: '28px',
+                      borderRadius: '999px',
+                      border: 'none',
+                      padding: '3px',
+                      background: targetLayer.isKidsLayer ? '#7c3aed' : '#cbd5e1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: targetLayer.isKidsLayer ? 'flex-start' : 'flex-end',
+                      cursor: savingKids ? 'wait' : 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '22px',
+                        height: '22px',
+                        borderRadius: '50%',
+                        background: '#ffffff',
+                        boxShadow: '0 2px 5px rgba(15,23,42,0.22)',
+                      }}
+                    />
+                  </button>
+                </div>
+
+                {targetLayer.isKidsLayer && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderTop: '1px solid #ddd6fe', paddingTop: '0.6rem' }}>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#4c1d95' }}>
+                      ⭐ יעד נקודות לפרס (סימון משימה = 10 נק׳ • אישור פגישה = 15 נק׳):
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      {[100, 200, 300, 500].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setKidsGoalXp(val)}
+                          style={{
+                            padding: '0.34rem 0.68rem',
+                            borderRadius: '999px',
+                            border: kidsGoalXp === val ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                            background: kidsGoalXp === val ? '#7c3aed' : '#ffffff',
+                            color: kidsGoalXp === val ? '#ffffff' : '#334155',
+                            fontWeight: 800,
+                            fontSize: '0.74rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {val} נק׳
+                        </button>
+                      ))}
+                    </div>
+
+                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#4c1d95', marginTop: '2px' }}>
+                      🏆 הפרס המוסכם:
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                      {['פיצה משפחתית 🍕', 'סרט 🎬', 'שעה מסך בונוס 🎮', 'גלידה 🍦'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setKidsRewardText(preset)}
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: '999px',
+                            border: '1px solid #c4b5fd',
+                            background: kidsRewardText === preset ? '#ede9fe' : '#ffffff',
+                            color: '#5b21b6',
+                            fontWeight: 700,
+                            fontSize: '0.7rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <input
+                        type="text"
+                        value={kidsRewardText}
+                        onChange={(e) => setKidsRewardText(e.target.value)}
+                        placeholder="כתוב פרס מוסכם..."
+                        style={{
+                          flex: 1,
+                          padding: '0.48rem 0.68rem',
+                          borderRadius: '10px',
+                          border: '1px solid #c4b5fd',
+                          background: '#ffffff',
+                          fontSize: '0.8rem',
+                          color: '#0f172a',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={savingKids}
+                        onClick={async () => {
+                          if (!targetLayer.standaloneLayerId) return;
+                          setSavingKids(true);
+                          try {
+                            await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
+                              isKidsLayer: true,
+                              kidsRewardGoalXp: kidsGoalXp,
+                              kidsRewardTitle: kidsRewardText.trim() || 'פיצה משפחתית 🍕',
+                            });
+                          } finally {
+                            setSavingKids(false);
+                          }
+                        }}
+                        style={{
+                          padding: '0.48rem 0.85rem',
+                          borderRadius: '10px',
+                          border: 'none',
+                          background: '#7c3aed',
+                          color: '#ffffff',
+                          fontWeight: 800,
+                          fontSize: '0.78rem',
+                          cursor: savingKids ? 'wait' : 'pointer',
+                        }}
+                      >
+                        {savingKids ? '...' : 'שמור'}
+                      </button>
+                    </div>
+
+                    {targetLayer.kidsProgressByUser && Object.keys(targetLayer.kidsProgressByUser).length > 0 && (
+                      <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.5rem 0.65rem', border: '1px solid #e9d5ff', fontSize: '0.72rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <div style={{ fontWeight: 900, color: '#5b21b6' }}>📊 התקדמות הילדים בשכבה:</div>
+                        {Object.entries(targetLayer.kidsProgressByUser).map(([kidUid, prog]) => {
+                          const memberName = targetLayer.members?.find((m) => m.id === kidUid)?.name || 'ילד/ה';
+                          return (
+                            <div key={kidUid} style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                              <span>{memberName}</span>
+                              <span>🔥 {prog.streakDays} ימים • ⭐ {prog.xp}/{kidsGoalXp} נק׳</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

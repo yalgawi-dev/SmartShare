@@ -9,6 +9,7 @@ interface CalendarEventApprovalPopupProps {
   event: CalendarEventItem;
   recipientName: string;
   mode?: 'new_event' | 'urgent_update';
+  isKidsMode?: boolean;
   onRespond: (status: 'accepted' | 'declined', note?: string) => Promise<void>;
   onDismissLater: () => void;
 }
@@ -24,6 +25,7 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
   event,
   recipientName,
   mode = 'new_event',
+  isKidsMode = false,
   onRespond,
   onDismissLater,
 }) => {
@@ -294,7 +296,7 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
               boxShadow: '0 6px 16px rgba(16, 185, 129, 0.32)',
             }}
           >
-            {busy ? 'מאשר...' : '✅ מאשר, ראיתי!'}
+            {busy ? 'מאשר...' : isKidsMode ? '🔥 על זה! (+15 נק׳)' : '✅ מאשר, ראיתי!'}
           </button>
           {!showNoteBox && (
             <button
@@ -313,7 +315,7 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
                 cursor: 'pointer',
               }}
             >
-              💬 לא מסתדר
+              {isKidsMode ? '😅 שנדבר?' : '💬 לא מסתדר'}
             </button>
           )}
         </div>
