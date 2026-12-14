@@ -1473,7 +1473,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         Array.from(targetIds),
         `🚨 עדכון דחוף: ${ev.title}`,
         `⚡ ${cleanHighlight} (${myName}) — לחץ לאישור שראית!`,
-        { tag: `cal_urgent_${ev.id}_${alertObj.id}`, icon: '/icons/calendar-192x192.png' }
+        { url: '/calendar', tag: `cal_urgent_${ev.id}_${alertObj.id}`, icon: '/icons/calendar-192x192.png' }
       );
     }
     showToast('🚨 ההתראה הדחופה נשלחה ותקפוץ לשותפים לאישור!');

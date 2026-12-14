@@ -1982,7 +1982,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       </div>
                     ) : <span />}
 
-                    {ev.requireConfirmation && (() => {
+                    {ev.requireConfirmation && !ev.urgentAlert?.highlight && (() => {
                       const list = Array.isArray(ev.confirmations) ? ev.confirmations : [];
                       const accepted = list.filter((c) => c.status === 'accepted');
                       const declined = list.filter((c) => c.status === 'declined');
@@ -2259,13 +2259,14 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     )}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', paddingTop: '0.2rem', borderTop: '1px solid #f1f5f9' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', paddingTop: '0.25rem', borderTop: '1px solid #f1f5f9' }}>
                   <span
                     style={{
                       fontSize: '0.67rem',
                       fontWeight: 800,
                       padding: '2px 8px',
                       borderRadius: '999px',
+                      whiteSpace: 'nowrap',
                       background: layerMeta ? `${layerMeta.color}18` : isPrivate ? '#ede9fe' : '#e0f2fe',
                       color: layerMeta ? layerMeta.color : isPrivate ? '#6d28d9' : '#0369a1',
                       border: layerMeta ? `1px solid ${layerMeta.color}38` : undefined,
@@ -2277,7 +2278,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         ? `${layerMeta.icon} ${layerMeta.title}`
                         : '🌐 משותף'}
                   </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap', minWidth: 0 }}>
                     {!isPrivate && onSendUrgentAlert && (
                       <button
                         type="button"
