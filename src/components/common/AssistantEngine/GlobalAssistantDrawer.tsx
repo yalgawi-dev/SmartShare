@@ -62,6 +62,29 @@ export const GlobalAssistantDrawer: React.FC = () => {
 
   const [inputVal, setInputVal] = useState('');
   const [externalSpeaking, setExternalSpeaking] = useState(false);
+  const [collapsedConfirmToast, setCollapsedConfirmToast] = useState<{ text: string; proofUrl?: string; proofLabel?: string } | null>(null);
+  const lastToastedMsgIdRef = useRef<string | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+
+  // Apple Dynamic Confirmation Toast: when Dana auto-collapses right after executing an action,
+  // briefly float a crisp glass toast at the top with a 1-tap open link so the user has 100% visual peace of mind!
+  useEffect(() => {
+    const justCollapsed = wasOpenRef.current && !isOpen;
+    wasOpenRef.current = isOpen;
+    if (!justCollapsed) return;
+    const latest = [...messages].reverse().find((m) => m.sender === 'assistant' && m.actionStatus === 'executed');
+    if (!latest || latest.id === lastToastedMsgIdRef.current) return;
+    const summaryText = (latest.actionResult?.message || latest.text || '').trim();
+    if (!summaryText) return;
+    lastToastedMsgIdRef.current = latest.id;
+    setCollapsedConfirmToast({
+      text: summaryText.slice(0, 140),
+      proofUrl: latest.actionResult?.proofUrl,
+      proofLabel: latest.actionResult?.proofLabel || 'פתח',
+    });
+    const t = setTimeout(() => setCollapsedConfirmToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [isOpen, messages]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -2665,6 +2688,76 @@ export const GlobalAssistantDrawer: React.FC = () => {
               }}
             />
           )}
+        </div>
+      )}
+
+      {collapsedConfirmToast && !isOpen && (
+        <div
+          dir="rtl"
+          style={{
+            position: 'fixed',
+            top: 'max(12px, env(safe-area-inset-top, 12px))',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 100004,
+            width: 'calc(100% - 24px)',
+            maxWidth: '420px',
+            background: 'rgba(15, 23, 42, 0.94)',
+            backdropFilter: 'blur(12px)',
+            color: '#ffffff',
+            borderRadius: '18px',
+            padding: '0.72rem 0.9rem',
+            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.3)',
+            border: '1px solid rgba(52, 211, 153, 0.4)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.6rem',
+          }}
+        >
+          <span style={{ fontSize: '1.1rem', flexShrink: 0 }}>✅</span>
+          <div style={{ flex: 1, minWidth: 0, fontSize: '0.8rem', fontWeight: 700, lineHeight: 1.35 }}>
+            {collapsedConfirmToast.text}
+          </div>
+          {collapsedConfirmToast.proofUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                const url = collapsedConfirmToast.proofUrl!;
+                setCollapsedConfirmToast(null);
+                router.push(url);
+              }}
+              style={{
+                padding: '0.36rem 0.68rem',
+                borderRadius: '999px',
+                border: 'none',
+                background: '#10b981',
+                color: '#ffffff',
+                fontWeight: 800,
+                fontSize: '0.74rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {collapsedConfirmToast.proofLabel || 'פתח'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCollapsedConfirmToast(null)}
+            aria-label="סגור הודעה"
+            style={{
+              border: 'none',
+              background: 'transparent',
+              color: 'rgba(255,255,255,0.65)',
+              fontWeight: 900,
+              cursor: 'pointer',
+              padding: '2px 4px',
+              flexShrink: 0,
+            }}
+          >
+            ✕
+          </button>
         </div>
       )}
     </>

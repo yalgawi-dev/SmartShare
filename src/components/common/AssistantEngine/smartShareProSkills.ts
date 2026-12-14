@@ -18,7 +18,7 @@ import { createSecurityEnvelope, canCallerAccessSpace } from './assistantFirewal
 import { filterVisibleContractLedgers } from '@/utils/contractPrivacy';
 import { computeLedgerTotals, isLedgerActive } from '@/services/contractLedgerService';
 import type { ContractLedger } from '@/types/contractLedger';
-import { isAppointmentUpcoming, toLocalIsoDate } from '@/utils/bookingSlots';
+import { formatHebrewDate, isAppointmentUpcoming, toLocalIsoDate } from '@/utils/bookingSlots';
 import type { BookingAppointment } from '@/types/booking';
 import {
   createCalendarEvent,
@@ -490,7 +490,7 @@ export function registerSmartShareProSkills(): void {
             });
             return {
               success: true,
-              message: `⚡ [סקיל: calendar_create_event] נשמר ישירות ביומן "${ml.title}" ל-${date}${params.time ? ` בשעה ${params.time}` : ''}: "${title}"${askConfirm ? ' (נשלחה בקשת אישור קבלה ✋)' : ''}.`,
+              message: `נשמר ביומן "${ml.title}" ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}"${askConfirm ? ' (נשלחה בקשת אישור קבלה ✋)' : ''}.`,
               proofUrl: `/calendar`,
               proofLabel: '📅 פתח יומן',
             };
@@ -512,7 +512,7 @@ export function registerSmartShareProSkills(): void {
           });
           return {
             success: true,
-            message: `⚡ [סקיל: calendar_create_event] נשמר ישירות במרחב "${sp.title}" ל-${date}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
+            message: `נשמר ביומן "${sp.title}" ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
             proofUrl: `/space/${sp.id}?tab=smart_calendar`,
             proofLabel: '📅 פתח יומן',
           };
@@ -526,7 +526,7 @@ export function registerSmartShareProSkills(): void {
       });
       return {
         success: true,
-        message: `⚡ [סקיל: calendar_create_event] נשמר ישירות ביומן האישי שלך ל-${date}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
+        message: `נשמר ביומן האישי שלך ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
         proofUrl: `/calendar`,
         proofLabel: '📅 פתח יומן',
       };
