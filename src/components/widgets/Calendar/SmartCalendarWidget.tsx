@@ -1468,15 +1468,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         });
       }
     }
+    let deliveredCount = 0;
     if (targetIds.size > 0) {
-      void triggerPushNotification(
+      const pushRes = await triggerPushNotification(
         Array.from(targetIds),
         `🚨 עדכון דחוף: ${ev.title}`,
         `⚡ ${cleanHighlight} (${myName}) — לחץ לאישור שראית!`,
         { url: '/calendar', tag: `cal_urgent_${ev.id}_${alertObj.id}`, icon: '/icons/calendar-192x192.png' }
       );
+      deliveredCount = pushRes.sent || 0;
     }
-    showToast('🚨 ההתראה הדחופה נשלחה ותקפוץ לשותפים לאישור!');
+    await handleUpdateCalendarEvent(ev, { urgentAlert: { ...alertObj, pushDeliveredCount: deliveredCount } });
+    if (deliveredCount > 0) {
+      showToast(`🚨 ההתראה נמסרה ל-${deliveredCount} מכשיר/ים ותקפוץ לאישור!`);
+    } else if (targetIds.size > 0) {
+      showToast('⚠️ העדכון נשמר ביומן, אך למכשיר השותף אין התראות Push פעילות — שלח לו בוואטסאפ!');
+    } else {
+      showToast('🚨 העדכון נשמר ביומן.');
+    }
   };
 
   const handleRespondToEventConfirmation = async (

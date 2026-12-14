@@ -2009,10 +2009,62 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 
                     {ev.urgentAlert?.highlight && (() => {
                       const acks = Array.isArray(ev.urgentAlert.ackedBy) ? ev.urgentAlert.ackedBy : [];
+                      const delivered = ev.urgentAlert.pushDeliveredCount;
+                      const waText = encodeURIComponent(
+                        `🚨 עדכון חשוב לגבי "${ev.title}": ${ev.urgentAlert.highlight}\nאשמח לאישור שראית 🙏`
+                      );
                       return (
-                        <span style={{ fontSize: '0.67rem', fontWeight: 900, color: acks.length > 0 ? '#047857' : '#b45309', background: acks.length > 0 ? '#ecfdf5' : '#fef3c7', border: `1px solid ${acks.length > 0 ? '#86efac' : '#f59e0b'}`, padding: '2px 8px', borderRadius: '999px' }}>
-                          🚨 {ev.urgentAlert.highlight} • {acks.length > 0 ? `✅ אושר ע״י ${acks.map((a) => a.name.split(' ')[0]).join(', ')}` : '⏳ ממתין לאישור'}
-                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', width: '100%' }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 900, color: acks.length > 0 ? '#047857' : '#b45309', background: acks.length > 0 ? '#ecfdf5' : '#fef3c7', border: `1px solid ${acks.length > 0 ? '#86efac' : '#f59e0b'}`, padding: '3px 9px', borderRadius: '10px', lineHeight: 1.4 }}>
+                            🚨 {ev.urgentAlert.highlight} •{' '}
+                            {acks.length > 0
+                              ? `✅ אושר ע״י ${acks.map((a) => a.name.split(' ')[0]).join(', ')}`
+                              : delivered === 0
+                                ? '⚠️ אין Push פעיל במכשיר • ממתין לאישור'
+                                : delivered && delivered > 0
+                                  ? `📡 נמסר למכשיר (${delivered}) • ⏳ ממתין לאישור`
+                                  : '⏳ ממתין לאישור'}
+                          </span>
+                          {acks.length === 0 && (
+                            <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
+                              {onSendUrgentAlert && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSendUrgentAlert(ev, ev.urgentAlert!.highlight)}
+                                  style={{
+                                    border: '1px solid #fcd34d',
+                                    background: '#ffffff',
+                                    color: '#b45309',
+                                    borderRadius: '8px',
+                                    padding: '2px 8px',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  🔔 שלח שוב
+                                </button>
+                              )}
+                              <a
+                                href={`https://wa.me/?text=${waText}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  border: '1px solid #86efac',
+                                  background: '#f0fdf4',
+                                  color: '#15803d',
+                                  borderRadius: '8px',
+                                  padding: '2px 8px',
+                                  fontSize: '0.68rem',
+                                  fontWeight: 800,
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                💬 שלח בוואטסאפ
+                              </a>
+                            </div>
+                          )}
+                        </div>
                       );
                     })()}
 

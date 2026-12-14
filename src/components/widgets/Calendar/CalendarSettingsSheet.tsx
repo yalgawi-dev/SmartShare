@@ -77,11 +77,30 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
     }
   });
 
+  const [approvalTtsEnabled, setApprovalTtsEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return localStorage.getItem('smartshare_cal_approval_tts') !== '0';
+    } catch {
+      return true;
+    }
+  });
+
   const handleToggleApprovalPopup = () => {
     setApprovalPopupEnabled((prev) => {
       const next = !prev;
       try {
         localStorage.setItem('smartshare_cal_approval_popup', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleToggleApprovalTts = () => {
+    setApprovalTtsEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('smartshare_cal_approval_tts', next ? '1' : '0');
       } catch {}
       return next;
     });
@@ -324,6 +343,60 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                 position: 'absolute',
                 top: '3px',
                 right: approvalPopupEnabled ? '3px' : '21px',
+                width: '20px',
+                height: '20px',
+                borderRadius: '50%',
+                background: '#ffffff',
+                boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
+                transition: 'right 0.2s ease',
+              }}
+            />
+          </button>
+        </div>
+
+        {/* Separate Toggle: Enable/Mute Dana Voice Readout inside Calendar Popups */}
+        <div
+          style={{
+            padding: '0.68rem 0.8rem',
+            borderRadius: '14px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
+              🔊 הקראה קולית של דנה בהתראות קופצות
+            </div>
+            <div style={{ fontSize: '0.68rem', color: '#64748b', lineHeight: 1.35, marginTop: '2px' }}>
+              כיבוי מציג את חלונות האישור והעדכונים הדחופים בשקט, ללא הקראה קולית של דנה.
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={approvalTtsEnabled}
+            onClick={handleToggleApprovalTts}
+            style={{
+              width: '44px',
+              height: '26px',
+              borderRadius: '999px',
+              border: 'none',
+              background: approvalTtsEnabled ? '#10b981' : '#cbd5e1',
+              position: 'relative',
+              cursor: 'pointer',
+              flexShrink: 0,
+              transition: 'background 0.2s ease',
+            }}
+          >
+            <span
+              style={{
+                position: 'absolute',
+                top: '3px',
+                right: approvalTtsEnabled ? '3px' : '21px',
                 width: '20px',
                 height: '20px',
                 borderRadius: '50%',

@@ -145,6 +145,7 @@ export interface SpecialPeriodItem {
     sentBy: string;
     sentByName: string;
     sentAt: string;
+    pushDeliveredCount?: number;
     ackedBy?: Array<{ userId: string; name: string; ackedAt: string }>;
   };
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */
@@ -303,6 +304,7 @@ export interface CalendarEventItem {
     sentBy: string;
     sentByName: string;
     sentAt: string;
+    pushDeliveredCount?: number;
     ackedBy?: Array<{ userId: string; name: string; ackedAt: string }>;
   };
   /** Soft-delete audit trail for shared calendars (so partners always know who deleted what & when) */

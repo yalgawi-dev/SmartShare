@@ -85,8 +85,19 @@ export const requestNotificationPermission = async (userId?: string): Promise<bo
 };
 
 
-export const triggerPushNotification = async (userIds: string[], title: string, body: string, data?: any) => {
-  if (!userIds || userIds.length === 0) return;
+export interface PushDeliveryResult {
+  sent: number;
+  failed?: number;
+  message?: string;
+}
+
+export const triggerPushNotification = async (
+  userIds: string[],
+  title: string,
+  body: string,
+  data?: any
+): Promise<PushDeliveryResult> => {
+  if (!userIds || userIds.length === 0) return { sent: 0, message: 'no_targets' };
   try {
     const res = await fetch('/api/send-notification', {
       method: 'POST',
@@ -95,8 +106,14 @@ export const triggerPushNotification = async (userIds: string[], title: string, 
     });
     const result = await res.json().catch(() => null);
     console.log('[FCM] push result', res.status, result, 'targets:', userIds);
+    return {
+      sent: Number(result?.sent ?? result?.successCount ?? 0),
+      failed: Number(result?.failed ?? result?.failureCount ?? 0),
+      message: result?.message,
+    };
   } catch (err) {
     console.error('Error triggering push notification', err);
+    return { sent: 0, message: 'network_error' };
   }
 };
 

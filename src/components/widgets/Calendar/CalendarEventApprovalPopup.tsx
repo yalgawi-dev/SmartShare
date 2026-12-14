@@ -30,12 +30,22 @@ export const CalendarEventApprovalPopup: React.FC<CalendarEventApprovalPopupProp
   const [busy, setBusy] = useState(false);
   const [showNoteBox, setShowNoteBox] = useState(false);
   const [note, setNote] = useState('');
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('smartshare_cal_approval_tts') === '0';
+    } catch {
+      return false;
+    }
+  });
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const isUrgent = mode === 'urgent_update' && Boolean(event.urgentAlert?.highlight);
 
   useEffect(() => {
+    try {
+      if (localStorage.getItem('smartshare_cal_approval_tts') === '0') return;
+    } catch {}
     let cancelled = false;
     const creator = isUrgent ? (event.urgentAlert?.sentByName || 'שותף') : (event.createdByName || 'שותף');
     const dayLabel = formatHebrewDate(event.date);
