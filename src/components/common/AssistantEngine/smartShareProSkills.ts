@@ -463,24 +463,24 @@ export function registerSmartShareProSkills(): void {
         createdByName: authorName,
       };
 
-      // Try matching ONLY THIS USER's standalone shared calendar layers (Zero-Trust server-filtered queries, max 30 each!)
-      if (layerNeedle && layerNeedle !== 'אישי' && layerNeedle !== 'personal') {
+      // Try matching ONLY THIS USER's standalone shared calendar layers (official indexed `memberIds` query + 4s timeout guard!)
+      if (layerNeedle && layerNeedle !== 'אישי' && layerNeedle !== 'personal' && layerNeedle !== 'יומן אישי') {
         try {
-          const [ownedSnap, memberSnap] = await Promise.all([
-            getDocs(query(collection(db, 'calendar_layers'), where('ownerId', '==', uid), limit(30))),
+          const layersSnap = await Promise.race([
             getDocs(query(collection(db, 'calendar_layers'), where('memberIds', 'array-contains', uid), limit(30))),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
           ]);
           let matchedLayer: { id: string; title: string } | null = null;
-          const inspectDoc = (d: any) => {
-            if (matchedLayer) return;
-            const data: any = d.data();
-            const t = String(data?.title || '').trim().toLowerCase();
-            if (t && (t === layerNeedle || t.includes(layerNeedle) || layerNeedle.includes(t))) {
-              matchedLayer = { id: d.id, title: data.title };
-            }
-          };
-          ownedSnap.forEach(inspectDoc);
-          memberSnap.forEach(inspectDoc);
+          if (layersSnap) {
+            layersSnap.forEach((d) => {
+              if (matchedLayer) return;
+              const data: any = d.data();
+              const t = String(data?.title || '').trim().toLowerCase();
+              if (t && (t === layerNeedle || t.includes(layerNeedle) || layerNeedle.includes(t))) {
+                matchedLayer = { id: d.id, title: data.title };
+              }
+            });
+          }
 
           if (matchedLayer) {
             const ml = matchedLayer as { id: string; title: string };

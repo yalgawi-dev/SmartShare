@@ -462,7 +462,18 @@ export async function executeApprovedAgentAction(
     return { success: false, message: `הפעולה "${proposal.tool}" אינה נתמכת כרגע במערכת.` };
   }
   try {
-    return await tool.execute(proposal.params || {}, runtimeContext);
+    const EXECUTION_TIMEOUT_MS = 14_000;
+    const timeoutPromise = new Promise<AgentActionExecutionResult>((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            success: false,
+            message: 'הפעולה התעכבה מעבר לזמן המותר (עומס או ניתוק רשת רגעי). נסה שוב בעוד רגע.',
+          }),
+        EXECUTION_TIMEOUT_MS
+      )
+    );
+    return await Promise.race([tool.execute(proposal.params || {}, runtimeContext), timeoutPromise]);
   } catch (err: any) {
     console.error('Agent action execution error:', err);
     return { success: false, message: 'אירעה שגיאה טכנית בביצוע הפעולה. נסה שוב.' };
