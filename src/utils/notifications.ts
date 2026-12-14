@@ -60,15 +60,15 @@ export const requestNotificationPermission = async (userId?: string): Promise<bo
 
       const currentToken = await withTimeout<string | null>(
         getToken(msg, swReg ? { vapidKey, serviceWorkerRegistration: swReg } : { vapidKey }),
-        7000,
+        12000,
         null
       );
 
       if (currentToken && userId) {
         const userRef = doc(db, 'users', userId);
         await withTimeout(
-          setDoc(userRef, { fcmTokens: arrayUnion(currentToken) }, { merge: true }),
-          5000,
+          setDoc(userRef, { fcmTokens: arrayUnion(currentToken), lastPushTokenAt: new Date().toISOString() }, { merge: true }),
+          6000,
           undefined
         );
         console.log('[FCM] Token saved to Firestore for userId:', userId);

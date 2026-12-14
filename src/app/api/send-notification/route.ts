@@ -59,13 +59,12 @@ export async function POST(request: Request) {
               notification: {
                 title: String(title),
                 body: String(body),
-                // FCM v1 REQUIRES absolute https:// URL (relative '/myspace_logo.png' causes invalid-argument!)
-                imageUrl: iconUrl,
               },
               data: stringData,
               webpush: {
                 headers: {
                   Urgency: 'high',
+                  TTL: '86400',
                 },
                 fcmOptions: {
                   link: targetLink,
@@ -75,6 +74,8 @@ export async function POST(request: Request) {
                   body: String(body),
                   icon: iconUrl,
                   badge: iconUrl,
+                  dir: 'rtl',
+                  lang: 'he',
                   ...(stringData.tag ? { tag: stringData.tag, renotify: true } : {}),
                 },
               },
