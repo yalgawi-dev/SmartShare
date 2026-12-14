@@ -7,7 +7,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { SmartCalendarWidget } from '@/components/widgets/Calendar/SmartCalendarWidget';
-import { APP_VERSION } from '@/constants/version';
+import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
 import { openCalendarAppWithSso } from '@/services/calendarSsoHandoff';
 
 /**
@@ -435,30 +435,47 @@ export default function StandaloneCalendarPage() {
         }}
       >
         <div style={{ display: 'flex', flex: 1, justifyContent: 'space-evenly', alignItems: 'center' }}>
-          <Link
-            href={isCalendarOrigin ? '/home' : '/'}
-            prefetch={true}
-            onClick={() => {
-              try {
-                sessionStorage.setItem('smartshare_bypass_calendar_home', '1');
-              } catch {}
-            }}
-            style={{
-              textDecoration: 'none',
-              padding: '0.4rem 0.25rem',
-              borderRadius: '14px',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '0.15rem',
-              color: '#475569',
-            }}
-          >
-            <span style={{ fontSize: '1.2rem' }}>🏠</span>
-            <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>
-              {isCalendarOrigin ? 'MySpace' : 'ראשי'}
-            </span>
-          </Link>
+          {isCalendarOrigin ? (
+            <a
+              href={`${MAIN_APP_ORIGIN}/home`}
+              style={{
+                textDecoration: 'none',
+                padding: '0.4rem 0.25rem',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.15rem',
+                color: '#475569',
+              }}
+            >
+              <span style={{ fontSize: '1.2rem' }}>🏠</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>MySpace</span>
+            </a>
+          ) : (
+            <Link
+              href="/"
+              prefetch={true}
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('smartshare_bypass_calendar_home', '1');
+                } catch {}
+              }}
+              style={{
+                textDecoration: 'none',
+                padding: '0.4rem 0.25rem',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.15rem',
+                color: '#475569',
+              }}
+            >
+              <span style={{ fontSize: '1.2rem' }}>🏠</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>ראשי</span>
+            </Link>
+          )}
 
           <button
             type="button"
