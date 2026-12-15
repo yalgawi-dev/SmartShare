@@ -18,7 +18,7 @@ import { createSecurityEnvelope, canCallerAccessSpace } from './assistantFirewal
 import { filterVisibleContractLedgers } from '@/utils/contractPrivacy';
 import { computeLedgerTotals, isLedgerActive } from '@/services/contractLedgerService';
 import type { ContractLedger } from '@/types/contractLedger';
-import { formatHebrewDate, isAppointmentUpcoming, toLocalIsoDate } from '@/utils/bookingSlots';
+import { formatHebrewDate, isAppointmentUpcoming, timeToMinutes, toLocalIsoDate } from '@/utils/bookingSlots';
 import type { BookingAppointment } from '@/types/booking';
 import {
   createCalendarEvent,
@@ -463,6 +463,36 @@ export function registerSmartShareProSkills(): void {
         createdByName: authorName,
       };
 
+      // 0-Token Live Conflict Check on the same date (±45 min window, 2.5s timeout guard!)
+      const checkConflictNotice = async (extraColSegments?: string[]): Promise<string> => {
+        if (!baseEvent.time) return '';
+        const newMin = timeToMinutes(baseEvent.time);
+        const queriesToRun = [
+          getDocs(query(collection(db, 'users', uid, 'personalCalendarEvents'), where('date', '==', date), limit(25))),
+          ...(extraColSegments
+            ? [getDocs(query(collection(db, extraColSegments[0], ...extraColSegments.slice(1)), where('date', '==', date), limit(25)))]
+            : []),
+        ];
+        try {
+          const snaps = await Promise.race([
+            Promise.all(queriesToRun),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+          ]);
+          if (!snaps) return '';
+          for (const snap of snaps) {
+            for (const d of snap.docs) {
+              const ev: any = d.data();
+              if (!ev || ev.deletedAt || !ev.time) continue;
+              const diff = Math.abs(timeToMinutes(String(ev.time).slice(0, 5)) - newMin);
+              if (diff <= 45) {
+                return ` ⚠️ שים לב! יש התנגשות שעות עם "${ev.title}" בשעה ${String(ev.time).slice(0, 5)}.`;
+              }
+            }
+          }
+        } catch {}
+        return '';
+      };
+
       // Try matching ONLY THIS USER's standalone shared calendar layers (official indexed `memberIds` query + 4s timeout guard!)
       if (layerNeedle && layerNeedle !== 'אישי' && layerNeedle !== 'personal' && layerNeedle !== 'יומן אישי') {
         try {
@@ -484,6 +514,7 @@ export function registerSmartShareProSkills(): void {
 
           if (matchedLayer) {
             const ml = matchedLayer as { id: string; title: string };
+            const conflictWarn = await checkConflictNotice(['calendar_layers', ml.id, 'events']);
             const askConfirm = params.requireConfirmation !== false;
             await createLayerCalendarEvent(ml.id, {
               ...baseEvent,
@@ -492,7 +523,7 @@ export function registerSmartShareProSkills(): void {
             });
             return {
               success: true,
-              message: `נשמר ביומן "${ml.title}" ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}"${askConfirm ? ' (נשלחה בקשת אישור קבלה ✋)' : ''}.`,
+              message: `נשמר ביומן "${ml.title}" ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}"${askConfirm ? ' (נשלחה בקשת אישור קבלה ✋)' : ''}.${conflictWarn}`,
               proofUrl: `/calendar`,
               proofLabel: '📅 פתח יומן',
             };
@@ -506,6 +537,7 @@ export function registerSmartShareProSkills(): void {
         );
         if (calSpaces.length > 0) {
           const sp = calSpaces[0];
+          const conflictWarn = await checkConflictNotice(['spaces', sp.id, 'calendarEvents']);
           const askConfirm = params.requireConfirmation !== false;
           await createCalendarEvent(sp.id, {
             ...baseEvent,
@@ -514,7 +546,7 @@ export function registerSmartShareProSkills(): void {
           });
           return {
             success: true,
-            message: `נשמר ביומן "${sp.title}" ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
+            message: `נשמר ביומן "${sp.title}" ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".${conflictWarn}`,
             proofUrl: `/space/${sp.id}?tab=smart_calendar`,
             proofLabel: '📅 פתח יומן',
           };
@@ -522,13 +554,14 @@ export function registerSmartShareProSkills(): void {
       }
 
       // Default: Personal Calendar
+      const conflictWarn = await checkConflictNotice();
       await createPersonalCalendarEvent(uid, {
         ...baseEvent,
         visibility: 'private',
       });
       return {
         success: true,
-        message: `נשמר ביומן האישי שלך ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".`,
+        message: `נשמר ביומן האישי שלך ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".${conflictWarn}`,
         proofUrl: `/calendar`,
         proofLabel: '📅 פתח יומן',
       };
