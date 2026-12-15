@@ -18,8 +18,9 @@ export interface LearnedUiMacro {
   lastUsedAt: number;
 }
 
-const STORAGE_KEY = 'agent_learned_ui_macros_v2';
-const CLOUD_MACROS_DOC_ID = 'global_macros_v2';
+const STORAGE_KEY = 'agent_learned_ui_macros_v3';
+const LEGACY_STORAGE_KEY = 'agent_learned_ui_macros_v2';
+const CLOUD_MACROS_DOC_ID = 'global_macros_v3';
 const CROWD_CONSENSUS_MIN_COUNT = 2;
 const MAX_MACROS = 60;
 const PASSIVE_CHAIN_WINDOW_MS = 14_000;
@@ -66,10 +67,17 @@ export function isSafeMacroLabel(label: string): boolean {
 export function loadLearnedUiMacros(): LearnedUiMacro[] {
   if (typeof window === 'undefined') return [];
   try {
+    // Purge legacy v2 macro cache once so stale day-number macros like "30" never linger
+    if (localStorage.getItem(LEGACY_STORAGE_KEY)) {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (m) => m && Array.isArray(m.steps) && m.steps.length >= 2 && m.steps.every(isSafeMacroLabel)
+    );
   } catch {
     return [];
   }
@@ -131,6 +139,7 @@ export function hydrateCloudUiMacros(): void {
 
       for (const item of [...remote, ...local]) {
         if (!item?.id || !Array.isArray(item.steps) || item.steps.length < 2) continue;
+        if (!item.steps.every(isSafeMacroLabel)) continue;
         // Skip remote items that haven't reached crowd consensus
         const isRemoteOnly = !local.some((l) => l.id === item.id);
         if (isRemoteOnly && (item.successCount || 0) < CROWD_CONSENSUS_MIN_COUNT) continue;
