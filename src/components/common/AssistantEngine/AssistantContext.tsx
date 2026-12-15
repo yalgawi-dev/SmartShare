@@ -842,8 +842,12 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const timelineSteps: AgentExecutionStep[] = [];
     let reusedMsgId: string | null = null;
 
-    // 0-TOKEN UNIVERSAL MULTI-STEP UI MACRO FAST-FORWARD (Learned from passive daily clicks OR prior AI runs!)
-    const matchedMacro = findMatchingUiMacro(sanitizedText, loopStartRoute, currentDom);
+    // 0-TOKEN UNIVERSAL MULTI-STEP UI MACRO FAST-FORWARD (Navigation ONLY — NEVER hijack data-entry / calendar creation!)
+    const isDataEntryOrCalendarIntent =
+      /תכניס|תקבע|תוסיפ|תרשמ|תעדכנ|פגישה|שיעור|תור\s|רופא|בשעה|ביום\s|בתאריך|\d{1,2}:\d{2}/i.test(sanitizedText);
+    const matchedMacro = isDataEntryOrCalendarIntent
+      ? null
+      : findMatchingUiMacro(sanitizedText, loopStartRoute, currentDom);
     if (matchedMacro) {
       const macroMsgId = `ast_macro_${Date.now()}`;
       const macroTimeline: AgentExecutionStep[] = [];

@@ -1866,7 +1866,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return `${d.getDate()}.${d.getMonth() + 1}`;
   };
 
-  const onlyPersonalSelected = selectedLayerIds.length === 1 && selectedLayerIds[0] === 'personal';
+  const onlyPersonalSelected =
+    !space?.id &&
+    (selectedLayerIds.length !== 1 ||
+      selectedLayerIds[0] === 'personal' ||
+      selectedLayerIds[0] === 'synced_bookings');
 
   return (
     <div

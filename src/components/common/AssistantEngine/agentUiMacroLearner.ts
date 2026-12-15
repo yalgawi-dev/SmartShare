@@ -57,6 +57,8 @@ function extractTokens(text: string): string[] {
 export function isSafeMacroLabel(label: string): boolean {
   const clean = normalizeLabel(label);
   if (clean.length < 2 || clean.length > 42) return false;
+  // Never learn pure calendar day numbers ("30", "17") as fixed navigation macros!
+  if (/^\d+$/.test(clean)) return false;
   if (DESTRUCTIVE_RE.test(clean)) return false;
   return true;
 }
