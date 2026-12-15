@@ -157,6 +157,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [urgentAlertEventId, setUrgentAlertEventId] = useState<string | null>(null);
   const [urgentAlertText, setUrgentAlertText] = useState('');
   const [sendingUrgentAlert, setSendingUrgentAlert] = useState(false);
+  const [attachingEventId, setAttachingEventId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm && !readOnlyLayerNotice);
 
   React.useEffect(() => {
@@ -2223,17 +2224,29 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       </div>
                     )}
                     {(ev.location || ev.driverParent) && (
-                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                         {ev.location && (
                           <a
                             href={`https://waze.com/ul?q=${encodeURIComponent(ev.location)}&navigate=yes`}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            style={{ color: '#0369a1', fontWeight: 700, textDecoration: 'none' }}
-                            title="פתח ניווט ב-Waze"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              padding: '3px 9px',
+                              borderRadius: '999px',
+                              background: '#e0f2fe',
+                              border: '1px solid #7dd3fc',
+                              color: '#0369a1',
+                              fontWeight: 800,
+                              fontSize: '0.73rem',
+                              textDecoration: 'none',
+                            }}
+                            title="פתח ניווט ישיר ב-Waze"
                           >
-                            📍 {ev.location} 🧭
+                            🚗 נווט ב-Waze • {ev.location}
                           </a>
                         )}
                         {ev.driverParent && (
@@ -2360,6 +2373,25 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     {onUpdateEvent && (
                       <button
                         type="button"
+                        onClick={() => setAttachingEventId((prev) => (prev === ev.id ? null : ev.id))}
+                        title="צרף קובץ, תמונה, PDF או הקלטה קולית"
+                        style={{
+                          border: '1px solid #cbd5e1',
+                          background: attachingEventId === ev.id ? '#0f172a' : '#f8fafc',
+                          color: attachingEventId === ev.id ? '#ffffff' : '#334155',
+                          borderRadius: '8px',
+                          padding: '0.22rem 0.5rem',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        📎 צרף
+                      </button>
+                    )}
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
                         onClick={() => handleCyclePriority(ev)}
                         title="שנה סדר עדיפות בקליק (רגיל → חשוב → דחוף)"
                         aria-label="שנה עדיפות"
@@ -2415,6 +2447,42 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Inline 1-Tap Rich Attachments Composer (reuses CalendarEventAttachmentsComposer — DRY, Zero Base64!) */}
+                {attachingEventId === ev.id && onUpdateEvent && (
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1.5px solid #cbd5e1',
+                      borderRadius: '14px',
+                      padding: '0.65rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
+                        📎 צרף מסמכים, תמונות או הקלטה לאירוע
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAttachingEventId(null)}
+                        style={{ border: 'none', background: '#e2e8f0', color: '#334155', borderRadius: '8px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        סיום
+                      </button>
+                    </div>
+                    <CalendarEventAttachmentsComposer
+                      spaceId={ev.spaceId || defaultTargetSpaceId || 'calendar'}
+                      attachments={ev.attachments || []}
+                      onChange={(nextAttachments) => {
+                        void onUpdateEvent(ev, { attachments: nextAttachments });
+                      }}
+                      vaultDocuments={vaultDocuments}
+                    />
+                  </div>
+                )}
 
                 {/* Apple-Style Inline Urgent Highlighted Alert Composer */}
                 {urgentAlertEventId === ev.id && onSendUrgentAlert && (
