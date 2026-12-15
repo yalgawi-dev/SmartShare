@@ -194,16 +194,15 @@ export default function ClientCrmEngine({
 
   return (
     <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-      {/* Apple 1-Tap Quick Actions Bar */}
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      {/* Apple 1-Tap Quick Actions Bar (Symmetric 2-Row Mobile Grid) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
         {supportsContactsPicker && (
           <button
             type="button"
             disabled={importingContacts}
             onClick={handleImportFromPhoneContacts}
             style={{
-              flex: 1,
-              minWidth: '175px',
+              width: '100%',
               padding: '0.78rem 0.9rem',
               borderRadius: '14px',
               border: 'none',
@@ -212,52 +211,53 @@ export default function ClientCrmEngine({
               fontWeight: 800,
               fontSize: '0.86rem',
               cursor: importingContacts ? 'wait' : 'pointer',
-              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.24)',
+              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.22)',
             }}
           >
             {importingContacts ? 'מייבא אנשי קשר...' : '📱 ייבוא מאנשי הקשר בטלפון'}
           </button>
         )}
 
-        {waInviteUrl && (
-          <a
-            href={waInviteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+        <div style={{ display: 'grid', gridTemplateColumns: waInviteUrl ? '1.35fr 1fr' : '1fr', gap: '0.45rem' }}>
+          {waInviteUrl && (
+            <a
+              href={waInviteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                padding: '0.72rem 0.75rem',
+                borderRadius: '13px',
+                background: '#dcfce7',
+                color: '#15803d',
+                fontWeight: 800,
+                fontSize: '0.82rem',
+                textDecoration: 'none',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              💬 הזמן בוואטסאפ
+            </a>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowManualForm((v) => !v)}
             style={{
-              flex: supportsContactsPicker ? undefined : 1,
-              padding: '0.78rem 0.9rem',
-              borderRadius: '14px',
-              background: '#dcfce7',
-              color: '#15803d',
+              padding: '0.72rem 0.75rem',
+              borderRadius: '13px',
+              border: '1px solid #cbd5e1',
+              background: showManualForm ? '#0f172a' : '#ffffff',
+              color: showManualForm ? '#ffffff' : '#0f172a',
               fontWeight: 800,
-              fontSize: '0.84rem',
-              textDecoration: 'none',
-              textAlign: 'center',
+              fontSize: '0.82rem',
+              cursor: 'pointer',
               whiteSpace: 'nowrap',
             }}
           >
-            💬 הזמן לקוח בוואטסאפ
-          </a>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setShowManualForm((v) => !v)}
-          style={{
-            padding: '0.78rem 0.9rem',
-            borderRadius: '14px',
-            border: '1px solid #cbd5e1',
-            background: showManualForm ? '#0f172a' : '#ffffff',
-            color: showManualForm ? '#ffffff' : '#0f172a',
-            fontWeight: 700,
-            fontSize: '0.84rem',
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {showManualForm ? 'סגור' : '+ ידני'}
-        </button>
+            {showManualForm ? '✕ סגור' : '+ לקוח חדש'}
+          </button>
+        </div>
       </div>
 
       {statusMessage && (
@@ -419,118 +419,157 @@ export default function ClientCrmEngine({
                   gap: '0.5rem',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                {/* Row 1: Full-Width Client Identity (never crushed by buttons!) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '13px',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontWeight: 900,
+                      fontSize: '1rem',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {(client.name || '?').slice(0, 1)}
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          fontWeight: 800,
+                          fontSize: '0.96rem',
+                          color: '#0f172a',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {client.name}
+                      </span>
+                      {client.customPrices && Object.keys(client.customPrices).length > 0 && (
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            background: '#faf5ff',
+                            color: '#7e22ce',
+                            border: '1px solid #e9d5ff',
+                            padding: '1px 6px',
+                            borderRadius: '999px',
+                          }}
+                        >
+                          💎 מחיר אישי
+                        </span>
+                      )}
+                    </div>
                     <div
                       style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '12px',
-                        background: '#eff6ff',
-                        color: '#1d4ed8',
+                        fontSize: '0.78rem',
+                        color: '#64748b',
+                        marginTop: '2px',
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 800,
-                        fontSize: '0.95rem',
-                        flexShrink: 0,
+                        gap: '0.35rem',
+                        flexWrap: 'wrap',
                       }}
                     >
-                      {(client.name || '?').slice(0, 1)}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 800, fontSize: '0.93rem', color: '#0f172a' }}>{client.name}</span>
-                        {client.customPrices && Object.keys(client.customPrices).length > 0 && (
-                          <span
-                            style={{
-                              fontSize: '0.68rem',
-                              fontWeight: 800,
-                              background: '#faf5ff',
-                              color: '#7e22ce',
-                              border: '1px solid #e9d5ff',
-                              padding: '1px 6px',
-                              borderRadius: '999px',
-                            }}
-                          >
-                            💎 מחיר אישי
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                        {client.phone} • {client.totalVisits || 0} ביקורים
-                        {client.lastVisitDate ? ` • ${formatHebrewDate(client.lastVisitDate)}` : ''}
-                      </div>
+                      <span dir="ltr" style={{ fontWeight: 700, color: '#475569' }}>{client.phone}</span>
+                      <span>•</span>
+                      <span>{client.totalVisits || 0} ביקורים</span>
+                      {client.lastVisitDate && (
+                        <>
+                          <span>•</span>
+                          <span>{formatHebrewDate(client.lastVisitDate)}</span>
+                        </>
+                      )}
                     </div>
                   </div>
+                </div>
 
-                  <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      onClick={() => setActiveRoomClient(client)}
+                {/* Row 2: Clean Symmetric Apple Action Bar */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: waUrl ? '1.15fr 1fr 1fr' : '1fr 1fr',
+                    gap: '0.4rem',
+                    paddingTop: '0.45rem',
+                    borderTop: '1px solid #f1f5f9',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveRoomClient(client)}
+                    style={{
+                      padding: '0.5rem 0.55rem',
+                      borderRadius: '11px',
+                      border: 'none',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontWeight: 800,
+                      fontSize: '0.78rem',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    🤝 חדר אישי
+                  </button>
+                  {waUrl && (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       style={{
-                        padding: '0.4rem 0.65rem',
-                        borderRadius: '10px',
-                        border: 'none',
-                        background: '#eff6ff',
-                        color: '#1d4ed8',
+                        padding: '0.5rem 0.55rem',
+                        borderRadius: '11px',
+                        background: '#dcfce7',
+                        color: '#15803d',
                         fontWeight: 800,
                         fontSize: '0.78rem',
-                        cursor: 'pointer',
+                        textDecoration: 'none',
+                        textAlign: 'center',
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      🤝 חדר אישי
-                    </button>
-                    {waUrl && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          padding: '0.4rem 0.65rem',
-                          borderRadius: '10px',
-                          background: '#dcfce7',
-                          color: '#15803d',
-                          fontWeight: 700,
-                          fontSize: '0.78rem',
-                          textDecoration: 'none',
-                        }}
-                      >
-                        וואטסאפ
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isEditing) {
-                          setEditingClientId(null);
-                        } else {
-                          setEditingClientId(client.id);
-                          setEditNotesValue(client.notes || '');
-                          const cpMap: Record<string, string> = {};
-                          if (client.customPrices) {
-                            for (const [k, v] of Object.entries(client.customPrices)) {
-                              cpMap[k] = String(v);
-                            }
+                      💬 וואטסאפ
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isEditing) {
+                        setEditingClientId(null);
+                      } else {
+                        setEditingClientId(client.id);
+                        setEditNotesValue(client.notes || '');
+                        const cpMap: Record<string, string> = {};
+                        if (client.customPrices) {
+                          for (const [k, v] of Object.entries(client.customPrices)) {
+                            cpMap[k] = String(v);
                           }
-                          setEditCustomPrices(cpMap);
                         }
-                      }}
-                      style={{
-                        padding: '0.4rem 0.6rem',
-                        borderRadius: '10px',
-                        border: '1px solid #e2e8f0',
-                        background: '#f8fafc',
-                        color: '#334155',
-                        fontWeight: 600,
-                        fontSize: '0.76rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {isEditing ? 'סגור' : services.length > 0 ? 'עריכה ומחיר' : 'הערות'}
-                    </button>
-                  </div>
+                        setEditCustomPrices(cpMap);
+                      }
+                    }}
+                    style={{
+                      padding: '0.5rem 0.55rem',
+                      borderRadius: '11px',
+                      border: '1px solid #e2e8f0',
+                      background: isEditing ? '#0f172a' : '#f8fafc',
+                      color: isEditing ? '#ffffff' : '#334155',
+                      fontWeight: 700,
+                      fontSize: '0.76rem',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {isEditing ? 'סגור' : services.length > 0 ? 'עריכה ומחיר' : 'הערות'}
+                  </button>
                 </div>
 
                 {!isEditing && client.notes && (

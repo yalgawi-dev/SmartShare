@@ -313,7 +313,7 @@ export default function ClientPrivateRoomModal({
         style={{
           width: '100%',
           maxWidth: '580px',
-          maxHeight: '92dvh',
+          maxHeight: '85dvh',
           background: '#f8fafc',
           borderRadius: '24px',
           overflow: 'hidden',
@@ -369,8 +369,8 @@ export default function ClientPrivateRoomModal({
                 >
                   {viewerRole === 'owner' ? `חדר אישי • ${clientName}` : `החדר האישי שלי • ${businessName}`}
                 </div>
-                <div style={{ fontSize: '0.73rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <span>🔒 פרטי 1-על-1 • גלוי רק לשניכם</span>
+                <div style={{ fontSize: '0.73rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                  🔒 פרטי 1-על-1 • לשניכם בלבד
                 </div>
               </div>
             </div>
@@ -450,8 +450,8 @@ export default function ClientPrivateRoomModal({
 
         {/* Scrollable Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {/* Quick Action Row */}
-          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+          {/* Quick Action Row — Symmetric Single-Line Apple CTA Bar */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '0.45rem' }}>
             <button
               type="button"
               onClick={() => {
@@ -459,31 +459,30 @@ export default function ClientPrivateRoomModal({
                 setComposerOpen((v) => !v);
               }}
               style={{
-                flex: 1,
-                minWidth: '150px',
-                padding: '0.68rem 0.9rem',
+                padding: '0.72rem 0.7rem',
                 borderRadius: '13px',
                 border: 'none',
                 background: composerOpen ? '#0f172a' : '#2563eb',
                 color: '#ffffff',
                 fontWeight: 800,
-                fontSize: '0.84rem',
+                fontSize: '0.82rem',
                 cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.22)',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.2)',
               }}
             >
               {composerOpen
-                ? 'סגור טופס'
+                ? '✕ סגור טופס'
                 : viewerRole === 'owner'
-                ? '+ הוסף תוכנית / משימה / הנחיה'
-                : '+ הוסף עדכון / שאלה'}
+                ? '+ משימה / הנחיה'
+                : '+ עדכון / שאלה'}
             </button>
             <button
               type="button"
               disabled={uploadPercent !== null}
               onClick={() => fileInputRef.current?.click()}
               style={{
-                padding: '0.68rem 0.9rem',
+                padding: '0.72rem 0.7rem',
                 borderRadius: '13px',
                 border: '1px solid #cbd5e1',
                 background: '#ffffff',
@@ -494,7 +493,7 @@ export default function ClientPrivateRoomModal({
                 whiteSpace: 'nowrap',
               }}
             >
-              📎 צרף קובץ / PDF
+              📎 צרף קובץ
             </button>
             <input
               ref={fileInputRef}
@@ -616,7 +615,7 @@ export default function ClientPrivateRoomModal({
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={
                   composerType === 'task'
-                    ? 'כותרת המשימה / התוכנית (למשל: אימון רגליים 3×12 / תרגילים עמ׳ 42)...'
+                    ? 'כותרת (למשל: אימון רגליים / שיעורי בית)...'
                     : composerType === 'file'
                     ? 'שם הקובץ / תפריט / דף עבודה...'
                     : 'נושא ההודעה או ההנחיה...'
@@ -636,7 +635,7 @@ export default function ClientPrivateRoomModal({
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={3}
-                placeholder="פירוט, הערות, סטים, המלצות או משוב..."
+                placeholder="פירוט, הערות, סטים או משוב..."
                 style={{
                   width: '100%',
                   padding: '0.65rem 0.8rem',
@@ -676,74 +675,95 @@ export default function ClientPrivateRoomModal({
                 </div>
               )}
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
-                  {composerType === 'task' && (
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.76rem', color: '#475569', fontWeight: 700 }}>
-                      <span>יעד:</span>
-                      <input
-                        type="date"
-                        value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
-                        style={{
-                          padding: '0.28rem 0.45rem',
-                          borderRadius: '8px',
-                          border: '1px solid #cbd5e1',
-                          fontSize: '0.76rem',
-                        }}
-                      />
-                    </label>
-                  )}
-                  {viewerRole === 'owner' && (
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.76rem', color: '#334155', fontWeight: 700, cursor: 'pointer' }}>
-                      <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-                      <span>📌 נעץ בראש החדר</span>
-                    </label>
-                  )}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={saving || uploadPercent !== null}
-                  style={{
-                    padding: '0.58rem 1.1rem',
-                    borderRadius: '11px',
-                    border: 'none',
-                    background: '#0f172a',
-                    color: '#ffffff',
-                    fontWeight: 800,
-                    fontSize: '0.82rem',
-                    cursor: saving ? 'wait' : 'pointer',
-                  }}
-                >
-                  {saving ? 'שומר...' : 'שמור בחדר האישי'}
-                </button>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                  paddingTop: '0.15rem',
+                }}
+              >
+                {composerType === 'task' && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', color: '#475569', fontWeight: 700 }}>
+                    <span>תאריך יעד:</span>
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      style={{
+                        padding: '0.3rem 0.5rem',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        background: '#f8fafc',
+                        fontSize: '0.76rem',
+                        color: '#0f172a',
+                      }}
+                    />
+                  </label>
+                )}
+                {viewerRole === 'owner' && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', color: '#334155', fontWeight: 700, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+                    <span>📌 נעץ בראש החדר</span>
+                  </label>
+                )}
               </div>
+
+              <button
+                type="submit"
+                disabled={saving || uploadPercent !== null}
+                style={{
+                  width: '100%',
+                  padding: '0.72rem 1rem',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.86rem',
+                  cursor: saving ? 'wait' : 'pointer',
+                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.22)',
+                }}
+              >
+                {saving ? 'שומר...' : '💾 שמור בחדר האישי'}
+              </button>
             </form>
           )}
 
-          {/* Filter Pills */}
-          <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '2px' }}>
+          {/* Apple 4-Column Segmented Filter Bar (Zero Horizontal Overflow!) */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: '3px',
+              background: '#e2e8f0',
+              padding: '3px',
+              borderRadius: '12px',
+            }}
+          >
             {[
               { id: 'all' as const, label: `הכל (${items.length})` },
-              { id: 'task' as const, label: `📋 משימות (${tasksStats.total})` },
-              { id: 'note' as const, label: `📝 הנחיות` },
-              { id: 'file' as const, label: `📎 קבצים` },
+              { id: 'task' as const, label: `משימות` },
+              { id: 'note' as const, label: `הנחיות` },
+              { id: 'file' as const, label: `קבצים` },
             ].map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setFilter(f.id)}
                 style={{
-                  padding: '0.36rem 0.72rem',
-                  borderRadius: '999px',
-                  border: filter === f.id ? '1px solid #0f172a' : '1px solid #e2e8f0',
-                  background: filter === f.id ? '#0f172a' : '#ffffff',
-                  color: filter === f.id ? '#ffffff' : '#475569',
-                  fontWeight: 700,
-                  fontSize: '0.76rem',
+                  padding: '0.42rem 0.2rem',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: filter === f.id ? '#ffffff' : 'transparent',
+                  color: filter === f.id ? '#0f172a' : '#475569',
+                  fontWeight: filter === f.id ? 800 : 700,
+                  fontSize: '0.75rem',
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
+                  boxShadow: filter === f.id ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
                 }}
               >
                 {f.label}
