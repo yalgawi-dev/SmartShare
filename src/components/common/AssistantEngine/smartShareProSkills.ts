@@ -10,7 +10,7 @@
  * 100% permission-enforced via `createSecurityEnvelope` + `canCallerAccessSpace` + `filterVisibleContractLedgers`.
  */
 
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, query, updateDoc, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { agentActionRegistry } from './assistantActionRegistry';
 import type { HostActionRuntimeContext } from './assistantActionExecutor';
@@ -562,6 +562,194 @@ export function registerSmartShareProSkills(): void {
       return {
         success: true,
         message: `נשמר ביומן האישי שלך ל-${formatHebrewDate(date)}${params.time ? ` בשעה ${params.time}` : ''}: "${title}".${conflictWarn}`,
+        proofUrl: `/calendar`,
+        proofLabel: '📅 פתח יומן',
+      };
+    },
+  });
+
+  // ── SKILL 6: Direct Headless Calendar Event Move / Reschedule (Updates in-place — NEVER duplicates!) ──
+  agentActionRegistry.register({
+    schema: {
+      name: 'calendar_move_event',
+      description:
+        'העברת פגישה, שיעור או משימה קיימת ביומן לתאריך ו/או שעה חדשים (מעדכן את האירוע הקיים במקום — לעולם לא יוצר כפילות!).',
+      riskLevel: 'low',
+      requiresConfirmation: false,
+      parameters: {
+        eventTitle: { type: 'string', description: 'שם או מילת מפתח מהאירוע הקיים (למשל: "שיעור פרטי עם סופיה" או "סופיה")', required: true },
+        fromDate: { type: 'string', description: 'אופציונלי: התאריך המקורי YYYY-MM-DD אם צוין', required: false },
+        newDate: { type: 'string', description: 'אופציונלי: התאריך החדש YYYY-MM-DD', required: false },
+        newTime: { type: 'string', description: 'אופציונלי: השעה החדשה HH:mm (למשל 19:00)', required: false },
+        layerName: { type: 'string', description: 'אופציונלי: שם היומן/שכבה אם צוין', required: false },
+      },
+    },
+    execute: async (params, rawCtx) => {
+      const ctx = rawCtx as HostActionRuntimeContext;
+      const uid = ctx.user?.id;
+      if (!uid) return { success: false, message: 'יש להתחבר כדי להעביר אירוע ביומן.' };
+
+      const rawTitle = String(params.eventTitle || '').trim();
+      const fromDate = typeof params.fromDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.fromDate.trim())
+        ? params.fromDate.trim()
+        : '';
+      const newDate = typeof params.newDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.newDate.trim())
+        ? params.newDate.trim()
+        : '';
+      const newTime = typeof params.newTime === 'string' && /^\d{1,2}:\d{2}/.test(params.newTime.trim())
+        ? params.newTime.trim().slice(0, 5).padStart(5, '0')
+        : '';
+
+      if (!rawTitle || (!newDate && !newTime)) {
+        return { success: false, message: 'נא לציין איזה אירוע להעביר ולאיזה תאריך או שעה.' };
+      }
+
+      const needle = rawTitle.toLowerCase();
+      const needleWords = needle.split(/\s+/).filter((w) => w.length >= 2);
+      const scoreTitle = (t: string): number => {
+        const lower = String(t || '').trim().toLowerCase();
+        if (!lower) return 0;
+        if (lower === needle) return 100;
+        if (lower.includes(needle) || needle.includes(lower)) return 80;
+        let hits = 0;
+        for (const w of needleWords) {
+          if (lower.includes(w)) hits += 1;
+        }
+        return hits >= 1 ? hits * 25 : 0;
+      };
+
+      type Candidate = {
+        colSegments: string[];
+        docId: string;
+        layerLabel: string;
+        title: string;
+        date: string;
+        time?: string;
+        score: number;
+      };
+
+      const searchTargets: Array<{ segments: string[]; label: string }> = [
+        { segments: ['users', uid, 'personalCalendarEvents'], label: 'היומן האישי' },
+      ];
+
+      // Include user's standalone shared layers
+      try {
+        const layersSnap = await Promise.race([
+          getDocs(query(collection(db, 'calendar_layers'), where('memberIds', 'array-contains', uid), limit(25))),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+        ]);
+        if (layersSnap) {
+          layersSnap.forEach((d) => {
+            const data: any = d.data();
+            if (data?.title) {
+              searchTargets.push({ segments: ['calendar_layers', d.id, 'events'], label: String(data.title) });
+            }
+          });
+        }
+      } catch {}
+
+      // Include accessible spaces with calendar
+      const calSpaces = findAccessibleSpaces(rawCtx, (s) => Array.isArray(s.features) && s.features.includes('smart_calendar')).slice(0, 10);
+      calSpaces.forEach((sp: any) => {
+        searchTargets.push({ segments: ['spaces', sp.id, 'calendarEvents'], label: String(sp.title || 'מרחב') });
+      });
+
+      const candidates: Candidate[] = [];
+      const scanTargets = async (restrictDate?: string) => {
+        const results = await Promise.race([
+          Promise.all(
+            searchTargets.map(async (target) => {
+              try {
+                const colRef = collection(db, target.segments[0], ...target.segments.slice(1));
+                const qRef = restrictDate
+                  ? query(colRef, where('date', '==', restrictDate), limit(30))
+                  : query(colRef, limit(50));
+                const snap = await getDocs(qRef);
+                const found: Candidate[] = [];
+                snap.forEach((d) => {
+                  const ev: any = d.data();
+                  if (!ev || ev.deletedAt) return;
+                  const s = scoreTitle(String(ev.title || ''));
+                  if (s > 0) {
+                    const dateBoost = fromDate && ev.date === fromDate ? 35 : 0;
+                    found.push({
+                      colSegments: target.segments,
+                      docId: d.id,
+                      layerLabel: target.label,
+                      title: String(ev.title || rawTitle),
+                      date: String(ev.date || ''),
+                      time: ev.time ? String(ev.time).slice(0, 5) : undefined,
+                      score: s + dateBoost,
+                    });
+                  }
+                });
+                return found;
+              } catch {
+                return [] as Candidate[];
+              }
+            })
+          ),
+          new Promise<Candidate[][] | null>((resolve) => setTimeout(() => resolve(null), 3500)),
+        ]);
+        if (results) {
+          results.forEach((arr) => candidates.push(...arr));
+        }
+      };
+
+      if (fromDate) {
+        await scanTargets(fromDate);
+      }
+      // Fallback: if not found on fromDate (e.g. event was already on another date), scan across recent/upcoming events
+      if (candidates.length === 0) {
+        await scanTargets(undefined);
+      }
+
+      if (candidates.length === 0) {
+        return {
+          success: false,
+          message: `לא מצאתי ביומנים שלך אירוע קיים בשם "${rawTitle}" כדי להעביר — לא יצרתי כפילות.`,
+        };
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+      const best = candidates[0];
+      const finalDate = newDate || best.date;
+      const finalTime = newTime || best.time || '';
+
+      const targetDocRef = doc(db, best.colSegments[0], ...best.colSegments.slice(1), best.docId);
+      await updateDoc(targetDocRef, {
+        ...(finalDate ? { date: finalDate } : {}),
+        ...(finalTime ? { time: finalTime } : {}),
+        updatedAt: Date.now(),
+      });
+
+      // 0-Token conflict check on destination date/time (excluding the moved event itself!)
+      let conflictWarn = '';
+      if (finalDate && finalTime) {
+        try {
+          const newMin = timeToMinutes(finalTime);
+          const colRef = collection(db, best.colSegments[0], ...best.colSegments.slice(1));
+          const snap = await Promise.race([
+            getDocs(query(colRef, where('date', '==', finalDate), limit(25))),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+          ]);
+          if (snap) {
+            for (const d of snap.docs) {
+              if (d.id === best.docId) continue;
+              const ev: any = d.data();
+              if (!ev || ev.deletedAt || !ev.time) continue;
+              if (Math.abs(timeToMinutes(String(ev.time).slice(0, 5)) - newMin) <= 45) {
+                conflictWarn = ` ⚠️ שים לב! יש התנגשות שעות עם "${ev.title}" בשעה ${String(ev.time).slice(0, 5)}.`;
+                break;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return {
+        success: true,
+        message: `העברתי את "${best.title}" ביומן ${best.layerLabel} ל-${formatHebrewDate(finalDate)}${finalTime ? ` בשעה ${finalTime}` : ''}.${conflictWarn}`,
         proofUrl: `/calendar`,
         proofLabel: '📅 פתח יומן',
       };

@@ -1330,14 +1330,16 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         userQuery: sanitizedText,
       });
     }
+    const blockCollapseForOpenForm = hasEmptyOpenModalForm && !executedSkillName;
     if (
       completedSteps.length > 0 &&
       (!proposal || !proposal.requiresConfirmation) &&
       !isAskingUserQuestion &&
-      !hasEmptyOpenModalForm
+      !blockCollapseForOpenForm
     ) {
       if (actionToastTimerRef.current) clearTimeout(actionToastTimerRef.current);
-      const toastText = finalAnswer || completedSteps[completedSteps.length - 1] || 'הפעולה הושלמה בהצלחה';
+      const lastDetail = timelineSteps[timelineSteps.length - 1]?.detail;
+      const toastText = lastDetail || finalAnswer || completedSteps[completedSteps.length - 1] || 'הפעולה הושלמה בהצלחה';
       setTimeout(() => {
         setIsOpen(false);
         setActionToast({ message: toastText });

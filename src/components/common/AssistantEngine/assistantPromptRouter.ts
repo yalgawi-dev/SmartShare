@@ -11,6 +11,13 @@ export type PromptDomain = 'calendar' | 'booking' | 'general' | 'workspace';
 export function classifyPromptDomain(query: string, activeRoute?: string): PromptDomain {
   const q = String(query || '').toLowerCase().trim();
 
+  // 0. Explicit Calendar Move / Reschedule intent MUST route to 'calendar' BEFORE 'workspace' (so "העבר פגישה מיום ג ליום ד" never triggers file-move!)
+  const isCalendarMoveIntent =
+    /(העבר|תעביר|להעביר|הזז|תזיז|דחה|תדחה|הקדם|תקדים|שנה שעה|שנה תאריך)/.test(q) &&
+    (/(פגישה|שיעור|תור|רופא|אורתודנט|יומן|מיום|ליום|לשעה|בשעה|מחר|היום|\d{1,2}:\d{2}|1[0-9]00|2[0-3]00)/.test(q) ||
+      Boolean(activeRoute?.startsWith('/calendar')));
+  if (isCalendarMoveIntent) return 'calendar';
+
   // 1. Explicit Workspace / Finance / Vault / Partners / Admin / UI-Navigation keywords -> full workspace domain
   const isWorkspaceIntent =
     /כסף|כספים|חשבונית|חשבוניות|הוצא|הכנס|מאזן|חוב|שילמתי|שילם|שכירות|נכס|דירה|חוזה|כספת|מסמך|מסמכים|קובץ|קבצים|תיקיי|מדף|הרשא|שותף|שותפ|מרחב|העבר|העתק|שתף|תקציב|ספק|דוח|אדמין|משתמשים|רשומים|פתח|תפתח|נווט|עבור ל|תמונת מצב|סיכום בוקר|סיכום יומי|איך |מה היכולות|תקלה|באג|finance|invoice|vault|space|rent|partner/i.test(
@@ -88,7 +95,10 @@ export function filterToolsForDomain(allTools: any[], domain: PromptDomain): any
   if (!Array.isArray(allTools)) return [];
   if (domain === 'general') return [];
   if (domain === 'calendar') {
-    return allTools.filter((t) => String(t?.name || '') === 'calendar_create_event');
+    return allTools.filter((t) => {
+      const n = String(t?.name || '');
+      return n === 'calendar_create_event' || n === 'calendar_move_event';
+    });
   }
   if (domain === 'booking') {
     return allTools.filter((t) => String(t?.name || '').startsWith('booking_studio_'));
@@ -143,12 +153,13 @@ ${universalTimeAnchor}
 כלי זמין: ${JSON.stringify(filteredTools)}
 
 חוקי יומן:
-1. להוספת פגישה/שיעור/תור/רופא/משימה — החזר תמיד proposedAction עם tool="calendar_create_event" ו-"continueExploring": false.
-2. פרטיות ברירת מחדל: אם המשתמש לא ציין שם יומן משותף במפורש (כמו "איתי והילי" או "גירושין") — השאר layerName ריק כדי שיישמר ביומן האישי בלבד!
-3. תרגם תאריך ל-YYYY-MM-DD לפי עוגן הזמן ושעה ל-HH:mm (24 שעות, למשל 3:30 אחה״צ = 15:30).
+1. להוספת פגישה/שיעור/תור/רופא/משימה חדשה — החזר proposedAction עם tool="calendar_create_event" ו-"continueExploring": false.
+2. להעברת / דחיית / הקדמת / שינוי שעה או יום של פגישה קיימת ("העבר", "תעבירי", "תזיזי", "דחה", "הקדם", "שנה שעה") — החזר תמיד proposedAction עם tool="calendar_move_event" (לעולם אל תיצור כפילות עם calendar_create_event!).
+3. פרטיות ברירת מחדל: אם המשתמש לא ציין שם יומן משותף במפורש (כמו "איתי והילי" או "גירושין") — השאר layerName ריק כדי שיישמר ביומן האישי בלבד!
+4. תרגם תאריך ל-YYYY-MM-DD לפי עוגן הזמן ושעה ל-HH:mm (24 שעות, למשל 3:30 אחה״צ = 15:30, 1900 = 19:00).
 
 החזר JSON תקני בלבד:
-{"intentType":"action_mutation","answer":"...","continueExploring":false,"proposedAction":{"tool":"calendar_create_event","title":"...","summary":"...","details":[],"params":{"title":"...","date":"YYYY-MM-DD","time":"HH:mm","location":"...","taggedPersonName":"...","layerName":""}},"proposedPlan":null}`;
+{"intentType":"action_mutation","answer":"...","continueExploring":false,"proposedAction":{"tool":"calendar_create_event או calendar_move_event","title":"...","summary":"...","details":[],"params":{...}},"proposedPlan":null}`;
   }
 
   // domain === 'booking'
