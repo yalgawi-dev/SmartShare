@@ -250,6 +250,35 @@ export interface CrmClient {
   updatedAt: number;
 }
 
+export type ClientRoomItemType = 'task' | 'note' | 'file';
+
+export interface ClientRoomAttachment {
+  url: string;
+  name: string;
+  mimeType: string;
+  sizeBytes?: number;
+}
+
+export interface ClientRoomItem {
+  id: string;
+  roomId: string;
+  spaceId: string;
+  clientPhone: string;
+  type: ClientRoomItemType;
+  title: string;
+  body?: string;
+  dueDate?: string; // Optional YYYY-MM-DD
+  completed?: boolean;
+  completedAt?: number;
+  completedByName?: string;
+  pinned?: boolean;
+  attachment?: ClientRoomAttachment;
+  authorRole: 'owner' | 'client';
+  authorName: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /**
  * Resolves the effective price for a client & service (Single Source of Truth):
  * Personal client price ALWAYS overrides the service default price.

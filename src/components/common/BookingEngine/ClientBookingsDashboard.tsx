@@ -13,6 +13,7 @@ import {
 } from '@/utils/bookingSlots';
 import { BUSINESS_CATEGORIES } from '@/types/booking';
 import { BookingCancellationAckPopup } from '@/components/widgets/BookingStudio/BookingCancellationAckPopup';
+import ClientPrivateRoomModal from '@/components/common/BookingEngine/ClientPrivateRoomModal';
 import type {
   ClientProviderSummary,
   EnrichedClientAppointment,
@@ -36,6 +37,12 @@ export default function ClientBookingsDashboard() {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [dismissedCancelAckIds, setDismissedCancelAckIds] = useState<Record<string, boolean>>({});
   const [justCancelledBanner, setJustCancelledBanner] = useState<EnrichedClientAppointment | null>(null);
+  const [activeRoomProvider, setActiveRoomProvider] = useState<{
+    spaceId: string;
+    businessName: string;
+    logoUrl?: string;
+    phone?: string;
+  } | null>(null);
 
   const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
   const phone = user?.phone || '';
@@ -499,6 +506,20 @@ export default function ClientBookingsDashboard() {
                       )}
 
                       <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveRoomProvider({
+                              spaceId: a.spaceId,
+                              businessName: a.businessName,
+                              logoUrl: a.businessLogoUrl,
+                              phone: a.businessWhatsapp || a.businessPhone,
+                            })
+                          }
+                          style={{ ...actionPill('#eef2ff', '#4338ca'), border: 'none', cursor: 'pointer' }}
+                        >
+                          🤝 חדר אישי
+                        </button>
                         {wazeUrl && isUpcoming && (
                           <a href={wazeUrl} target="_blank" rel="noopener noreferrer" style={actionPill('#e0f2fe', '#0369a1')}>
                             🚗 Waze
@@ -611,12 +632,38 @@ export default function ClientBookingsDashboard() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '0.45rem' }}>
+                    <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveRoomProvider({
+                            spaceId: p.spaceId,
+                            businessName: p.businessName,
+                            logoUrl: p.logoUrl,
+                            phone: p.whatsapp || p.phone,
+                          })
+                        }
+                        style={{
+                          flex: 1,
+                          minWidth: '125px',
+                          padding: '0.58rem 0.7rem',
+                          borderRadius: '11px',
+                          border: 'none',
+                          background: '#0f172a',
+                          color: '#ffffff',
+                          fontWeight: 800,
+                          fontSize: '0.8rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        🤝 חדר אישי{p.roomItemCount ? ` (${p.roomItemCount})` : ''}
+                      </button>
                       <Link
                         href={`/b/${p.slug}?returnTo=/my-bookings`}
                         style={{
                           flex: 1,
-                          padding: '0.58rem',
+                          minWidth: '105px',
+                          padding: '0.58rem 0.7rem',
                           borderRadius: '11px',
                           background: '#2563eb',
                           color: '#ffffff',
@@ -654,6 +701,21 @@ export default function ClientBookingsDashboard() {
           )
         )}
       </main>
+
+      {activeRoomProvider && phone && (
+        <ClientPrivateRoomModal
+          spaceId={activeRoomProvider.spaceId}
+          businessName={activeRoomProvider.businessName}
+          businessLogoUrl={activeRoomProvider.logoUrl}
+          clientName={user?.realName || user?.nickname || 'אני'}
+          clientPhone={phone}
+          viewerRole="client"
+          viewerPhone={phone}
+          actorName={user?.realName || user?.nickname || 'הלקוח'}
+          otherPartyPhone={activeRoomProvider.phone}
+          onClose={() => setActiveRoomProvider(null)}
+        />
+      )}
 
       {pendingOwnerCancelAck && (
         <BookingCancellationAckPopup

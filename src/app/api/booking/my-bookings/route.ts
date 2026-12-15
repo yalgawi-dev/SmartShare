@@ -31,6 +31,7 @@ export interface ClientProviderSummary {
   totalBookings: number;
   nextBookingDate?: string;
   nextBookingTime?: string;
+  roomItemCount?: number;
 }
 
 /**
@@ -102,7 +103,25 @@ export async function GET(request: Request) {
       });
     }
 
-    if (rawAppts.length === 0) {
+    // Also discover any 1-on-1 Private Client Rooms opened for this client phone (even before first booking!)
+    const roomCountBySpace: Record<string, number> = {};
+    if (norm && norm.length >= 9) {
+      try {
+        const roomSnap = await adminDb
+          .collection('booking_client_room_items')
+          .where('clientPhone', '==', norm)
+          .limit(60)
+          .get();
+        roomSnap.forEach((d) => {
+          const sId = String(d.data()?.spaceId || '').trim();
+          if (sId) roomCountBySpace[sId] = (roomCountBySpace[sId] || 0) + 1;
+        });
+      } catch {
+        // non-fatal
+      }
+    }
+
+    if (rawAppts.length === 0 && Object.keys(roomCountBySpace).length === 0) {
       return NextResponse.json({ appointments: [], providers: [] });
     }
 
@@ -150,8 +169,10 @@ export async function GET(request: Request) {
     // Build unique providers summary (`⭐ העסקים שלי`)
     const todayIso = new Date().toISOString().slice(0, 10);
     const providerMap: Record<string, ClientProviderSummary> = {};
+    const seenSpaceIds = new Set<string>();
     for (const a of enriched) {
       const key = a.slug || a.spaceId;
+      if (a.spaceId) seenSpaceIds.add(a.spaceId);
       if (!providerMap[key]) {
         providerMap[key] = {
           slug: a.slug,
@@ -163,6 +184,7 @@ export async function GET(request: Request) {
           phone: a.businessPhone,
           whatsapp: a.businessWhatsapp,
           totalBookings: 0,
+          roomItemCount: roomCountBySpace[a.spaceId] || 0,
         };
       }
       if (a.status !== 'cancelled') {
@@ -172,6 +194,42 @@ export async function GET(request: Request) {
           providerMap[key].nextBookingTime = a.startTime;
         }
       }
+    }
+
+    // Add providers that only have a 1-on-1 Private Room (no bookings yet)
+    const missingRoomSpaceIds = Object.keys(roomCountBySpace).filter((sId) => !seenSpaceIds.has(sId));
+    if (missingRoomSpaceIds.length > 0) {
+      await Promise.all(
+        missingRoomSpaceIds.map(async (sId) => {
+          try {
+            const pSnap = await adminDb
+              .collection('booking_profiles')
+              .where('spaceId', '==', sId)
+              .limit(1)
+              .get();
+            if (!pSnap.empty) {
+              const p = pSnap.docs[0].data() as BookingBusinessProfile;
+              const key = p.slug || sId;
+              if (!providerMap[key]) {
+                providerMap[key] = {
+                  slug: p.slug,
+                  spaceId: sId,
+                  businessName: p.businessName || 'עסק',
+                  logoUrl: p.logoUrl || '',
+                  category: p.category || 'other',
+                  address: p.address || '',
+                  phone: p.phone || '',
+                  whatsapp: p.whatsapp || p.phone || '',
+                  totalBookings: 0,
+                  roomItemCount: roomCountBySpace[sId] || 0,
+                };
+              }
+            }
+          } catch {
+            // ignore
+          }
+        })
+      );
     }
 
     return NextResponse.json({

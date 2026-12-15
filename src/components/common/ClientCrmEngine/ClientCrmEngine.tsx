@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { BookingService, CrmClient } from '@/types/booking';
 import { buildWhatsAppUrl, formatHebrewDate } from '@/utils/bookingSlots';
+import ClientPrivateRoomModal from '@/components/common/BookingEngine/ClientPrivateRoomModal';
 
 interface ClientCrmEngineProps {
   spaceId: string;
@@ -45,6 +46,7 @@ export default function ClientCrmEngine({
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [editNotesValue, setEditNotesValue] = useState('');
   const [editCustomPrices, setEditCustomPrices] = useState<Record<string, string>>({});
+  const [activeRoomClient, setActiveRoomClient] = useState<CrmClient | null>(null);
 
   useEffect(() => {
     const supported =
@@ -462,7 +464,24 @@ export default function ClientCrmEngine({
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveRoomClient(client)}
+                      style={{
+                        padding: '0.4rem 0.65rem',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: '#eff6ff',
+                        color: '#1d4ed8',
+                        fontWeight: 800,
+                        fontSize: '0.78rem',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      🤝 חדר אישי
+                    </button>
                     {waUrl && (
                       <a
                         href={waUrl}
@@ -624,6 +643,20 @@ export default function ClientCrmEngine({
             );
           })}
         </div>
+      )}
+
+      {activeRoomClient && (
+        <ClientPrivateRoomModal
+          spaceId={spaceId}
+          businessName={businessName || 'העסק שלי'}
+          clientName={activeRoomClient.name}
+          clientPhone={activeRoomClient.phone}
+          viewerRole="owner"
+          ownerId={ownerId}
+          actorName={businessName || 'בעל העסק'}
+          otherPartyPhone={activeRoomClient.phone}
+          onClose={() => setActiveRoomClient(null)}
+        />
       )}
     </div>
   );
