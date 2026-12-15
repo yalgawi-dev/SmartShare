@@ -2266,7 +2266,7 @@ export const GlobalAssistantDrawer: React.FC = () => {
                       >
                         {isAudioLoading ? '⏳ טוען שמע...' : isSpeaking ? '🔊 מקריא...' : '🔊 הקרא'}
                       </button>
-                      {m.source && (
+                      {m.source && !m.executionMeta && (
                         <span style={{
                           fontSize: '0.68rem',
                           fontWeight: 700,
@@ -2333,8 +2333,8 @@ export const GlobalAssistantDrawer: React.FC = () => {
             </div>
           )}
 
-          {/* Suggested Context-Aware Questions (Only shown when not composing a bug report) */}
-          {!isBugComposerOpen && suggestedQuestions.length > 0 && (
+          {/* Suggested Context-Aware Questions (Shown on fresh open only to keep active chat spacious!) */}
+          {!isBugComposerOpen && messages.length <= 1 && suggestedQuestions.length > 0 && (
             <div
               style={{
                 padding: '6px 12px',
