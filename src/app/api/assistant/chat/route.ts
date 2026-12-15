@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { sanitizeAssistantQuery, filterAssistantResponse } from '@/components/common/AssistantEngine/assistantSecurity';
+import {
+  buildSlimDomainSystemPrompt,
+  classifyPromptDomain,
+  filterToolsForDomain,
+  selectTopKSpaces,
+} from '@/components/common/AssistantEngine/assistantPromptRouter';
 
 export const maxDuration = 30;
 
@@ -143,57 +149,25 @@ export async function POST(request: Request) {
     const clientTimeZone = context?.timeZone || liveData?.callerIdentity?.timeZone || 'Asia/Jerusalem';
     const universalTimeAnchor = buildUniversalTimeAnchor(clientTimeZone);
 
-    // Smart Context Gating (Apple Token Efficiency — cuts ~17,400 tokens down to ~1,500–2,500!):
-    // Only send heavy per-space invoices/vault trees when the query actually asks about spaces, finances, docs, or partners.
-    const qLower = securityCheck.sanitizedText.toLowerCase();
-    const needsDeepSpaceData = /כסף|כספים|חשבונית|חשבוניות|הוצא|הכנס|מאזן|חוב|שילמתי|שילם|שכירות|נכס|דירה|חוזה|כספת|מסמך|מסמכים|קובץ|קבצים|תיקיי|מדף|הרשא|שותף|שותפ|מרחב|העבר|העתק|שתף|תקציב|ספק|דוח|אדמין|משתמשים|רשומים|finance|invoice|vault|space|rent|partner/i.test(qLower);
+    // Universal Domain-Scoped Prompt Routing + O(1) Top-K Space Retrieval (scales cleanly to 1,000+ spaces!)
+    const promptDomain = followUp ? 'workspace' : classifyPromptDomain(securityCheck.sanitizedText, context?.route);
     const allSpacesArr: any[] = Array.isArray(liveData?.liveSpacesData) ? liveData.liveSpacesData : [];
     const currentSpaceId = String(context?.spaceId || '').trim();
-    const scopedSpacesData = !needsDeepSpaceData
-      ? allSpacesArr.slice(0, 15).map((s: any) => ({ id: s.id, title: s.title, template: s.template }))
-      : (() => {
-          const directlyMentioned = allSpacesArr.filter((s: any) => {
-            const t = String(s?.title || '').trim().toLowerCase();
-            return t.length >= 2 && qLower.includes(t);
-          });
-          if (directlyMentioned.length > 0) {
-            const mentionedIds = new Set(directlyMentioned.map((s: any) => s.id));
-            return [
-              ...directlyMentioned.slice(0, 3),
-              ...allSpacesArr
-                .filter((s: any) => !mentionedIds.has(s.id))
-                .slice(0, 12)
-                .map((s: any) => ({ id: s.id, title: s.title })),
-            ];
-          }
-          if (currentSpaceId) {
-            const cur = allSpacesArr.find((s: any) => s.id === currentSpaceId);
-            if (cur) {
-              return [
-                cur,
-                ...allSpacesArr
-                  .filter((s: any) => s.id !== currentSpaceId)
-                  .slice(0, 12)
-                  .map((s: any) => ({ id: s.id, title: s.title })),
-              ];
-            }
-          }
-          return allSpacesArr.slice(0, 5);
-        })();
+    const scopedSpacesData = selectTopKSpaces(securityCheck.sanitizedText, allSpacesArr, currentSpaceId, 2);
+    const domainFilteredTools = filterToolsForDomain(activeToolsList, promptDomain);
+    const spaceTitlesHint = allSpacesArr.slice(0, 15).map((s: any) => String(s?.title || '')).filter(Boolean);
 
     const rawDom = liveData?.liveScreenDOM || {};
-    const scopedDom = needsDeepSpaceData
-      ? rawDom
-      : {
-          urlPath: rawDom.urlPath,
-          activeScope: rawDom.activeScope,
-          visibleHeadings: Array.isArray(rawDom.visibleHeadings) ? rawDom.visibleHeadings.slice(0, 6) : [],
-          interactiveElements: Array.isArray(rawDom.interactiveElements) ? rawDom.interactiveElements.slice(0, 24) : [],
-        };
-    const scopedUsersTool = needsDeepSpaceData ? (liveData?.usersAndPartnersTool || {}) : {};
-    const scopedSpacesSummary = needsDeepSpaceData ? (liveData?.spacesSummaryTool || {}) : { totalMyActiveSpacesCount: allSpacesArr.length };
-    const scopedHostManifest = needsDeepSpaceData ? (liveData?.hostManifest || {}) : { app: 'MySpace' };
-    const scopedAppMap = needsDeepSpaceData ? appMapSummary : 'MySpace — ניהול יומנים, תורים, מרחבים, כספים ומסמכים.';
+    const scopedDom = {
+      urlPath: rawDom.urlPath,
+      activeScope: rawDom.activeScope,
+      visibleHeadings: Array.isArray(rawDom.visibleHeadings) ? rawDom.visibleHeadings.slice(0, 8) : [],
+      interactiveElements: Array.isArray(rawDom.interactiveElements) ? rawDom.interactiveElements.slice(0, 40) : [],
+    };
+    const scopedUsersTool = liveData?.usersAndPartnersTool || {};
+    const scopedSpacesSummary = liveData?.spacesSummaryTool || { totalMyActiveSpacesCount: allSpacesArr.length };
+    const scopedHostManifest = liveData?.hostManifest || { app: 'MySpace' };
+    const scopedAppMap = appMapSummary;
 
     // Compact DOM snapshot for follow-up turns (cuts ~40% input tokens while preserving 100% actionable fidelity)
     const compactFollowUpDom = followUp?.liveScreenDOM
@@ -252,6 +226,16 @@ ${JSON.stringify(activeToolsList.filter((t: any) => String(t?.name || '').starts
   "continueExploring": false,
   "proposedAction": null | { "tool": "...", "title": "...", "summary": "...", "details": [], "params": { ... } }
 }`
+      : promptDomain !== 'workspace'
+      ? buildSlimDomainSystemPrompt({
+          domain: promptDomain,
+          universalTimeAnchor,
+          effectiveUserName,
+          canAnswerGeneralKnowledge,
+          filteredTools: domainFilteredTools,
+          formattedHistory,
+          spaceTitlesHint,
+        })
       : `אתה הסוכן החכם והארכיטקט הפנימי של אפליקציית MySpace (מיי ספייס - פלטפורמת שיתוף, גרסה ${caller.appVersion || 'v3.5.246'}).
 ${universalTimeAnchor}
 אימות זהות ממעטפת חומת האש (Zero-Trust Identity):
