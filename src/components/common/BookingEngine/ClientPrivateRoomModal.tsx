@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { uploadBlobToStorage } from '@/lib/firebase';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 import type { ClientRoomAttachment, ClientRoomItem, ClientRoomItemType } from '@/types/booking';
 import { buildWhatsAppUrl, formatHebrewDate } from '@/utils/bookingSlots';
 
@@ -59,7 +60,70 @@ export default function ClientPrivateRoomModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [dictatingField, setDictatingField] = useState<'title' | 'body' | null>(null);
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const recognitionRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Hardware Back (Android Galaxy & iOS swipe-back) closes the Full-Screen Private Room cleanly!
+  useHardwareBack(true, onClose, 'client_private_room');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      setSpeechSupported(Boolean(SR));
+    }
+    return () => {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch {}
+    };
+  }, []);
+
+  const toggleVoiceDictation = (targetField: 'title' | 'body') => {
+    if (typeof window === 'undefined') return;
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) return;
+
+    if (dictatingField === targetField && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      setDictatingField(null);
+      return;
+    }
+
+    try {
+      recognitionRef.current?.stop?.();
+    } catch {}
+
+    const recognition = new SR();
+    recognition.lang = 'he-IL';
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.onresult = (event: any) => {
+      const transcript = String(event?.results?.[0]?.[0]?.transcript || '').trim();
+      if (!transcript) return;
+      if (targetField === 'title') {
+        setTitle((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+      } else {
+        setBody((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+      }
+    };
+    recognition.onerror = () => {
+      setDictatingField(null);
+    };
+    recognition.onend = () => {
+      setDictatingField(null);
+    };
+    recognitionRef.current = recognition;
+    setDictatingField(targetField);
+    try {
+      recognition.start();
+    } catch {
+      setDictatingField(null);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -294,32 +358,26 @@ export default function ClientPrivateRoomModal({
       dir="rtl"
       role="dialog"
       aria-modal="true"
-      onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 1200,
-        background: 'rgba(15, 23, 42, 0.62)',
-        backdropFilter: 'blur(8px)',
+        background: '#f8fafc',
         display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center',
-        padding: '0.5rem',
+        flexDirection: 'column',
+        alignItems: 'center',
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '580px',
-          maxHeight: '85dvh',
+          maxWidth: '680px',
+          height: '100dvh',
           background: '#f8fafc',
-          borderRadius: '24px',
-          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)',
+          overflow: 'hidden',
         }}
       >
         {/* Apple Midnight Glass Header */}
@@ -609,43 +667,96 @@ export default function ClientPrivateRoomModal({
                 ))}
               </div>
 
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={
-                  composerType === 'task'
-                    ? 'כותרת (למשל: אימון רגליים / שיעורי בית)...'
-                    : composerType === 'file'
-                    ? 'שם הקובץ / תפריט / דף עבודה...'
-                    : 'נושא ההודעה או ההנחיה...'
-                }
-                style={{
-                  width: '100%',
-                  padding: '0.65rem 0.8rem',
-                  borderRadius: '11px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '0.86rem',
-                  fontWeight: 700,
-                  boxSizing: 'border-box',
-                }}
-              />
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={
+                    composerType === 'task'
+                      ? 'כותרת (למשל: אימון רגליים / שיעורי בית)...'
+                      : composerType === 'file'
+                      ? 'שם הקובץ / תפריט / דף עבודה...'
+                      : 'נושא ההודעה או ההנחיה...'
+                  }
+                  style={{
+                    width: '100%',
+                    padding: speechSupported ? '0.65rem 0.8rem 0.65rem 2.7rem' : '0.65rem 0.8rem',
+                    borderRadius: '11px',
+                    border: dictatingField === 'title' ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {speechSupported && (
+                  <button
+                    type="button"
+                    onClick={() => toggleVoiceDictation('title')}
+                    title={dictatingField === 'title' ? 'עצור הקלטה' : 'הכתב כותרת בקול'}
+                    style={{
+                      position: 'absolute',
+                      left: '6px',
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '9px',
+                      border: 'none',
+                      background: dictatingField === 'title' ? '#fee2e2' : '#f1f5f9',
+                      color: dictatingField === 'title' ? '#dc2626' : '#334155',
+                      fontSize: '0.95rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {dictatingField === 'title' ? '🔴' : '🎙️'}
+                  </button>
+                )}
+              </div>
 
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                rows={3}
-                placeholder="פירוט, הערות, סטים או משוב..."
-                style={{
-                  width: '100%',
-                  padding: '0.65rem 0.8rem',
-                  borderRadius: '11px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '0.84rem',
-                  boxSizing: 'border-box',
-                  resize: 'vertical',
-                }}
-              />
+              <div style={{ position: 'relative' }}>
+                <textarea
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  rows={3}
+                  placeholder={dictatingField === 'body' ? '🎙️ מקשיב... דבר עכשיו בעברית' : 'פירוט, הערות, סטים או משוב...'}
+                  style={{
+                    width: '100%',
+                    padding: speechSupported ? '0.65rem 0.8rem 0.65rem 2.8rem' : '0.65rem 0.8rem',
+                    borderRadius: '11px',
+                    border: dictatingField === 'body' ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                    fontSize: '0.84rem',
+                    boxSizing: 'border-box',
+                    resize: 'vertical',
+                  }}
+                />
+                {speechSupported && (
+                  <button
+                    type="button"
+                    onClick={() => toggleVoiceDictation('body')}
+                    title={dictatingField === 'body' ? 'עצור הקלטה' : 'הכתב פירוט בקול'}
+                    style={{
+                      position: 'absolute',
+                      left: '7px',
+                      top: '7px',
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: dictatingField === 'body' ? '#fee2e2' : '#eff6ff',
+                      color: dictatingField === 'body' ? '#dc2626' : '#1d4ed8',
+                      fontSize: '1rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {dictatingField === 'body' ? '🔴' : '🎙️'}
+                  </button>
+                )}
+              </div>
 
               {pendingAttachment && (
                 <div

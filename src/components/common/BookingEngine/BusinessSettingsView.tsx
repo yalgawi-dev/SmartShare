@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { uploadBlobToStorage } from '@/lib/firebase';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 import {
   BUSINESS_CATEGORIES,
   type BookingBusinessProfile,
@@ -25,20 +26,89 @@ type SettingsSectionId = 'menu' | 'share' | 'services' | 'staff' | 'schedule' | 
  * Genuine Apple iOS Settings GUI:
  * Clean 5-row overview menu (zero clutter, zero scrolling wall!) where each tap opens a focused panel.
  */
+const CUSTOM_PROFESSIONS_KEY = 'smartshare_custom_professions_v1';
+
 export default function BusinessSettingsView({ profile, onSaveProfile }: BusinessSettingsViewProps) {
   const [draft, setDraft] = useState<BookingBusinessProfile>(profile);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('menu');
   const [saving, setSaving] = useState(false);
+  const [autoSaveState, setAutoSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  const hasUnsavedChanges = useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(profile),
-    [draft, profile]
+  const [savedCustomProfessions, setSavedCustomProfessions] = useState<string[]>([]);
+  const [customProfInput, setCustomProfInput] = useState<string>(profile.customCategoryLabel || '');
+  const [showCustomProfBox, setShowCustomProfBox] = useState<boolean>(
+    profile.category === 'other' && Boolean(profile.customCategoryLabel)
   );
+
+  // Hardware Back (Android Galaxy & iOS swipe-back) returns from sub-section to Settings Menu (never jumps to /home!)
+  useHardwareBack(activeSection !== 'menu', () => setActiveSection('menu'), 'booking_settings_section');
+
+  // Load saved custom professions from localStorage for future reuse
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_PROFESSIONS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setSavedCustomProfessions(parsed.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30));
+        }
+      }
+    } catch {}
+  }, []);
+
+  // Apple-Style Instant Auto-Save (650ms debounce — ZERO manual save button required!)
+  const lastSavedJsonRef = useRef<string>(JSON.stringify(profile));
+  const lastSavedSlugRef = useRef<string>(profile.slug);
+  const onSaveRef = useRef(onSaveProfile);
+  onSaveRef.current = onSaveProfile;
+
+  useEffect(() => {
+    const draftJson = JSON.stringify(draft);
+    if (draftJson === lastSavedJsonRef.current) return;
+
+    setAutoSaveState('saving');
+    const timer = setTimeout(async () => {
+      setSaving(true);
+      setError(null);
+      try {
+        const clean: BookingBusinessProfile = {
+          ...draft,
+          slug: normalizeSlug(draft.slug || lastSavedSlugRef.current),
+        };
+        const ok = await onSaveRef.current(clean, lastSavedSlugRef.current);
+        if (ok) {
+          lastSavedJsonRef.current = JSON.stringify(clean);
+          lastSavedSlugRef.current = clean.slug;
+          setAutoSaveState('saved');
+          setTimeout(() => setAutoSaveState((prev) => (prev === 'saved' ? 'idle' : prev)), 2200);
+        }
+      } catch (err: any) {
+        setError(err?.message || 'שגיאה בשמירה אוטומטית');
+        setAutoSaveState('idle');
+      } finally {
+        setSaving(false);
+      }
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [draft]);
+
+  const handleSaveCustomProfession = () => {
+    const label = customProfInput.trim().slice(0, 50);
+    if (!label) return;
+    const nextList = Array.from(new Set([label, ...savedCustomProfessions])).slice(0, 30);
+    setSavedCustomProfessions(nextList);
+    try {
+      localStorage.setItem(CUSTOM_PROFESSIONS_KEY, JSON.stringify(nextList));
+    } catch {}
+    setDraft((prev) => ({ ...prev, category: 'other', customCategoryLabel: label }));
+    setToast(`✅ המקצוע "${label}" נשמר לרשימה ולפרופיל העסק`);
+    setTimeout(() => setToast(null), 2400);
+  };
 
   const publicUrl = `${MAIN_APP_ORIGIN}/b/${draft.slug}`;
   const iframeSnippet = `<iframe src="${publicUrl}?embed=1" style="width:100%;min-height:680px;border:0;border-radius:16px;" loading="lazy"></iframe>`;
@@ -65,34 +135,12 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
       const path = `spaces/${draft.spaceId}/booking/logo_${Date.now()}.${ext}`;
       const url = await uploadBlobToStorage(file, path);
       setDraft((prev) => ({ ...prev, logoUrl: url }));
-      setToast('✅ הלוגו הועלה! לחץ "שמור שינויים" לעדכון בדף הלקוח.');
-      setTimeout(() => setToast(null), 3000);
+      setToast('✅ הלוגו הועלה ונשמר אוטומטית!');
+      setTimeout(() => setToast(null), 2400);
     } catch (err: any) {
       setError(err?.message || 'שגיאה בהעלאת הלוגו');
     } finally {
       setUploadingLogo(false);
-    }
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    setError(null);
-    setToast(null);
-    try {
-      const clean: BookingBusinessProfile = {
-        ...draft,
-        slug: normalizeSlug(draft.slug || profile.slug),
-      };
-      const ok = await onSaveProfile(clean, profile.slug);
-      if (ok) {
-        setDraft(clean);
-        setToast('✅ ההגדרות נשמרו ועודכנו בלייב!');
-        setTimeout(() => setToast(null), 2600);
-      }
-    } catch (err: any) {
-      setError(err?.message || 'שגיאה בשמירה');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -481,10 +529,32 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
             style={inputStyle}
           />
 
-          <label style={labelStyle}>תחום העסק</label>
+          <label style={labelStyle}>תחום העסק / מקצוע</label>
           <select
-            value={draft.category}
-            onChange={(e) => setDraft({ ...draft, category: e.target.value as BusinessCategoryId })}
+            value={
+              draft.category === 'other' && draft.customCategoryLabel
+                ? `custom:${draft.customCategoryLabel}`
+                : draft.category
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === '__add_custom__') {
+                setShowCustomProfBox(true);
+                setDraft({ ...draft, category: 'other' });
+              } else if (val.startsWith('custom:')) {
+                const customLabel = val.slice(7);
+                setCustomProfInput(customLabel);
+                setShowCustomProfBox(true);
+                setDraft({ ...draft, category: 'other', customCategoryLabel: customLabel });
+              } else {
+                setShowCustomProfBox(val === 'other');
+                setDraft({
+                  ...draft,
+                  category: val as BusinessCategoryId,
+                  customCategoryLabel: val === 'other' ? draft.customCategoryLabel : '',
+                });
+              }
+            }}
             style={inputStyle}
           >
             {BUSINESS_CATEGORIES.map((c) => (
@@ -492,7 +562,62 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
                 {c.icon} {c.label}
               </option>
             ))}
+            {savedCustomProfessions.map((prof) => (
+              <option key={`custom:${prof}`} value={`custom:${prof}`}>
+                ✨ {prof} (שמור אישי)
+              </option>
+            ))}
+            <option value="__add_custom__">➕ הוסף מקצוע חדש ידנית...</option>
           </select>
+
+          {(showCustomProfBox || draft.category === 'other') && (
+            <div
+              style={{
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '12px',
+                padding: '0.65rem 0.75rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+              }}
+            >
+              <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155' }}>
+                ✏️ שם המקצוע / התחום שלך (יישמר אוטומטית להמשך):
+              </label>
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <input
+                  type="text"
+                  value={customProfInput}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setCustomProfInput(v);
+                    setDraft((prev) => ({ ...prev, category: 'other', customCategoryLabel: v.trim() }));
+                  }}
+                  placeholder="למשל: מתקין מזגנים, מורה לגיטרה, מאמנת הורים..."
+                  style={{ ...inputStyle, flex: 1 }}
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveCustomProfession}
+                  disabled={!customProfInput.trim()}
+                  style={{
+                    padding: '0.55rem 0.85rem',
+                    borderRadius: '11px',
+                    border: 'none',
+                    background: customProfInput.trim() ? '#2563eb' : '#cbd5e1',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: customProfInput.trim() ? 'pointer' : 'not-allowed',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  + שמור לרשימה
+                </button>
+              </div>
+            </div>
+          )}
 
           <label style={labelStyle}>תיאור קצר לדף הנחיתה</label>
           <input
@@ -569,27 +694,22 @@ export default function BusinessSettingsView({ profile, onSaveProfile }: Busines
         </div>
       )}
 
-      {/* Save Button — prominent whenever there are unsaved changes or inside any sub-section */}
-      {(hasUnsavedChanges || activeSection !== 'menu') && (
-        <button
-          type="button"
-          disabled={saving}
-          onClick={handleSave}
+      {/* Apple Live Auto-Save Status Pill (Zero Manual Save Button!) */}
+      {(saving || autoSaveState !== 'idle') && (
+        <div
           style={{
-            width: '100%',
-            padding: '0.92rem',
-            borderRadius: '15px',
-            border: 'none',
-            background: hasUnsavedChanges ? '#2563eb' : '#0f172a',
-            color: '#ffffff',
+            alignSelf: 'center',
+            padding: '0.4rem 0.9rem',
+            borderRadius: '999px',
+            background: autoSaveState === 'saved' ? '#dcfce7' : '#eff6ff',
+            color: autoSaveState === 'saved' ? '#15803d' : '#1d4ed8',
             fontWeight: 800,
-            fontSize: '0.98rem',
-            cursor: saving ? 'wait' : 'pointer',
-            boxShadow: hasUnsavedChanges ? '0 6px 18px rgba(37, 99, 235, 0.28)' : 'none',
+            fontSize: '0.78rem',
+            border: autoSaveState === 'saved' ? '1px solid #bbf7d0' : '1px solid #bfdbfe',
           }}
         >
-          {saving ? 'שומר שינויים...' : hasUnsavedChanges ? '💾 שמור שינויים עכשיו' : '💾 שמור הגדרות'}
-        </button>
+          {saving || autoSaveState === 'saving' ? '⏳ שומר שינויים אוטומטית...' : '✓ כל השינויים נשמרו אוטומטית'}
+        </div>
       )}
     </div>
   );

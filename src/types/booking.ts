@@ -145,6 +145,8 @@ export interface BookingBusinessProfile {
   /** Optional business logo or provider portrait (Firebase Storage URL, zero Base64) */
   logoUrl?: string;
   category: BusinessCategoryId;
+  /** Optional custom profession label when user enters their own profession */
+  customCategoryLabel?: string;
   tagline: string;
   address: string;
   phone: string;

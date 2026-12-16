@@ -22,6 +22,7 @@ import BusinessSettingsView from '@/components/common/BookingEngine/BusinessSett
 import ClientCrmEngine from '@/components/common/ClientCrmEngine/ClientCrmEngine';
 import { buildWhatsAppUrl, formatHebrewDate, toLocalIsoDate } from '@/utils/bookingSlots';
 import { useTabHistoryStack } from '@/hooks/useTabHistoryStack';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { BookingCancellationAckPopup } from './BookingCancellationAckPopup';
 
 interface BookingStudioHubProps {
@@ -46,6 +47,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
   const [copiedLink, setCopiedLink] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [dismissedCancelAckIds, setDismissedCancelAckIds] = useState<Record<string, boolean>>({});
+  useHardwareBack(showShareSheet, () => setShowShareSheet(false), 'booking_share_sheet');
 
   const ownerId = String(user?.id || space?.creatorId || '');
   const spaceId = String(space?.id || '');

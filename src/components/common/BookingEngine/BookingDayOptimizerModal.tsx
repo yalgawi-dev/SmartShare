@@ -9,6 +9,7 @@ import {
   type ProposedDayMove,
 } from '@/utils/bookingDayOptimizer';
 import { buildWhatsAppUrl, formatDurationHebrew, formatHebrewDate } from '@/utils/bookingSlots';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 
 interface BookingDayOptimizerModalProps {
   dateIso: string;
@@ -35,6 +36,7 @@ export default function BookingDayOptimizerModal({
   const [applyingId, setApplyingId] = useState<string | null>(null);
   const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  useHardwareBack(true, onClose, 'booking_day_optimizer');
 
   const plan = useMemo(
     () =>
