@@ -1712,6 +1712,32 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
+  const activeKidsLayersInfo = useMemo(
+    () =>
+      standaloneLayers
+        .filter((l) => l.isKidsLayer && selectedLayerIds.includes(`layer:${l.id}`))
+        .map((l) => {
+          const isOwner = l.ownerId === user?.id;
+          const entries = Object.entries(l.kidsProgressByUser || {})
+            .filter(([uid]) => isOwner || uid === user?.id)
+            .map(([uid, prog]) => ({
+              name: l.members?.find((m) => m.id === uid)?.name || 'ילד/ה',
+              xp: prog.xp || 0,
+              streakDays: prog.streakDays || 0,
+            }));
+          return {
+            id: l.id,
+            title: l.title,
+            rewardTitle: (l.kidsRewardTitle || 'פרס מיוחד 🏆').trim(),
+            goalXp: Number(l.kidsRewardGoalXp || 200),
+            deadline: l.kidsRewardDeadline || undefined,
+            isOwner,
+            progressEntries: entries,
+          };
+        }),
+    [standaloneLayers, selectedLayerIds, user?.id]
+  );
+
   const [kidsCelebration, setKidsCelebration] = useState<{
     layer: StandaloneCalendarLayer;
     rewardTitle: string;
@@ -2347,6 +2373,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           <CalendarDayDrawer
             key={`week_day_${selectedDate}`}
             selectedDate={selectedDate}
+            kidsLayersInfo={activeKidsLayersInfo}
             config={effectiveConfig}
             events={events}
             swaps={swaps}
@@ -2405,6 +2432,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             <CalendarDayDrawer
               key={`day_view_${selectedDate}`}
               selectedDate={selectedDate}
+              kidsLayersInfo={activeKidsLayersInfo}
               config={effectiveConfig}
               events={events}
               swaps={swaps}
@@ -2548,6 +2576,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               <CalendarDayDrawer
                 key={`${selectedDate}_${daySheetAutoAdd ? 'add' : 'view'}`}
                 selectedDate={selectedDate}
+                kidsLayersInfo={activeKidsLayersInfo}
                 config={effectiveConfig}
                 events={events}
                 swaps={swaps}

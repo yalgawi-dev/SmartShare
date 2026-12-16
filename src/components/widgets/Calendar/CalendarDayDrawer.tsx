@@ -39,6 +39,17 @@ import {
 import { CalendarPersonPicker, SelectedPersonValue } from './CalendarPersonPicker';
 import { AlimonyCalendarActionCard } from '../CoParenting/AlimonyCalendarActionCard';
 import type { AlimonyPaymentRecord } from '@/types/calendar';
+import { computeEventKidsXp } from '@/services/calendarLayerService';
+
+export interface KidsLayerDayBannerInfo {
+  id: string;
+  title: string;
+  rewardTitle: string;
+  goalXp: number;
+  deadline?: string;
+  isOwner: boolean;
+  progressEntries: Array<{ name: string; xp: number; streakDays: number }>;
+}
 
 interface CalendarDayDrawerProps {
   selectedDate: string;
@@ -76,6 +87,8 @@ interface CalendarDayDrawerProps {
   onAddBagItem?: (label: string) => Promise<void>;
   onRemoveBagItem?: (bagId: string) => Promise<void>;
   spaceId?: string;
+  /** Active Kids/Teens layers metadata (for Golden 🏆 Deadline Banner + Custom XP picker per task/lesson!) */
+  kidsLayersInfo?: KidsLayerDayBannerInfo[];
   onUpdateAlimonyRecord?: (
     ym: string,
     record: AlimonyPaymentRecord | null,
@@ -149,6 +162,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onAddBagItem,
   onRemoveBagItem,
   spaceId,
+  kidsLayersInfo = [],
   onUpdateAlimonyRecord,
   onSendUrgentAlert,
 }) => {
@@ -172,6 +186,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [hasTime, setHasTime] = useState(false);
   const [time, setTime] = useState('16:00');
   const [reminderMinutes, setReminderMinutes] = useState<number | null>(30);
+  const [kidsXpValue, setKidsXpValue] = useState<number | ''>('');
   const [category, setCategory] = useState<CalendarEventCategory>('task');
   const [priority, setPriority] = useState<CalendarEventPriority>('normal');
   const [selectedCustomCat, setSelectedCustomCat] = useState<CustomCalendarCategory | null>(null);
@@ -327,6 +342,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setHasTime(Boolean(ev.time));
     setTime(ev.time || '16:00');
     setReminderMinutes(ev.reminderMinutesBefore === undefined ? 30 : ev.reminderMinutesBefore);
+    setKidsXpValue(typeof ev.kidsXpValue === 'number' ? ev.kidsXpValue : '');
     setCategory(ev.category || 'task');
     setPriority(ev.priority || 'normal');
     setSelectedCustomCat(
@@ -360,6 +376,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         date: selectedDate,
         time: hasTime ? time : '',
         reminderMinutesBefore: hasTime ? reminderMinutes : null,
+        ...(typeof kidsXpValue === 'number' && kidsXpValue > 0 ? { kidsXpValue } : {}),
         category,
         priority,
         ...(selectedCustomCat
@@ -949,6 +966,79 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         )}
       </div>
 
+      {/* Golden Trophy Deadline Card when tapping a 🏆 Reward Deadline Day! */}
+      {kidsLayersInfo
+        .filter((kl) => kl.deadline === selectedDate)
+        .map((kl) => (
+          <div
+            key={`deadline_${kl.id}`}
+            style={{
+              background: 'linear-gradient(135deg, #fefce8 0%, #fef08a 100%)',
+              border: '1.5px solid #eab308',
+              borderRadius: '16px',
+              padding: '0.85rem 0.95rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.42rem',
+              boxShadow: '0 4px 14px rgba(202, 138, 4, 0.16)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span style={{ fontWeight: 900, fontSize: '0.94rem', color: '#713f12' }}>
+                🏆 יום היעד לפרס! • {kl.title}
+              </span>
+              <span
+                style={{
+                  background: '#ca8a04',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.72rem',
+                  padding: '2px 9px',
+                  borderRadius: '999px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                יעד: {kl.goalXp} ⭐
+              </span>
+            </div>
+            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#854d0e' }}>
+              🎁 הפרס המוסכם: {kl.rewardTitle}
+            </div>
+            {kl.progressEntries.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.15rem' }}>
+                {kl.progressEntries.map((pe, idx) => {
+                  const pct = Math.min(100, Math.round((pe.xp / Math.max(1, kl.goalXp)) * 100));
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        background: 'rgba(255,255,255,0.75)',
+                        borderRadius: '10px',
+                        padding: '0.4rem 0.6rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.22rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: '#713f12' }}>
+                        <span>👤 {pe.name}</span>
+                        <span>⭐ {pe.xp} / {kl.goalXp} ({pct}%) • 🔥 {pe.streakDays} ימים</span>
+                      </div>
+                      <div style={{ height: '6px', borderRadius: '999px', background: '#fde68a', overflow: 'hidden' }}>
+                        <div style={{ width: `${pct}%`, height: '100%', background: pct >= 100 ? '#16a34a' : '#ca8a04', borderRadius: '999px' }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.75rem', color: '#854d0e' }}>
+                סמנו משימות ושיעורים כבוצעו כדי לצבור נקודות עד יום היעד!
+              </div>
+            )}
+          </div>
+        ))}
+
       {/* CLEAN, APPLE-STYLE ADD/EDIT FORM: Big Spacious Message Box FIRST -> 1 Compact Controls Row -> Save! */}
       {showAddForm && (
         <form
@@ -1134,6 +1224,66 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 gap: '0.5rem',
               }}
             >
+              {/* Kids/Teens Custom XP Picker (Shown ONLY on Kids Layers!) */}
+              {kidsLayersInfo.length > 0 && (
+                <div
+                  style={{
+                    background: '#f5f3ff',
+                    border: '1px solid #ddd6fe',
+                    borderRadius: '11px',
+                    padding: '0.48rem 0.62rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.32rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5b21b6' }}>
+                    ⭐ ניקוד לילד על ביצוע (אופציונלי — ברירת מחדל חכמה: {computeEventKidsXp({ title })} נק׳):
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                    {[10, 20, 30, 50].map((pts) => (
+                      <button
+                        key={pts}
+                        type="button"
+                        onClick={() => setKidsXpValue(kidsXpValue === pts ? '' : pts)}
+                        style={{
+                          padding: '0.24rem 0.55rem',
+                          borderRadius: '999px',
+                          border: kidsXpValue === pts ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
+                          background: kidsXpValue === pts ? '#7c3aed' : '#ffffff',
+                          color: kidsXpValue === pts ? '#ffffff' : '#5b21b6',
+                          fontWeight: 800,
+                          fontSize: '0.72rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        +{pts} ⭐
+                      </button>
+                    ))}
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={1000}
+                      value={kidsXpValue}
+                      onChange={(e) => setKidsXpValue(e.target.value ? Math.max(1, Number(e.target.value)) : '')}
+                      placeholder="חופשי"
+                      style={{
+                        width: '68px',
+                        padding: '0.22rem 0.42rem',
+                        borderRadius: '999px',
+                        border: '1px solid #c4b5fd',
+                        background: '#ffffff',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        textAlign: 'center',
+                        color: '#4c1d95',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Categories */}
               <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
                 {(['task', 'meeting', 'note', 'doctor', 'school', 'activity'] as CalendarEventCategory[]).map((cat) => {
@@ -2214,6 +2364,25 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         {ev.time && ev.reminderMinutesBefore !== null && (
                           <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', padding: '1px 6px', borderRadius: '999px' }}>
                             🔔 {formatReminderLabel(ev.reminderMinutesBefore)}
+                          </span>
+                        )}
+                        {(kidsLayersInfo.some((kl) => ev.spaceId === `layer:${kl.id}`) || typeof ev.kidsXpValue === 'number') && (
+                          <span
+                            style={{
+                              fontSize: '0.65rem',
+                              fontWeight: 900,
+                              color: ev.kidsCompletionStatus === 'approved' ? '#166534' : ev.kidsCompletionStatus === 'pending_parent' ? '#92400e' : '#5b21b6',
+                              background: ev.kidsCompletionStatus === 'approved' ? '#dcfce7' : ev.kidsCompletionStatus === 'pending_parent' ? '#fef3c7' : '#f5f3ff',
+                              border: `1px solid ${ev.kidsCompletionStatus === 'approved' ? '#bbf7d0' : ev.kidsCompletionStatus === 'pending_parent' ? '#fde68a' : '#ddd6fe'}`,
+                              padding: '1px 6px',
+                              borderRadius: '999px',
+                            }}
+                          >
+                            {ev.kidsCompletionStatus === 'approved'
+                              ? `✅ +${computeEventKidsXp(ev)} ⭐`
+                              : ev.kidsCompletionStatus === 'pending_parent'
+                              ? `⏳ ממתין לאישור (+${computeEventKidsXp(ev)} ⭐)`
+                              : `⭐ +${computeEventKidsXp(ev)} נק׳`}
                           </span>
                         )}
                         {hasConflict && (
