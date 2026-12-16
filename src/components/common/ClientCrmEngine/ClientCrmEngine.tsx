@@ -344,61 +344,80 @@ export default function ClientCrmEngine({
         </div>
       )}
 
-      {/* Search Bar */}
-      <input
-        type="search"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="🔍 חפש לקוח לפי שם או טלפון..."
-        style={{
-          width: '100%',
-          padding: '0.72rem 0.95rem',
-          borderRadius: '14px',
-          border: '1px solid #e2e8f0',
-          background: '#ffffff',
-          fontSize: '0.9rem',
-          outline: 'none',
-          boxSizing: 'border-box',
-        }}
-      />
-
-      {/* Smart Client Segmentation Bar (4 Symmetric Apple Pills) */}
+      {/* Sticky / Frozen Apple Search + Segmentation Header (stays pinned below top bar while scrolling!) */}
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
-          gap: '3px',
-          background: '#e2e8f0',
-          padding: '3px',
-          borderRadius: '12px',
+          position: 'sticky',
+          top: '60px',
+          zIndex: 25,
+          background: 'rgba(248, 250, 252, 0.94)',
+          backdropFilter: 'blur(10px)',
+          WebkitBackdropFilter: 'blur(10px)',
+          padding: '0.45rem 0 0.55rem',
+          margin: '-0.25rem 0 0',
+          borderBottom: '1px solid rgba(226, 232, 240, 0.85)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.5rem',
         }}
       >
-        {[
-          { id: 'all' as const, label: `הכל (${clients.length})` },
-          { id: 'upcoming' as const, label: '📅 תור קרוב' },
-          { id: 'vip_price' as const, label: '💎 מחיר אישי' },
-          { id: 'inactive_30d' as const, label: '😴 30+ יום' },
-        ].map((seg) => (
-          <button
-            key={seg.id}
-            type="button"
-            onClick={() => setSegment(seg.id)}
-            style={{
-              padding: '0.42rem 0.15rem',
-              borderRadius: '9px',
-              border: 'none',
-              background: segment === seg.id ? '#ffffff' : 'transparent',
-              color: segment === seg.id ? '#0f172a' : '#475569',
-              fontWeight: segment === seg.id ? 800 : 700,
-              fontSize: '0.71rem',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              boxShadow: segment === seg.id ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
-            }}
-          >
-            {seg.label}
-          </button>
-        ))}
+        {/* Search Bar */}
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="🔍 חפש לקוח לפי שם או טלפון..."
+          style={{
+            width: '100%',
+            padding: '0.7rem 0.95rem',
+            borderRadius: '14px',
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+            fontSize: '0.88rem',
+            outline: 'none',
+            boxSizing: 'border-box',
+            boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)',
+          }}
+        />
+
+        {/* Smart Client Segmentation Bar (4 Symmetric Apple Pills) */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '3px',
+            background: '#e2e8f0',
+            padding: '3px',
+            borderRadius: '12px',
+          }}
+        >
+          {[
+            { id: 'all' as const, label: `הכל (${clients.length})` },
+            { id: 'upcoming' as const, label: '📅 תור קרוב' },
+            { id: 'vip_price' as const, label: '💎 מחיר אישי' },
+            { id: 'inactive_30d' as const, label: '😴 30+ יום' },
+          ].map((seg) => (
+            <button
+              key={seg.id}
+              type="button"
+              onClick={() => setSegment(seg.id)}
+              style={{
+                padding: '0.42rem 0.15rem',
+                borderRadius: '9px',
+                border: 'none',
+                background: segment === seg.id ? '#ffffff' : 'transparent',
+                color: segment === seg.id ? '#0f172a' : '#475569',
+                fontWeight: segment === seg.id ? 800 : 700,
+                fontSize: '0.71rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                boxShadow: segment === seg.id ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+              }}
+            >
+              {seg.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Collapsible Manual Add Card */}
@@ -721,15 +740,15 @@ export default function ClientCrmEngine({
                         cursor: 'pointer',
                       }}
                     >
-                      <span>
+                      <span style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {nextAppt
-                          ? `🟢 תור קרוב: ${formatHebrewDate(nextAppt.date)} • ${nextAppt.startTime}`
+                          ? `🟢 ${formatHebrewDate(nextAppt.date)} • ${nextAppt.startTime}`
                           : `🕒 היסטוריית תורים (${cAppts.past.length})`}
                       </span>
-                      <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
+                      <span style={{ fontSize: '0.71rem', opacity: 0.85, whiteSpace: 'nowrap', flexShrink: 0 }}>
                         {isHistoryOpen
                           ? 'הסתר ▲'
-                          : `${cAppts.upcoming.length} עתידיים • ${cAppts.past.length} עבר ▼`}
+                          : `${cAppts.upcoming.length} עתידי • ${cAppts.past.length} עבר ▼`}
                       </span>
                     </button>
 
