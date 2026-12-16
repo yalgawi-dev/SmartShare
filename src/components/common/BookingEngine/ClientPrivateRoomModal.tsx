@@ -49,10 +49,40 @@ export default function ClientPrivateRoomModal({
   const [composerType, setComposerType] = useState<ClientRoomItemType>(
     viewerRole === 'owner' ? 'task' : 'note'
   );
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [pinned, setPinned] = useState(false);
+  // Independent draft per tab (`task` / `note` / `file`) so switching tabs always opens a clean slate!
+  const [draftsByType, setDraftsByType] = useState<
+    Record<ClientRoomItemType, { title: string; body: string; dueDate: string; pinned: boolean }>
+  >({
+    task: { title: '', body: '', dueDate: '', pinned: false },
+    note: { title: '', body: '', dueDate: '', pinned: false },
+    file: { title: '', body: '', dueDate: '', pinned: false },
+  });
+  const activeDraft = draftsByType[composerType];
+  const title = activeDraft.title;
+  const body = activeDraft.body;
+  const dueDate = activeDraft.dueDate;
+  const pinned = activeDraft.pinned;
+
+  const setTitle = (val: string | ((prev: string) => string)) =>
+    setDraftsByType((prev) => ({
+      ...prev,
+      [composerType]: {
+        ...prev[composerType],
+        title: typeof val === 'function' ? val(prev[composerType].title) : val,
+      },
+    }));
+  const setBody = (val: string | ((prev: string) => string)) =>
+    setDraftsByType((prev) => ({
+      ...prev,
+      [composerType]: {
+        ...prev[composerType],
+        body: typeof val === 'function' ? val(prev[composerType].body) : val,
+      },
+    }));
+  const setDueDate = (val: string) =>
+    setDraftsByType((prev) => ({ ...prev, [composerType]: { ...prev[composerType], dueDate: val } }));
+  const setPinned = (val: boolean) =>
+    setDraftsByType((prev) => ({ ...prev, [composerType]: { ...prev[composerType], pinned: val } }));
   const [pendingAttachment, setPendingAttachment] = useState<ClientRoomAttachment | null>(null);
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -184,9 +214,13 @@ export default function ClientPrivateRoomModal({
         mimeType: file.type || 'application/octet-stream',
         sizeBytes: file.size,
       });
-      if (!title.trim()) {
-        setTitle(file.name.replace(/\.[^/.]+$/, ''));
-      }
+      setDraftsByType((prev) => ({
+        ...prev,
+        file: {
+          ...prev.file,
+          title: prev.file.title.trim() ? prev.file.title : file.name.replace(/\.[^/.]+$/, ''),
+        },
+      }));
       setComposerType('file');
       setComposerOpen(true);
     } catch (err: any) {
@@ -230,10 +264,10 @@ export default function ClientPrivateRoomModal({
         const next = [data.item as ClientRoomItem, ...prev];
         return next.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt);
       });
-      setTitle('');
-      setBody('');
-      setDueDate('');
-      setPinned(false);
+      setDraftsByType((prev) => ({
+        ...prev,
+        [composerType]: { title: '', body: '', dueDate: '', pinned: false },
+      }));
       setPendingAttachment(null);
       setComposerOpen(false);
       showToast(
@@ -757,6 +791,27 @@ export default function ClientPrivateRoomModal({
                   </button>
                 )}
               </div>
+
+              {composerType === 'file' && !pendingAttachment && (
+                <button
+                  type="button"
+                  disabled={uploadPercent !== null}
+                  onClick={() => fileInputRef.current?.click()}
+                  style={{
+                    width: '100%',
+                    padding: '0.85rem',
+                    borderRadius: '12px',
+                    border: '1.5px dashed #93c5fd',
+                    background: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    cursor: uploadPercent !== null ? 'wait' : 'pointer',
+                  }}
+                >
+                  📁 בחר קובץ / PDF / תמונה להעלאה
+                </button>
+              )}
 
               {pendingAttachment && (
                 <div
