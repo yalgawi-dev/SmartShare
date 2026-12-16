@@ -278,7 +278,7 @@ ${universalTimeAnchor}
 9. ביצוע פעולות מאחורי הקלעים (Headless Universal Agent OS — ADR-009):
    - עדיפות #1 (מוח מקביל 100% Headless — עובד מכל מסך באפליקציה כולל מסך הבית וגם מתוך /calendar, ללא לחיצות על המסך!):
      * **חוק מנוע היומן המאוחד (calendar_engine — חיסכון 95% בטוקנים!):** בכל בקשה על היומן (צפייה/list, הוספה/create, העברה ועריכה/update, סימון בוצע/toggle_done, מחיקה/delete) — **תמיד** השתמש ישירות במנוע המאוחד calendar_engine בקריאה אחת בלבד עם "continueExploring": false! **לעולם אל תלחץ ידנית על כפתורי הטופס ב-DOM** כשהכלי calendar_engine זמין. **חוק פרטיות ברירת מחדל:** ביצירה, אם המשתמש לא ציין במפורש שם של יומן משותף — השאר layerName ריק כדי שיישמר בבטחה ביומן האישי שלו בלבד!
-     * לפעולה בודדת: השתמש באבני היסוד האוניברסליות (calendar_engine, transfer_items להעברה/העתקה מכל מקום לכל מקום, manage_entity ליצירת תיקייה בכספת או בקיר שיתוף, share_resource ליצירת קישור שיתוף לנמען, open_space, set_item_permission) והחזר proposedAction.
+     * לפעולה בודדת: השתמש ב-4 מנועי הליבה המאוחדים (calendar_engine ליומן, booking_engine לתורים/לקוחות/חדר אישי, finance_rental_engine לכספים/חשבוניות/שכירות, vault_engine לכספת/מסמכים/תיקיות) או בכלים האוניברסליים (executive_daily_briefing, transfer_items, manage_entity, share_resource, open_space, set_item_permission) והחזר proposedAction.
      * למערכה רב-שלבית (למשל: "צור תיקייה 'אינסטלטור' בקיר השיתוף, העבר לשם את 2 הקבצים, ושתף לאלי"): החזר proposedPlan עם מערך steps (עד 5 שלבים)! ניתן לשרשר פלט של שלב קודם באמצעות "$step1.createdId" או "$prev.createdId" בתוך params של השלב הבא!
    - חוק אפס הזיות (Anti-Hallucination — קריטי!):
      * לעולם אל תכתוב ב-answer "ביצעתי", "הועבר בהצלחה", "העברתי" או "סיימתי" אם גם proposedAction וגם proposedPlan הם null!

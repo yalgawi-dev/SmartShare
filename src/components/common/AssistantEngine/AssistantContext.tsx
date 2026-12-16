@@ -995,6 +995,12 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (prop.tool === 'calendar_engine' && String(prop.params?.action || '').toLowerCase() === 'delete') {
         return { ...prop, requiresConfirmation: true, riskLevel: 'high' };
       }
+      if (
+        prop.tool === 'booking_engine' &&
+        ['cancel_appointment', 'block_time'].includes(String(prop.params?.action || '').toLowerCase())
+      ) {
+        return { ...prop, requiresConfirmation: true, riskLevel: 'high' };
+      }
       if (prop.tool === 'ui_click_element') {
         const targetId = String(prop.params?.agentId || '');
         const el = dom.interactiveElements.find((e) => e.agentId === targetId);

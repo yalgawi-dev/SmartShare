@@ -94,7 +94,7 @@ export function filterToolsForDomain(allTools: any[], domain: PromptDomain): any
     return allTools.filter((t) => String(t?.name || '') === 'calendar_engine');
   }
   if (domain === 'booking') {
-    return allTools.filter((t) => String(t?.name || '').startsWith('booking_studio_'));
+    return allTools.filter((t) => String(t?.name || '') === 'booking_engine');
   }
   return allTools;
 }
@@ -162,9 +162,9 @@ ${universalTimeAnchor}
   // domain === 'booking'
   return `${baseRules}
 ${universalTimeAnchor}
-כלים זמינים לניהול תורים: ${JSON.stringify(filteredTools)}
+מנוע תורים ולקוחות מאוחד: ${JSON.stringify(filteredTools)}
 
-חוקים: השתמש בכלי booking_studio_summary לשליפת תורים/הכנסות או booking_studio_block_time לחסימת זמן, עם continueExploring: false.
+חוקים: השתמש ב-tool="booking_engine" ובחר סמנטית את ה-action ("list_appointments" | "block_time" | "cancel_appointment" | "list_clients" | "client_room_add") עם "continueExploring": false. ב-block_time או cancel_appointment בקש אישור קצר ב-answer.
 החזר JSON תקני בלבד:
-{"intentType":"read_only","answer":"...","continueExploring":false,"proposedAction":null | {"tool":"...","title":"...","summary":"...","details":[],"params":{}},"proposedPlan":null}`;
+{"intentType":"action_mutation","answer":"...","continueExploring":false,"proposedAction":{"tool":"booking_engine","title":"...","summary":"...","details":[],"params":{"action":"list_appointments|block_time|cancel_appointment|list_clients|client_room_add",...}},"proposedPlan":null}`;
 }
