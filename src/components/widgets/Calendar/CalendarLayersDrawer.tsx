@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { CalendarLayerMember, KidsLayerProgress } from '@/services/calendarLayerService';
+import type { CalendarLayerMember, KidsLayerProgress, KidsMemberGoalOverride } from '@/services/calendarLayerService';
 
 export interface CalendarLayerDescriptor {
   id: string; // 'personal', 'layer:<layerId>', or spaceId
@@ -17,6 +17,9 @@ export interface CalendarLayerDescriptor {
   isKidsLayer?: boolean;
   kidsRewardGoalXp?: number;
   kidsRewardTitle?: string;
+  kidsRewardDeadline?: string;
+  kidsRequireParentApproval?: boolean;
+  kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;
   isOwner?: boolean;
   inviteCode?: string;

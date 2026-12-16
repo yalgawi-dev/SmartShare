@@ -36,6 +36,7 @@ interface CalendarMonthGridProps {
   swapFirstDate?: string | null;
   swapSecondDate?: string | null;
   layerMetaMap?: Record<string, { title: string; color: string; icon: string }>;
+  kidsDeadlineDates?: string[];
 }
 
 export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
@@ -55,6 +56,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
   swapFirstDate = null,
   swapSecondDate = null,
   layerMetaMap = {},
+  kidsDeadlineDates = [],
 }) => {
   const todayYMD = toYMD(new Date());
 
@@ -289,7 +291,34 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 {resolutionDay?.activeSchoolBreak && <span style={{ fontSize: '0.58rem' }} title={resolutionDay.activeSchoolBreak.title}>🏖️</span>}
                 {birthdays.length > 0 && <span style={{ fontSize: '0.58rem' }} title="יום הולדת">🎂</span>}
                 {hasActivity && <span style={{ fontSize: '0.58rem' }} title="חוג">🏅</span>}
+                {kidsDeadlineDates.includes(cell.ymd) && (
+                  <span style={{ fontSize: '0.62rem' }} title="יום יעד לפרס!">🏆</span>
+                )}
               </div>
+
+              {kidsDeadlineDates.includes(cell.ymd) && (
+                <div
+                  title="יום יעד לקבלת הפרס!"
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    background: 'linear-gradient(90deg, #fef08a, #fde047)',
+                    borderRight: '2px solid #ca8a04',
+                    borderRadius: '3px',
+                    padding: '0.5px 3px',
+                    fontSize: '0.53rem',
+                    fontWeight: 900,
+                    color: '#713f12',
+                    lineHeight: 1.15,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    textAlign: 'right',
+                  }}
+                >
+                  🏆 יום היעד!
+                </div>
+              )}
 
               {isPendingSwap && (
                 <div

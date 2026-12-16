@@ -28,6 +28,15 @@ export interface KidsLayerProgress {
   streakDays: number;
   lastActiveDate: string; // YYYY-MM-DD
   completedCount: number;
+  /** Duolingo-style Streak Freeze shields (1 earned per 7-day streak, starts with 1) */
+  streakFreezes?: number;
+  /** Lifetime completed reward challenges */
+  challengesWon?: number;
+}
+
+export interface KidsMemberGoalOverride {
+  rewardTitle?: string;
+  goalXp?: number;
 }
 
 export interface StandaloneCalendarLayer {
@@ -40,6 +49,12 @@ export interface StandaloneCalendarLayer {
   isKidsLayer?: boolean;
   kidsRewardGoalXp?: number;
   kidsRewardTitle?: string;
+  /** Optional target deadline YYYY-MM-DD marked with 🏆 on the calendar grid */
+  kidsRewardDeadline?: string;
+  /** Anti-cheat: require 1-tap parent approval before kid task completion awards XP (default true) */
+  kidsRequireParentApproval?: boolean;
+  /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
+  kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;
   ownerId: string;
   ownerName: string;
@@ -230,7 +245,16 @@ export async function updateStandaloneCalendarLayer(
   patch: Partial<
     Pick<
       StandaloneCalendarLayer,
-      'title' | 'icon' | 'color' | 'mode' | 'isKidsLayer' | 'kidsRewardGoalXp' | 'kidsRewardTitle'
+      | 'title'
+      | 'icon'
+      | 'color'
+      | 'mode'
+      | 'isKidsLayer'
+      | 'kidsRewardGoalXp'
+      | 'kidsRewardTitle'
+      | 'kidsRewardDeadline'
+      | 'kidsRequireParentApproval'
+      | 'kidsOverridesByUser'
     >
   >
 ): Promise<void> {
@@ -245,40 +269,77 @@ export async function updateStandaloneCalendarLayer(
 }
 
 /**
- * Awards XP & updates Daily Streak for a kid/teen inside a Kids Calendar Layer.
+ * Smart weighted XP calculator for Kids/Teens tasks & lessons:
+ * - Explicit `ev.kidsXpValue` always wins
+ * - Private lesson / tutoring / club attendance = 30 XP
+ * - Homework / exam prep / practice = 20 XP
+ * - Regular task = 10 XP
+ */
+export function computeEventKidsXp(ev: Pick<CalendarEventItem, 'title' | 'kidsXpValue'>): number {
+  if (typeof ev.kidsXpValue === 'number' && Number.isFinite(ev.kidsXpValue) && ev.kidsXpValue > 0) {
+    return Math.round(ev.kidsXpValue);
+  }
+  const t = String(ev.title || '').toLowerCase();
+  if (/שיעור פרטי|חוג|אימון|פילאטיס|כדורגל|כדורסל|שחייה|פסנתר|גיטרה|מורה/.test(t)) return 30;
+  if (/שיעורי בית|מבחן|בחינה|תרגול|עבודה|מטלה|למידה/.test(t)) return 20;
+  return 10;
+}
+
+/**
+ * Awards XP & updates Daily Streak (with automatic Duolingo-style Streak Freeze 🧊!) for a kid/teen.
  * Returns whether the reward goal was just crossed on this action.
  */
 export async function awardKidsLayerXp(
   layer: StandaloneCalendarLayer,
   userId: string,
   deltaXp: number
-): Promise<{ nextXp: number; nextStreak: number; justReachedGoal: boolean }> {
+): Promise<{ nextXp: number; nextStreak: number; justReachedGoal: boolean; usedStreakFreeze: boolean }> {
   if (!layer?.id || !userId || deltaXp <= 0) {
-    return { nextXp: 0, nextStreak: 0, justReachedGoal: false };
+    return { nextXp: 0, nextStreak: 0, justReachedGoal: false, usedStreakFreeze: false };
   }
   const now = new Date();
-  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const yesterdayIso = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = fmt(now);
+  const yesterdayIso = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const twoDaysAgoIso = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2));
 
   const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
     xp: 0,
     streakDays: 0,
     lastActiveDate: '',
     completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
   };
+  const prevFreezes = typeof prev.streakFreezes === 'number' ? prev.streakFreezes : 1;
   const nextXp = (prev.xp || 0) + deltaXp;
-  const nextStreak =
-    prev.lastActiveDate === todayIso
-      ? Math.max(1, prev.streakDays || 1)
-      : prev.lastActiveDate === yesterdayIso
-        ? (prev.streakDays || 0) + 1
-        : 1;
+
+  let nextStreak = 1;
+  let nextFreezes = prevFreezes;
+  let usedStreakFreeze = false;
+
+  if (prev.lastActiveDate === todayIso) {
+    nextStreak = Math.max(1, prev.streakDays || 1);
+  } else if (prev.lastActiveDate === yesterdayIso) {
+    nextStreak = (prev.streakDays || 0) + 1;
+    if (nextStreak % 7 === 0) nextFreezes = Math.min(3, nextFreezes + 1);
+  } else if (prev.lastActiveDate === twoDaysAgoIso && prevFreezes > 0 && (prev.streakDays || 0) > 0) {
+    // 🧊 Duolingo Streak Freeze automatically protects the streak from a 1-day slip!
+    nextStreak = (prev.streakDays || 0) + 1;
+    nextFreezes = Math.max(0, prevFreezes - 1);
+    usedStreakFreeze = true;
+  } else {
+    nextStreak = 1;
+  }
+
   const nextProgress: KidsLayerProgress = {
     xp: nextXp,
     streakDays: nextStreak,
     lastActiveDate: todayIso,
     completedCount: (prev.completedCount || 0) + 1,
+    streakFreezes: nextFreezes,
+    challengesWon: prev.challengesWon || 0,
   };
 
   await updateDoc(doc(db, 'calendar_layers', layer.id), {
@@ -286,9 +347,34 @@ export async function awardKidsLayerXp(
     updatedAt: new Date().toISOString(),
   });
 
-  const goal = Number(layer.kidsRewardGoalXp || 200);
+  const override = layer.kidsOverridesByUser?.[userId];
+  const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
   const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
-  return { nextXp, nextStreak, justReachedGoal };
+  return { nextXp, nextStreak, justReachedGoal, usedStreakFreeze };
+}
+
+/**
+ * Starts a fresh reward challenge round for a kid after redeeming their prize,
+ * preserving their daily streak and incrementing lifetime `challengesWon` trophies!
+ */
+export async function resetKidsChallengeRound(
+  layer: StandaloneCalendarLayer,
+  userId: string
+): Promise<void> {
+  if (!layer?.id || !userId) return;
+  const prev = layer.kidsProgressByUser?.[userId];
+  const nextProgress: KidsLayerProgress = {
+    xp: 0,
+    streakDays: prev?.streakDays || 0,
+    lastActiveDate: prev?.lastActiveDate || '',
+    completedCount: prev?.completedCount || 0,
+    streakFreezes: typeof prev?.streakFreezes === 'number' ? prev.streakFreezes : 1,
+    challengesWon: (prev?.challengesWon || 0) + 1,
+  };
+  await updateDoc(doc(db, 'calendar_layers', layer.id), {
+    [`kidsProgressByUser.${userId}`]: nextProgress,
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 export async function deleteStandaloneCalendarLayer(layerId: string): Promise<void> {

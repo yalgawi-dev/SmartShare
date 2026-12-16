@@ -178,6 +178,13 @@ export interface SpecialPeriodItem {
   linkedReceiptUrl?: string;
   /** If true, hidden from external Calendar-Only Guests (only visible to full Space Members!) */
   spaceMembersOnly?: boolean;
+  /** Kids/Teens Pro gamification metadata (Anti-cheat parent verification + smart XP weights) */
+  kidsXpValue?: number;
+  kidsCompletionStatus?: 'pending_parent' | 'approved' | 'rejected';
+  kidsSubmittedBy?: string;
+  kidsSubmittedByName?: string;
+  kidsSubmittedAt?: string;
+  kidsProofUrl?: string;
   /** Optional rich media & document attachments (WebP images, cloud-compressed videos, voice notes, PDF/DWF/Office docs) */
   attachments?: CalendarEventAttachment[];
 }
@@ -337,6 +344,13 @@ export interface CalendarEventItem {
   linkedReceiptUrl?: string;
   /** If true, hidden from external Calendar-Only Guests (only visible to full Space Members!) */
   spaceMembersOnly?: boolean;
+  /** Kids/Teens Pro gamification metadata (Anti-cheat parent verification + smart XP weights) */
+  kidsXpValue?: number;
+  kidsCompletionStatus?: 'pending_parent' | 'approved' | 'rejected';
+  kidsSubmittedBy?: string;
+  kidsSubmittedByName?: string;
+  kidsSubmittedAt?: string;
+  kidsProofUrl?: string;
   /** Optional rich media & document attachments (WebP images, cloud-compressed videos, voice notes, PDF/DWF/Office docs) */
   attachments?: CalendarEventAttachment[];
 }

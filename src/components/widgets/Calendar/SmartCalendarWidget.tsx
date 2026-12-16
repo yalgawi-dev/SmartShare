@@ -48,12 +48,14 @@ import {
 import {
   addDirectPartnerToCalendarLayer,
   awardKidsLayerXp,
+  computeEventKidsXp,
   createLayerCalendarEvent,
   createStandaloneCalendarLayer,
   deleteLayerCalendarEvent,
   deleteStandaloneCalendarLayer,
   joinCalendarLayerByInviteCode,
   removePartnerFromCalendarLayer,
+  resetKidsChallengeRound,
   softDeleteLayerCalendarEvent,
   StandaloneCalendarLayer,
   subscribeLayerCalendarEvents,
@@ -62,6 +64,8 @@ import {
   updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
+import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
+import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -924,6 +928,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         isKidsLayer: Boolean(lay.isKidsLayer),
         kidsRewardGoalXp: lay.kidsRewardGoalXp,
         kidsRewardTitle: lay.kidsRewardTitle,
+        kidsRewardDeadline: lay.kidsRewardDeadline,
+        kidsRequireParentApproval: lay.kidsRequireParentApproval,
+        kidsOverridesByUser: lay.kidsOverridesByUser,
         kidsProgressByUser: lay.kidsProgressByUser,
         isOwner: lay.ownerId === user?.id,
         inviteCode: lay.inviteCode,
@@ -1705,33 +1712,151 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
+  const [kidsCelebration, setKidsCelebration] = useState<{
+    layer: StandaloneCalendarLayer;
+    rewardTitle: string;
+    xp: number;
+    goalXp: number;
+    streakDays: number;
+    challengesWon: number;
+  } | null>(null);
+
   const handleToggleEventCompleted = async (ev: CalendarEventItem, completed: boolean) => {
     if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
       const layId = ev.spaceId.replace(/^layer:/, '');
-      await updateLayerCalendarEvent(layId, ev.id, { completed });
-      if (completed && user?.id) {
-        const kidsLay = standaloneLayers.find((l) => l.id === layId && l.isKidsLayer && l.ownerId !== user.id);
-        if (kidsLay) {
-          const xpRes = await awardKidsLayerXp(kidsLay, user.id, 10);
-          showToast(
-            xpRes.justReachedGoal
-              ? `🏆 כל הכבוד!! הגעת ליעד (${xpRes.nextXp} נק׳) — מגיע לך: ${kidsLay.kidsRewardTitle || 'פרס'}!`
-              : `⭐ +10 נק׳! 🔥 רצף ${xpRes.nextStreak} ימים • ${xpRes.nextXp} נק׳`
-          );
-          if (xpRes.justReachedGoal && kidsLay.ownerId) {
-            const myName = user.realName || user.nickname || 'הילד/ה';
+      const kidsLay = user?.id
+        ? standaloneLayers.find((l) => l.id === layId && l.isKidsLayer && l.ownerId !== user.id)
+        : undefined;
+
+      if (completed && user?.id && kidsLay) {
+        const myName = user.realName || user.nickname || 'הילד/ה';
+        const xpVal = computeEventKidsXp(ev);
+        const needsParentApproval = kidsLay.kidsRequireParentApproval !== false;
+
+        if (needsParentApproval) {
+          await updateLayerCalendarEvent(layId, ev.id, {
+            completed: true,
+            kidsCompletionStatus: 'pending_parent',
+            kidsSubmittedBy: user.id,
+            kidsSubmittedByName: myName,
+            kidsSubmittedAt: new Date().toISOString(),
+          });
+          showToast(`⏳ כל הכבוד! נשלח לאישור הורה (+${xpVal} ⭐ בהמתנה)`);
+          if (kidsLay.ownerId) {
+            void triggerPushNotification(
+              [kidsLay.ownerId],
+              `✋ ${myName} סימן/ה שביצע/ה משימה`,
+              `"${ev.title}" — לחץ לאישור +${xpVal} ⭐ בשכבת "${kidsLay.title}"`,
+              { url: '/calendar', tag: `kids_approve_${ev.id}`, icon: '/icons/calendar-192x192.png' }
+            );
+          }
+          return;
+        }
+
+        await updateLayerCalendarEvent(layId, ev.id, { completed: true, kidsCompletionStatus: 'approved' });
+        const xpRes = await awardKidsLayerXp(kidsLay, user.id, xpVal);
+        const override = kidsLay.kidsOverridesByUser?.[user.id];
+        const goalXp = Number(override?.goalXp || kidsLay.kidsRewardGoalXp || 200);
+        const rewardTitle = (override?.rewardTitle || kidsLay.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+
+        showToast(
+          xpRes.justReachedGoal
+            ? `🏆 כל הכבוד!! הגעת ליעד (${xpRes.nextXp} נק׳) — מגיע לך: ${rewardTitle}!`
+            : `⭐ +${xpVal} נק׳! 🔥 רצף ${xpRes.nextStreak} ימים • ${xpRes.nextXp} נק׳${xpRes.usedStreakFreeze ? ' (🧊 מגן רצף שמר עליך!)' : ''}`
+        );
+        if (xpRes.justReachedGoal) {
+          setKidsCelebration({
+            layer: kidsLay,
+            rewardTitle,
+            xp: xpRes.nextXp,
+            goalXp,
+            streakDays: xpRes.nextStreak,
+            challengesWon: kidsLay.kidsProgressByUser?.[user.id]?.challengesWon || 0,
+          });
+          if (kidsLay.ownerId) {
             void triggerPushNotification(
               [kidsLay.ownerId],
               `🏆 ${myName} הגיע ליעד ביומן!`,
-              `${myName} צבר/ה ${xpRes.nextXp} נק׳ בשכבת "${kidsLay.title}" — הפרס המוסכם: ${kidsLay.kidsRewardTitle || 'פרס מיוחד'}!`,
+              `${myName} צבר/ה ${xpRes.nextXp} נק׳ בשכבת "${kidsLay.title}" — הפרס המוסכם: ${rewardTitle}!`,
               { url: '/calendar', tag: `kids_goal_${kidsLay.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
             );
           }
         }
+        return;
       }
+
+      await updateLayerCalendarEvent(layId, ev.id, {
+        completed,
+        ...(!completed ? { kidsCompletionStatus: undefined } : {}),
+      });
     } else {
       await toggleCalendarEventCompleted(activeHostSpace?.id || '', user?.id || 'me', ev, completed);
     }
+  };
+
+  const handleApproveKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem, xpVal: number) => {
+    const kidUid = ev.kidsSubmittedBy;
+    await updateLayerCalendarEvent(layer.id, ev.id, { completed: true, kidsCompletionStatus: 'approved' });
+    if (kidUid) {
+      const xpRes = await awardKidsLayerXp(layer, kidUid, xpVal);
+      const override = layer.kidsOverridesByUser?.[kidUid];
+      const rewardTitle = (override?.rewardTitle || layer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+      void triggerPushNotification(
+        [kidUid],
+        xpRes.justReachedGoal ? `🏆 יש!! הגעת ליעד הפרס!` : `⭐ ההורה אישר לך +${xpVal} נק׳!`,
+        xpRes.justReachedGoal
+          ? `צברת ${xpRes.nextXp} נק׳ — מגיע לך: ${rewardTitle} 🎉`
+          : `"${ev.title}" אושר! 🔥 רצף ${xpRes.nextStreak} ימים • סה״כ ${xpRes.nextXp} נק׳`,
+        { url: '/calendar', tag: `kids_approved_${ev.id}`, icon: '/icons/calendar-192x192.png' }
+      );
+      showToast(`✅ אושר! +${xpVal} ⭐ נוספו ל-${ev.kidsSubmittedByName || 'הילד/ה'}`);
+    }
+  };
+
+  const handleRejectKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem) => {
+    await updateLayerCalendarEvent(layer.id, ev.id, { completed: false, kidsCompletionStatus: 'rejected' });
+    if (ev.kidsSubmittedBy) {
+      void triggerPushNotification(
+        [ev.kidsSubmittedBy],
+        `↩️ משימה הוחזרה להשלמה`,
+        `"${ev.title}" עדיין דורשת השלמה קטנה כדי לקבל את הנקודות 💪`,
+        { url: '/calendar', tag: `kids_rejected_${ev.id}`, icon: '/icons/calendar-192x192.png' }
+      );
+    }
+    showToast('↩️ המשימה הוחזרה לילד להשלמה.');
+  };
+
+  const handleAwardKidsBonus = async (
+    standaloneLayerId: string,
+    kidUserId: string,
+    kidName: string,
+    deltaXp: number,
+    reason: string
+  ) => {
+    const lay = standaloneLayers.find((l) => l.id === standaloneLayerId);
+    if (!lay) return;
+    const xpRes = await awardKidsLayerXp(lay, kidUserId, deltaXp);
+    const rewardTitle = (lay.kidsOverridesByUser?.[kidUserId]?.rewardTitle || lay.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+    void triggerPushNotification(
+      [kidUserId],
+      xpRes.justReachedGoal ? `🏆 בונוס +${deltaXp} ⭐ — הגעת ליעד!` : `⭐ קיבלת בונוס +${deltaXp} נק׳ מההורה!`,
+      `${reason} • סה״כ ${xpRes.nextXp} נק׳${xpRes.justReachedGoal ? ` — מגיע לך: ${rewardTitle}!` : ''}`,
+      { url: '/calendar', tag: `kids_bonus_${Date.now()}`, icon: '/icons/calendar-192x192.png' }
+    );
+    showToast(`⭐ נשלחו +${deltaXp} נק׳ בונוס ל-${kidName}!`);
+  };
+
+  const handleResetKidsRound = async (standaloneLayerId: string, kidUserId: string, kidName: string) => {
+    const lay = standaloneLayers.find((l) => l.id === standaloneLayerId);
+    if (!lay) return;
+    await resetKidsChallengeRound(lay, kidUserId);
+    void triggerPushNotification(
+      [kidUserId],
+      `🚀 אתגר חדש יצא לדרך!`,
+      `כל הכבוד על הפרס! מתחילים סבב חדש בשכבת "${lay.title}" עם הרצף שלך שמור 🔥`,
+      { url: '/calendar', tag: `kids_reset_${Date.now()}`, icon: '/icons/calendar-192x192.png' }
+    );
+    showToast(`🔄 התחיל אתגר חדש עבור ${kidName} (הגביע נשמר בהיסטוריה 🏆)!`);
   };
 
   const handleCreateStandaloneLayer = async (input: {
@@ -1761,6 +1886,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       isKidsLayer?: boolean;
       kidsRewardGoalXp?: number;
       kidsRewardTitle?: string;
+      kidsRewardDeadline?: string;
+      kidsRequireParentApproval?: boolean;
     }
   ) => {
     await updateStandaloneCalendarLayer(standaloneLayerId, patch);
@@ -2090,8 +2217,33 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
       {/* RESOLUTION 1: GLANCEABLE FULL-MONTH GRID WITH INLINE EVENT TITLES (Swipe Left/Right supported!) */}
       {(() => {
-        // Teen / Kids Motivation Strip — rendered ONLY for kids/teens (non-owners) on layers marked `isKidsLayer === true`!
         if (!user?.id) return null;
+        // 1. Parent Anti-Cheat Approval Strip (rendered ONLY for the Parent / Layer Owner when pending tasks exist!)
+        const parentKidsLayer = standaloneLayers.find(
+          (l) => l.isKidsLayer && l.ownerId === user.id && selectedLayerIds.includes(`layer:${l.id}`)
+        );
+        if (parentKidsLayer) {
+          const pendingForParent = (eventsByStandaloneLayerId[parentKidsLayer.id] || []).filter(
+            (e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent'
+          );
+          if (pendingForParent.length > 0) {
+            return (
+              <CalendarKidsParentApprovalBar
+                layer={parentKidsLayer}
+                pendingEvents={pendingForParent}
+                onApprove={(ev, xpVal) => handleApproveKidTask(parentKidsLayer, ev, xpVal)}
+                onReject={(ev) => handleRejectKidTask(parentKidsLayer, ev)}
+                onApproveAll={async (evList) => {
+                  for (const ev of evList) {
+                    await handleApproveKidTask(parentKidsLayer, ev, computeEventKidsXp(ev));
+                  }
+                }}
+              />
+            );
+          }
+        }
+
+        // 2. Teen / Kids Motivation Strip (rendered ONLY for kids/teens on layers marked `isKidsLayer === true`!)
         const activeKidsLayer = standaloneLayers.find(
           (l) => l.isKidsLayer && l.ownerId !== user.id && selectedLayerIds.includes(`layer:${l.id}`)
         );
@@ -2102,17 +2254,37 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           streakDays: 0,
           lastActiveDate: '',
           completedCount: 0,
+          streakFreezes: 1,
+          challengesWon: 0,
         };
+        const layerEvs = eventsByStandaloneLayerId[activeKidsLayer.id] || [];
+        const pendingApprovalXp = layerEvs
+          .filter((e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent' && e.kidsSubmittedBy === user.id)
+          .reduce((sum, e) => sum + computeEventKidsXp(e), 0);
         const nextEv =
-          (eventsByStandaloneLayerId[activeKidsLayer.id] || []).find(
-            (e) => e && !e.deletedAt && !e.completed && e.date >= todayIsoStr
-          ) || null;
+          layerEvs.find((e) => e && !e.deletedAt && !e.completed && e.date >= todayIsoStr) || null;
+        const override = activeKidsLayer.kidsOverridesByUser?.[user.id];
+        const goalXp = Number(override?.goalXp || activeKidsLayer.kidsRewardGoalXp || 200);
+        const rewardTitle = (override?.rewardTitle || activeKidsLayer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+
         return (
           <CalendarKidsStreakBanner
             layer={activeKidsLayer}
+            userId={user.id}
             progress={kidProg}
+            pendingApprovalXp={pendingApprovalXp}
             nextUpcomingEvent={nextEv}
             todayIso={todayIsoStr}
+            onOpenCelebration={() =>
+              setKidsCelebration({
+                layer: activeKidsLayer,
+                rewardTitle,
+                xp: kidProg.xp || 0,
+                goalXp,
+                streakDays: kidProg.streakDays || 0,
+                challengesWon: kidProg.challengesWon || 0,
+              })
+            }
           />
         );
       })()}
@@ -2136,6 +2308,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             swapFirstDate={swapFirstDate}
             swapSecondDate={swapSecondDate}
             layerMetaMap={layerMetaMap}
+            kidsDeadlineDates={standaloneLayers
+              .filter((l) => l.isKidsLayer && l.kidsRewardDeadline && selectedLayerIds.includes(`layer:${l.id}`))
+              .map((l) => l.kidsRewardDeadline!)
+            }
           />
         </div>
       )}
@@ -2497,6 +2673,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onChangeDefaultOpenMode={!space?.id ? handleChangeDefaultOpenMode : undefined}
           onSelectSettingsLayer={(layerId) => setSettingsLayerId(layerId)}
           onUpdateStandaloneLayer={handleUpdateStandaloneLayer}
+          onAwardKidsBonus={handleAwardKidsBonus}
+          onResetKidsRound={handleResetKidsRound}
           onOpenFamilySetup={(layerId) => {
             updateSelectedLayers((prev) => (prev.includes(layerId) ? prev : [...prev, layerId]));
             setManualHostId(layerId);
@@ -2683,6 +2861,29 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           </div>,
           document.body
         )}
+
+      {kidsCelebration && (
+        <CalendarKidsCelebrationModal
+          rewardTitle={kidsCelebration.rewardTitle}
+          xp={kidsCelebration.xp}
+          goalXp={kidsCelebration.goalXp}
+          streakDays={kidsCelebration.streakDays}
+          challengesWon={kidsCelebration.challengesWon}
+          onNotifyParent={() => {
+            const myName = user?.realName || user?.nickname || 'הילד/ה';
+            if (kidsCelebration.layer.ownerId) {
+              void triggerPushNotification(
+                [kidsCelebration.layer.ownerId],
+                `🎁 ${myName} מוכן/ה לממש את הפרס!`,
+                `הושג יעד ${kidsCelebration.xp} ⭐ בשכבת "${kidsCelebration.layer.title}" — הפרס המוסכם: ${kidsCelebration.rewardTitle} 🏆`,
+                { url: '/calendar', tag: `kids_claim_${kidsCelebration.layer.id}`, icon: '/icons/calendar-192x192.png' }
+              );
+              showToast('🎉 נשלחה הודעה להורה על הזכייה בפרס!');
+            }
+          }}
+          onClose={() => setKidsCelebration(null)}
+        />
+      )}
 
       {pendingApprovalState && (
         <CalendarEventApprovalPopup
