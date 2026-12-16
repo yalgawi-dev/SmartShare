@@ -89,6 +89,8 @@ interface CalendarDayDrawerProps {
   spaceId?: string;
   /** Active Kids/Teens layers metadata (for Golden 🏆 Deadline Banner + Custom XP picker per task/lesson!) */
   kidsLayersInfo?: KidsLayerDayBannerInfo[];
+  onParentApproveKidsEvent?: (ev: CalendarEventItem, xpVal: number) => Promise<void>;
+  onParentRejectKidsEvent?: (ev: CalendarEventItem) => Promise<void>;
   onUpdateAlimonyRecord?: (
     ym: string,
     record: AlimonyPaymentRecord | null,
@@ -163,6 +165,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onRemoveBagItem,
   spaceId,
   kidsLayersInfo = [],
+  onParentApproveKidsEvent,
+  onParentRejectKidsEvent,
   onUpdateAlimonyRecord,
   onSendUrgentAlert,
 }) => {
@@ -187,6 +191,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [time, setTime] = useState('16:00');
   const [reminderMinutes, setReminderMinutes] = useState<number | null>(30);
   const [kidsXpValue, setKidsXpValue] = useState<number | ''>('');
+  const [expandedActionsEventId, setExpandedActionsEventId] = useState<string | null>(null);
   const [category, setCategory] = useState<CalendarEventCategory>('task');
   const [priority, setPriority] = useState<CalendarEventPriority>('normal');
   const [selectedCustomCat, setSelectedCustomCat] = useState<CustomCalendarCategory | null>(null);
@@ -2181,67 +2186,6 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       );
                     })()}
 
-                    {ev.urgentAlert?.highlight && (() => {
-                      const acks = Array.isArray(ev.urgentAlert.ackedBy) ? ev.urgentAlert.ackedBy : [];
-                      const delivered = ev.urgentAlert.pushDeliveredCount;
-                      const waText = encodeURIComponent(
-                        `🚨 עדכון חשוב לגבי "${ev.title}": ${ev.urgentAlert.highlight}\nאשמח לאישור שראית 🙏`
-                      );
-                      return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', width: '100%' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 900, color: acks.length > 0 ? '#047857' : '#b45309', background: acks.length > 0 ? '#ecfdf5' : '#fef3c7', border: `1px solid ${acks.length > 0 ? '#86efac' : '#f59e0b'}`, padding: '3px 9px', borderRadius: '10px', lineHeight: 1.4 }}>
-                            🚨 {ev.urgentAlert.highlight} •{' '}
-                            {acks.length > 0
-                              ? `✅ אושר ע״י ${acks.map((a) => a.name.split(' ')[0]).join(', ')}`
-                              : delivered === 0
-                                ? '⚠️ אין Push פעיל במכשיר • ממתין לאישור'
-                                : delivered && delivered > 0
-                                  ? `📡 נמסר למכשיר (${delivered}) • ⏳ ממתין לאישור`
-                                  : '⏳ ממתין לאישור'}
-                          </span>
-                          {acks.length === 0 && (
-                            <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
-                              {onSendUrgentAlert && (
-                                <button
-                                  type="button"
-                                  onClick={() => onSendUrgentAlert(ev, ev.urgentAlert!.highlight)}
-                                  style={{
-                                    border: '1px solid #fcd34d',
-                                    background: '#ffffff',
-                                    color: '#b45309',
-                                    borderRadius: '8px',
-                                    padding: '2px 8px',
-                                    fontSize: '0.68rem',
-                                    fontWeight: 800,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  🔔 שלח שוב
-                                </button>
-                              )}
-                              <a
-                                href={`https://wa.me/?text=${waText}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                style={{
-                                  border: '1px solid #86efac',
-                                  background: '#f0fdf4',
-                                  color: '#15803d',
-                                  borderRadius: '8px',
-                                  padding: '2px 8px',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 800,
-                                  textDecoration: 'none',
-                                }}
-                              >
-                                💬 שלח בוואטסאפ
-                              </a>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-
                     {!onUpdateEvent && evPriority !== 'normal' && (
                       <span
                         style={{
@@ -2529,26 +2473,184 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     )}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', paddingTop: '0.25rem', borderTop: '1px solid #f1f5f9' }}>
-                  <span
-                    style={{
-                      fontSize: '0.67rem',
-                      fontWeight: 800,
-                      padding: '2px 8px',
-                      borderRadius: '999px',
-                      whiteSpace: 'nowrap',
-                      background: layerMeta ? `${layerMeta.color}18` : isPrivate ? '#ede9fe' : '#e0f2fe',
-                      color: layerMeta ? layerMeta.color : isPrivate ? '#6d28d9' : '#0369a1',
-                      border: layerMeta ? `1px solid ${layerMeta.color}38` : undefined,
-                    }}
-                  >
-                    {isPrivate
-                      ? '🔒 אישי שלי'
-                      : layerMeta
-                        ? `${layerMeta.icon} ${layerMeta.title}`
-                        : '🌐 משותף'}
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap', minWidth: 0 }}>
+
+                {/* Compact Urgent Alert Strip BELOW the title (never hijacks top of card, includes ✕ dismiss!) */}
+                {ev.urgentAlert?.highlight && (() => {
+                  const acks = Array.isArray(ev.urgentAlert.ackedBy) ? ev.urgentAlert.ackedBy : [];
+                  const delivered = ev.urgentAlert.pushDeliveredCount;
+                  const waText = encodeURIComponent(
+                    `🚨 עדכון חשוב לגבי "${ev.title}": ${ev.urgentAlert.highlight}\nאשמח לאישור שראית 🙏`
+                  );
+                  return (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.4rem',
+                        flexWrap: 'wrap',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        color: acks.length > 0 ? '#047857' : '#92400e',
+                        background: acks.length > 0 ? '#ecfdf5' : '#fffbeb',
+                        border: `1px solid ${acks.length > 0 ? '#86efac' : '#fde68a'}`,
+                        padding: '0.36rem 0.58rem',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      <span style={{ lineHeight: 1.35, flex: 1, minWidth: '140px' }}>
+                        🚨 {ev.urgentAlert.highlight} •{' '}
+                        {acks.length > 0
+                          ? `✅ אושר ע״י ${acks.map((a) => a.name.split(' ')[0]).join(', ')}`
+                          : delivered === 0
+                            ? 'ממתין לאישור'
+                            : delivered && delivered > 0
+                              ? `📡 נמסר (${delivered}) • ממתין`
+                              : 'ממתין לאישור'}
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
+                        {acks.length === 0 && (
+                          <a
+                            href={`https://wa.me/?text=${waText}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              border: '1px solid #86efac',
+                              background: '#ffffff',
+                              color: '#15803d',
+                              borderRadius: '7px',
+                              padding: '2px 7px',
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              textDecoration: 'none',
+                            }}
+                          >
+                            💬 וואטסאפ
+                          </a>
+                        )}
+                        {onUpdateEvent && (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateEvent(ev, { urgentAlert: undefined })}
+                            title="הסר הודעת התראה זו"
+                            style={{
+                              border: 'none',
+                              background: 'rgba(15,23,42,0.08)',
+                              color: '#475569',
+                              borderRadius: '6px',
+                              width: '20px',
+                              height: '20px',
+                              fontSize: '0.68rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Direct Parent Kids-XP Approval / Credit Row (Shown ONLY to Parent on Kids Layers!) */}
+                {(() => {
+                  const kl = kidsLayersInfo.find((k) => k.isOwner && ev.spaceId === `layer:${k.id}`);
+                  if (!kl || !onParentApproveKidsEvent) return null;
+                  const xpPts = computeEventKidsXp(ev);
+                  if (xpPts <= 0) return null;
+                  if (ev.kidsCompletionStatus === 'approved') return null;
+
+                  const isPending = ev.kidsCompletionStatus === 'pending_parent';
+                  return (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.4rem',
+                        flexWrap: 'wrap',
+                        padding: '0.42rem 0.6rem',
+                        borderRadius: '11px',
+                        background: isPending ? '#f0fdf4' : '#f5f3ff',
+                        border: `1px solid ${isPending ? '#86efac' : '#ddd6fe'}`,
+                      }}
+                    >
+                      <span style={{ fontSize: '0.73rem', fontWeight: 800, color: isPending ? '#166534' : '#5b21b6' }}>
+                        {isPending
+                          ? `✋ ${ev.kidsSubmittedByName || 'הילד/ה'} סימן שביצע (+${xpPts} ⭐)`
+                          : `🏆 שווה +${xpPts} ⭐ לפרס`}
+                      </span>
+                      <div style={{ display: 'flex', gap: '0.32rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => onParentApproveKidsEvent(ev, xpPts)}
+                          style={{
+                            border: 'none',
+                            background: '#16a34a',
+                            color: '#ffffff',
+                            borderRadius: '9px',
+                            padding: '0.32rem 0.68rem',
+                            fontSize: '0.74rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                            boxShadow: '0 2px 6px rgba(22, 163, 74, 0.22)',
+                          }}
+                        >
+                          {isPending ? `✓ אשר וזכה +${xpPts} ⭐` : `✓ אשר ביצוע (+${xpPts} ⭐)`}
+                        </button>
+                        {isPending && onParentRejectKidsEvent && (
+                          <button
+                            type="button"
+                            onClick={() => onParentRejectKidsEvent(ev)}
+                            style={{
+                              border: '1px solid #fecaca',
+                              background: '#ffffff',
+                              color: '#dc2626',
+                              borderRadius: '9px',
+                              padding: '0.32rem 0.55rem',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ↩️ החזר
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Clean Apple 3-Button Footer (Zero 15-Button Clutter! Secondary actions inside ⋯ עוד) */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', paddingTop: '0.28rem', borderTop: '1px solid #f1f5f9' }}>
+                  {(isPrivate || Object.keys(layerMetaMap || {}).length > 1) ? (
+                    <span
+                      style={{
+                        fontSize: '0.67rem',
+                        fontWeight: 800,
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        whiteSpace: 'nowrap',
+                        background: layerMeta ? `${layerMeta.color}18` : isPrivate ? '#ede9fe' : '#e0f2fe',
+                        color: layerMeta ? layerMeta.color : isPrivate ? '#6d28d9' : '#0369a1',
+                        border: layerMeta ? `1px solid ${layerMeta.color}38` : undefined,
+                      }}
+                    >
+                      {isPrivate
+                        ? '🔒 אישי שלי'
+                        : layerMeta
+                          ? `${layerMeta.icon} ${layerMeta.title}`
+                          : '🌐 משותף'}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
                     {!isPrivate && onSendUrgentAlert && (
                       <button
                         type="button"
@@ -2560,15 +2662,15 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             setUrgentAlertText('');
                           }
                         }}
-                        title="שלח התראה קופצת מודגשת עם אישור קבלה לשותפים"
+                        title="שלח התראה קופצת מודגשת עם אישור קבלה"
                         style={{
                           border: '1px solid #fcd34d',
                           background: urgentAlertEventId === ev.id ? '#f59e0b' : '#fffbeb',
                           color: urgentAlertEventId === ev.id ? '#ffffff' : '#b45309',
                           borderRadius: '8px',
-                          padding: '0.22rem 0.5rem',
-                          fontSize: '0.7rem',
-                          fontWeight: 900,
+                          padding: '0.26rem 0.56rem',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
                           cursor: 'pointer',
                         }}
                       >
@@ -2578,80 +2680,89 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     {onUpdateEvent && (
                       <button
                         type="button"
-                        onClick={() => setAttachingEventId((prev) => (prev === ev.id ? null : ev.id))}
-                        title="צרף קובץ, תמונה, PDF או הקלטה קולית"
-                        style={{
-                          border: '1px solid #cbd5e1',
-                          background: attachingEventId === ev.id ? '#0f172a' : '#f8fafc',
-                          color: attachingEventId === ev.id ? '#ffffff' : '#334155',
-                          borderRadius: '8px',
-                          padding: '0.22rem 0.5rem',
-                          fontSize: '0.7rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        📎 צרף
-                      </button>
-                    )}
-                    {onUpdateEvent && (
-                      <button
-                        type="button"
-                        onClick={() => handleCyclePriority(ev)}
-                        title="שנה סדר עדיפות בקליק (רגיל → חשוב → דחוף)"
-                        aria-label="שנה עדיפות"
-                        style={{
-                          border: `1px solid ${priorityMeta.border}`,
-                          background: priorityMeta.bg,
-                          color: priorityMeta.color,
-                          borderRadius: '8px',
-                          padding: '0.22rem 0.48rem',
-                          fontSize: '0.7rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {priorityMeta.icon} {evPriority === 'normal' ? 'עדיפות' : priorityMeta.label}
-                      </button>
-                    )}
-                    {onUpdateEvent && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenMovePanel(ev)}
-                        aria-label={`העבר תאריך עבור ${ev.title}`}
-                        style={{
-                          border: 'none',
-                          background: movingEventId === ev.id ? '#0284c7' : '#e0f2fe',
-                          color: movingEventId === ev.id ? '#ffffff' : '#0369a1',
-                          borderRadius: '8px',
-                          padding: '0.24rem 0.5rem',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        📅 העבר
-                      </button>
-                    )}
-                    {onUpdateEvent && (
-                      <button
-                        type="button"
                         onClick={() => handleStartEditEvent(ev)}
                         aria-label={`ערוך ${ev.title}`}
-                        style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.24rem 0.5rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                        style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.26rem 0.56rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
                       >
                         ✏️ ערוך
                       </button>
                     )}
                     <button
                       type="button"
-                      onClick={() => onDeleteEvent(ev)}
-                      style={{ border: 'none', background: '#fef2f2', color: '#dc2626', borderRadius: '8px', padding: '0.24rem 0.5rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                      onClick={() => setExpandedActionsEventId((prev) => (prev === ev.id ? null : ev.id))}
+                      aria-label="פעולות נוספות"
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        background: expandedActionsEventId === ev.id ? '#0f172a' : '#f8fafc',
+                        color: expandedActionsEventId === ev.id ? '#ffffff' : '#475569',
+                        borderRadius: '8px',
+                        padding: '0.26rem 0.58rem',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
                     >
-                      מחק
+                      {expandedActionsEventId === ev.id ? '✕ סגור' : '⋯ עוד'}
                     </button>
                   </div>
                 </div>
+
+                {/* Secondary Actions Tray (Revealed only on tap of ⋯ עוד) */}
+                {expandedActionsEventId === ev.id && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.32rem',
+                      flexWrap: 'wrap',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '10px',
+                      padding: '0.4rem 0.5rem',
+                    }}
+                  >
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachingEventId((prev) => (prev === ev.id ? null : ev.id));
+                          setExpandedActionsEventId(null);
+                        }}
+                        style={{ border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', borderRadius: '8px', padding: '0.26rem 0.55rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        📎 צרף קובץ
+                      </button>
+                    )}
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleOpenMovePanel(ev);
+                          setExpandedActionsEventId(null);
+                        }}
+                        style={{ border: 'none', background: '#e0f2fe', color: '#0369a1', borderRadius: '8px', padding: '0.26rem 0.55rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        📅 העבר תאריך
+                      </button>
+                    )}
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
+                        onClick={() => handleCyclePriority(ev)}
+                        style={{ border: `1px solid ${priorityMeta.border}`, background: priorityMeta.bg, color: priorityMeta.color, borderRadius: '8px', padding: '0.26rem 0.55rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        {priorityMeta.icon} {evPriority === 'normal' ? 'עדיפות' : priorityMeta.label}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onDeleteEvent(ev)}
+                      style={{ border: 'none', background: '#fef2f2', color: '#dc2626', borderRadius: '8px', padding: '0.26rem 0.55rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      🗑️ מחק
+                    </button>
+                  </div>
+                )}
 
                 {/* Inline 1-Tap Rich Attachments Composer (reuses CalendarEventAttachmentsComposer — DRY, Zero Base64!) */}
                 {attachingEventId === ev.id && onUpdateEvent && (

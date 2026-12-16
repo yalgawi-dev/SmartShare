@@ -1821,7 +1821,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   };
 
   const handleApproveKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem, xpVal: number) => {
-    const kidUid = ev.kidsSubmittedBy;
+    const taggedLower = String(ev.taggedPersonName || '').trim().toLowerCase();
+    const kidMember =
+      (ev.kidsSubmittedBy ? layer.members?.find((m) => m.id === ev.kidsSubmittedBy) : undefined) ||
+      (taggedLower
+        ? layer.members?.find((m) => m.role !== 'owner' && m.name.toLowerCase().includes(taggedLower))
+        : undefined) ||
+      layer.members?.find((m) => m.role !== 'owner');
+    const kidUid = ev.kidsSubmittedBy || kidMember?.id;
+    const kidLabel = ev.kidsSubmittedByName || kidMember?.name || 'הילד/ה';
+
     await updateLayerCalendarEvent(layer.id, ev.id, { completed: true, kidsCompletionStatus: 'approved' });
     if (kidUid) {
       const xpRes = await awardKidsLayerXp(layer, kidUid, xpVal);
@@ -1835,8 +1844,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           : `"${ev.title}" אושר! 🔥 רצף ${xpRes.nextStreak} ימים • סה״כ ${xpRes.nextXp} נק׳`,
         { url: '/calendar', tag: `kids_approved_${ev.id}`, icon: '/icons/calendar-192x192.png' }
       );
-      showToast(`✅ אושר! +${xpVal} ⭐ נוספו ל-${ev.kidsSubmittedByName || 'הילד/ה'}`);
+      showToast(`✅ אושר! +${xpVal} ⭐ נוספו ל-${kidLabel}`);
+    } else {
+      showToast('✅ סומן כבוצע ואושר!');
     }
+  };
+
+  const handleParentApproveFromDrawer = async (ev: CalendarEventItem, xpVal: number) => {
+    if (!ev.spaceId?.startsWith('layer:')) return;
+    const layId = ev.spaceId.replace(/^layer:/, '');
+    const lay = standaloneLayers.find((l) => l.id === layId);
+    if (lay) await handleApproveKidTask(lay, ev, xpVal);
+  };
+
+  const handleParentRejectFromDrawer = async (ev: CalendarEventItem) => {
+    if (!ev.spaceId?.startsWith('layer:')) return;
+    const layId = ev.spaceId.replace(/^layer:/, '');
+    const lay = standaloneLayers.find((l) => l.id === layId);
+    if (lay) await handleRejectKidTask(lay, ev);
   };
 
   const handleRejectKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem) => {
@@ -2374,6 +2399,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             key={`week_day_${selectedDate}`}
             selectedDate={selectedDate}
             kidsLayersInfo={activeKidsLayersInfo}
+            onParentApproveKidsEvent={handleParentApproveFromDrawer}
+            onParentRejectKidsEvent={handleParentRejectFromDrawer}
             config={effectiveConfig}
             events={events}
             swaps={swaps}
@@ -2433,6 +2460,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               key={`day_view_${selectedDate}`}
               selectedDate={selectedDate}
               kidsLayersInfo={activeKidsLayersInfo}
+              onParentApproveKidsEvent={handleParentApproveFromDrawer}
+              onParentRejectKidsEvent={handleParentRejectFromDrawer}
               config={effectiveConfig}
               events={events}
               swaps={swaps}
@@ -2577,6 +2606,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 key={`${selectedDate}_${daySheetAutoAdd ? 'add' : 'view'}`}
                 selectedDate={selectedDate}
                 kidsLayersInfo={activeKidsLayersInfo}
+                onParentApproveKidsEvent={handleParentApproveFromDrawer}
+                onParentRejectKidsEvent={handleParentRejectFromDrawer}
                 config={effectiveConfig}
                 events={events}
                 swaps={swaps}
