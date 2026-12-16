@@ -439,6 +439,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
                 spaceId={spaceId}
                 ownerId={ownerId}
                 clients={clients}
+                appointments={appointments}
                 services={profile.services}
                 loading={loading}
                 publicBookingUrl={publicUrl}

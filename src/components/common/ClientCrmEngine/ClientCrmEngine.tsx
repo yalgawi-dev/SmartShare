@@ -1,20 +1,25 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import type { BookingService, CrmClient } from '@/types/booking';
-import { buildWhatsAppUrl, formatHebrewDate } from '@/utils/bookingSlots';
+import type { BookingAppointment, BookingService, CrmClient } from '@/types/booking';
+import { buildWhatsAppUrl, formatHebrewDate, isAppointmentUpcoming, normalizePhone } from '@/utils/bookingSlots';
 import ClientPrivateRoomModal from '@/components/common/BookingEngine/ClientPrivateRoomModal';
+import { useVoiceDictation } from '@/hooks/useVoiceDictation';
+import VoiceMicButton from '@/components/common/VoiceMicButton';
 
 interface ClientCrmEngineProps {
   spaceId: string;
   ownerId: string;
   clients: CrmClient[];
+  appointments?: BookingAppointment[];
   services?: BookingService[];
   loading?: boolean;
   publicBookingUrl?: string;
   businessName?: string;
   onRefresh: () => void;
 }
+
+type ClientSegmentFilter = 'all' | 'upcoming' | 'vip_price' | 'inactive_30d';
 
 /**
  * Standalone Decoupled Client CRM Engine (Rule 2, 16, 19, 22).
@@ -26,6 +31,7 @@ export default function ClientCrmEngine({
   spaceId,
   ownerId,
   clients,
+  appointments = [],
   services = [],
   loading,
   publicBookingUrl,
@@ -33,7 +39,10 @@ export default function ClientCrmEngine({
   onRefresh,
 }: ClientCrmEngineProps) {
   const [search, setSearch] = useState('');
+  const [segment, setSegment] = useState<ClientSegmentFilter>('all');
+  const [expandedHistoryClientId, setExpandedHistoryClientId] = useState<string | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
+  const voice = useVoiceDictation();
   const [supportsContactsPicker, setSupportsContactsPicker] = useState(false);
   const [importingContacts, setImportingContacts] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -57,16 +66,60 @@ export default function ClientCrmEngine({
     setSupportsContactsPicker(supported);
   }, []);
 
+  // Map appointments by normalized client phone -> upcoming & past lists (O(N), zero extra queries!)
+  const clientApptsMap = useMemo(() => {
+    const now = new Date();
+    const map: Record<string, { upcoming: BookingAppointment[]; past: BookingAppointment[] }> = {};
+    for (const a of appointments) {
+      if (!a || a.status === 'blocked') continue;
+      const key = normalizePhone(a.clientPhone || '');
+      if (!key) continue;
+      if (!map[key]) map[key] = { upcoming: [], past: [] };
+      if (isAppointmentUpcoming(a.date, a.endTime, a.startTime, a.status, now)) {
+        map[key].upcoming.push(a);
+      } else {
+        map[key].past.push(a);
+      }
+    }
+    Object.values(map).forEach((entry) => {
+      entry.upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+      entry.past.sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
+    });
+    return map;
+  }, [appointments]);
+
+  const cutoff30Iso = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d.toISOString().slice(0, 10);
+  }, []);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter(
-      (c) =>
-        (c.name || '').toLowerCase().includes(q) ||
-        (c.phone || '').toLowerCase().includes(q) ||
-        (c.notes || '').toLowerCase().includes(q)
-    );
-  }, [clients, search]);
+    return clients.filter((c) => {
+      if (q) {
+        const hit =
+          (c.name || '').toLowerCase().includes(q) ||
+          (c.phone || '').toLowerCase().includes(q) ||
+          (c.notes || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      const pKey = normalizePhone(c.phone || '');
+      const appts = pKey ? clientApptsMap[pKey] : undefined;
+      if (segment === 'upcoming') {
+        return Boolean(appts && appts.upcoming.length > 0);
+      }
+      if (segment === 'vip_price') {
+        return Boolean(c.customPrices && Object.keys(c.customPrices).length > 0);
+      }
+      if (segment === 'inactive_30d') {
+        const hasUpcoming = Boolean(appts && appts.upcoming.length > 0);
+        if (hasUpcoming) return false;
+        return !c.lastVisitDate || c.lastVisitDate < cutoff30Iso;
+      }
+      return true;
+    });
+  }, [clients, search, segment, clientApptsMap, cutoff30Iso]);
 
   /**
    * 1-Tap Native Phone Contacts Multi-Import (Android Chrome / PWA).
@@ -309,6 +362,45 @@ export default function ClientCrmEngine({
         }}
       />
 
+      {/* Smart Client Segmentation Bar (4 Symmetric Apple Pills) */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, 1fr)',
+          gap: '3px',
+          background: '#e2e8f0',
+          padding: '3px',
+          borderRadius: '12px',
+        }}
+      >
+        {[
+          { id: 'all' as const, label: `הכל (${clients.length})` },
+          { id: 'upcoming' as const, label: '📅 תור קרוב' },
+          { id: 'vip_price' as const, label: '💎 מחיר אישי' },
+          { id: 'inactive_30d' as const, label: '😴 30+ יום' },
+        ].map((seg) => (
+          <button
+            key={seg.id}
+            type="button"
+            onClick={() => setSegment(seg.id)}
+            style={{
+              padding: '0.42rem 0.15rem',
+              borderRadius: '9px',
+              border: 'none',
+              background: segment === seg.id ? '#ffffff' : 'transparent',
+              color: segment === seg.id ? '#0f172a' : '#475569',
+              fontWeight: segment === seg.id ? 800 : 700,
+              fontSize: '0.71rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              boxShadow: segment === seg.id ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+            }}
+          >
+            {seg.label}
+          </button>
+        ))}
+      </div>
+
       {/* Collapsible Manual Add Card */}
       {showManualForm && (
         <form
@@ -345,19 +437,35 @@ export default function ClientCrmEngine({
               textAlign: 'right',
             }}
           />
-          <textarea
-            value={newNotes}
-            onChange={(e) => setNewNotes(e.target.value)}
-            placeholder="הערה אישית (העדפות, תוכנית עבודה, רגישויות...)"
-            rows={2}
-            style={{
-              padding: '0.68rem 0.85rem',
-              borderRadius: '12px',
-              border: '1px solid #cbd5e1',
-              fontSize: '0.88rem',
-              resize: 'vertical',
-            }}
-          />
+          <div style={{ position: 'relative' }}>
+            <textarea
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              placeholder={voice.activeKey === 'crm_new_notes' ? '🎙️ מקשיב... דבר עכשיו בעברית' : 'הערה אישית (העדפות, תוכנית עבודה, רגישויות...)'}
+              rows={2}
+              style={{
+                width: '100%',
+                padding: voice.supported ? '0.68rem 0.85rem 0.68rem 2.8rem' : '0.68rem 0.85rem',
+                borderRadius: '12px',
+                border: voice.activeKey === 'crm_new_notes' ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                fontSize: '0.88rem',
+                resize: 'vertical',
+                boxSizing: 'border-box',
+              }}
+            />
+            {voice.supported && (
+              <VoiceMicButton
+                isListening={voice.activeKey === 'crm_new_notes'}
+                onClick={() =>
+                  voice.toggle('crm_new_notes', (txt) =>
+                    setNewNotes((prev) => (prev.trim() ? `${prev.trim()} ${txt}` : txt))
+                  )
+                }
+                title="הכתב הערה בקול"
+                top="7px"
+              />
+            )}
+          </div>
           <button
             type="submit"
             disabled={saving}
@@ -406,6 +514,11 @@ export default function ClientCrmEngine({
           {filtered.map((client) => {
             const waUrl = buildWhatsAppUrl(client.phone, `היי ${client.name}, `);
             const isEditing = editingClientId === client.id;
+            const pKey = normalizePhone(client.phone || '');
+            const cAppts = (pKey && clientApptsMap[pKey]) || { upcoming: [], past: [] };
+            const totalApptsCount = cAppts.upcoming.length + cAppts.past.length;
+            const isHistoryOpen = expandedHistoryClientId === client.id;
+            const nextAppt = cAppts.upcoming[0];
             return (
               <div
                 key={client.id}
@@ -586,6 +699,118 @@ export default function ClientCrmEngine({
                   </div>
                 )}
 
+                {/* Upcoming Badge + Expandable Upcoming & Past Appointment History */}
+                {totalApptsCount > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedHistoryClientId(isHistoryOpen ? null : client.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.4rem',
+                        width: '100%',
+                        padding: '0.46rem 0.7rem',
+                        borderRadius: '10px',
+                        border: nextAppt ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                        background: nextAppt ? '#f0fdf4' : '#f8fafc',
+                        color: nextAppt ? '#166534' : '#475569',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>
+                        {nextAppt
+                          ? `🟢 תור קרוב: ${formatHebrewDate(nextAppt.date)} • ${nextAppt.startTime}`
+                          : `🕒 היסטוריית תורים (${cAppts.past.length})`}
+                      </span>
+                      <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
+                        {isHistoryOpen
+                          ? 'הסתר ▲'
+                          : `${cAppts.upcoming.length} עתידיים • ${cAppts.past.length} עבר ▼`}
+                      </span>
+                    </button>
+
+                    {isHistoryOpen && (
+                      <div
+                        style={{
+                          background: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '12px',
+                          padding: '0.65rem 0.75rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.5rem',
+                        }}
+                      >
+                        {cAppts.upcoming.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803d' }}>
+                              📅 תורים עתידיים ({cAppts.upcoming.length}):
+                            </div>
+                            {cAppts.upcoming.slice(0, 5).map((a) => (
+                              <div
+                                key={a.id}
+                                style={{
+                                  fontSize: '0.76rem',
+                                  color: '#0f172a',
+                                  background: '#ffffff',
+                                  padding: '0.36rem 0.55rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid #dcfce7',
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  gap: '0.4rem',
+                                }}
+                              >
+                                <span style={{ fontWeight: 700 }}>
+                                  {formatHebrewDate(a.date)} • {a.startTime} — {a.serviceName}
+                                </span>
+                                {a.price > 0 && <span style={{ fontWeight: 800, color: '#15803d' }}>₪{a.price}</span>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {cAppts.past.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569' }}>
+                              🕒 תורים היסטוריים ({cAppts.past.length}):
+                            </div>
+                            {cAppts.past.slice(0, 6).map((a) => (
+                              <div
+                                key={a.id}
+                                style={{
+                                  fontSize: '0.75rem',
+                                  color: a.status === 'cancelled' ? '#94a3b8' : '#334155',
+                                  textDecoration: a.status === 'cancelled' ? 'line-through' : 'none',
+                                  background: '#ffffff',
+                                  padding: '0.34rem 0.55rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid #e2e8f0',
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  gap: '0.4rem',
+                                }}
+                              >
+                                <span>
+                                  {formatHebrewDate(a.date)} • {a.startTime} — {a.serviceName}
+                                  {a.status === 'cancelled' ? ' (בוטל)' : ''}
+                                </span>
+                                {a.price > 0 && a.status !== 'cancelled' && (
+                                  <span style={{ fontWeight: 700 }}>₪{a.price}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {isEditing && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', marginTop: '0.15rem' }}>
                     {services.length > 0 && (
@@ -646,18 +871,34 @@ export default function ClientCrmEngine({
                           ))}
                       </div>
                     )}
-                    <textarea
-                      value={editNotesValue}
-                      onChange={(e) => setEditNotesValue(e.target.value)}
-                      rows={2}
-                      placeholder="הערות פרטיות על הלקוח..."
-                      style={{
-                        padding: '0.6rem 0.75rem',
-                        borderRadius: '10px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '0.84rem',
-                      }}
-                    />
+                    <div style={{ position: 'relative' }}>
+                      <textarea
+                        value={editNotesValue}
+                        onChange={(e) => setEditNotesValue(e.target.value)}
+                        rows={2}
+                        placeholder={voice.activeKey === `crm_edit_${client.id}` ? '🎙️ מקשיב... דבר עכשיו בעברית' : 'הערות פרטיות על הלקוח...'}
+                        style={{
+                          width: '100%',
+                          padding: voice.supported ? '0.6rem 0.75rem 0.6rem 2.8rem' : '0.6rem 0.75rem',
+                          borderRadius: '10px',
+                          border: voice.activeKey === `crm_edit_${client.id}` ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                          fontSize: '0.84rem',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                      {voice.supported && (
+                        <VoiceMicButton
+                          isListening={voice.activeKey === `crm_edit_${client.id}`}
+                          onClick={() =>
+                            voice.toggle(`crm_edit_${client.id}`, (txt) =>
+                              setEditNotesValue((prev) => (prev.trim() ? `${prev.trim()} ${txt}` : txt))
+                            )
+                          }
+                          title="הכתב הערה בקול"
+                          top="6px"
+                        />
+                      )}
+                    </div>
                     <button
                       type="button"
                       disabled={saving}

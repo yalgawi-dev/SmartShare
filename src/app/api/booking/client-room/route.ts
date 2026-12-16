@@ -157,7 +157,7 @@ export async function POST(request: Request) {
 
     const rawType = String(body?.type || 'note');
     const type: ClientRoomItemType =
-      rawType === 'task' || rawType === 'file' ? rawType : 'note';
+      rawType === 'task' || rawType === 'file' || rawType === 'summary' ? rawType : 'note';
     const title = String(body?.title || '').trim().slice(0, 140);
     const itemBody = String(body?.body || '').trim().slice(0, 1500);
     const dueDate = typeof body?.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dueDate.trim())
@@ -207,7 +207,7 @@ export async function POST(request: Request) {
     await docRef.set(item);
 
     // Send real-time Push notification to the other party
-    const typeEmoji = type === 'task' ? '📋' : type === 'file' ? '📎' : '📝';
+    const typeEmoji = type === 'task' ? '📋' : type === 'summary' ? '📖' : type === 'file' ? '🎬' : '📝';
     if (viewerRole === 'owner') {
       sendPushToClientByPhone(auth.normalizedClientPhone, {
         title: `${typeEmoji} חדש מ-${auth.businessName} בחדר האישי`,

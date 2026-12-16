@@ -252,7 +252,7 @@ export interface CrmClient {
   updatedAt: number;
 }
 
-export type ClientRoomItemType = 'task' | 'note' | 'file';
+export type ClientRoomItemType = 'task' | 'summary' | 'note' | 'file';
 
 export interface ClientRoomAttachment {
   url: string;

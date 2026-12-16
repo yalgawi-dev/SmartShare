@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { uploadBlobToStorage } from '@/lib/firebase';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { useVoiceDictation } from '@/hooks/useVoiceDictation';
+import VoiceMicButton from '@/components/common/VoiceMicButton';
 import type { ClientRoomAttachment, ClientRoomItem, ClientRoomItemType } from '@/types/booking';
-import { buildWhatsAppUrl, formatHebrewDate } from '@/utils/bookingSlots';
+import { buildWhatsAppUrl, formatHebrewDate, toLocalIsoDate } from '@/utils/bookingSlots';
 
 export interface ClientPrivateRoomModalProps {
   spaceId: string;
@@ -20,7 +22,7 @@ export interface ClientPrivateRoomModalProps {
   onClose: () => void;
 }
 
-type FilterTab = 'all' | 'task' | 'note' | 'file';
+type FilterTab = 'all' | 'task' | 'summary' | 'note' | 'file';
 
 /**
  * Shared Single-Source-of-Truth 1-on-1 Private Client Room (Rule 2, 6, 8, 16, 21, 22).
@@ -49,11 +51,12 @@ export default function ClientPrivateRoomModal({
   const [composerType, setComposerType] = useState<ClientRoomItemType>(
     viewerRole === 'owner' ? 'task' : 'note'
   );
-  // Independent draft per tab (`task` / `note` / `file`) so switching tabs always opens a clean slate!
+  // Independent draft per tab (`task` / `summary` / `note` / `file`) so switching tabs always opens a clean slate!
   const [draftsByType, setDraftsByType] = useState<
     Record<ClientRoomItemType, { title: string; body: string; dueDate: string; pinned: boolean }>
   >({
     task: { title: '', body: '', dueDate: '', pinned: false },
+    summary: { title: `סיכום מפגש • ${formatHebrewDate(toLocalIsoDate(new Date()))}`, body: '', dueDate: '', pinned: false },
     note: { title: '', body: '', dueDate: '', pinned: false },
     file: { title: '', body: '', dueDate: '', pinned: false },
   });
@@ -90,70 +93,12 @@ export default function ClientPrivateRoomModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [dictatingField, setDictatingField] = useState<'title' | 'body' | null>(null);
-  const [speechSupported, setSpeechSupported] = useState(false);
-  const recognitionRef = useRef<any>(null);
+  const voice = useVoiceDictation();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoCaptureRef = useRef<HTMLInputElement | null>(null);
 
   // Hardware Back (Android Galaxy & iOS swipe-back) closes the Full-Screen Private Room cleanly!
   useHardwareBack(true, onClose, 'client_private_room');
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      setSpeechSupported(Boolean(SR));
-    }
-    return () => {
-      try {
-        recognitionRef.current?.stop?.();
-      } catch {}
-    };
-  }, []);
-
-  const toggleVoiceDictation = (targetField: 'title' | 'body') => {
-    if (typeof window === 'undefined') return;
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return;
-
-    if (dictatingField === targetField && recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {}
-      setDictatingField(null);
-      return;
-    }
-
-    try {
-      recognitionRef.current?.stop?.();
-    } catch {}
-
-    const recognition = new SR();
-    recognition.lang = 'he-IL';
-    recognition.interimResults = false;
-    recognition.continuous = false;
-    recognition.onresult = (event: any) => {
-      const transcript = String(event?.results?.[0]?.[0]?.transcript || '').trim();
-      if (!transcript) return;
-      if (targetField === 'title') {
-        setTitle((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
-      } else {
-        setBody((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
-      }
-    };
-    recognition.onerror = () => {
-      setDictatingField(null);
-    };
-    recognition.onend = () => {
-      setDictatingField(null);
-    };
-    recognitionRef.current = recognition;
-    setDictatingField(targetField);
-    try {
-      recognition.start();
-    } catch {
-      setDictatingField(null);
-    }
-  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -191,8 +136,10 @@ export default function ClientPrivateRoomModal({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      setError('הקובץ גדול מדי (מקסימום 25MB).');
+    const isVideo = file.type.startsWith('video/');
+    const maxBytes = isVideo ? 100 * 1024 * 1024 : 25 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setError(isVideo ? 'הסרטון גדול מדי (מקסימום 100MB).' : 'הקובץ גדול מדי (מקסימום 25MB).');
       return;
     }
 
@@ -542,8 +489,8 @@ export default function ClientPrivateRoomModal({
 
         {/* Scrollable Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {/* Quick Action Row — Symmetric Single-Line Apple CTA Bar */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '0.45rem' }}>
+          {/* Quick Action Row — Symmetric Single-Line Apple CTA Bar + Live Video Capture */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 0.9fr', gap: '0.4rem' }}>
             <button
               type="button"
               onClick={() => {
@@ -551,46 +498,68 @@ export default function ClientPrivateRoomModal({
                 setComposerOpen((v) => !v);
               }}
               style={{
-                padding: '0.72rem 0.7rem',
+                padding: '0.7rem 0.5rem',
                 borderRadius: '13px',
                 border: 'none',
                 background: composerOpen ? '#0f172a' : '#2563eb',
                 color: '#ffffff',
                 fontWeight: 800,
-                fontSize: '0.82rem',
+                fontSize: '0.79rem',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 boxShadow: '0 4px 12px rgba(37, 99, 235, 0.2)',
               }}
             >
-              {composerOpen
-                ? '✕ סגור טופס'
-                : viewerRole === 'owner'
-                ? '+ משימה / הנחיה'
-                : '+ עדכון / שאלה'}
+              {composerOpen ? '✕ סגור' : viewerRole === 'owner' ? '+ משימה / סיכום' : '+ עדכון'}
+            </button>
+            <button
+              type="button"
+              disabled={uploadPercent !== null}
+              onClick={() => videoCaptureRef.current?.click()}
+              style={{
+                padding: '0.7rem 0.5rem',
+                borderRadius: '13px',
+                border: '1px solid #fecaca',
+                background: '#fef2f2',
+                color: '#b91c1c',
+                fontWeight: 800,
+                fontSize: '0.78rem',
+                cursor: uploadPercent !== null ? 'wait' : 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              🎥 צלם סרטון
             </button>
             <button
               type="button"
               disabled={uploadPercent !== null}
               onClick={() => fileInputRef.current?.click()}
               style={{
-                padding: '0.72rem 0.7rem',
+                padding: '0.7rem 0.5rem',
                 borderRadius: '13px',
                 border: '1px solid #cbd5e1',
                 background: '#ffffff',
                 color: '#0f172a',
                 fontWeight: 800,
-                fontSize: '0.82rem',
+                fontSize: '0.78rem',
                 cursor: uploadPercent !== null ? 'wait' : 'pointer',
                 whiteSpace: 'nowrap',
               }}
             >
-              📎 צרף קובץ
+              📎 קובץ
             </button>
+            <input
+              ref={videoCaptureRef}
+              type="file"
+              accept="video/*"
+              capture="environment"
+              onChange={handleFileSelected}
+              style={{ display: 'none' }}
+            />
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt"
+              accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt"
               onChange={handleFileSelected}
               style={{ display: 'none' }}
             />
@@ -673,26 +642,28 @@ export default function ClientPrivateRoomModal({
                 boxShadow: '0 6px 20px rgba(15, 23, 42, 0.06)',
               }}
             >
-              {/* Type Selector */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.35rem', background: '#f1f5f9', padding: '3px', borderRadius: '11px' }}>
+              {/* Type Selector — 4 Clean Independent Tabs */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '3px', background: '#f1f5f9', padding: '3px', borderRadius: '11px' }}>
                 {[
                   { id: 'task' as const, label: '📋 משימה' },
+                  { id: 'summary' as const, label: '📖 סיכום' },
                   { id: 'note' as const, label: '📝 הנחיה' },
-                  { id: 'file' as const, label: '📎 קובץ' },
+                  { id: 'file' as const, label: '🎬 מדיה' },
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setComposerType(t.id)}
                     style={{
-                      padding: '0.42rem',
+                      padding: '0.42rem 0.2rem',
                       borderRadius: '8px',
                       border: 'none',
                       background: composerType === t.id ? '#ffffff' : 'transparent',
                       color: composerType === t.id ? '#0f172a' : '#475569',
                       fontWeight: composerType === t.id ? 800 : 700,
-                      fontSize: '0.78rem',
+                      fontSize: '0.74rem',
                       cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                       boxShadow: composerType === t.id ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
                     }}
                   >
@@ -709,43 +680,32 @@ export default function ClientPrivateRoomModal({
                   placeholder={
                     composerType === 'task'
                       ? 'כותרת (למשל: אימון רגליים / שיעורי בית)...'
+                      : composerType === 'summary'
+                      ? 'כותרת סיכום המפגש / השיעור...'
                       : composerType === 'file'
-                      ? 'שם הקובץ / תפריט / דף עבודה...'
+                      ? 'שם הסרטון / תרגיל / קובץ...'
                       : 'נושא ההודעה או ההנחיה...'
                   }
                   style={{
                     width: '100%',
-                    padding: speechSupported ? '0.65rem 0.8rem 0.65rem 2.7rem' : '0.65rem 0.8rem',
+                    padding: voice.supported ? '0.65rem 0.8rem 0.65rem 2.7rem' : '0.65rem 0.8rem',
                     borderRadius: '11px',
-                    border: dictatingField === 'title' ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                    border: voice.activeKey === 'room_title' ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
                     fontSize: '0.86rem',
                     fontWeight: 700,
                     boxSizing: 'border-box',
                   }}
                 />
-                {speechSupported && (
-                  <button
-                    type="button"
-                    onClick={() => toggleVoiceDictation('title')}
-                    title={dictatingField === 'title' ? 'עצור הקלטה' : 'הכתב כותרת בקול'}
-                    style={{
-                      position: 'absolute',
-                      left: '6px',
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '9px',
-                      border: 'none',
-                      background: dictatingField === 'title' ? '#fee2e2' : '#f1f5f9',
-                      color: dictatingField === 'title' ? '#dc2626' : '#334155',
-                      fontSize: '0.95rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {dictatingField === 'title' ? '🔴' : '🎙️'}
-                  </button>
+                {voice.supported && (
+                  <VoiceMicButton
+                    isListening={voice.activeKey === 'room_title'}
+                    onClick={() =>
+                      voice.toggle('room_title', (txt) =>
+                        setTitle((prev) => (prev.trim() ? `${prev.trim()} ${txt}` : txt))
+                      )
+                    }
+                    title="הכתב כותרת בקול"
+                  />
                 )}
               </div>
 
@@ -754,63 +714,74 @@ export default function ClientPrivateRoomModal({
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   rows={3}
-                  placeholder={dictatingField === 'body' ? '🎙️ מקשיב... דבר עכשיו בעברית' : 'פירוט, הערות, סטים או משוב...'}
+                  placeholder={
+                    voice.activeKey === 'room_body'
+                      ? '🎙️ מקשיב... דבר עכשיו בעברית'
+                      : composerType === 'summary'
+                      ? 'מה עשינו היום בשיעור / באימון, נקודות לשימור והמשך...'
+                      : 'פירוט, הערות, סטים או משוב...'
+                  }
                   style={{
                     width: '100%',
-                    padding: speechSupported ? '0.65rem 0.8rem 0.65rem 2.8rem' : '0.65rem 0.8rem',
+                    padding: voice.supported ? '0.65rem 0.8rem 0.65rem 2.8rem' : '0.65rem 0.8rem',
                     borderRadius: '11px',
-                    border: dictatingField === 'body' ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                    border: voice.activeKey === 'room_body' ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
                     fontSize: '0.84rem',
                     boxSizing: 'border-box',
                     resize: 'vertical',
                   }}
                 />
-                {speechSupported && (
-                  <button
-                    type="button"
-                    onClick={() => toggleVoiceDictation('body')}
-                    title={dictatingField === 'body' ? 'עצור הקלטה' : 'הכתב פירוט בקול'}
-                    style={{
-                      position: 'absolute',
-                      left: '7px',
-                      top: '7px',
-                      width: '34px',
-                      height: '34px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      background: dictatingField === 'body' ? '#fee2e2' : '#eff6ff',
-                      color: dictatingField === 'body' ? '#dc2626' : '#1d4ed8',
-                      fontSize: '1rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {dictatingField === 'body' ? '🔴' : '🎙️'}
-                  </button>
+                {voice.supported && (
+                  <VoiceMicButton
+                    isListening={voice.activeKey === 'room_body'}
+                    onClick={() =>
+                      voice.toggle('room_body', (txt) =>
+                        setBody((prev) => (prev.trim() ? `${prev.trim()} ${txt}` : txt))
+                      )
+                    }
+                    title="הכתב פירוט בקול"
+                    top="7px"
+                  />
                 )}
               </div>
 
               {composerType === 'file' && !pendingAttachment && (
-                <button
-                  type="button"
-                  disabled={uploadPercent !== null}
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    width: '100%',
-                    padding: '0.85rem',
-                    borderRadius: '12px',
-                    border: '1.5px dashed #93c5fd',
-                    background: '#eff6ff',
-                    color: '#1d4ed8',
-                    fontWeight: 800,
-                    fontSize: '0.84rem',
-                    cursor: uploadPercent !== null ? 'wait' : 'pointer',
-                  }}
-                >
-                  📁 בחר קובץ / PDF / תמונה להעלאה
-                </button>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                  <button
+                    type="button"
+                    disabled={uploadPercent !== null}
+                    onClick={() => videoCaptureRef.current?.click()}
+                    style={{
+                      padding: '0.78rem 0.5rem',
+                      borderRadius: '12px',
+                      border: '1.5px dashed #fca5a5',
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      fontWeight: 800,
+                      fontSize: '0.8rem',
+                      cursor: uploadPercent !== null ? 'wait' : 'pointer',
+                    }}
+                  >
+                    🎥 צלם סרטון בלייב
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadPercent !== null}
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{
+                      padding: '0.78rem 0.5rem',
+                      borderRadius: '12px',
+                      border: '1.5px dashed #93c5fd',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontWeight: 800,
+                      fontSize: '0.8rem',
+                      cursor: uploadPercent !== null ? 'wait' : 'pointer',
+                    }}
+                  >
+                    📁 קובץ / PDF / גלריה
+                  </button>
+                </div>
               )}
 
               {pendingAttachment && (
@@ -898,35 +869,36 @@ export default function ClientPrivateRoomModal({
             </form>
           )}
 
-          {/* Apple 4-Column Segmented Filter Bar (Zero Horizontal Overflow!) */}
+          {/* Apple 5-Column Segmented Filter Bar (Zero Horizontal Overflow!) */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: '3px',
+              gridTemplateColumns: 'repeat(5, 1fr)',
+              gap: '2px',
               background: '#e2e8f0',
               padding: '3px',
               borderRadius: '12px',
             }}
           >
             {[
-              { id: 'all' as const, label: `הכל (${items.length})` },
+              { id: 'all' as const, label: `הכל` },
               { id: 'task' as const, label: `משימות` },
+              { id: 'summary' as const, label: `סיכומים` },
               { id: 'note' as const, label: `הנחיות` },
-              { id: 'file' as const, label: `קבצים` },
+              { id: 'file' as const, label: `מדיה` },
             ].map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setFilter(f.id)}
                 style={{
-                  padding: '0.42rem 0.2rem',
+                  padding: '0.42rem 0.15rem',
                   borderRadius: '9px',
                   border: 'none',
                   background: filter === f.id ? '#ffffff' : 'transparent',
                   color: filter === f.id ? '#0f172a' : '#475569',
                   fontWeight: filter === f.id ? 800 : 700,
-                  fontSize: '0.75rem',
+                  fontSize: '0.72rem',
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                   boxShadow: filter === f.id ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
@@ -967,6 +939,7 @@ export default function ClientPrivateRoomModal({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               {filteredItems.map((item) => {
                 const isImage = Boolean(item.attachment?.mimeType?.startsWith('image/'));
+                const isVideo = Boolean(item.attachment?.mimeType?.startsWith('video/'));
                 const canDelete = viewerRole === 'owner' || item.authorRole === 'client';
                 const createdStr = new Date(item.createdAt).toLocaleDateString('he-IL', {
                   day: '2-digit',
@@ -1021,7 +994,7 @@ export default function ClientPrivateRoomModal({
                           </button>
                         ) : (
                           <span style={{ fontSize: '1.1rem', flexShrink: 0 }}>
-                            {item.type === 'file' ? '📎' : '📝'}
+                            {item.type === 'summary' ? '📖' : item.type === 'file' ? (isVideo ? '🎥' : '📎') : '📝'}
                           </span>
                         )}
 
@@ -1116,10 +1089,24 @@ export default function ClientPrivateRoomModal({
                       </div>
                     )}
 
-                    {/* Attachment Preview */}
+                    {/* Attachment Preview (Inline Video Player / Image / PDF) */}
                     {item.attachment && (
                       <div style={{ marginTop: '0.15rem' }}>
-                        {isImage ? (
+                        {isVideo ? (
+                          <video
+                            src={item.attachment.url}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            style={{
+                              width: '100%',
+                              maxHeight: '280px',
+                              borderRadius: '13px',
+                              background: '#0f172a',
+                              border: '1px solid #e2e8f0',
+                            }}
+                          />
+                        ) : isImage ? (
                           <a href={item.attachment.url} target="_blank" rel="noopener noreferrer" style={{ display: 'block' }}>
                             <img
                               src={item.attachment.url}
