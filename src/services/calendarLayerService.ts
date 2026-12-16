@@ -276,7 +276,8 @@ export async function updateStandaloneCalendarLayer(
  * - Regular task = 10 XP
  */
 export function computeEventKidsXp(ev: Pick<CalendarEventItem, 'title' | 'kidsXpValue'>): number {
-  if (typeof ev.kidsXpValue === 'number' && Number.isFinite(ev.kidsXpValue) && ev.kidsXpValue > 0) {
+  if (typeof ev.kidsXpValue === 'number' && Number.isFinite(ev.kidsXpValue)) {
+    if (ev.kidsXpValue <= 0) return 0; // Explicitly excluded from reward calculation!
     return Math.round(ev.kidsXpValue);
   }
   const t = String(ev.title || '').toLowerCase();
