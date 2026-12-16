@@ -992,6 +992,9 @@ export const AssistantProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       dom: typeof currentDom
     ): AgentActionProposal | null => {
       if (!prop) return null;
+      if (prop.tool === 'calendar_engine' && String(prop.params?.action || '').toLowerCase() === 'delete') {
+        return { ...prop, requiresConfirmation: true, riskLevel: 'high' };
+      }
       if (prop.tool === 'ui_click_element') {
         const targetId = String(prop.params?.agentId || '');
         const el = dom.interactiveElements.find((e) => e.agentId === targetId);

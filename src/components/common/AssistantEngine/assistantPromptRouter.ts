@@ -11,16 +11,9 @@ export type PromptDomain = 'calendar' | 'booking' | 'general' | 'workspace';
 export function classifyPromptDomain(query: string, activeRoute?: string): PromptDomain {
   const q = String(query || '').toLowerCase().trim();
 
-  // 0. Explicit Calendar Move / Reschedule intent MUST route to 'calendar' BEFORE 'workspace' (so "העבר פגישה מיום ג ליום ד" never triggers file-move!)
-  const isCalendarMoveIntent =
-    /(העבר|תעביר|להעביר|הזז|תזיז|דחה|תדחה|הקדם|תקדים|שנה שעה|שנה תאריך)/.test(q) &&
-    (/(פגישה|שיעור|תור|רופא|אורתודנט|יומן|מיום|ליום|לשעה|בשעה|מחר|היום|\d{1,2}:\d{2}|1[0-9]00|2[0-3]00)/.test(q) ||
-      Boolean(activeRoute?.startsWith('/calendar')));
-  if (isCalendarMoveIntent) return 'calendar';
-
-  // 1. Explicit Workspace / Finance / Vault / Partners / Admin / UI-Navigation keywords -> full workspace domain
+  // 1. Explicit Workspace / Finance / Vault / Partners / Admin keywords -> workspace domain
   const isWorkspaceIntent =
-    /כסף|כספים|חשבונית|חשבוניות|הוצא|הכנס|מאזן|חוב|שילמתי|שילם|שכירות|נכס|דירה|חוזה|כספת|מסמך|מסמכים|קובץ|קבצים|תיקיי|מדף|הרשא|שותף|שותפ|מרחב|העבר|העתק|שתף|תקציב|ספק|דוח|אדמין|משתמשים|רשומים|פתח|תפתח|נווט|עבור ל|תמונת מצב|סיכום בוקר|סיכום יומי|איך |מה היכולות|תקלה|באג|finance|invoice|vault|space|rent|partner/i.test(
+    /כסף|כספים|חשבונית|חשבוניות|הוצא|הכנס|מאזן|חוב|שילמתי|שילם|שכירות|נכס|דירה|חוזה|כספת|מסמך|מסמכים|קובץ|קבצים|תיקיי|מדף|הרשא|שותף|שותפ|מרחב|העתק|שתף|תקציב|ספק|דוח|אדמין|משתמשים|רשומים|פתח|תפתח|נווט|עבור ל|תמונת מצב|סיכום בוקר|סיכום יומי|איך |מה היכולות|תקלה|באג|finance|invoice|vault|space|rent|partner/i.test(
       q
     );
   if (isWorkspaceIntent) return 'workspace';
@@ -30,12 +23,15 @@ export function classifyPromptDomain(query: string, activeRoute?: string): Promp
     /תורים|תור השבוע|התורים|יומן העסק|חסימת זמן|תחסמי|חסום זמן|לקוחות|הכנסות תורים|booking/i.test(q);
   if (isBookingIntent) return 'booking';
 
-  // 3. Calendar creation / event scheduling domain (1-call direct skill `calendar_create_event`)
-  const isCalendarCreateIntent =
-    /תכניס|תקבע|תוסיפ|תרשמ|פגישה|שיעור|רופא|אורתודנט|חוג|תזכורת|יומן|מחר ב|היום ב|בשעה|\d{1,2}:\d{2}/i.test(q);
-  if (isCalendarCreateIntent) return 'calendar';
+  // 3. Calendar domain — if user is on `/calendar` OR mentions any calendar/time context, hand full semantic control to Gemini via `calendar_engine`!
+  const isCalendarContext =
+    Boolean(activeRoute?.startsWith('/calendar')) ||
+    /יומן|פגישה|שיעור|רופא|אורתודנט|חוג|תזכורת|משימה|מחר|היום|מיום|ליום|בשעה|לשעה|תכניס|תקבע|תוסיפ|תרשמ|תעביר|העבר|תזיז|הזז|דחה|הקדם|תמחק|סמן|בוצע|\d{1,2}:\d{2}/i.test(
+      q
+    );
+  if (isCalendarContext) return 'calendar';
 
-  // 4. General knowledge / drafting / off-topic question (no workspace/calendar/booking keywords)
+  // 4. General knowledge / drafting / off-topic question
   if (q.length >= 3 && !activeRoute?.includes('/admin')) {
     return 'general';
   }
@@ -95,10 +91,7 @@ export function filterToolsForDomain(allTools: any[], domain: PromptDomain): any
   if (!Array.isArray(allTools)) return [];
   if (domain === 'general') return [];
   if (domain === 'calendar') {
-    return allTools.filter((t) => {
-      const n = String(t?.name || '');
-      return n === 'calendar_create_event' || n === 'calendar_move_event';
-    });
+    return allTools.filter((t) => String(t?.name || '') === 'calendar_engine');
   }
   if (domain === 'booking') {
     return allTools.filter((t) => String(t?.name || '').startsWith('booking_studio_'));
@@ -152,14 +145,18 @@ ${universalTimeAnchor}
 מרחבים/שכבות זמינות (רק אם המשתמש ציין שם במפורש): ${JSON.stringify(spaceTitlesHint.slice(0, 15))}
 כלי זמין: ${JSON.stringify(filteredTools)}
 
-חוקי יומן:
-1. להוספת פגישה/שיעור/תור/רופא/משימה חדשה — החזר proposedAction עם tool="calendar_create_event" ו-"continueExploring": false.
-2. להעברת / דחיית / הקדמת / שינוי שעה או יום של פגישה קיימת ("העבר", "תעבירי", "תזיזי", "דחה", "הקדם", "שנה שעה") — החזר תמיד proposedAction עם tool="calendar_move_event" (לעולם אל תיצור כפילות עם calendar_create_event!).
-3. פרטיות ברירת מחדל: אם המשתמש לא ציין שם יומן משותף במפורש (כמו "איתי והילי" או "גירושין") — השאר layerName ריק כדי שיישמר ביומן האישי בלבד!
-4. תרגם תאריך ל-YYYY-MM-DD לפי עוגן הזמן ושעה ל-HH:mm (24 שעות, למשל 3:30 אחה״צ = 15:30, 1900 = 19:00).
+חוקי מנוע היומן המאוחד (calendar_engine):
+1. אתה בוחר סמנטית את ה-action המתאים בתוך tool="calendar_engine" (עם "continueExploring": false):
+   - "list": צפייה/חיפוש מה יש ביומן (ליום מסוים או לטווח fromDate..toDate).
+   - "create": הוספת פגישה/שיעור/משימה חדשה.
+   - "update": כל שינוי באירוע קיים — העברת תאריך, שינוי שעה, שינוי כותרת, הוספת כתובת/הערה (לעולם אל תיצור כפילות עם create!).
+   - "toggle_done": סימון משימה כבוצעה או ביטול ביצוע.
+   - "delete": מחיקת אירוע קיים (בקש אישור קצר ב-answer בלשון עתיד).
+2. פרטיות ברירת מחדל: ביצירה, אם המשתמש לא ציין שם יומן משותף במפורש (כמו "איתי והילי" או "גירושין") — השאר layerName ריק כדי שיישמר ביומן האישי בלבד!
+3. תרגם תאריך ל-YYYY-MM-DD לפי עוגן הזמן ושעה ל-HH:mm (24 שעות, למשל 3:30 אחה״צ = 15:30, 1900 = 19:00).
 
 החזר JSON תקני בלבד:
-{"intentType":"action_mutation","answer":"...","continueExploring":false,"proposedAction":{"tool":"calendar_create_event או calendar_move_event","title":"...","summary":"...","details":[],"params":{...}},"proposedPlan":null}`;
+{"intentType":"action_mutation","answer":"...","continueExploring":false,"proposedAction":{"tool":"calendar_engine","title":"...","summary":"...","details":[],"params":{"action":"list|create|update|toggle_done|delete",...}},"proposedPlan":null}`;
   }
 
   // domain === 'booking'
