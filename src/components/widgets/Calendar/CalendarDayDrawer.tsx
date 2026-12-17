@@ -1,9 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { buildWazeUrl, buildWhatsAppUrl } from '@/utils/bookingSlots';
 import { useSpeechToText } from '@/hooks/useSpeechToText';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { CalendarMoveEventSheet } from './CalendarMoveEventSheet';
 import {
   CalendarEventAttachment,
   CalendarEventCategory,
@@ -177,6 +180,15 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [sendingUrgentAlert, setSendingUrgentAlert] = useState(false);
   const [attachingEventId, setAttachingEventId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm && !readOnlyLayerNotice);
+  const [showAdvancedEditor, setShowAdvancedEditor] = useState(false);
+
+  const handleCloseEditor = React.useCallback(() => {
+    setShowAddForm(false);
+    setEditingEvent(null);
+    setShowAdvancedEditor(false);
+  }, []);
+
+  useHardwareBack(showAddForm, handleCloseEditor, 'calendar_event_editor_sheet');
 
   React.useEffect(() => {
     if (readOnlyLayerNotice && showAddForm) {
@@ -367,6 +379,16 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setLocation(ev.location || '');
     setDriverParent(ev.driverParent || '');
     setNotes(ev.notes || '');
+    setRequireConfirmation(Boolean(ev.requireConfirmation));
+    const hasAdv = Boolean(
+      (ev.priority && ev.priority !== 'normal') ||
+        ev.location ||
+        (Array.isArray(ev.attachments) && ev.attachments.length > 0) ||
+        ev.customCategoryLabel ||
+        ev.requireConfirmation ||
+        ev.notes
+    );
+    setShowAdvancedEditor(hasAdv);
     setShowAddForm(true);
   };
 
@@ -743,13 +765,19 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           {!readOnlyLayerNotice && !(initialShowAddForm && showAddForm) && (
             <button
               type="button"
-              onClick={() => setShowAddForm((prev) => !prev)}
+              onClick={() => {
+                setEditingEvent(null);
+                setTitle('');
+                setKidsXpValue('');
+                setShowAdvancedEditor(false);
+                setShowAddForm(true);
+              }}
               style={{
                 padding: '0.38rem 0.72rem',
                 borderRadius: '10px',
                 border: 'none',
-                background: showAddForm ? '#f1f5f9' : 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                color: showAddForm ? '#334155' : '#ffffff',
+                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                color: '#ffffff',
                 fontSize: '0.75rem',
                 fontWeight: 800,
                 cursor: 'pointer',
@@ -757,7 +785,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 flexShrink: 0,
               }}
             >
-              {showAddForm ? '✕ סגור טופס' : '➕ הוסף'}
+              ➕ הוסף
             </button>
           )}
         </div>
@@ -822,36 +850,6 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 />
               </div>
             )}
-
-          {showAddForm && (() => {
-              const activeTarget =
-                visibility === 'private'
-                  ? { icon: '🔒', title: 'היומן האישי שלי', color: '#7c3aed' }
-                  : (() => {
-                      const opt = (sharedSpaceOptions || []).find((o) => o.id === targetSpaceId);
-                      const lm = layerMetaMap[targetSpaceId];
-                      return {
-                        icon: opt?.icon || lm?.icon || '📅',
-                        title: opt?.title || lm?.title || 'יומן משותף',
-                        color: lm?.color || '#2563eb',
-                      };
-                    })();
-              return (
-                <span
-                  style={{
-                    fontSize: '0.74rem',
-                    fontWeight: 900,
-                    background: `${activeTarget.color}16`,
-                    color: activeTarget.color,
-                    border: `1.5px solid ${activeTarget.color}44`,
-                    padding: '3px 10px',
-                    borderRadius: '999px',
-                  }}
-                >
-                  ✍️ {editingEvent ? 'עריכה ביומן:' : 'כותב ליומן:'} {activeTarget.icon} {activeTarget.title}
-                </span>
-              );
-            })()}
 
             {israeliHoliday && (
               <span style={{ fontSize: '0.72rem', fontWeight: 900, background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '2px 8px', borderRadius: '999px' }}>
@@ -1045,21 +1043,127 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           </div>
         ))}
 
-      {/* CLEAN, APPLE-STYLE ADD/EDIT FORM: Big Spacious Message Box FIRST -> 1 Compact Controls Row -> Save! */}
-      {showAddForm && (
-        <form
-          onSubmit={handleSaveEvent}
+      {/* DEDICATED APPLE MODAL SHEET FOR ADD / EDIT (Zero Scroll-Jump! Renders ABOVE floating Dana bubble!) */}
+      {showAddForm && typeof document !== 'undefined' && createPortal(
+        <div
+          dir="rtl"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) handleCloseEditor();
+          }}
           style={{
-            background: visibility === 'private' ? '#faf5ff' : '#ffffff',
-            borderRadius: '16px',
-            border: visibility === 'private' ? '1.5px solid #c084fc' : '1.5px solid #cbd5e1',
-            padding: '0.8rem',
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100060,
+            background: 'rgba(15, 23, 42, 0.48)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
             display: 'flex',
-            flexDirection: 'column',
-            gap: '0.6rem',
-            boxShadow: '0 4px 14px rgba(15, 23, 42, 0.05)',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
           }}
         >
+        <form
+          onSubmit={handleSaveEvent}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            width: '100%',
+            maxWidth: '560px',
+            maxHeight: '92dvh',
+            background: '#f8fafc',
+            borderTopLeftRadius: '24px',
+            borderTopRightRadius: '24px',
+            boxShadow: '0 -12px 44px rgba(15, 23, 42, 0.28)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          {/* STICKY APPLE NAVIGATION HEADER — Save & Cancel ALWAYS 1 tap away without scrolling! */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0.8rem 1rem',
+              background: '#ffffff',
+              borderBottom: '1px solid #e2e8f0',
+              flexShrink: 0,
+            }}
+          >
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleCloseEditor}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: '#64748b',
+                fontSize: '0.88rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                padding: '0.25rem 0.35rem',
+              }}
+            >
+              ביטול
+            </button>
+            <div style={{ textAlign: 'center', minWidth: 0, flex: 1, padding: '0 0.4rem' }}>
+              <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a' }}>
+                {editingEvent ? '✏️ עריכת משימה' : '✨ אירוע / משימה חדשה'}
+              </div>
+              {(() => {
+                const activeTarget =
+                  visibility === 'private'
+                    ? { icon: '🔒', title: 'היומן האישי שלי', color: '#7c3aed' }
+                    : (() => {
+                        const opt = (sharedSpaceOptions || []).find((o) => o.id === targetSpaceId);
+                        const lm = layerMetaMap[targetSpaceId];
+                        return {
+                          icon: opt?.icon || lm?.icon || '📅',
+                          title: opt?.title || lm?.title || 'יומן משותף',
+                          color: lm?.color || '#2563eb',
+                        };
+                      })();
+                return (
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, color: activeTarget.color }}>
+                    {activeTarget.icon} {activeTarget.title} • {dayNum} ב{monthName}
+                  </div>
+                );
+              })()}
+            </div>
+            <button
+              type="submit"
+              disabled={saving || (!title.trim() && attachments.length === 0)}
+              style={{
+                border: 'none',
+                background:
+                  !title.trim() && attachments.length === 0
+                    ? '#e2e8f0'
+                    : visibility === 'private'
+                      ? '#7c3aed'
+                      : '#2563eb',
+                color: !title.trim() && attachments.length === 0 ? '#94a3b8' : '#ffffff',
+                fontSize: '0.84rem',
+                fontWeight: 900,
+                padding: '0.4rem 0.9rem',
+                borderRadius: '999px',
+                cursor: saving ? 'wait' : 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {saving ? 'שומר...' : 'שמור'}
+            </button>
+          </div>
+
+          {/* SCROLLABLE APPLE SHEET BODY */}
+          <div
+            style={{
+              padding: '0.85rem 1rem max(1.2rem, env(safe-area-inset-bottom))',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.7rem',
+            }}
+          >
           {/* 1. HERO TEXTAREA FIRST — Spacious 3-line input so even a 12-year-old writes effortlessly! */}
           <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: '0.4rem' }}>
             <textarea
@@ -1217,86 +1321,86 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </button>
           </div>
 
-          {/* 2B. ALWAYS-VISIBLE KIDS REWARD XP BAR (Shown ONLY to the Parent/Owner — kids NEVER see or edit XP!) */}
+          {/* 2B. APPLE SINGLE-ROW KIDS REWARD XP SEGMENTED CONTROL (Shown ONLY to Parent/Owner!) */}
           {isParentOnAnyKidsLayer && (
             <div
               style={{
-                background: kidsXpValue === 0 ? '#f8fafc' : '#f5f3ff',
+                background: '#ffffff',
                 border: `1px solid ${kidsXpValue === 0 ? '#e2e8f0' : '#ddd6fe'}`,
-                borderRadius: '12px',
-                padding: '0.52rem 0.65rem',
+                borderRadius: '14px',
+                padding: '0.62rem 0.72rem',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.38rem',
+                gap: '0.45rem',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 900, color: kidsXpValue === 0 ? '#64748b' : '#5b21b6' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 900, color: kidsXpValue === 0 ? '#64748b' : '#5b21b6' }}>
                   {kidsXpValue === 0
-                    ? '⚪ לא נכלל בחישוב הפרסים (ללא ניקוד)'
-                    : `🏆 נכלל בפרס • +${typeof kidsXpValue === 'number' ? kidsXpValue : computeEventKidsXp({ title })} ⭐`}
+                    ? '🏆 נקודות לפרס: לא נכלל'
+                    : `🏆 נקודות לפרס: +${typeof kidsXpValue === 'number' ? kidsXpValue : computeEventKidsXp({ title })} ⭐`}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setKidsXpValue(kidsXpValue === 0 ? '' : 0)}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={1000}
+                  value={kidsXpValue === '' || kidsXpValue === 0 ? '' : kidsXpValue}
+                  onChange={(e) => setKidsXpValue(e.target.value ? Math.max(1, Number(e.target.value)) : '')}
+                  placeholder="אחר..."
                   style={{
-                    padding: '2px 9px',
-                    borderRadius: '999px',
-                    border: 'none',
-                    background: kidsXpValue === 0 ? '#7c3aed' : '#e2e8f0',
-                    color: kidsXpValue === 0 ? '#ffffff' : '#475569',
+                    width: '62px',
+                    padding: '0.18rem 0.35rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    fontSize: '0.72rem',
                     fontWeight: 800,
-                    fontSize: '0.7rem',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
+                    textAlign: 'center',
+                    color: '#4c1d95',
                   }}
-                >
-                  {kidsXpValue === 0 ? '⭐ כלול בפרס' : 'הסר מפרס'}
-                </button>
+                />
               </div>
-              {kidsXpValue !== 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                  {[10, 20, 30, 50].map((pts) => (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(5, 1fr)',
+                  gap: '0.22rem',
+                  background: '#f1f5f9',
+                  padding: '3px',
+                  borderRadius: '10px',
+                }}
+              >
+                {[
+                  { val: 0, label: 'ללא' },
+                  { val: 10, label: '+10' },
+                  { val: 20, label: '+20' },
+                  { val: 30, label: '+30' },
+                  { val: 50, label: '+50' },
+                ].map((opt) => {
+                  const active = kidsXpValue === opt.val;
+                  return (
                     <button
-                      key={pts}
+                      key={opt.val}
                       type="button"
-                      onClick={() => setKidsXpValue(kidsXpValue === pts ? '' : pts)}
+                      onClick={() => setKidsXpValue(opt.val === 0 ? 0 : kidsXpValue === opt.val ? '' : opt.val)}
                       style={{
-                        padding: '0.24rem 0.55rem',
-                        borderRadius: '999px',
-                        border: kidsXpValue === pts ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
-                        background: kidsXpValue === pts ? '#7c3aed' : '#ffffff',
-                        color: kidsXpValue === pts ? '#ffffff' : '#5b21b6',
-                        fontWeight: 800,
-                        fontSize: '0.72rem',
+                        padding: '0.32rem 0.2rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: active ? (opt.val === 0 ? '#64748b' : '#7c3aed') : 'transparent',
+                        color: active ? '#ffffff' : '#334155',
+                        fontWeight: active ? 900 : 700,
+                        fontSize: '0.74rem',
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
                       }}
                     >
-                      +{pts} ⭐
+                      {opt.label}
                     </button>
-                  ))}
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={1000}
-                    value={kidsXpValue === '' ? '' : kidsXpValue}
-                    onChange={(e) => setKidsXpValue(e.target.value ? Math.max(1, Number(e.target.value)) : '')}
-                    placeholder="חופשי"
-                    style={{
-                      width: '66px',
-                      padding: '0.22rem 0.42rem',
-                      borderRadius: '999px',
-                      border: '1px solid #c4b5fd',
-                      background: '#ffffff',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      textAlign: 'center',
-                      color: '#4c1d95',
-                    }}
-                  />
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -1598,100 +1702,121 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             onCreatePerson={onCreateUserPerson}
           />
 
-          {/* 3.5 ONE-TAP PRIORITY SELECTOR (Normal / Important / Urgent) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#64748b', flexShrink: 0 }}>עדיפות:</span>
-            {(['normal', 'high', 'urgent'] as CalendarEventPriority[]).map((pKey) => {
-              const pm = PRIORITY_META[pKey];
-              const active = priority === pKey;
-              return (
-                <button
-                  key={pKey}
-                  type="button"
-                  onClick={() => setPriority(pKey)}
+          {/* 3.5 APPLE PROGRESSIVE DISCLOSURE: Priority, Attachments & Confirmation tucked neatly behind 1 clean toggle! */}
+          <button
+            type="button"
+            onClick={() => setShowAdvancedEditor((v) => !v)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              padding: '0.58rem 0.78rem',
+              borderRadius: '13px',
+              border: '1px solid #e2e8f0',
+              background: '#ffffff',
+              color: '#334155',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            <span>
+              ⚙️ עוד אפשרויות (עדיפות, קבצים, אישור קבלה)
+              {(priority !== 'normal' || attachments.length > 0 || requireConfirmation) && (
+                <span style={{ color: '#2563eb', marginRight: '0.35rem' }}>• פעיל</span>
+              )}
+            </span>
+            <span style={{ fontSize: '0.7rem', color: '#64748b' }}>{showAdvancedEditor ? '▲' : '▼'}</span>
+          </button>
+
+          {showAdvancedEditor && (
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '14px',
+                border: '1px solid #e2e8f0',
+                padding: '0.7rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.6rem',
+              }}
+            >
+              {/* ONE-TAP PRIORITY SELECTOR (Normal / Important / Urgent) */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#64748b', flexShrink: 0 }}>עדיפות:</span>
+                {(['normal', 'high', 'urgent'] as CalendarEventPriority[]).map((pKey) => {
+                  const pm = PRIORITY_META[pKey];
+                  const active = priority === pKey;
+                  return (
+                    <button
+                      key={pKey}
+                      type="button"
+                      onClick={() => setPriority(pKey)}
+                      style={{
+                        flex: 1,
+                        padding: '0.34rem 0.45rem',
+                        borderRadius: '10px',
+                        border: active ? `1.5px solid ${pm.color}` : '1px solid #e2e8f0',
+                        background: active ? pm.bg : '#f8fafc',
+                        color: active ? pm.color : '#475569',
+                        fontSize: '0.74rem',
+                        fontWeight: active ? 900 : 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {pm.icon} {pm.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* RICH MEDIA & DOCUMENT ATTACHMENTS */}
+              <CalendarEventAttachmentsComposer
+                spaceId={targetSpaceId || defaultTargetSpaceId || 'calendar'}
+                attachments={attachments}
+                onChange={setAttachments}
+                vaultDocuments={vaultDocuments}
+              />
+
+              {/* Optional 1-Tap Confirmation Request for Shared Events */}
+              {(lockToCurrentSpace || visibility === 'shared') && (
+                <label
                   style={{
-                    flex: 1,
-                    padding: '0.34rem 0.45rem',
-                    borderRadius: '10px',
-                    border: active ? `1.5px solid ${pm.color}` : '1px solid #e2e8f0',
-                    background: active ? pm.bg : '#ffffff',
-                    color: active ? pm.color : '#475569',
-                    fontSize: '0.74rem',
-                    fontWeight: active ? 900 : 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    padding: '0.52rem 0.72rem',
+                    borderRadius: '11px',
+                    background: requireConfirmation ? '#eff6ff' : '#f8fafc',
+                    border: requireConfirmation ? '1.5px solid #93c5fd' : '1px solid #e2e8f0',
                     cursor: 'pointer',
                   }}
                 >
-                  {pm.icon} {pm.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 3.8 RICH MEDIA & DOCUMENT ATTACHMENTS (Docs, WebP Images, Cloud-Compressed Video, Voice Notes, Vault Picker) */}
-          <CalendarEventAttachmentsComposer
-            spaceId={targetSpaceId || defaultTargetSpaceId || 'calendar'}
-            attachments={attachments}
-            onChange={setAttachments}
-            vaultDocuments={vaultDocuments}
-          />
-
-          {/* 3.9 Optional 1-Tap Confirmation Request for Shared Events (e.g. Kids / Partners) */}
-          {(lockToCurrentSpace || visibility === 'shared') && (
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.5rem',
-                padding: '0.52rem 0.72rem',
-                borderRadius: '11px',
-                background: requireConfirmation ? '#eff6ff' : '#f8fafc',
-                border: requireConfirmation ? '1.5px solid #93c5fd' : '1px solid #e2e8f0',
-                cursor: 'pointer',
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a' }}>
-                  ✋ בקש אישור קבלה מהשותף / הילד
-                </div>
-                <div style={{ fontSize: '0.67rem', color: '#64748b' }}>
-                  יקפיץ הודעת אישור בנגיעה אחת ויעדכן אותך ברגע שיאשר שראה
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={requireConfirmation}
-                onChange={(e) => setRequireConfirmation(e.target.checked)}
-                style={{ width: '17px', height: '17px', accentColor: '#2563eb', flexShrink: 0 }}
-              />
-            </label>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a' }}>
+                      ✋ בקש אישור קבלה מהשותף / הילד
+                    </div>
+                    <div style={{ fontSize: '0.67rem', color: '#64748b' }}>
+                      יקפיץ הודעת אישור בנגיעה אחת ויעדכן אותך ברגע שיאשר שראה
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={requireConfirmation}
+                    onChange={(e) => setRequireConfirmation(e.target.checked)}
+                    style={{ width: '17px', height: '17px', accentColor: '#2563eb', flexShrink: 0 }}
+                  />
+                </label>
+              )}
+            </div>
           )}
 
-          {/* 4. BIG CLEAR SAVE CTA */}
-          <button
-            type="submit"
-            disabled={saving || (!title.trim() && attachments.length === 0)}
-            style={{
-              padding: '0.68rem',
-              borderRadius: '12px',
-              border: 'none',
-              background: visibility === 'private' ? 'linear-gradient(135deg, #7c3aed, #6d28d9)' : 'linear-gradient(135deg, #2563eb, #4f46e5)',
-              color: '#ffffff',
-              fontWeight: 900,
-              fontSize: '0.9rem',
-              cursor: saving ? 'wait' : 'pointer',
-              opacity: !title.trim() && attachments.length === 0 ? 0.65 : 1,
-            }}
-          >
-            {saving
-              ? '⏳ שומר...'
-              : editingEvent
-                ? '💾 שמור שינויים'
-                : visibility === 'private'
-                  ? '🔒 שמור ביומן האישי'
-                  : '✅ שמור ביומן'}
-          </button>
+          </div>
         </form>
+        </div>,
+        document.body
       )}
 
       {/* Time Conflict Warning Banner */}
@@ -2120,93 +2245,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   opacity: ev.completed ? 0.62 : 1,
                 }}
               >
-                {/* TOP META ROW: Unmistakable Author Attribution (with real photo!) + Confirmation Status */}
-                {(authorName || ev.requireConfirmation || (!onUpdateEvent && evPriority !== 'normal')) && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    {authorName ? (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.38rem' }}>
-                        {resolveAuthorAvatar(ev) ? (
-                          <img
-                            src={resolveAuthorAvatar(ev)}
-                            alt={authorName}
-                            style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', border: `1.5px solid ${authorBadgeBg}`, flexShrink: 0 }}
-                          />
-                        ) : (
-                          <span
-                            style={{
-                              width: '20px',
-                              height: '20px',
-                              borderRadius: '50%',
-                              background: authorBadgeBg,
-                              color: '#ffffff',
-                              fontSize: '0.68rem',
-                              fontWeight: 900,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {authorInitial}
-                          </span>
-                        )}
-                        <span style={{ fontSize: '0.74rem', color: '#0f172a', fontWeight: 900 }}>
-                          {authorName}
-                          {isSelfAuthor && <span style={{ color: '#64748b', fontWeight: 700 }}> (אתה)</span>}
-                        </span>
-                        {createdTimeStamp && (
-                          <span style={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>
-                            • {createdTimeStamp}
-                          </span>
-                        )}
-                      </div>
-                    ) : <span />}
-
-                    {ev.requireConfirmation && !ev.urgentAlert?.highlight && (() => {
-                      const list = Array.isArray(ev.confirmations) ? ev.confirmations : [];
-                      const accepted = list.filter((c) => c.status === 'accepted');
-                      const declined = list.filter((c) => c.status === 'declined');
-                      if (accepted.length > 0) {
-                        return (
-                          <span style={{ fontSize: '0.67rem', fontWeight: 900, color: '#047857', background: '#dcfce7', border: '1px solid #86efac', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
-                            ✅ אושר ע״י {accepted.map((c) => c.name.split(' ')[0]).join(', ')}
-                          </span>
-                        );
-                      }
-                      if (declined.length > 0) {
-                        return (
-                          <span style={{ fontSize: '0.67rem', fontWeight: 900, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
-                            💬 {declined[0].name.split(' ')[0]}: {declined[0].note || 'לא מסתדר'}
-                          </span>
-                        );
-                      }
-                      return (
-                        <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
-                          ⏳ ממתין לאישור קבלה
-                        </span>
-                      );
-                    })()}
-
-                    {!onUpdateEvent && evPriority !== 'normal' && (
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          fontWeight: 900,
-                          color: priorityMeta.color,
-                          background: priorityMeta.bg,
-                          border: `1px solid ${priorityMeta.border}`,
-                          padding: '2px 8px',
-                          borderRadius: '999px',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {priorityMeta.icon} {priorityMeta.label}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.48rem', width: '100%' }}>
+                {/* APPLE HIG CARD HIERARCHY: Task/Event Title FIRST, subtle author/time line BELOW (no giant avatar hijacking top!) */}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.52rem', width: '100%' }}>
                   {(() => {
                     const isKidsEvent = kidsLayersInfo.some((kl) => ev.spaceId === `layer:${kl.id}`);
                     const kidsXp = isKidsEvent ? computeEventKidsXp(ev) : 0;
@@ -2218,15 +2258,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         checked={Boolean(ev.completed)}
                         onChange={(e) => onToggleComplete(ev, e.target.checked)}
                         title={isKidsEvent ? `סמן כבוצע (+${kidsXp} ⭐)` : 'סמן כבוצע'}
-                        style={{ accentColor: '#059669', width: '20px', height: '20px', marginTop: '2px', cursor: 'pointer', flexShrink: 0 }}
+                        style={{ accentColor: '#059669', width: '21px', height: '21px', marginTop: '2px', cursor: 'pointer', flexShrink: 0 }}
                       />
                     );
                   })()}
-                  <div
-                    onClick={() => handleOpenMovePanel(ev)}
-                    title={onUpdateEvent ? 'לחץ להעברת ההודעה לתאריך אחר' : undefined}
-                    style={{ fontSize: '0.9rem', flex: 1, minWidth: 0, cursor: onUpdateEvent ? 'pointer' : 'default' }}
-                  >
+                  <div style={{ fontSize: '0.95rem', flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap', fontWeight: 800, color: '#0f172a', textDecoration: ev.completed ? 'line-through' : 'none', lineHeight: 1.45, wordBreak: 'break-word' }}>
                       {(() => {
                         if (Array.isArray(ev.childIds) && ev.childIds.length > 0) {
@@ -2475,8 +2511,46 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Compact Urgent Alert Strip BELOW the title (never hijacks top of card, includes ✕ dismiss!) */}
-                {ev.urgentAlert?.highlight && (() => {
+                {/* Subtle Author / Confirmation Metadata Row BELOW the title (Apple HIG quiet metadata) */}
+                {(authorName || (ev.requireConfirmation && !ev.urgentAlert?.highlight && !ev.completed) || (!onUpdateEvent && evPriority !== 'normal')) && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap', marginTop: '-0.12rem' }}>
+                    {authorName ? (
+                      <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>
+                        {authorName}
+                        {isSelfAuthor ? ' (אתה)' : ''}
+                        {createdTimeStamp ? ` • ${createdTimeStamp}` : ''}
+                      </span>
+                    ) : <span />}
+
+                    {ev.requireConfirmation && !ev.urgentAlert?.highlight && !ev.completed && (() => {
+                      const list = Array.isArray(ev.confirmations) ? ev.confirmations : [];
+                      const accepted = list.filter((c) => c.status === 'accepted');
+                      const declined = list.filter((c) => c.status === 'declined');
+                      if (accepted.length > 0) {
+                        return (
+                          <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#047857', background: '#dcfce7', padding: '1px 7px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                            ✅ אושר ע״י {accepted.map((c) => c.name.split(' ')[0]).join(', ')}
+                          </span>
+                        );
+                      }
+                      if (declined.length > 0) {
+                        return (
+                          <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#b91c1c', background: '#fef2f2', padding: '1px 7px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                            💬 {declined[0].name.split(' ')[0]}: {declined[0].note || 'לא מסתדר'}
+                          </span>
+                        );
+                      }
+                      return (
+                        <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#b45309', background: '#fffbeb', padding: '1px 7px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                          ⏳ ממתין לאישור קבלה
+                        </span>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {/* Compact Urgent Alert Strip BELOW the title (Hidden automatically once completed/approved!) */}
+                {ev.urgentAlert?.highlight && !ev.completed && ev.kidsCompletionStatus !== 'approved' && (() => {
                   const acks = Array.isArray(ev.urgentAlert.ackedBy) ? ev.urgentAlert.ackedBy : [];
                   const delivered = ev.urgentAlert.pushDeliveredCount;
                   const waText = encodeURIComponent(
@@ -2582,8 +2656,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     >
                       <span style={{ fontSize: '0.73rem', fontWeight: 800, color: isPending ? '#166534' : '#5b21b6' }}>
                         {isPending
-                          ? `✋ ${ev.kidsSubmittedByName || 'הילד/ה'} סימן שביצע (+${xpPts} ⭐)`
-                          : `🏆 שווה +${xpPts} ⭐ לפרס`}
+                          ? `✋ ${ev.kidsSubmittedByName || 'הילד/ה'} סימן שביצע`
+                          : '🏆 משימה לפרס'}
                       </span>
                       <div style={{ display: 'flex', gap: '0.32rem' }}>
                         <button
@@ -2601,7 +2675,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             boxShadow: '0 2px 6px rgba(22, 163, 74, 0.22)',
                           }}
                         >
-                          {isPending ? `✓ אשר וזכה +${xpPts} ⭐` : `✓ אשר ביצוע (+${xpPts} ⭐)`}
+                          {isPending ? `✓ אשר וזכה (+${xpPts} ⭐)` : `✓ אשר (+${xpPts} ⭐)`}
                         </button>
                         {isPending && onParentRejectKidsEvent && (
                           <button
@@ -2626,9 +2700,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   );
                 })()}
 
-                {/* Clean Apple 3-Button Footer (Zero 15-Button Clutter! Secondary actions inside ⋯ עוד) */}
+                {/* Clean Apple 3-Button Footer (Layer badge shown ONLY for private or mixed multi-layer views!) */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', paddingTop: '0.28rem', borderTop: '1px solid #f1f5f9' }}>
-                  {(isPrivate || Object.keys(layerMetaMap || {}).length > 1) ? (
+                  {(isPrivate || (new Set(dayEvents.map((e) => (e.visibility === 'private' ? 'personal' : (e.spaceId || '')))).size > 1)) ? (
                     <span
                       style={{
                         fontSize: '0.67rem',
@@ -2908,133 +2982,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   </div>
                 )}
 
-                {/* Apple-Style Inline Reschedule & Cross-Layer Move Bar */}
-                {movingEventId === ev.id && (onUpdateEvent || onMoveEvent) && (() => {
-                  const curLayerId = resolveEventLayerId(ev);
-                  const canMoveLayer = Boolean(onMoveEvent && moveLayerOptions.length > 1);
-                  const hasAnyChange =
-                    Boolean(moveTargetDate && moveTargetDate !== ev.date) ||
-                    Boolean(canMoveLayer && moveTargetLayerId && moveTargetLayerId !== curLayerId);
-
-                  return (
-                    <div
-                      style={{
-                        marginTop: '0.35rem',
-                        padding: '0.6rem 0.65rem',
-                        borderRadius: '12px',
-                        background: 'linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%)',
-                        border: '1.5px solid #bae6fd',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.45rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0369a1' }}>
-                          📅 העברת ההודעה {canMoveLayer ? 'לתאריך או שכבה אחרת:' : 'לתאריך אחר:'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setMovingEventId(null)}
-                          style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-
-                      {canMoveLayer && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1e3a8a', whiteSpace: 'nowrap' }}>
-                            📚 שכבה:
-                          </span>
-                          <select
-                            value={moveTargetLayerId}
-                            onChange={(e) => setMoveTargetLayerId(e.target.value)}
-                            style={{
-                              flex: 1,
-                              padding: '0.36rem 0.55rem',
-                              borderRadius: '9px',
-                              border: '1.5px solid #93c5fd',
-                              background: '#ffffff',
-                              color: '#0f172a',
-                              fontSize: '0.8rem',
-                              fontWeight: 800,
-                            }}
-                          >
-                            {moveLayerOptions.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.icon || '📅'} {opt.title}
-                                {opt.id === curLayerId ? ' (נוכחי)' : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-
-                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                        {[
-                          { label: 'יום קודם', delta: -1 },
-                          { label: 'יום הבא (+1)', delta: 1 },
-                          { label: 'עוד יומיים (+2)', delta: 2 },
-                          { label: 'עוד שבוע (+7)', delta: 7 },
-                        ].map((q) => (
-                          <button
-                            key={q.delta}
-                            type="button"
-                            disabled={movingBusy}
-                            onClick={() => void handleConfirmMoveEvent(ev, shiftYMD(ev.date || selectedDate, q.delta), moveTargetLayerId)}
-                            style={{
-                              padding: '0.32rem 0.58rem',
-                              borderRadius: '9px',
-                              border: '1px solid #93c5fd',
-                              background: '#ffffff',
-                              color: '#1e3a8a',
-                              fontSize: '0.74rem',
-                              fontWeight: 800,
-                              cursor: movingBusy ? 'wait' : 'pointer',
-                            }}
-                          >
-                            {q.label}
-                          </button>
-                        ))}
-                      </div>
-                      <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                        <input
-                          type="date"
-                          value={moveTargetDate}
-                          onChange={(e) => setMoveTargetDate(e.target.value)}
-                          style={{
-                            flex: 1,
-                            padding: '0.38rem 0.55rem',
-                            borderRadius: '9px',
-                            border: '1.5px solid #93c5fd',
-                            background: '#ffffff',
-                            color: '#0f172a',
-                            fontSize: '0.82rem',
-                            fontWeight: 800,
-                          }}
-                        />
-                        <button
-                          type="button"
-                          disabled={movingBusy || !hasAnyChange}
-                          onClick={() => void handleConfirmMoveEvent(ev, moveTargetDate, moveTargetLayerId)}
-                          style={{
-                            padding: '0.42rem 0.8rem',
-                            borderRadius: '9px',
-                            border: 'none',
-                            background: hasAnyChange ? 'linear-gradient(135deg, #0284c7, #4f46e5)' : '#94a3b8',
-                            color: '#ffffff',
-                            fontSize: '0.78rem',
-                            fontWeight: 900,
-                            cursor: movingBusy ? 'wait' : hasAnyChange ? 'pointer' : 'not-allowed',
-                          }}
-                        >
-                          {movingBusy ? 'מעביר...' : '✓ העבר'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
+                {/* Move panel extracted to dedicated Apple Bottom Sheet (`CalendarMoveEventSheet`) */}
               </div>
             );
           })}
@@ -3463,6 +3411,27 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           </button>
         </form>
       )}
+
+      {/* DEDICATED APPLE MOVE EVENT BOTTOM SHEET (Never inflates cards, never teleports on accidental tap!) */}
+      {movingEventId && (() => {
+        const moveEv = dayEvents.find((e) => e.id === movingEventId);
+        if (!moveEv) return null;
+        return (
+          <CalendarMoveEventSheet
+            eventTitle={moveEv.title}
+            currentDate={moveEv.date || selectedDate}
+            currentLayerId={resolveEventLayerId(moveEv)}
+            targetDate={moveTargetDate}
+            targetLayerId={moveTargetLayerId}
+            layerOptions={onMoveEvent ? moveLayerOptions : []}
+            busy={movingBusy}
+            onChangeTargetDate={setMoveTargetDate}
+            onChangeTargetLayer={setMoveTargetLayerId}
+            onConfirm={() => void handleConfirmMoveEvent(moveEv, moveTargetDate, moveTargetLayerId)}
+            onClose={() => setMovingEventId(null)}
+          />
+        );
+      })()}
     </div>
   );
 };
