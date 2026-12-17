@@ -98,19 +98,21 @@ export default function UniversalViewerModal({
   useEffect(() => {
     if (!docs || docs.length === 0 || typeof window === 'undefined') return;
 
+    const isPreloadableImg = (u?: string) =>
+      Boolean(u && !/\.(pdf|dwf|dwfx|dwg|dxf|mp4|mov|webm)($|\?)/i.test(u));
     const urlsToPreload: string[] = [];
     if (currentIndex + 1 < docs.length) {
       const next = docs[currentIndex + 1];
-      if (next?.url && !next.url.toLowerCase().includes('.pdf')) urlsToPreload.push(next.url);
+      if (isPreloadableImg(next?.url)) urlsToPreload.push(next.url);
       if (Array.isArray(next?.pages)) {
-        next.pages.forEach(p => { if (p && !p.toLowerCase().includes('.pdf')) urlsToPreload.push(p); });
+        next.pages.forEach(p => { if (isPreloadableImg(p)) urlsToPreload.push(p); });
       }
     }
     if (currentIndex - 1 >= 0) {
       const prev = docs[currentIndex - 1];
-      if (prev?.url && !prev.url.toLowerCase().includes('.pdf')) urlsToPreload.push(prev.url);
+      if (isPreloadableImg(prev?.url)) urlsToPreload.push(prev.url);
       if (Array.isArray(prev?.pages)) {
-        prev.pages.forEach(p => { if (p && !p.toLowerCase().includes('.pdf')) urlsToPreload.push(p); });
+        prev.pages.forEach(p => { if (isPreloadableImg(p)) urlsToPreload.push(p); });
       }
     }
 

@@ -16,6 +16,8 @@ interface CadDocumentViewerProps {
 export default function CadDocumentViewer({ url, filename = 'drawing.dwg' }: CadDocumentViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadingStage, setLoadingStage] = useState<string>('טוען שרטוט הנדסי...');
+  const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeLayers, setActiveLayers] = useState<{ name: string; visible: boolean; color?: string }[]>([]);
   const [showLayerDrawer, setShowLayerDrawer] = useState(false);
@@ -24,65 +26,159 @@ export default function CadDocumentViewer({ url, filename = 'drawing.dwg' }: Cad
   const viewerRef = useRef<any>(null);
 
   const lowerName = filename.toLowerCase();
-  const isDwf = lowerName.endsWith('.dwf') || lowerName.endsWith('.dwfx');
+  const decodedUrlLower = (() => {
+    try {
+      return decodeURIComponent(url || '').toLowerCase();
+    } catch {
+      return (url || '').toLowerCase();
+    }
+  })();
+  const isDwfByNameOrUrl =
+    lowerName.endsWith('.dwf') ||
+    lowerName.endsWith('.dwfx') ||
+    /\.dwfx?($|\?|&)/i.test(decodedUrlLower);
 
   useEffect(() => {
     let isCancelled = false;
+    const activeAbort = new AbortController();
+
+    const fetchWithProgress = async (targetUrl: string): Promise<ArrayBuffer> => {
+      const timeoutId = setTimeout(() => activeAbort.abort(), 35000);
+      try {
+        const res = await fetch(targetUrl, { signal: activeAbort.signal });
+        if (!res.ok) throw new Error(`שגיאה בהורדת קובץ השרטוט (${res.status})`);
+        const total = Number(res.headers.get('content-length') || 0);
+        if (!res.body || typeof res.body.getReader !== 'function') {
+          return await res.arrayBuffer();
+        }
+        const reader = res.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (isCancelled) {
+            reader.cancel().catch(() => {});
+            throw new Error('בוטל');
+          }
+          if (value) {
+            chunks.push(value);
+            received += value.byteLength;
+            if (total > 0) {
+              const pct = Math.min(99, Math.round((received / total) * 100));
+              setDownloadPercent(pct);
+              setLoadingStage(
+                `מוריד שרטוט... ${pct}% (${(received / 1048576).toFixed(1)}MB / ${(total / 1048576).toFixed(1)}MB)`
+              );
+            } else {
+              setLoadingStage(`מוריד שרטוט... ${(received / 1048576).toFixed(1)}MB`);
+            }
+          }
+        }
+        const merged = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        return merged.buffer;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    };
 
     const loadAndRender = async () => {
       try {
         setIsLoading(true);
+        setDownloadPercent(null);
+        setLoadingStage('בודק זיכרון מקומי...');
         setErrorMsg(null);
 
-        // 1. Try to load CAD file bytes from IndexedDB cache first
+        // 1. Try IndexedDB cache with a strict 1.5s timeout guard (WhatsApp WebView / Safari Private Mode can hang IDB forever!)
         let buffer: ArrayBuffer | null = null;
         try {
-          const cachedBytes = await getCachedPdfBytes(url);
+          const cachedBytes = await Promise.race([
+            getCachedPdfBytes(url),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+          ]);
           if (cachedBytes && cachedBytes.length > 0) {
             const rawBuffer = cachedBytes.buffer.slice(
               cachedBytes.byteOffset,
               cachedBytes.byteOffset + cachedBytes.byteLength
             );
-            buffer = rawBuffer instanceof ArrayBuffer ? rawBuffer : new Uint8Array(cachedBytes).buffer as ArrayBuffer;
+            buffer = rawBuffer instanceof ArrayBuffer ? rawBuffer : (new Uint8Array(cachedBytes).buffer as ArrayBuffer);
           }
         } catch (e) {
           console.warn('[CadDocumentViewer] Cache read error, falling back to network:', e);
         }
 
-        // 2. Fetch from network if not cached
+        // 2. Fetch from network with automatic same-origin `/api/pdf-proxy` CORS fallback!
         if (!buffer) {
-          const res = await fetch(url);
-          if (!res.ok) throw new Error(`שגיאה בהורדת קובץ השרטוט (${res.status})`);
-          buffer = await res.arrayBuffer();
-
-          // Save to IndexedDB cache in background
+          setLoadingStage('מתחבר לשרת להורדת השרטוט...');
+          const isExternalHttp = /^https?:\/\//i.test(url);
           try {
-            await setCachedPdfBytes(url, new Uint8Array(buffer));
-          } catch (e) {
-            console.warn('[CadDocumentViewer] Failed to cache CAD bytes:', e);
+            buffer = await fetchWithProgress(url);
+          } catch (directErr) {
+            if (isCancelled || !isExternalHttp) throw directErr;
+            console.warn('[CadDocumentViewer] Direct fetch failed (CORS/network), retrying via same-origin proxy:', directErr);
+            setDownloadPercent(null);
+            setLoadingStage('עובר לשרת משנה מהיר...');
+            buffer = await fetchWithProgress(`/api/pdf-proxy?url=${encodeURIComponent(url)}`);
           }
+
+          // Non-blocking background cache write (NEVER block rendering on IDB write!)
+          const bytesForCache = new Uint8Array(buffer.slice(0));
+          void setCachedPdfBytes(url, bytesForCache).catch(() => {});
         }
 
         if (isCancelled) return;
 
+        // 3. Detect true DWF/DWFx format via filename, URL, OR binary magic header (`PK` ZIP / `(DWF`)!
+        const headBytes = new Uint8Array(buffer.slice(0, 8));
+        const headAscii = String.fromCharCode(...Array.from(headBytes));
+        const isDwfByMagic = headAscii.startsWith('(DWF') || (headBytes[0] === 0x50 && headBytes[1] === 0x4b);
+        const isDwf = isDwfByNameOrUrl || isDwfByMagic;
+
+        setDownloadPercent(null);
+        setLoadingStage('מפענח שכבות וקטוריות...');
+
         if (isDwf) {
-          // Render DWF / DWFx via dwf-viewer
+          // Render DWF / DWFx via dwf-viewer (with mobile GPU memory cap + automatic 2D Canvas fallback if WebGL fails!)
           const { DwfViewer } = await import('dwf-viewer');
           if (isCancelled || !containerRef.current) return;
 
-          containerRef.current.innerHTML = '';
-          const dwfViewer = new DwfViewer(containerRef.current, {
-            background: theme === 'dark' ? '#0f172a' : '#ffffff',
-            preferWebgl: true,
-            preferWasm: false,
-            lineWeightMode: 'adaptive',
-            // Level-of-Detail (LOD) culling: skip sub-pixel text/fills when zoomed out (3x-5x faster open & redraw!)
-            minTextCssPx: 3,
-            minFilledAreaCssPx: 2,
-            maxGpuCacheBytes: 128 * 1024 * 1024
-          });
+          const isMobileDevice = typeof window !== 'undefined' && window.innerWidth <= 900;
+          const safeDwfFileName = /\.dwfx?$/i.test(filename)
+            ? filename
+            : decodedUrlLower.includes('.dwfx')
+            ? `${filename}.dwfx`
+            : `${filename}.dwf`;
 
-          await dwfViewer.load(buffer, { fileName: filename });
+          const mountDwf = async (useWebgl: boolean) => {
+            if (!containerRef.current) throw new Error('Container unmounted');
+            containerRef.current.innerHTML = '';
+            const instance = new DwfViewer(containerRef.current, {
+              background: theme === 'dark' ? '#0f172a' : '#ffffff',
+              preferWebgl: useWebgl,
+              preferWasm: false,
+              lineWeightMode: 'adaptive',
+              minTextCssPx: 3,
+              minFilledAreaCssPx: 2,
+              maxGpuCacheBytes: (isMobileDevice ? 48 : 128) * 1024 * 1024,
+            });
+            await instance.load(buffer!, { fileName: safeDwfFileName });
+            return instance;
+          };
+
+          let dwfViewer: any;
+          try {
+            dwfViewer = await mountDwf(true);
+          } catch (webglErr) {
+            if (isCancelled) return;
+            console.warn('[CadDocumentViewer] WebGL load failed, retrying in 2D Canvas mode:', webglErr);
+            setLoadingStage('טוען במצב תאימות למכשיר נייד...');
+            dwfViewer = await mountDwf(false);
+          }
           viewerRef.current = dwfViewer;
 
           // GPU-Accelerated 60fps Mobile Pan (1 finger) & Pinch-to-Zoom (2 fingers):
@@ -266,6 +362,9 @@ export default function CadDocumentViewer({ url, filename = 'drawing.dwg' }: Cad
 
     return () => {
       isCancelled = true;
+      try {
+        activeAbort.abort();
+      } catch {}
       if (viewerRef.current?.dispose) {
         try {
           viewerRef.current.dispose();
@@ -277,7 +376,7 @@ export default function CadDocumentViewer({ url, filename = 'drawing.dwg' }: Cad
       }
       viewerRef.current = null;
     };
-  }, [url, filename, isDwf]);
+  }, [url, filename, isDwfByNameOrUrl]);
 
   const toggleLayer = (layerName: string) => {
     setActiveLayers(prev =>
@@ -610,13 +709,13 @@ export default function CadDocumentViewer({ url, filename = 'drawing.dwg' }: Cad
         </div>
       )}
 
-      {/* Loading Overlay */}
+      {/* Loading Overlay with Real Streaming Download Progress */}
       {isLoading && (
         <div
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.85)',
+            background: 'rgba(15, 23, 42, 0.88)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             flexDirection: 'column',
@@ -624,12 +723,19 @@ export default function CadDocumentViewer({ url, filename = 'drawing.dwg' }: Cad
             justifyContent: 'center',
             color: 'white',
             zIndex: 40,
-            gap: '12px'
+            gap: '12px',
+            padding: '1.5rem',
+            textAlign: 'center',
           }}
         >
           <div style={{ fontSize: '2.5rem', animation: 'spin 1.5s linear infinite' }}>📐</div>
-          <div style={{ fontSize: '1rem', fontWeight: 800 }}>מפענח שרטוט הנדסי...</div>
-          <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>טוען מנוע CAD מקומי ללא שרת (100% חינם)</div>
+          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>{loadingStage}</div>
+          {downloadPercent !== null && (
+            <div style={{ width: '210px', height: '7px', borderRadius: '999px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+              <div style={{ width: `${downloadPercent}%`, height: '100%', background: '#38bdf8', transition: 'width 0.15s linear' }} />
+            </div>
+          )}
+          <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>מנוע CAD מקומי מהיר (ללא שרת)</div>
         </div>
       )}
 

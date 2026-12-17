@@ -413,14 +413,24 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
   const openViewerForFile = (fileItem: { id: string; url: string; name: string; thumbnailUrl?: string; pages?: string[]; fileType?: string }, allContainedFiles?: any[]) => {
     const docs = (allContainedFiles && allContainedFiles.length > 0 ? allContainedFiles : [fileItem]).map(f => {
       const isPdf = f.fileType === 'pdf' || f.name?.toLowerCase().endsWith('.pdf') || f.url?.toLowerCase().includes('.pdf');
-      const safeThumb = f.thumbnailUrl || (Array.isArray(f.pages) && f.pages.length > 0 ? f.pages[0] : (!isPdf && f.url ? f.url : undefined));
+      const isCad =
+        f.fileType === 'cad' ||
+        f.fileType === 'dwf' ||
+        f.fileType === 'dwfx' ||
+        f.fileType === 'dwg' ||
+        f.fileType === 'dxf' ||
+        /\.(dwf|dwfx|dwg|dxf)($|\?)/i.test(f.url || '') ||
+        /\.(dwf|dwfx|dwg|dxf)$/i.test(f.name || '');
+      const safeThumb =
+        f.thumbnailUrl ||
+        (Array.isArray(f.pages) && f.pages.length > 0 ? f.pages[0] : (!isPdf && !isCad && f.url ? f.url : undefined));
       return {
         id: f.id,
         url: f.url,
         title: f.name,
-        type: f.fileType || (isPdf ? 'pdf' : 'other'),
+        type: f.fileType || (isCad ? 'cad' : isPdf ? 'pdf' : 'other'),
         thumbnailUrl: safeThumb,
-        pages: f.pages || (safeThumb ? [safeThumb] : (f.url ? [f.url] : []))
+        pages: isCad ? [] : (f.pages || (safeThumb ? [safeThumb] : (f.url ? [f.url] : [])))
       };
     });
     const idx = docs.findIndex(d => d.id === fileItem.id);
