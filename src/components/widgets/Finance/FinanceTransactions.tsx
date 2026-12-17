@@ -826,7 +826,7 @@ export function FinanceTransactions({
                         )}
                       </div>
                     )}
-                    <div style={{ flex: '2 1 300px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{ flex: '2 1 260px', minWidth: 0, width: '100%', maxWidth: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                       {/* Supporting Non-Accounting Documents (Bank Transfer Confirmation / Delivery Note) — 100% transparent to calculations, Excel, ZIP & missing-invoice warning! */}
                       {updateInvoice && (
                         <InvoiceSupportingDocsStrip
@@ -884,18 +884,13 @@ export function FinanceTransactions({
                                   )}
                                 </div>
                               ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                                  <span style={{ color: '#f59e0b', fontSize: '0.9rem', fontWeight: 'bold' }}>
-                                    ⏳ ממתין לאישור {meta.waitingText ? 'מ-' + meta.waitingText : ''} ({inv.approvalsReceived || 0} מתוך {neededCount}).
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', width: '100%' }}>
+                                  <span style={{ color: '#92400e', fontSize: '0.82rem', fontWeight: 800, background: '#fef3c7', padding: '0.42rem 0.65rem', borderRadius: '10px', border: '1px solid #fde68a', lineHeight: 1.4 }}>
+                                    ⏳ ממתין לאישור{meta.waitingText ? ` של ${meta.waitingText}` : ''} ({inv.approvalsReceived || 0} מתוך {neededCount})
                                   </span>
                                   {inv.wasDisputed && (
-                                    <span style={{ color: '#991b1b', fontSize: '0.75rem', background: '#fee2e2', padding: '0.2rem 0.4rem', borderRadius: '4px', border: '1px solid #fecdd3', display: 'inline-block' }}>
+                                    <span style={{ color: '#991b1b', fontSize: '0.75rem', background: '#fee2e2', padding: '0.25rem 0.5rem', borderRadius: '8px', border: '1px solid #fecdd3' }}>
                                       ⚠️ הוצאה זו הייתה במחלוקת בעבר ותוקנה/נשלחה שוב.
-                                    </span>
-                                  )}
-                                  {meta.waitingText && (
-                                    <span style={{ color: '#b45309', fontSize: '0.85rem', background: '#fef3c7', padding: '0.25rem 0.5rem', borderRadius: '6px', display: 'inline-block', border: '1px solid #fde68a' }}>
-                                      מחכה לאישור של: <strong>{meta.waitingText}</strong>
                                     </span>
                                   )}
                                 </div>

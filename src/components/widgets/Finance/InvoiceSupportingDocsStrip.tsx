@@ -100,10 +100,15 @@ export const InvoiceSupportingDocsStrip: React.FC<InvoiceSupportingDocsStripProp
       dir="rtl"
       onClick={(e) => e.stopPropagation()}
       style={{
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+        boxSizing: 'border-box',
+        overflow: 'hidden',
         background: '#f8fafc',
         border: '1px solid #cbd5e1',
         borderRadius: '13px',
-        padding: compact ? '0.6rem 0.72rem' : '0.72rem 0.85rem',
+        padding: compact ? '0.62rem 0.72rem' : '0.72rem 0.85rem',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.48rem',
@@ -145,8 +150,8 @@ export const InvoiceSupportingDocsStrip: React.FC<InvoiceSupportingDocsStripProp
         </button>
       </div>
 
-      {/* Kind Quick Selector */}
-      <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+      {/* Kind Quick Selector — Symmetric 3-Column Mobile Grid (Never clips off-screen!) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.28rem', width: '100%' }}>
         {KIND_OPTIONS.map((opt) => {
           const active = selectedKind === opt.id;
           return (
@@ -159,13 +164,17 @@ export const InvoiceSupportingDocsStrip: React.FC<InvoiceSupportingDocsStripProp
                 background: active ? '#e0f2fe' : '#ffffff',
                 color: active ? '#0369a1' : '#475569',
                 borderRadius: '999px',
-                padding: '2px 8px',
-                fontSize: '0.68rem',
+                padding: '3px 4px',
+                fontSize: '0.66rem',
                 fontWeight: 800,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                textAlign: 'center',
               }}
             >
-              {opt.icon} {opt.label}
+              {opt.icon} {opt.id === 'other' ? 'אסמכתא' : opt.label}
             </button>
           );
         })}
@@ -194,10 +203,15 @@ export const InvoiceSupportingDocsStrip: React.FC<InvoiceSupportingDocsStripProp
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: '0.4rem',
+                  width: '100%',
+                  maxWidth: '100%',
+                  minWidth: 0,
+                  boxSizing: 'border-box',
+                  overflow: 'hidden',
                   background: '#ffffff',
                   border: '1px solid #e2e8f0',
                   borderRadius: '10px',
-                  padding: '0.38rem 0.55rem',
+                  padding: '0.4rem 0.55rem',
                 }}
               >
                 <button
