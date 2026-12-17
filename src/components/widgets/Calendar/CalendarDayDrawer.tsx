@@ -370,6 +370,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setShowAddForm(true);
   };
 
+  const isParentOnAnyKidsLayer = kidsLayersInfo.some((kl) => kl.isOwner);
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     const effectiveTitle = title.trim() || (attachments.length > 0 ? attachments[0].name : '');
@@ -381,7 +382,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         date: selectedDate,
         time: hasTime ? time : '',
         reminderMinutesBefore: hasTime ? reminderMinutes : null,
-        ...(typeof kidsXpValue === 'number' && kidsXpValue >= 0 ? { kidsXpValue } : {}),
+        ...(isParentOnAnyKidsLayer && typeof kidsXpValue === 'number' && kidsXpValue >= 0 ? { kidsXpValue } : {}),
         category,
         priority,
         ...(selectedCustomCat
@@ -1216,8 +1217,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </button>
           </div>
 
-          {/* 2B. ALWAYS-VISIBLE KIDS REWARD XP BAR (Only on Kids Layers — 1-tap toggle Include/Exclude + exact points!) */}
-          {kidsLayersInfo.length > 0 && (
+          {/* 2B. ALWAYS-VISIBLE KIDS REWARD XP BAR (Shown ONLY to the Parent/Owner — kids NEVER see or edit XP!) */}
+          {isParentOnAnyKidsLayer && (
             <div
               style={{
                 background: kidsXpValue === 0 ? '#f8fafc' : '#f5f3ff',

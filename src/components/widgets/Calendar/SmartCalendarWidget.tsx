@@ -2044,11 +2044,28 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return `${d.getDate()}.${d.getMonth() + 1}`;
   };
 
+  const activeNonOwnerKidsLayer = useMemo(
+    () =>
+      user?.id
+        ? standaloneLayers.find(
+            (l) => l.isKidsLayer && l.ownerId !== user.id && selectedLayerIds.includes(`layer:${l.id}`)
+          ) || null
+        : null,
+    [standaloneLayers, selectedLayerIds, user?.id]
+  );
+
+  // For adults viewing `✨ הכל`, default new events to Private Personal Calendar for safety.
+  // For a kid/teen whose Kids Layer (`איתי והילי`) is active, default to that Kids Layer so the parent immediately sees tasks the kid adds!
   const onlyPersonalSelected =
     !space?.id &&
+    !activeNonOwnerKidsLayer &&
     (selectedLayerIds.length !== 1 ||
       selectedLayerIds[0] === 'personal' ||
       selectedLayerIds[0] === 'synced_bookings');
+
+  const resolvedDefaultTargetSpaceId = activeNonOwnerKidsLayer
+    ? `layer:${activeNonOwnerKidsLayer.id}`
+    : activeHostId || '';
 
   return (
     <div
@@ -2413,7 +2430,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
             sharedSpaceOptions={sharedSpaceOptions}
             moveLayerOptions={moveLayerOptions}
-            defaultTargetSpaceId={activeHostId || ''}
+            defaultTargetSpaceId={resolvedDefaultTargetSpaceId}
             layerMetaMap={layerMetaMap}
             onAddEvent={handleAddCalendarEvent}
             onUpdateEvent={handleUpdateCalendarEvent}
@@ -2474,7 +2491,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               defaultVisibility={onlyPersonalSelected ? 'private' : 'shared'}
               sharedSpaceOptions={sharedSpaceOptions}
             moveLayerOptions={moveLayerOptions}
-              defaultTargetSpaceId={activeHostId || ''}
+              defaultTargetSpaceId={resolvedDefaultTargetSpaceId}
             layerMetaMap={layerMetaMap}
               onAddEvent={handleAddCalendarEvent}
               onUpdateEvent={handleUpdateCalendarEvent}
@@ -2624,7 +2641,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 initialShowAddForm={daySheetAutoAdd}
                 sharedSpaceOptions={sharedSpaceOptions}
             moveLayerOptions={moveLayerOptions}
-                defaultTargetSpaceId={activeHostId || ''}
+                defaultTargetSpaceId={resolvedDefaultTargetSpaceId}
                 layerMetaMap={layerMetaMap}
                 onAddEvent={handleAddCalendarEvent}
                 onUpdateEvent={handleUpdateCalendarEvent}
