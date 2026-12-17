@@ -264,46 +264,46 @@ export default function StandaloneCalendarPage() {
             </button>
           )}
 
-          {/* Case 2: Apple iOS (iPhone / iPad — Rule 19 Dedicated Guided UI) */}
+          {/* Case 2: Apple iOS (iPhone / iPad — Rule 19 Direct Native Guide, Zero Copy-Link Friction!) */}
           {deviceOs === 'ios' && (
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '0.45rem',
-                fontSize: '0.77rem',
+                fontSize: '0.78rem',
                 fontWeight: 700,
                 color: '#1e3a8a',
                 background: '#ffffff',
                 border: '1.5px solid #93c5fd',
                 borderRadius: '11px',
-                padding: '0.6rem 0.75rem',
-                lineHeight: 1.45,
+                padding: '0.62rem 0.75rem',
+                lineHeight: 1.48,
               }}
             >
               <div>
-                🧭 <strong>התקנת אייקון היומן באייפון:</strong>
+                📱 <strong>הוספת אייקון היומן למסך הבית באייפון (2 לחיצות):</strong>
                 <br />
-                1. אם מופיע למטה סמל מצפן <strong>🧭 (פתח ב-Safari)</strong> — לחץ עליו קודם.
+                1. לחץ על סמל השיתוף <strong>⬆️</strong> (או תפריט <strong>≡ / ⋯</strong> ← <strong>שתף</strong>) בדפדפן שבו אתה נמצא עכשיו.
                 <br />
-                2. ב-Safari לחץ בתחתית המסך על סמל השיתוף <strong>⬆️</strong> ← גלול ובחר <strong>״הוסף למסך הבית״</strong> ← <strong>״הוסף״</strong>.
+                2. בחר <strong>״הוסף למסך הבית״</strong> ← <strong>״הוסף״</strong> — וזהו! האייקון יופיע במסך הבית.
               </div>
               <button
                 type="button"
                 onClick={handleInstallOnCalendarOrigin}
                 style={{
                   alignSelf: 'flex-start',
-                  padding: '0.4rem 0.75rem',
+                  padding: '0.42rem 0.8rem',
                   borderRadius: '9px',
                   border: 'none',
                   background: '#2563eb',
                   color: '#ffffff',
                   fontWeight: 800,
-                  fontSize: '0.75rem',
+                  fontSize: '0.76rem',
                   cursor: 'pointer',
                 }}
               >
-                🧭 פתח הדרכה ויזואלית לאייפון
+                ✨ הראה לי איפה ללחוץ
               </button>
             </div>
           )}

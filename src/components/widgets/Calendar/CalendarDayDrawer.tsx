@@ -2360,7 +2360,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       })()}
                       <span>{displayIcon} {ev.title}</span>
                     </div>
-                    {(ev.customCategoryLabel || ev.time || hasConflict) && (
+                    {(() => {
+                      const isKidsEvForRow = kidsLayersInfo.some((kl) => ev.spaceId === `layer:${kl.id}`);
+                      const xpPtsForRow = isKidsEvForRow || typeof ev.kidsXpValue === 'number' ? computeEventKidsXp(ev) : 0;
+                      const showMetaRow = Boolean(ev.customCategoryLabel || ev.time || hasConflict || xpPtsForRow > 0);
+                      if (!showMetaRow) return null;
+                      const awardedPts = typeof ev.kidsXpAwarded === 'number' && ev.kidsXpAwarded > 0 ? ev.kidsXpAwarded : xpPtsForRow;
+                      return (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap', marginTop: '4px' }}>
                         {ev.customCategoryLabel && (
                           <span style={{ fontSize: '0.64rem', fontWeight: 800, background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '999px' }}>
@@ -2377,38 +2383,33 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             🔔 {formatReminderLabel(ev.reminderMinutesBefore)}
                           </span>
                         )}
-                        {(() => {
-                          const isKidsEvent = kidsLayersInfo.some((kl) => ev.spaceId === `layer:${kl.id}`);
-                          if (!isKidsEvent && typeof ev.kidsXpValue !== 'number') return null;
-                          const xpPts = computeEventKidsXp(ev);
-                          if (xpPts <= 0) return null;
-                          return (
-                            <span
-                              style={{
-                                fontSize: '0.65rem',
-                                fontWeight: 900,
-                                color: ev.kidsCompletionStatus === 'approved' ? '#166534' : ev.kidsCompletionStatus === 'pending_parent' ? '#92400e' : '#5b21b6',
-                                background: ev.kidsCompletionStatus === 'approved' ? '#dcfce7' : ev.kidsCompletionStatus === 'pending_parent' ? '#fef3c7' : '#f5f3ff',
-                                border: `1px solid ${ev.kidsCompletionStatus === 'approved' ? '#bbf7d0' : ev.kidsCompletionStatus === 'pending_parent' ? '#fde68a' : '#ddd6fe'}`,
-                                padding: '1px 6px',
-                                borderRadius: '999px',
-                              }}
-                            >
-                              {ev.kidsCompletionStatus === 'approved'
-                                ? `✅ +${xpPts} ⭐`
-                                : ev.kidsCompletionStatus === 'pending_parent'
-                                ? `⏳ ממתין לאישור (+${xpPts} ⭐)`
-                                : `⭐ +${xpPts} נק׳`}
-                            </span>
-                          );
-                        })()}
+                        {xpPtsForRow > 0 && (
+                          <span
+                            style={{
+                              fontSize: '0.65rem',
+                              fontWeight: 900,
+                              color: ev.kidsCompletionStatus === 'approved' ? '#166534' : ev.kidsCompletionStatus === 'pending_parent' ? '#92400e' : '#5b21b6',
+                              background: ev.kidsCompletionStatus === 'approved' ? '#dcfce7' : ev.kidsCompletionStatus === 'pending_parent' ? '#fef3c7' : '#f5f3ff',
+                              border: `1px solid ${ev.kidsCompletionStatus === 'approved' ? '#bbf7d0' : ev.kidsCompletionStatus === 'pending_parent' ? '#fde68a' : '#ddd6fe'}`,
+                              padding: '1px 6px',
+                              borderRadius: '999px',
+                            }}
+                          >
+                            {ev.kidsCompletionStatus === 'approved'
+                              ? `✅ +${awardedPts} ⭐${ev.kidsUsedDoubleXp ? ' (⚡ 2x)' : ''}`
+                              : ev.kidsCompletionStatus === 'pending_parent'
+                              ? `⏳ ממתין לאישור (+${xpPtsForRow} ⭐)`
+                              : `⭐ +${xpPtsForRow} נק׳`}
+                          </span>
+                        )}
                         {hasConflict && (
                           <span style={{ fontSize: '0.64rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: '#ef4444', color: '#ffffff' }}>
                             ⚠️ התנגשות
                           </span>
                         )}
                       </div>
-                    )}
+                      );
+                    })()}
                     {(ev.location || ev.driverParent) && (
                       <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                         {ev.location && (

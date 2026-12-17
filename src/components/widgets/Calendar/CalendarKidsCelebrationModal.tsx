@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { playVictoryFanfareSound } from '@/utils/kidsSoundEngine';
 
 interface CalendarKidsCelebrationModalProps {
   rewardTitle: string;
@@ -29,6 +30,10 @@ export const CalendarKidsCelebrationModal: React.FC<CalendarKidsCelebrationModal
   onClose,
 }) => {
   useHardwareBack(true, onClose, 'kids_celebration_modal');
+
+  useEffect(() => {
+    playVictoryFanfareSound();
+  }, []);
 
   const confettiPieces = useMemo(
     () =>

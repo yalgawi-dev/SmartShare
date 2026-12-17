@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import type { KidsLayerProgress, KidsThemeId, StandaloneCalendarLayer } from '@/services/calendarLayerService';
 import type { CalendarEventItem } from '@/types/calendar';
 import { formatHebrewDate } from '@/utils/bookingSlots';
+import { isKidsSoundMuted, setKidsSoundMuted } from '@/utils/kidsSoundEngine';
 
 interface CalendarKidsStreakBannerProps {
   layer: StandaloneCalendarLayer;
@@ -13,7 +14,7 @@ interface CalendarKidsStreakBannerProps {
   nextUpcomingEvent?: CalendarEventItem | null;
   todayIso: string;
   onOpenCelebration?: () => void;
-  onOpenChest?: (chestType: 'daily' | 'midway') => void;
+  onOpenChest?: (chestType: 'daily' | 'midway' | 'key_vault') => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
 
@@ -82,14 +83,23 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onUpdateStyle,
 }) => {
   const [showCustomizer, setShowCustomizer] = useState(false);
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => isKidsSoundMuted());
 
   const override = layer.kidsOverridesByUser?.[userId];
   const goalXp = Math.max(20, Number(override?.goalXp || layer.kidsRewardGoalXp || 200));
   const xp = Math.max(0, Number(progress?.xp || 0));
   const streak = Math.max(0, Number(progress?.streakDays || 0));
   const freezes = typeof progress?.streakFreezes === 'number' ? progress.streakFreezes : 1;
+  const goldenKeys = Math.max(0, Number(progress?.goldenKeys || 0));
   const pct = Math.min(100, Math.round((xp / goalXp) * 100));
   const reached = xp >= goalXp;
+  const overdriveBonusXp = Math.max(0, xp - goalXp);
+  const finishedEarly = Boolean(
+    reached &&
+      layer.kidsRewardDeadline &&
+      /^\d{4}-\d{2}-\d{2}$/.test(layer.kidsRewardDeadline) &&
+      diffDays(todayIso, layer.kidsRewardDeadline) > 0
+  );
   const remainingXp = Math.max(0, goalXp - xp);
   const rewardTitle = (override?.rewardTitle || layer.kidsRewardTitle || '').trim() || 'פרס מיוחד 🏆';
   const avatar = progress?.avatarEmoji || '🥷';
@@ -102,6 +112,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   const canOpenMidwayChest = Boolean(
     onOpenChest && pct >= 50 && !reached && progress?.midwayChestClaimedRound !== currentRound
   );
+  const canOpenKeyVault = Boolean(onOpenChest && goldenKeys >= 3);
 
   // Smart Deadline Pacing / Daily Quest
   let questLine = '';
@@ -246,6 +257,27 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
               🎨
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundMuted;
+              setSoundMuted(next);
+              setKidsSoundMuted(next);
+            }}
+            title={soundMuted ? 'הפעל צלילי משחק' : 'השתק צלילי משחק'}
+            style={{
+              border: '1px solid rgba(255,255,255,0.25)',
+              background: soundMuted ? 'rgba(15,23,42,0.4)' : 'rgba(255,255,255,0.14)',
+              color: '#ffffff',
+              borderRadius: '999px',
+              padding: '2px 7px',
+              fontSize: '0.7rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            {soundMuted ? '🔇' : '🔊'}
+          </button>
         </div>
       </div>
 
@@ -352,26 +384,95 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
         </div>
       </div>
 
-      {/* Row 3: Interactive Mystery Chests OR Celebration CTA */}
-      {reached && onOpenCelebration ? (
-        <button
-          type="button"
-          onClick={onOpenCelebration}
-          style={{
-            padding: '0.56rem 0.85rem',
-            borderRadius: '13px',
-            border: 'none',
-            background: 'linear-gradient(90deg, #facc15 0%, #f59e0b 100%)',
-            color: '#0f172a',
-            fontWeight: 900,
-            fontSize: '0.84rem',
-            cursor: 'pointer',
-            animation: 'chestPulseBtn 1.6s ease-in-out infinite',
-          }}
-        >
-          🎉 פתח את הגביע וקרא להורה לממש את הפרס!
-        </button>
-      ) : (canOpenDailyChest || canOpenMidwayChest) ? (
+      {/* Row 3: Interactive Mystery Chests, 3-Key Vault & Overdrive Celebration */}
+      {reached && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+          {finishedEarly && (
+            <div
+              style={{
+                background: 'rgba(250, 204, 21, 0.2)',
+                border: '1px solid rgba(250, 204, 21, 0.55)',
+                borderRadius: '10px',
+                padding: '0.32rem 0.6rem',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                color: '#fef08a',
+                textAlign: 'center',
+              }}
+            >
+              ⚡ שובר שיאים — הקדמת את הזמן!{' '}
+              {overdriveBonusXp > 0
+                ? `🔥 בונוס Overdrive: +${overdriveBonusXp} ⭐ שיעברו לסבב הבא!`
+                : 'כל נקודה נוספת שתצבור תעבור כבונוס לסבב הבא!'}
+            </div>
+          )}
+          {onOpenCelebration && (
+            <button
+              type="button"
+              onClick={onOpenCelebration}
+              style={{
+                padding: '0.56rem 0.85rem',
+                borderRadius: '13px',
+                border: 'none',
+                background: 'linear-gradient(90deg, #facc15 0%, #f59e0b 100%)',
+                color: '#0f172a',
+                fontWeight: 900,
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                animation: 'chestPulseBtn 1.6s ease-in-out infinite',
+              }}
+            >
+              🎉 פתח את הגביע וקרא להורה לממש את הפרס!
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Golden Keys 3/3 Treasure Vault Bar (Every approved task earns +1 🔑!) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.45rem',
+          background: 'rgba(15, 23, 42, 0.34)',
+          border: `1px solid ${canOpenKeyVault ? 'rgba(250,204,21,0.75)' : 'rgba(255,255,255,0.16)'}`,
+          borderRadius: '11px',
+          padding: '0.36rem 0.6rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 800 }}>
+          <span>{[0, 1, 2].map((idx) => (idx < goldenKeys ? '🔑' : '🔒')).join(' ')}</span>
+          <span style={{ color: '#e2e8f0' }}>
+            {canOpenKeyVault ? 'תיבת האוצר מוכנה!' : `מפתחות לאוצר (${Math.min(3, goldenKeys)}/3)`}
+          </span>
+        </div>
+        {canOpenKeyVault && onOpenChest ? (
+          <button
+            type="button"
+            onClick={() => onOpenChest('key_vault')}
+            style={{
+              border: 'none',
+              background: 'linear-gradient(90deg, #f59e0b, #fde047)',
+              color: '#0f172a',
+              borderRadius: '999px',
+              padding: '0.24rem 0.68rem',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              animation: 'chestPulseBtn 1.4s ease-in-out infinite',
+            }}
+          >
+            🧰 פתח אוצר!
+          </button>
+        ) : (
+          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'rgba(255,255,255,0.68)' }}>
+            כל משימה = 🔑
+          </span>
+        )}
+      </div>
+
+      {!reached && (canOpenDailyChest || canOpenMidwayChest) ? (
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
           {canOpenMidwayChest && onOpenChest && (
             <button

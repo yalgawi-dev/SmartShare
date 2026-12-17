@@ -150,7 +150,11 @@ export const PendingNameModal: React.FC = () => {
           <div style={{ position: 'relative', width: '100%' }}>
             <input
               id="pending-profile-name-input"
+              name="smartshare_custom_display_name"
               type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               autoFocus
               value={nameInput}
               onChange={(e) => {

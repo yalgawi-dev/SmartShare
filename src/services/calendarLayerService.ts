@@ -43,6 +43,8 @@ export interface KidsLayerProgress {
   midwayChestClaimedRound?: number;
   /** When true, the kid's NEXT approved task awards 2x XP! */
   activeDoubleXp?: boolean;
+  /** Golden Keys collected from approved tasks (3 keys unlock the Epic Treasure Vault!) */
+  goldenKeys?: number;
   /** Collector badges unlocked from Mystery Chests & milestones */
   badges?: string[];
 }
@@ -357,6 +359,7 @@ export async function awardKidsLayerXp(
     streakFreezes: nextFreezes,
     challengesWon: prev.challengesWon || 0,
     activeDoubleXp: false,
+    goldenKeys: deltaXp > 0 ? Math.min(9, (prev.goldenKeys || 0) + 1) : (prev.goldenKeys || 0),
   };
 
   await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
@@ -388,7 +391,7 @@ const RARE_BADGES = ['🥷 נינג׳ת התמדה', '⚡ מהיר כברק', '�
 export async function claimKidsDailyChest(
   layer: StandaloneCalendarLayer,
   userId: string,
-  chestType: 'daily' | 'midway'
+  chestType: 'daily' | 'midway' | 'key_vault'
 ): Promise<ChestRewardResult | null> {
   if (!layer?.id || !userId) return null;
   const now = new Date();
@@ -404,12 +407,14 @@ export async function claimKidsDailyChest(
     completedCount: 0,
     streakFreezes: 1,
     challengesWon: 0,
+    goldenKeys: 0,
     badges: [],
   };
   const currentRound = prev.challengesWon || 0;
 
   if (chestType === 'daily' && prev.lastChestDate === todayIso) return null;
   if (chestType === 'midway' && prev.midwayChestClaimedRound === currentRound) return null;
+  if (chestType === 'key_vault' && (prev.goldenKeys || 0) < 3) return null;
 
   const nextStreak =
     prev.lastActiveDate === todayIso
@@ -423,10 +428,29 @@ export async function claimKidsDailyChest(
     ...prev,
     streakDays: nextStreak,
     lastActiveDate: todayIso,
-    ...(chestType === 'daily' ? { lastChestDate: todayIso } : { midwayChestClaimedRound: currentRound }),
+    ...(chestType === 'daily'
+      ? { lastChestDate: todayIso }
+      : chestType === 'midway'
+        ? { midwayChestClaimedRound: currentRound }
+        : { goldenKeys: Math.max(0, (prev.goldenKeys || 0) - 3) }),
   };
 
-  if (chestType === 'midway') {
+  if (chestType === 'key_vault') {
+    const ownedBadges = Array.isArray(prev.badges) ? prev.badges : [];
+    const availableBadges = RARE_BADGES.filter((b) => !ownedBadges.includes(b));
+    const bonusBadge = availableBadges.length > 0 ? availableBadges[Math.floor(Math.random() * availableBadges.length)] : null;
+    if (bonusBadge) nextProgress.badges = [...ownedBadges, bonusBadge];
+    nextProgress.xp = (prev.xp || 0) + 25;
+    nextProgress.activeDoubleXp = true;
+    reward = {
+      kind: 'double_xp',
+      emoji: '🧰',
+      title: bonusBadge ? `+25 ⭐ + ⚡ 2x XP + ${bonusBadge}!` : '+25 ⭐ + כוח ⚡ 2x XP!',
+      subtitle: 'פתחת את תיבת האוצר של 3 המפתחות! המשימה הבאה שלך שווה כפול!',
+      xpAwarded: 25,
+      justReachedGoal: false,
+    };
+  } else if (chestType === 'midway') {
     nextProgress.xp = (prev.xp || 0) + 15;
     nextProgress.activeDoubleXp = true;
     reward = {
@@ -538,18 +562,53 @@ export async function resetKidsChallengeRound(
 ): Promise<void> {
   if (!layer?.id || !userId) return;
   const prev = layer.kidsProgressByUser?.[userId];
+  const override = layer.kidsOverridesByUser?.[userId];
+  const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
+  // Overdrive Carry-Over: Any extra XP earned above 100% before deadline carries into the new round!
+  const carryOverXp = prev && (prev.xp || 0) > goal ? Math.min(goal - 10, (prev.xp || 0) - goal) : 0;
   const nextProgress: KidsLayerProgress = {
-    xp: 0,
+    ...prev,
+    xp: Math.max(0, carryOverXp),
     streakDays: prev?.streakDays || 0,
     lastActiveDate: prev?.lastActiveDate || '',
     completedCount: prev?.completedCount || 0,
     streakFreezes: typeof prev?.streakFreezes === 'number' ? prev.streakFreezes : 1,
     challengesWon: (prev?.challengesWon || 0) + 1,
   };
-  await updateDoc(doc(db, 'calendar_layers', layer.id), {
+  await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
     [`kidsProgressByUser.${userId}`]: nextProgress,
     updatedAt: new Date().toISOString(),
-  });
+  }));
+}
+
+/**
+ * Self-heals generic placeholder member names ('שותף', 'אורח', '') in standalone calendar layers
+ * once the user's real display name is known, so parents never see "👤 שותף" instead of their child's name!
+ */
+export async function syncMemberDisplayNameInLayers(
+  layers: StandaloneCalendarLayer[],
+  userId: string,
+  realName: string
+): Promise<void> {
+  const cleanName = String(realName || '').trim();
+  if (!userId || !cleanName || cleanName === 'שותף' || cleanName === 'אורח' || cleanName === 'משתמש') return;
+  const placeholders = new Set(['', 'שותף', 'אורח', 'משתמש', 'partner', 'guest']);
+  for (const lay of layers) {
+    if (!lay?.id || !Array.isArray(lay.members)) continue;
+    const idx = lay.members.findIndex((m) => m.id === userId);
+    if (idx === -1) continue;
+    const curName = String(lay.members[idx]?.name || '').trim().toLowerCase();
+    if (!placeholders.has(curName)) continue;
+    const updatedMembers = lay.members.map((m) => (m.id === userId ? { ...m, name: cleanName } : m));
+    try {
+      await updateDoc(doc(db, 'calendar_layers', lay.id), sanitize({
+        members: updatedMembers,
+        updatedAt: new Date().toISOString(),
+      }));
+    } catch {
+      // Non-critical self-heal
+    }
+  }
 }
 
 export async function deleteStandaloneCalendarLayer(layerId: string): Promise<void> {

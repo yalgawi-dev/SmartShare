@@ -180,6 +180,9 @@ export interface SpecialPeriodItem {
   spaceMembersOnly?: boolean;
   /** Kids/Teens Pro gamification metadata (Anti-cheat parent verification + smart XP weights) */
   kidsXpValue?: number;
+  /** Actual XP awarded when approved (includes 2x XP boost when active!) */
+  kidsXpAwarded?: number;
+  kidsUsedDoubleXp?: boolean;
   kidsCompletionStatus?: 'pending_parent' | 'approved' | 'rejected';
   kidsSubmittedBy?: string;
   kidsSubmittedByName?: string;
@@ -346,6 +349,9 @@ export interface CalendarEventItem {
   spaceMembersOnly?: boolean;
   /** Kids/Teens Pro gamification metadata (Anti-cheat parent verification + smart XP weights) */
   kidsXpValue?: number;
+  /** Actual XP awarded when approved (includes 2x XP boost when active!) */
+  kidsXpAwarded?: number;
+  kidsUsedDoubleXp?: boolean;
   kidsCompletionStatus?: 'pending_parent' | 'approved' | 'rejected';
   kidsSubmittedBy?: string;
   kidsSubmittedByName?: string;

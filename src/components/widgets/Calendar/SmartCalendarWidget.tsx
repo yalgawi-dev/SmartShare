@@ -61,10 +61,12 @@ import {
   StandaloneCalendarLayer,
   subscribeLayerCalendarEvents,
   subscribeUserCalendarLayers,
+  syncMemberDisplayNameInLayers,
   updateKidsProfileStyle,
   updateLayerCalendarEvent,
   updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
+import { playXpCoinSound } from '@/utils/kidsSoundEngine';
 import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
 import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
 import { CalendarKidsChestModal } from './CalendarKidsChestModal';
@@ -1752,8 +1754,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   const [kidsChestState, setKidsChestState] = useState<{
     layer: StandaloneCalendarLayer;
-    chestType: 'daily' | 'midway';
+    chestType: 'daily' | 'midway' | 'key_vault';
   } | null>(null);
+
+  // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
+  useEffect(() => {
+    const myRealName = (user?.realName || user?.nickname || '').trim();
+    if (!user?.id || !myRealName || standaloneLayers.length === 0) return;
+    void syncMemberDisplayNameInLayers(standaloneLayers, user.id, myRealName);
+  }, [user?.id, user?.realName, user?.nickname, standaloneLayers]);
 
   const handleToggleEventCompleted = async (ev: CalendarEventItem, completed: boolean) => {
     if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
@@ -1787,8 +1796,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           return;
         }
 
-        await updateLayerCalendarEvent(layId, ev.id, { completed: true, kidsCompletionStatus: 'approved' });
         const xpRes = await awardKidsLayerXp(kidsLay, user.id, xpVal);
+        await updateLayerCalendarEvent(layId, ev.id, {
+          completed: true,
+          kidsCompletionStatus: 'approved',
+          kidsXpAwarded: xpRes.effectiveDeltaXp,
+          kidsUsedDoubleXp: xpRes.usedDoubleXp,
+        });
+        playXpCoinSound(xpRes.usedDoubleXp);
         const override = kidsLay.kidsOverridesByUser?.[user.id];
         const goalXp = Number(override?.goalXp || kidsLay.kidsRewardGoalXp || 200);
         const rewardTitle = (override?.rewardTitle || kidsLay.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
@@ -1839,9 +1854,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     const kidUid = ev.kidsSubmittedBy || kidMember?.id;
     const kidLabel = ev.kidsSubmittedByName || kidMember?.name || 'הילד/ה';
 
-    await updateLayerCalendarEvent(layer.id, ev.id, { completed: true, kidsCompletionStatus: 'approved' });
     if (kidUid) {
       const xpRes = await awardKidsLayerXp(layer, kidUid, xpVal);
+      await updateLayerCalendarEvent(layer.id, ev.id, {
+        completed: true,
+        kidsCompletionStatus: 'approved',
+        kidsXpAwarded: xpRes.effectiveDeltaXp,
+        kidsUsedDoubleXp: xpRes.usedDoubleXp,
+      });
+      playXpCoinSound(xpRes.usedDoubleXp);
       const override = layer.kidsOverridesByUser?.[kidUid];
       const rewardTitle = (override?.rewardTitle || layer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
       void triggerPushNotification(
@@ -1856,6 +1877,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       );
       showToast(`✅ אושר! +${xpRes.effectiveDeltaXp} ⭐${xpRes.usedDoubleXp ? ' (⚡ 2x!)' : ''} נוספו ל-${kidLabel}`);
     } else {
+      await updateLayerCalendarEvent(layer.id, ev.id, {
+        completed: true,
+        kidsCompletionStatus: 'approved',
+        kidsXpAwarded: xpVal,
+      });
       showToast('✅ סומן כבוצע ואושר!');
     }
   };
@@ -2373,7 +2399,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       })()}
 
       {resolution === 'month' && (
-        <div {...swipeHandlers}>
+        <div {...swipeHandlers} style={{ paddingBottom: '5.5rem' }}>
           <CalendarMonthGrid
             year={viewYear}
             monthIndex={viewMonth}

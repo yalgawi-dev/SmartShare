@@ -3,9 +3,10 @@
 import React, { useState } from 'react';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import type { ChestRewardResult } from '@/services/calendarLayerService';
+import { playChestRevealSound, playChestShakeSound } from '@/utils/kidsSoundEngine';
 
 interface CalendarKidsChestModalProps {
-  chestType: 'daily' | 'midway';
+  chestType: 'daily' | 'midway' | 'key_vault';
   onClaim: () => Promise<ChestRewardResult | null>;
   onClose: () => void;
 }
@@ -25,10 +26,13 @@ export const CalendarKidsChestModal: React.FC<CalendarKidsChestModalProps> = ({
   useHardwareBack(true, onClose, 'kids_chest_modal');
 
   const isMidway = chestType === 'midway';
+  const isKeyVault = chestType === 'key_vault';
+  const isEpic = isMidway || isKeyVault;
 
   const handleTapChest = async () => {
     if (stage !== 'sealed') return;
     setStage('opening');
+    playChestShakeSound();
     const [res] = await Promise.all([
       onClaim(),
       new Promise((r) => setTimeout(r, 750)),
@@ -36,6 +40,7 @@ export const CalendarKidsChestModal: React.FC<CalendarKidsChestModalProps> = ({
     if (res) {
       setReward(res);
       setStage('revealed');
+      playChestRevealSound(isEpic);
     } else {
       onClose();
     }
@@ -89,13 +94,17 @@ export const CalendarKidsChestModal: React.FC<CalendarKidsChestModalProps> = ({
           borderRadius: '26px',
           padding: '1.6rem 1.3rem',
           textAlign: 'center',
-          background: isMidway
-            ? 'linear-gradient(155deg, #312e81 0%, #7c3aed 52%, #db2777 100%)'
-            : 'linear-gradient(155deg, #0f172a 0%, #1e1b4b 55%, #3730a3 100%)',
-          border: `2px solid ${isMidway ? '#f472b6' : '#facc15'}`,
-          boxShadow: isMidway
-            ? '0 24px 60px rgba(219, 39, 119, 0.42)'
-            : '0 24px 60px rgba(250, 204, 21, 0.28)',
+          background: isKeyVault
+            ? 'linear-gradient(155deg, #451a03 0%, #b45309 52%, #f59e0b 100%)'
+            : isMidway
+              ? 'linear-gradient(155deg, #312e81 0%, #7c3aed 52%, #db2777 100%)'
+              : 'linear-gradient(155deg, #0f172a 0%, #1e1b4b 55%, #3730a3 100%)',
+          border: `2px solid ${isKeyVault ? '#fde047' : isMidway ? '#f472b6' : '#facc15'}`,
+          boxShadow: isKeyVault
+            ? '0 24px 64px rgba(245, 158, 11, 0.48)'
+            : isMidway
+              ? '0 24px 60px rgba(219, 39, 119, 0.42)'
+              : '0 24px 60px rgba(250, 204, 21, 0.28)',
           color: '#ffffff',
           display: 'flex',
           flexDirection: 'column',
@@ -105,8 +114,12 @@ export const CalendarKidsChestModal: React.FC<CalendarKidsChestModalProps> = ({
       >
         {stage !== 'revealed' ? (
           <>
-            <div style={{ fontSize: '0.8rem', fontWeight: 900, color: isMidway ? '#fbcfe8' : '#fef08a', letterSpacing: '0.4px' }}>
-              {isMidway ? '💎 תיבת אמצע הדרך (50%)' : '✨ תיבת ההפתעות היומית'}
+            <div style={{ fontSize: '0.8rem', fontWeight: 900, color: isKeyVault ? '#fef9c3' : isMidway ? '#fbcfe8' : '#fef08a', letterSpacing: '0.4px' }}>
+              {isKeyVault
+                ? '🔑🔑🔑 תיבת האוצר הנדירה (3 מפתחות!)'
+                : isMidway
+                  ? '💎 תיבת אמצע הדרך (50%)'
+                  : '✨ תיבת ההפתעות היומית'}
             </div>
             <button
               type="button"
