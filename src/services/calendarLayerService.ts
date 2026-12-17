@@ -23,6 +23,8 @@ export interface CalendarLayerMember {
   joinedAt: string;
 }
 
+export type KidsThemeId = 'galaxy' | 'cyber' | 'matrix' | 'fire';
+
 export interface KidsLayerProgress {
   xp: number;
   streakDays: number;
@@ -32,6 +34,17 @@ export interface KidsLayerProgress {
   streakFreezes?: number;
   /** Lifetime completed reward challenges */
   challengesWon?: number;
+  /** Kid's chosen gaming avatar emoji & neon theme (IKEA Effect!) */
+  avatarEmoji?: string;
+  themeId?: KidsThemeId;
+  /** YYYY-MM-DD of last opened Daily Mystery Chest (max 1 per day) */
+  lastChestDate?: string;
+  /** Challenge round number for which the 50% Midway Mega Chest was already claimed */
+  midwayChestClaimedRound?: number;
+  /** When true, the kid's NEXT approved task awards 2x XP! */
+  activeDoubleXp?: boolean;
+  /** Collector badges unlocked from Mystery Chests & milestones */
+  badges?: string[];
 }
 
 export interface KidsMemberGoalOverride {
@@ -294,9 +307,9 @@ export async function awardKidsLayerXp(
   layer: StandaloneCalendarLayer,
   userId: string,
   deltaXp: number
-): Promise<{ nextXp: number; nextStreak: number; justReachedGoal: boolean; usedStreakFreeze: boolean }> {
+): Promise<{ nextXp: number; nextStreak: number; justReachedGoal: boolean; usedStreakFreeze: boolean; usedDoubleXp: boolean; effectiveDeltaXp: number }> {
   if (!layer?.id || !userId || deltaXp <= 0) {
-    return { nextXp: 0, nextStreak: 0, justReachedGoal: false, usedStreakFreeze: false };
+    return { nextXp: 0, nextStreak: 0, justReachedGoal: false, usedStreakFreeze: false, usedDoubleXp: false, effectiveDeltaXp: 0 };
   }
   const now = new Date();
   const fmt = (d: Date) =>
@@ -314,7 +327,9 @@ export async function awardKidsLayerXp(
     challengesWon: 0,
   };
   const prevFreezes = typeof prev.streakFreezes === 'number' ? prev.streakFreezes : 1;
-  const nextXp = (prev.xp || 0) + deltaXp;
+  const usedDoubleXp = Boolean(prev.activeDoubleXp);
+  const effectiveDeltaXp = usedDoubleXp ? deltaXp * 2 : deltaXp;
+  const nextXp = (prev.xp || 0) + effectiveDeltaXp;
 
   let nextStreak = 1;
   let nextFreezes = prevFreezes;
@@ -326,7 +341,6 @@ export async function awardKidsLayerXp(
     nextStreak = (prev.streakDays || 0) + 1;
     if (nextStreak % 7 === 0) nextFreezes = Math.min(3, nextFreezes + 1);
   } else if (prev.lastActiveDate === twoDaysAgoIso && prevFreezes > 0 && (prev.streakDays || 0) > 0) {
-    // 🧊 Duolingo Streak Freeze automatically protects the streak from a 1-day slip!
     nextStreak = (prev.streakDays || 0) + 1;
     nextFreezes = Math.max(0, prevFreezes - 1);
     usedStreakFreeze = true;
@@ -335,23 +349,183 @@ export async function awardKidsLayerXp(
   }
 
   const nextProgress: KidsLayerProgress = {
+    ...prev,
     xp: nextXp,
     streakDays: nextStreak,
     lastActiveDate: todayIso,
     completedCount: (prev.completedCount || 0) + 1,
     streakFreezes: nextFreezes,
     challengesWon: prev.challengesWon || 0,
+    activeDoubleXp: false,
   };
 
-  await updateDoc(doc(db, 'calendar_layers', layer.id), {
+  await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
     [`kidsProgressByUser.${userId}`]: nextProgress,
     updatedAt: new Date().toISOString(),
-  });
+  }));
 
   const override = layer.kidsOverridesByUser?.[userId];
   const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
   const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
-  return { nextXp, nextStreak, justReachedGoal, usedStreakFreeze };
+  return { nextXp, nextStreak, justReachedGoal, usedStreakFreeze, usedDoubleXp, effectiveDeltaXp };
+}
+
+export interface ChestRewardResult {
+  kind: 'xp' | 'double_xp' | 'freeze' | 'badge';
+  emoji: string;
+  title: string;
+  subtitle: string;
+  xpAwarded: number;
+  justReachedGoal: boolean;
+}
+
+const RARE_BADGES = ['🥷 נינג׳ת התמדה', '⚡ מהיר כברק', '🚀 כוכב עולה', '🦁 לב אריה', '👑 אלוף השבוע', '🔥 בלתי ניתן לעצירה'];
+
+/**
+ * Opens a FREE Daily Mystery Chest (max 1/day) or 50% Midway Mega Chest (max 1/round).
+ * 100% App Store compliant (zero paid lootboxes, keeps kids checking their calendar daily!).
+ */
+export async function claimKidsDailyChest(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  chestType: 'daily' | 'midway'
+): Promise<ChestRewardResult | null> {
+  if (!layer?.id || !userId) return null;
+  const now = new Date();
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = fmt(now);
+  const yesterdayIso = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    badges: [],
+  };
+  const currentRound = prev.challengesWon || 0;
+
+  if (chestType === 'daily' && prev.lastChestDate === todayIso) return null;
+  if (chestType === 'midway' && prev.midwayChestClaimedRound === currentRound) return null;
+
+  const nextStreak =
+    prev.lastActiveDate === todayIso
+      ? Math.max(1, prev.streakDays || 1)
+      : prev.lastActiveDate === yesterdayIso
+        ? (prev.streakDays || 0) + 1
+        : Math.max(1, prev.streakDays || 1);
+
+  let reward: ChestRewardResult;
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    streakDays: nextStreak,
+    lastActiveDate: todayIso,
+    ...(chestType === 'daily' ? { lastChestDate: todayIso } : { midwayChestClaimedRound: currentRound }),
+  };
+
+  if (chestType === 'midway') {
+    nextProgress.xp = (prev.xp || 0) + 15;
+    nextProgress.activeDoubleXp = true;
+    reward = {
+      kind: 'double_xp',
+      emoji: '💎',
+      title: '+15 ⭐ + כוח 2x XP!',
+      subtitle: 'הגעת לחצי הדרך! המשימה הבאה שתבצע תהיה שווה כפול!',
+      xpAwarded: 15,
+      justReachedGoal: false,
+    };
+  } else {
+    const roll = Math.random();
+    const ownedBadges = Array.isArray(prev.badges) ? prev.badges : [];
+    const availableBadges = RARE_BADGES.filter((b) => !ownedBadges.includes(b));
+
+    if (roll < 0.35 && !prev.activeDoubleXp) {
+      nextProgress.activeDoubleXp = true;
+      nextProgress.xp = (prev.xp || 0) + 5;
+      reward = {
+        kind: 'double_xp',
+        emoji: '⚡',
+        title: 'כוח 2x XP + 5 נק׳!',
+        subtitle: 'המשימה הבאה שתשלים היום תהיה שווה כפול נקודות!',
+        xpAwarded: 5,
+        justReachedGoal: false,
+      };
+    } else if (roll < 0.65) {
+      nextProgress.xp = (prev.xp || 0) + 10;
+      reward = {
+        kind: 'xp',
+        emoji: '⭐',
+        title: '+10 נקודות בונוס!',
+        subtitle: 'מתנת התמדה על שנכנסת לבדוק את היומן היום 🔥',
+        xpAwarded: 10,
+        justReachedGoal: false,
+      };
+    } else if (roll < 0.85 && availableBadges.length > 0) {
+      const pickedBadge = availableBadges[Math.floor(Math.random() * availableBadges.length)];
+      nextProgress.badges = [...ownedBadges, pickedBadge];
+      nextProgress.xp = (prev.xp || 0) + 5;
+      reward = {
+        kind: 'badge',
+        emoji: '👑',
+        title: `תג נדיר: ${pickedBadge}!`,
+        subtitle: 'נוסף לאוסף התגים שלך + 5 נקודות בונוס ⭐',
+        xpAwarded: 5,
+        justReachedGoal: false,
+      };
+    } else {
+      nextProgress.streakFreezes = Math.min(3, (typeof prev.streakFreezes === 'number' ? prev.streakFreezes : 1) + 1);
+      nextProgress.xp = (prev.xp || 0) + 5;
+      reward = {
+        kind: 'freeze',
+        emoji: '🧊',
+        title: 'מגן רצף + 5 נק׳!',
+        subtitle: 'המגן ישמור על הרצף שלך גם אם תפספס יום אחד!',
+        xpAwarded: 5,
+        justReachedGoal: false,
+      };
+    }
+  }
+
+  const override = layer.kidsOverridesByUser?.[userId];
+  const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
+  reward.justReachedGoal = goal > 0 && (prev.xp || 0) < goal && (nextProgress.xp || 0) >= goal;
+
+  await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    [`kidsProgressByUser.${userId}`]: nextProgress,
+    updatedAt: new Date().toISOString(),
+  }));
+
+  return reward;
+}
+
+/**
+ * Saves the kid's chosen character avatar & neon theme inside their Kids Layer progress.
+ */
+export async function updateKidsProfileStyle(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  style: { avatarEmoji?: string; themeId?: KidsThemeId }
+): Promise<void> {
+  if (!layer?.id || !userId) return;
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+  };
+  await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    [`kidsProgressByUser.${userId}`]: {
+      ...prev,
+      ...(style.avatarEmoji ? { avatarEmoji: style.avatarEmoji } : {}),
+      ...(style.themeId ? { themeId: style.themeId } : {}),
+    },
+    updatedAt: new Date().toISOString(),
+  }));
 }
 
 /**

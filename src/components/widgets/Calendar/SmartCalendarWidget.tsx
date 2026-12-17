@@ -48,6 +48,7 @@ import {
 import {
   addDirectPartnerToCalendarLayer,
   awardKidsLayerXp,
+  claimKidsDailyChest,
   computeEventKidsXp,
   createLayerCalendarEvent,
   createStandaloneCalendarLayer,
@@ -60,11 +61,13 @@ import {
   StandaloneCalendarLayer,
   subscribeLayerCalendarEvents,
   subscribeUserCalendarLayers,
+  updateKidsProfileStyle,
   updateLayerCalendarEvent,
   updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
 import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
+import { CalendarKidsChestModal } from './CalendarKidsChestModal';
 import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
 import {
   addDirectSpaceCalendarGuest,
@@ -1747,6 +1750,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     challengesWon: number;
   } | null>(null);
 
+  const [kidsChestState, setKidsChestState] = useState<{
+    layer: StandaloneCalendarLayer;
+    chestType: 'daily' | 'midway';
+  } | null>(null);
+
   const handleToggleEventCompleted = async (ev: CalendarEventItem, completed: boolean) => {
     if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
       const layId = ev.spaceId.replace(/^layer:/, '');
@@ -1788,7 +1796,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         showToast(
           xpRes.justReachedGoal
             ? `🏆 כל הכבוד!! הגעת ליעד (${xpRes.nextXp} נק׳) — מגיע לך: ${rewardTitle}!`
-            : `⭐ +${xpVal} נק׳! 🔥 רצף ${xpRes.nextStreak} ימים • ${xpRes.nextXp} נק׳${xpRes.usedStreakFreeze ? ' (🧊 מגן רצף שמר עליך!)' : ''}`
+            : `⭐ +${xpRes.effectiveDeltaXp} נק׳${xpRes.usedDoubleXp ? ' (⚡ כפול 2x!)' : ''}! 🔥 רצף ${xpRes.nextStreak} ימים • ${xpRes.nextXp} נק׳${xpRes.usedStreakFreeze ? ' (🧊 מגן רצף שמר עליך!)' : ''}`
         );
         if (xpRes.justReachedGoal) {
           setKidsCelebration({
@@ -1838,13 +1846,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       const rewardTitle = (override?.rewardTitle || layer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
       void triggerPushNotification(
         [kidUid],
-        xpRes.justReachedGoal ? `🏆 יש!! הגעת ליעד הפרס!` : `⭐ ההורה אישר לך +${xpVal} נק׳!`,
+        xpRes.justReachedGoal
+          ? `🏆 יש!! הגעת ליעד הפרס!`
+          : `⭐ ההורה אישר לך +${xpRes.effectiveDeltaXp} נק׳${xpRes.usedDoubleXp ? ' (⚡ 2x!)' : ''}!`,
         xpRes.justReachedGoal
           ? `צברת ${xpRes.nextXp} נק׳ — מגיע לך: ${rewardTitle} 🎉`
           : `"${ev.title}" אושר! 🔥 רצף ${xpRes.nextStreak} ימים • סה״כ ${xpRes.nextXp} נק׳`,
         { url: '/calendar', tag: `kids_approved_${ev.id}`, icon: '/icons/calendar-192x192.png' }
       );
-      showToast(`✅ אושר! +${xpVal} ⭐ נוספו ל-${kidLabel}`);
+      showToast(`✅ אושר! +${xpRes.effectiveDeltaXp} ⭐${xpRes.usedDoubleXp ? ' (⚡ 2x!)' : ''} נוספו ל-${kidLabel}`);
     } else {
       showToast('✅ סומן כבוצע ואושר!');
     }
@@ -2353,6 +2363,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 challengesWon: kidProg.challengesWon || 0,
               })
             }
+            onOpenChest={(chestType) => setKidsChestState({ layer: activeKidsLayer, chestType })}
+            onUpdateStyle={(style) => {
+              if (!user?.id) return;
+              void updateKidsProfileStyle(activeKidsLayer, user.id, style);
+            }}
           />
         );
       })()}
@@ -2959,6 +2974,41 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             }
           }}
           onClose={() => setKidsCelebration(null)}
+        />
+      )}
+
+      {kidsChestState && user?.id && (
+        <CalendarKidsChestModal
+          chestType={kidsChestState.chestType}
+          onClaim={async () => {
+            const res = await claimKidsDailyChest(kidsChestState.layer, user.id, kidsChestState.chestType);
+            if (res?.justReachedGoal) {
+              const ov = kidsChestState.layer.kidsOverridesByUser?.[user.id];
+              const gXp = Number(ov?.goalXp || kidsChestState.layer.kidsRewardGoalXp || 200);
+              const rTitle = (ov?.rewardTitle || kidsChestState.layer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+              const prevProg = kidsChestState.layer.kidsProgressByUser?.[user.id];
+              const updatedXp = (prevProg?.xp || 0) + (res.xpAwarded || 0);
+              setKidsCelebration({
+                layer: kidsChestState.layer,
+                rewardTitle: rTitle,
+                xp: updatedXp,
+                goalXp: gXp,
+                streakDays: prevProg?.streakDays || 0,
+                challengesWon: prevProg?.challengesWon || 0,
+              });
+              if (kidsChestState.layer.ownerId) {
+                const myName = user.realName || user.nickname || 'הילד/ה';
+                void triggerPushNotification(
+                  [kidsChestState.layer.ownerId],
+                  `🏆 ${myName} הגיע ליעד ביומן!`,
+                  `${myName} פתח/ה תיבת הפתעה והגיע/ה ל-${updatedXp} נק׳ בשכבת "${kidsChestState.layer.title}" — הפרס המוסכם: ${rTitle}!`,
+                  { url: '/calendar', tag: `kids_goal_${kidsChestState.layer.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
+                );
+              }
+            }
+            return res;
+          }}
+          onClose={() => setKidsChestState(null)}
         />
       )}
 
