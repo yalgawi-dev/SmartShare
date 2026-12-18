@@ -172,7 +172,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
                 {isPreview
                   ? 'תצוגה מקדימה להורה'
                   : isBoss
-                    ? 'מבחן שבועי מסכם (+30 ⭐)'
+                    ? 'אתגר האלופים השבועי (+30 ⭐)'
                     : isPracticeMode
                       ? 'אימון חופשי'
                       : 'האתגר הלימודי היומי'}

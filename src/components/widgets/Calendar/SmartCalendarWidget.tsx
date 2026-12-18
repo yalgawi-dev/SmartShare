@@ -3135,7 +3135,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               if (isBoss && liveStudyLayer.ownerId && !res.isPractice && correctCount >= Math.ceil(totalCount * 0.8)) {
                 void triggerPushNotification(
                   [liveStudyLayer.ownerId],
-                  `🏆 ${myName} עבר/ה בהצלחה את המבחן השבועי!`,
+                  `🏆 ${myName} ניצח/ה את אתגר האלופים השבועי!`,
                   `ציון ${correctCount}/${totalCount} (+${res.xpAwarded} ⭐ + 🔑🔑) — רמת הקושי עלתה ל-${res.nextSkillLevel}/5!`,
                   { url: '/calendar', tag: `kids_boss_${liveStudyLayer.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
                 );

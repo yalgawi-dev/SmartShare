@@ -511,7 +511,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    🏆 מבחן שבועי
+                    🏆 אתגר השבוע
                   </button>
                 )}
               </>
