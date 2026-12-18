@@ -31,7 +31,7 @@ export const GRADE_BAND_META: Record<KidsGradeBand, { label: string; short: stri
 export const STUDY_SUBJECT_META: Record<KidsStudySubject, { label: string; icon: string }> = {
   mix: { label: 'מיקס חכם', icon: '🎲' },
   math: { label: 'מתמטיקה', icon: '🔢' },
-  english: { label: 'אנגלית', icon: '🇬🇧' },
+  english: { label: 'אנגלית ודקדוק', icon: '🇬🇧' },
   hebrew: { label: 'שפה ועברית', icon: '📖' },
 };
 
@@ -350,12 +350,75 @@ const HEBREW_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
   ],
 };
 
+/**
+ * Progressive Adaptive English Grammar & Tenses Bank (Levels 1..5):
+ * Level 1: To Be (am / is / are + negative/questions)
+ * Level 2: Have / Has + There is / There are
+ * Level 3: Present Simple (do/does, -s/-es) vs Present Progressive (am/is/are + V-ing)
+ * Level 4: Past Simple (regular & irregular, didn't + V1) & Future (will / going to)
+ * Level 5: Present Perfect (have/has + V3), Conditionals & Passive
+ */
+const ENGLISH_GRAMMAR_BY_LEVEL: Record<number, StaticBankItem[]> = {
+  1: [
+    { prompt: 'To Be — השלם: "I ___ ten years old."', options: ['am', 'is', 'are', 'be'], correctIndex: 0, explanation: 'עם הגוף I תמיד משתמשים ב-am (I am).', difficulty: 1 },
+    { prompt: 'To Be — השלם: "He ___ my best friend."', options: ['am', 'is', 'are', 'has'], correctIndex: 1, explanation: 'עם He / She / It (יחיד) תמיד משתמשים ב-is.', difficulty: 1 },
+    { prompt: 'To Be — השלם: "We ___ ready for school!"', options: ['am', 'is', 'are', 'was'], correctIndex: 2, explanation: 'עם We / You / They (רבים) תמיד משתמשים ב-are.', difficulty: 1 },
+    { prompt: 'To Be — השלם: "The dog ___ very cute."', options: ['am', 'are', 'is', 'be'], correctIndex: 2, explanation: 'The dog = It (יחיד), לכן משתמשים ב-is.', difficulty: 1 },
+    { prompt: 'To Be (שלילה) — השלם: "They ___ at home right now."', options: ['isn\'t', 'aren\'t', 'am not', 'doesn\'t'], correctIndex: 1, explanation: 'עם They השלילה של are היא aren\'t (are not).', difficulty: 1 },
+    { prompt: 'To Be (שאלה) — השלם: "___ she your sister?"', options: ['Am', 'Are', 'Is', 'Do'], correctIndex: 2, explanation: 'בשאלת To Be עם she מתחילים ב-Is (Is she...?).', difficulty: 1 },
+  ],
+  2: [
+    { prompt: 'Have / Has — השלם: "She ___ a new phone."', options: ['have', 'has', 'is', 'are'], correctIndex: 1, explanation: 'עם He / She / It תמיד משתמשים ב-has!', difficulty: 2 },
+    { prompt: 'Have / Has — השלם: "They ___ two dogs and a cat."', options: ['has', 'have', 'is', 'was'], correctIndex: 1, explanation: 'עם I / You / We / They משתמשים ב-have!', difficulty: 2 },
+    { prompt: 'Have / Has — השלם: "My brother ___ football practice today."', options: ['have', 'has', 'are', 'am'], correctIndex: 1, explanation: 'My brother = He (יחיד), לכן משתמשים ב-has.', difficulty: 2 },
+    { prompt: 'Have / Has — השלם: "I ___ a big test tomorrow."', options: ['has', 'have', 'is', 'am'], correctIndex: 1, explanation: 'עם I תמיד משתמשים ב-have (I have).', difficulty: 2 },
+    { prompt: 'There is / are — השלם: "There ___ three apples on the table."', options: ['is', 'are', 'has', 'am'], correctIndex: 1, explanation: 'three apples זה רבים, לכן משתמשים ב-There are.', difficulty: 2 },
+    { prompt: 'Have / Has (שלילה) — השלם: "He ___ got any homework."', options: ['haven\'t', 'hasn\'t', 'isn\'t', 'aren\'t'], correctIndex: 1, explanation: 'עם He משתמשים ב-has, והשלילה היא hasn\'t.', difficulty: 2 },
+  ],
+  3: [
+    { prompt: 'Present Simple — השלם: "Dan ___ football every Tuesday."', options: ['play', 'plays', 'playing', 'is play'], correctIndex: 1, explanation: 'ב-Present Simple עם He/She/It מוסיפים s לפועל (plays).', difficulty: 3 },
+    { prompt: 'Present Simple (שאלה) — השלם: "___ she like pizza?"', options: ['Do', 'Does', 'Is', 'Has'], correctIndex: 1, explanation: 'בשאלה ב-Present Simple עם He/She/It שואלים ב-Does.', difficulty: 3 },
+    { prompt: 'Present Progressive — השלם: "Look! It ___ right now."', options: ['rains', 'rain', 'is raining', 'raining'], correctIndex: 2, explanation: 'מילת הרמז right now = הווה ממושך: is + V-ing (is raining).', difficulty: 3 },
+    { prompt: 'Present Simple (שלילה) — השלם: "He ___ eat meat."', options: ['don\'t', 'doesn\'t', 'isn\'t', 'hasn\'t'], correctIndex: 1, explanation: 'שלילה ב-Present Simple עם He/She/It: doesn\'t + פועל בסיס (eat).', difficulty: 3 },
+    { prompt: 'Present Simple vs Progressive — השלם: "I usually ___ to school by bus."', options: ['am going', 'go', 'goes', 'went'], correctIndex: 1, explanation: 'usually מציין הרגל קבוע (Present Simple) → עם I כותבים go.', difficulty: 3 },
+    { prompt: 'Present Progressive — השלם: "We ___ studying for the quiz now."', options: ['is', 'am', 'are', 'do'], correctIndex: 2, explanation: 'ב-Present Progressive עם We משתמשים ב-are + V-ing.', difficulty: 3 },
+  ],
+  4: [
+    { prompt: 'Past Simple — השלם: "Yesterday we ___ a great movie."', options: ['see', 'saw', 'seen', 'seeing'], correctIndex: 1, explanation: 'Yesterday = עבר פשוט (Past Simple). העבר של see הוא saw.', difficulty: 4 },
+    { prompt: 'Past Simple (שלילה) — השלם: "She didn\'t ___ to the party."', options: ['went', 'goes', 'go', 'going'], correctIndex: 2, explanation: 'אחרי didn\'t הפועל תמיד חוזר לצורת הבסיס (V1 → go)!', difficulty: 4 },
+    { prompt: 'Past Simple (שאלה) — השלם: "___ you finish your homework last night?"', options: ['Do', 'Does', 'Did', 'Were'], correctIndex: 2, explanation: 'בשאלה בעבר (last night) עם פועל רגיל מתחילים ב-Did.', difficulty: 4 },
+    { prompt: 'Future (עתיד) — השלם: "Tomorrow I ___ call you."', options: ['will', 'am', 'did', 'has'], correctIndex: 0, explanation: 'לציון עתיד פשוט (Tomorrow) משתמשים ב-will + V1.', difficulty: 4 },
+    { prompt: 'Past Simple — השלם: "Last week he ___ a new bike."', options: ['buy', 'buys', 'bought', 'buying'], correctIndex: 2, explanation: 'העבר יוצא הדופן של buy הוא bought.', difficulty: 4 },
+    { prompt: 'Future (Going to) — השלם: "They ___ going to visit Eilat next week."', options: ['is', 'am', 'are', 'will'], correctIndex: 2, explanation: 'במבנה be going to עם They משתמשים ב-are going to.', difficulty: 4 },
+  ],
+  5: [
+    { prompt: 'Present Perfect — השלם: "I ___ already finished my project."', options: ['has', 'have', 'am', 'did'], correctIndex: 1, explanation: 'Present Perfect עם I: have + V3 (have finished).', difficulty: 5 },
+    { prompt: 'Present Perfect — השלם: "She ___ lived in Tel Aviv for 5 years."', options: ['have', 'has', 'is', 'was'], correctIndex: 1, explanation: 'Present Perfect עם She: has + V3 (has lived).', difficulty: 5 },
+    { prompt: 'First Conditional — השלם: "If you study hard, you ___ succeed."', options: ['would', 'will', 'did', 'were'], correctIndex: 1, explanation: 'ב-First Conditional: If + Present Simple → will + V1.', difficulty: 5 },
+    { prompt: 'Second Conditional — השלם: "If I ___ rich, I would travel the world."', options: ['am', 'were', 'will be', 'have'], correctIndex: 1, explanation: 'ב-Second Conditional (תנאי דמיוני) משתמשים ב-were אחרי If I.', difficulty: 5 },
+    { prompt: 'Passive Voice — השלם: "English ___ spoken all over the world."', options: ['are', 'is', 'has', 'do'], correctIndex: 1, explanation: 'סביל בהווה (יחיד): is + V3 (is spoken).', difficulty: 5 },
+  ],
+};
+
 function pickFromBank(
   subject: 'english' | 'hebrew',
   grade: KidsGradeBand,
-  usedPrompts: Set<string>
+  usedPrompts: Set<string>,
+  skillLevel = 2
 ): KidsStudyQuestion {
-  const bank = subject === 'english' ? ENGLISH_BANK[grade] : HEBREW_BANK[grade];
+  // For English: blend Adaptive Grammar & Tenses (matched to kid's skillLevel 1..5!) with grade vocabulary!
+  const lvl = Math.max(1, Math.min(5, Math.round(skillLevel)));
+  let bank: StaticBankItem[];
+  if (subject === 'english') {
+    const grammarPool = [
+      ...(ENGLISH_GRAMMAR_BY_LEVEL[lvl] || []),
+      ...(lvl > 1 ? (ENGLISH_GRAMMAR_BY_LEVEL[lvl - 1] || []).slice(0, 2) : []),
+    ];
+    // 65% grammar & tenses tailored to skillLevel, 35% grade vocabulary!
+    bank = Math.random() < 0.65 && grammarPool.length > 0 ? grammarPool : ENGLISH_BANK[grade];
+  } else {
+    bank = HEBREW_BANK[grade];
+  }
   const candidates = bank.filter((q) => !usedPrompts.has(q.prompt));
   const pool = candidates.length > 0 ? candidates : bank;
   const item = pool[randInt(0, pool.length - 1)];
@@ -400,7 +463,7 @@ export function generateDailyStudySession(
       usedPrompts.add(q.prompt);
       questions.push(q);
     } else {
-      questions.push(pickFromBank(chosen, grade, usedPrompts));
+      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel));
     }
   }
   return questions;

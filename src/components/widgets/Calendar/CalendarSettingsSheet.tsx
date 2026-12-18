@@ -88,6 +88,11 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [savingMeta, setSavingMeta] = useState(false);
   const [togglingMode, setTogglingMode] = useState(false);
   const [kidsGoalXp, setKidsGoalXp] = useState<number>(targetLayer?.kidsRewardGoalXp || 200);
+  const [kidsGoalDraft, setKidsGoalDraft] = useState<string>(
+    [100, 200, 300, 500].includes(targetLayer?.kidsRewardGoalXp || 200)
+      ? ''
+      : String(targetLayer?.kidsRewardGoalXp || '')
+  );
   const [kidsRewardText, setKidsRewardText] = useState<string>(targetLayer?.kidsRewardTitle || 'פיצה משפחתית 🍕');
   const [kidsDeadline, setKidsDeadline] = useState<string>(targetLayer?.kidsRewardDeadline || '');
   const [kidsRequireApproval, setKidsRequireApproval] = useState<boolean>(
@@ -829,14 +834,15 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                           type="button"
                           onClick={() => {
                             setKidsGoalXp(val);
+                            setKidsGoalDraft('');
                             void persistKidsSettings({ kidsRewardGoalXp: val });
                           }}
                           style={{
                             padding: '0.34rem 0.62rem',
                             borderRadius: '999px',
-                            border: kidsGoalXp === val ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
-                            background: kidsGoalXp === val ? '#7c3aed' : '#ffffff',
-                            color: kidsGoalXp === val ? '#ffffff' : '#334155',
+                            border: kidsGoalXp === val && !kidsGoalDraft ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                            background: kidsGoalXp === val && !kidsGoalDraft ? '#7c3aed' : '#ffffff',
+                            color: kidsGoalXp === val && !kidsGoalDraft ? '#ffffff' : '#334155',
                             fontWeight: 800,
                             fontSize: '0.73rem',
                             cursor: 'pointer',
@@ -846,23 +852,38 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                         </button>
                       ))}
                       <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        min={20}
-                        max={5000}
-                        value={[100, 200, 300, 500].includes(kidsGoalXp) ? '' : kidsGoalXp}
+                        value={kidsGoalDraft}
                         onChange={(e) => {
-                          const v = Number(e.target.value);
-                          if (v > 0) setKidsGoalXp(Math.max(20, v));
+                          const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
+                          setKidsGoalDraft(digits);
                         }}
-                        onBlur={() => void persistKidsSettings({ kidsRewardGoalXp: kidsGoalXp })}
+                        onBlur={() => {
+                          const parsed = Number(kidsGoalDraft);
+                          if (parsed >= 20) {
+                            const clamped = Math.min(5000, parsed);
+                            setKidsGoalXp(clamped);
+                            setKidsGoalDraft([100, 200, 300, 500].includes(clamped) ? '' : String(clamped));
+                            void persistKidsSettings({ kidsRewardGoalXp: clamped });
+                          } else if (kidsGoalDraft === '') {
+                            // Keep current preset
+                          } else {
+                            setKidsGoalDraft('');
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            (e.target as HTMLInputElement).blur();
+                          }
+                        }}
                         placeholder="אחר..."
-                        title="יעד נקודות מותאם אישית"
+                        title="יעד נקודות מותאם אישית (הקלד מספר ולחץ מחוץ לשדה)"
                         style={{
                           width: '72px',
                           padding: '0.32rem 0.45rem',
                           borderRadius: '999px',
-                          border: ![100, 200, 300, 500].includes(kidsGoalXp) ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
+                          border: kidsGoalDraft ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
                           background: '#ffffff',
                           fontSize: '0.74rem',
                           fontWeight: 800,
@@ -1255,7 +1276,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                             {([
                               { id: 'mix', label: '🎲 מיקס חכם' },
                               { id: 'math', label: '🔢 מתמטיקה' },
-                              { id: 'english', label: '🇬🇧 אנגלית' },
+                              { id: 'english', label: '🇬🇧 אנגלית ודקדוק' },
                               { id: 'hebrew', label: '📖 עברית' },
                             ] as const).map((subj) => (
                               <button
