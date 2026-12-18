@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
@@ -70,7 +70,7 @@ import {
   updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import { playXpCoinSound } from '@/utils/kidsSoundEngine';
-import { logCalendarVisit } from '@/services/calendarAnalyticsService';
+import { logCalendarVisit, startCalendarDwellTracker } from '@/services/calendarAnalyticsService';
 import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
 import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
 import { CalendarKidsChestModal } from './CalendarKidsChestModal';
@@ -1792,6 +1792,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   }, [user?.id, user?.realName, user?.nickname, standaloneLayers]);
 
   // Lightweight throttled (15-min) Calendar Engagement Analytics logger (for Admin Analytics report)
+  const activeVisitDocIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!user?.id) return;
     const kidLayer = standaloneLayers.find((l) => l.isKidsLayer && l.ownerId !== user.id);
@@ -1804,8 +1806,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       userId: user.id,
       userName: resolvedName,
       isKidAccount: Boolean(kidLayer),
+    }).then((docId) => {
+      if (docId) activeVisitDocIdRef.current = docId;
     });
   }, [user?.id, user?.realName, user?.nickname, standaloneLayers]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    return startCalendarDwellTracker(() => activeVisitDocIdRef.current);
+  }, [user?.id]);
 
   const resolveKidDisplayName = useCallback(
     (layer: StandaloneCalendarLayer) => {
@@ -3157,14 +3166,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             mode={kidsStudyState.mode}
             recentPrompts={prog?.recentStudyPrompts || []}
             isPracticeMode={!isBoss && prog?.lastStudyDate === todayIsoStr}
-            onComplete={async (correctCount, totalCount, promptsSeen) => {
+            onComplete={async (correctCount, totalCount, promptsSeen, attempts) => {
               const res = await completeKidsStudySession(
                 liveStudyLayer,
                 user.id,
                 correctCount,
                 totalCount,
                 kidsStudyState.mode,
-                promptsSeen
+                promptsSeen,
+                attempts
               );
               const myName = resolveKidDisplayName(liveStudyLayer);
               if (isBoss && liveStudyLayer.ownerId && !res.isPractice && correctCount >= Math.ceil(totalCount * 0.8)) {
@@ -3205,21 +3215,39 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
       {kidsCurriculumLayer && user?.id && (() => {
         const liveCurLayer = standaloneLayers.find((l) => l.id === kidsCurriculumLayer.id) || kidsCurriculumLayer;
+        const isParentOwner = liveCurLayer.ownerId === user.id;
         const prog = liveCurLayer.kidsProgressByUser?.[user.id];
         return (
           <CalendarKidsCurriculumModal
-            isParent={false}
+            isParent={isParentOwner}
             focusUnitId={liveCurLayer.kidsFocusUnitId}
             completedUnitIds={prog?.completedCurriculumUnits || []}
             customVocab={liveCurLayer.kidsCustomVocab || []}
-            onCompleteUnit={async (unit, correctCount, totalCount) => {
+            onSetFocusUnit={
+              isParentOwner
+                ? async (unitId) => {
+                    await updateStandaloneCalendarLayer(liveCurLayer.id, { kidsFocusUnitId: unitId });
+                    showToast('🎯 הנושא סומן כמומלץ עבור הילד!');
+                  }
+                : undefined
+            }
+            onSaveCustomVocab={
+              isParentOwner
+                ? async (pairs) => {
+                    await updateStandaloneCalendarLayer(liveCurLayer.id, { kidsCustomVocab: pairs });
+                    showToast('📝 רשימת אוצר המילים נשמרה!');
+                  }
+                : undefined
+            }
+            onCompleteUnit={async (unit, correctCount, totalCount, attempts) => {
               const res = await completeCurriculumUnit(
                 liveCurLayer,
                 user.id,
                 unit.id,
                 unit.title,
                 correctCount,
-                totalCount
+                totalCount,
+                attempts
               );
               const myName = resolveKidDisplayName(liveCurLayer);
               if (res.unlockedChest && liveCurLayer.ownerId) {
@@ -3271,6 +3299,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               setKidProfileModalState((prev) => (prev ? { ...prev, kidName: newName } : null));
               showToast(`✅ השם עודכן ל-${newName}!`);
             }}
+            onOpenCurriculum={
+              kidProfileModalState.isParent
+                ? () => {
+                    setKidProfileModalState(null);
+                    setKidsCurriculumLayer(liveLayer);
+                  }
+                : undefined
+            }
             onClose={() => setKidProfileModalState(null)}
           />
         );

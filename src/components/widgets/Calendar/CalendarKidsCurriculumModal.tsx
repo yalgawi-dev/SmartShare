@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import {
@@ -11,7 +11,7 @@ import {
   CurriculumUnit,
   CustomVocabPair,
 } from '@/utils/kidsStudyCurriculum';
-import type { CurriculumUnitCompletionResult } from '@/services/calendarLayerService';
+import type { CurriculumUnitCompletionResult, StudyAttemptRecord } from '@/services/calendarLayerService';
 import { playChestRevealSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 
@@ -25,7 +25,8 @@ interface CalendarKidsCurriculumModalProps {
   onCompleteUnit?: (
     unit: CurriculumUnit,
     correctCount: number,
-    totalCount: number
+    totalCount: number,
+    attempts: StudyAttemptRecord[]
   ) => Promise<CurriculumUnitCompletionResult>;
   onClose: () => void;
 }
@@ -64,6 +65,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   const [skippedCount, setSkippedCount] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const [unitResult, setUnitResult] = useState<CurriculumUnitCompletionResult | null>(null);
+  const attemptsRef = useRef<StudyAttemptRecord[]>([]);
 
   const handleBack = () => {
     if (stage !== 'list') {
@@ -124,6 +126,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
     setCorrectCount(0);
     setSkippedCount(0);
     setUnitResult(null);
+    attemptsRef.current = [];
     setStage('lesson');
   };
 
@@ -133,6 +136,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
     setShowHint(false);
     setCorrectCount(0);
     setSkippedCount(0);
+    attemptsRef.current = [];
     setStage('quiz');
   };
 
@@ -140,9 +144,35 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   const answered = selectedOpt !== null;
   const isCorrect = answered && currentQ && selectedOpt === currentQ.correctIndex;
 
+  const recordUnitAttempt = (chosenIdx: number | null) => {
+    if (!activeUnit || !currentQ || isParent) return;
+    const now = new Date();
+    const dateYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const subjectVal: StudyAttemptRecord['subject'] =
+      activeUnit.category === 'math' ||
+      activeUnit.category === 'english' ||
+      activeUnit.category === 'hebrew'
+        ? activeUnit.category
+        : 'general';
+    attemptsRef.current.push({
+      id: `uatt_${Date.now()}_${qIdx}`,
+      date: dateYmd,
+      timestamp: now.toISOString(),
+      subject: subjectVal,
+      topicLabel: activeUnit.title,
+      prompt: currentQ.prompt,
+      chosenOption: chosenIdx !== null ? String(currentQ.options[chosenIdx] ?? '') : '',
+      correctOption: String(currentQ.options[currentQ.correctIndex] ?? ''),
+      isCorrect: chosenIdx !== null && chosenIdx === currentQ.correctIndex,
+      skipped: chosenIdx === null,
+      mode: 'curriculum',
+    });
+  };
+
   const handlePickOption = (idx: number) => {
     if (answered || !currentQ) return;
     setSelectedOpt(idx);
+    recordUnitAttempt(idx);
     if (idx === currentQ.correctIndex) {
       setCorrectCount((c) => c + 1);
       playXpCoinSound(false);
@@ -151,6 +181,9 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
 
   const handleNextQuestion = async () => {
     if (!activeUnit) return;
+    if (!answered && currentQ) {
+      recordUnitAttempt(null);
+    }
     if (qIdx + 1 < activeUnit.questions.length) {
       setQIdx((i) => i + 1);
       setSelectedOpt(null);
@@ -172,7 +205,12 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
     }
     setFinishing(true);
     try {
-      const res = await onCompleteUnit(activeUnit, correctCount, activeUnit.questions.length);
+      const res = await onCompleteUnit(
+        activeUnit,
+        correctCount,
+        activeUnit.questions.length,
+        [...attemptsRef.current]
+      );
       setUnitResult(res);
       setStage('result');
       if (res.unlockedChest || res.passed90) {

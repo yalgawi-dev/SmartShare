@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import {
@@ -11,7 +11,7 @@ import {
   KidsStudySubject,
   STUDY_SUBJECT_META,
 } from '@/utils/kidsStudyEngine';
-import type { StudySessionResult } from '@/services/calendarLayerService';
+import type { StudyAttemptRecord, StudySessionResult } from '@/services/calendarLayerService';
 import { playVictoryFanfareSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 
@@ -23,7 +23,12 @@ interface CalendarKidsStudyModalProps {
   mode?: 'daily' | 'weekly_boss' | 'preview';
   recentPrompts?: string[];
   isPracticeMode: boolean;
-  onComplete?: (correctCount: number, totalCount: number, promptsSeen: string[]) => Promise<StudySessionResult>;
+  onComplete?: (
+    correctCount: number,
+    totalCount: number,
+    promptsSeen: string[],
+    attempts: StudyAttemptRecord[]
+  ) => Promise<StudySessionResult>;
   onClose: () => void;
 }
 
@@ -66,6 +71,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   const [correctCount, setCorrectCount] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const [result, setResult] = useState<StudySessionResult | null>(null);
+  const attemptsRef = useRef<StudyAttemptRecord[]>([]);
 
   if (typeof document === 'undefined') return null;
 
@@ -84,11 +90,34 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
     setSelectedOpt(null);
     setCorrectCount(0);
     setResult(null);
+    attemptsRef.current = [];
+  };
+
+  const recordAttempt = (chosenIdx: number | null) => {
+    if (!q || isPreview) return;
+    const now = new Date();
+    const dateYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const subjectVal: StudyAttemptRecord['subject'] =
+      q.subject === 'math' || q.subject === 'english' || q.subject === 'hebrew' ? q.subject : 'general';
+    attemptsRef.current.push({
+      id: `att_${Date.now()}_${currentIdx}`,
+      date: dateYmd,
+      timestamp: now.toISOString(),
+      subject: subjectVal,
+      topicLabel: isBoss ? 'אתגר האלופים השבועי' : isPracticeMode ? 'אימון חופשי' : 'אתגר יומי',
+      prompt: q.prompt,
+      chosenOption: chosenIdx !== null ? String(q.options[chosenIdx] ?? '') : '',
+      correctOption: String(q.options[q.correctIndex] ?? ''),
+      isCorrect: chosenIdx !== null && chosenIdx === q.correctIndex,
+      skipped: chosenIdx === null,
+      mode: isBoss ? 'weekly_boss' : 'daily',
+    });
   };
 
   const handleSelectOption = (idx: number) => {
     if (answered || !q) return;
     setSelectedOpt(idx);
+    recordAttempt(idx);
     if (idx === q.correctIndex) {
       setCorrectCount((c) => c + 1);
       setHotStreak((prev) => {
@@ -103,6 +132,9 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   };
 
   const handleNext = async () => {
+    if (!answered && q) {
+      recordAttempt(null);
+    }
     if (currentIdx + 1 < questions.length) {
       setCurrentIdx((i) => i + 1);
       setSelectedOpt(null);
@@ -124,7 +156,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
     setFinishing(true);
     try {
       const promptsSeen = questions.map((item) => item.prompt);
-      const res = await onComplete(correctCount, questions.length, promptsSeen);
+      const res = await onComplete(correctCount, questions.length, promptsSeen, [...attemptsRef.current]);
       setResult(res);
       if (correctCount === questions.length || res.justReachedGoal || (isBoss && correctCount >= 4)) {
         playVictoryFanfareSound();

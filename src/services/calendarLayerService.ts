@@ -36,6 +36,20 @@ export interface KidsXpHistoryEntry {
   createdAt: string;
 }
 
+export interface StudyAttemptRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string; // ISO
+  subject: 'math' | 'english' | 'hebrew' | 'general';
+  topicLabel?: string;
+  prompt: string;
+  chosenOption: string; // empty string if skipped
+  correctOption: string;
+  isCorrect: boolean;
+  skipped?: boolean;
+  mode: 'daily' | 'weekly_boss' | 'curriculum';
+}
+
 export interface KidsLayerProgress {
   xp: number;
   streakDays: number;
@@ -72,6 +86,8 @@ export interface KidsLayerProgress {
   xpHistory?: KidsXpHistoryEntry[];
   /** Curriculum Unit IDs mastered at 90%+ (each awards a 1-time 🧰 Treasure Chest!) */
   completedCurriculumUnits?: string[];
+  /** Capped log (last 50) of individual questions & answers so parents can see exact progress & weak spots */
+  studyAttemptLog?: StudyAttemptRecord[];
 }
 
 export interface KidsMemberGoalOverride {
@@ -303,6 +319,8 @@ export async function updateStandaloneCalendarLayer(
       | 'kidsRewardTitle'
       | 'kidsRewardDeadline'
       | 'kidsRequireParentApproval'
+      | 'kidsFocusUnitId'
+      | 'kidsCustomVocab'
       | 'kidsOverridesByUser'
     >
   >
@@ -631,7 +649,8 @@ export async function completeKidsStudySession(
   correctCount: number,
   totalCount: number,
   mode: 'daily' | 'weekly_boss' = 'daily',
-  promptsSeen: string[] = []
+  promptsSeen: string[] = [],
+  attempts: StudyAttemptRecord[] = []
 ): Promise<StudySessionResult> {
   const now = new Date();
   const fmt = (d: Date) =>
@@ -716,6 +735,9 @@ export async function completeKidsStudySession(
     ...(studyHistoryEntry
       ? { xpHistory: [studyHistoryEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
       : {}),
+    ...(Array.isArray(attempts) && attempts.length > 0
+      ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 50) }
+      : {}),
   };
 
   if (layer?.id && userId) {
@@ -760,7 +782,8 @@ export async function completeCurriculumUnit(
   unitId: string,
   unitTitle: string,
   correctCount: number,
-  totalCount: number
+  totalCount: number,
+  attempts: StudyAttemptRecord[] = []
 ): Promise<CurriculumUnitCompletionResult> {
   const pct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
   const passed90 = pct >= 90;
@@ -817,6 +840,9 @@ export async function completeCurriculumUnit(
     completedCurriculumUnits: passed90 && !alreadyMastered ? [...completedList, unitId] : completedList,
     ...(historyEntry
       ? { xpHistory: [historyEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      : {}),
+    ...(Array.isArray(attempts) && attempts.length > 0
+      ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 50) }
       : {}),
   };
 

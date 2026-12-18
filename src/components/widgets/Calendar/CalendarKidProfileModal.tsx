@@ -10,6 +10,7 @@ import {
   StandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import { HEBREW_MONTHS, parseYMD } from '@/utils/calendarCustodyEngine';
+import { CalendarKidParentReportTab } from './CalendarKidParentReportTab';
 
 interface CalendarKidProfileModalProps {
   layer: StandaloneCalendarLayer;
@@ -21,6 +22,7 @@ interface CalendarKidProfileModalProps {
   onApproveEvent?: (ev: CalendarEventItem, xpVal: number) => void;
   onResetRound?: () => void;
   onRenameKid?: (newName: string) => Promise<void>;
+  onOpenCurriculum?: () => void;
   onClose: () => void;
 }
 
@@ -60,10 +62,12 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
   onApproveEvent,
   onResetRound,
   onRenameKid,
+  onOpenCurriculum,
   onClose,
 }) => {
   useHardwareBack(true, onClose, 'calendar_kid_profile_modal');
 
+  const [activeTab, setActiveTab] = useState<'overview' | 'parent_report'>('overview');
   const [rangeMode, setRangeMode] = useState<'week' | 'month'>('week');
   const [feedFilter, setFeedFilter] = useState<'all' | 'completed' | 'pending' | 'missed'>('all');
   const [editingName, setEditingName] = useState(false);
@@ -357,7 +361,54 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
           </button>
         </div>
 
-        {/* 3 Clean Apple Cards Container */}
+        {/* Parent-Only iOS Segmented Tab Switcher: Overview | Parent Report */}
+        {isParent && (
+          <div
+            style={{
+              background: '#ffffff',
+              padding: '0 1rem 0.65rem',
+              borderBottom: '0.5px solid #E5E5EA',
+              flexShrink: 0,
+            }}
+          >
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                background: '#E5E5EA',
+                padding: '2px',
+                borderRadius: '10px',
+                gap: '2px',
+              }}
+            >
+              {([
+                { id: 'overview', label: '🎯 סקירה ויעדים' },
+                { id: 'parent_report', label: '📊 דוח להורה' },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  style={{
+                    border: 'none',
+                    background: activeTab === tab.id ? '#ffffff' : 'transparent',
+                    color: activeTab === tab.id ? '#1c1c1e' : '#64748b',
+                    borderRadius: '8px',
+                    padding: '0.38rem 0.5rem',
+                    fontSize: '0.78rem',
+                    fontWeight: activeTab === tab.id ? 900 : 700,
+                    cursor: 'pointer',
+                    boxShadow: activeTab === tab.id ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Body Container */}
         <div
           style={{
             padding: '0.9rem 1rem max(1.4rem, env(safe-area-inset-bottom))',
@@ -367,6 +418,15 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
             gap: '0.85rem',
           }}
         >
+          {isParent && activeTab === 'parent_report' ? (
+            <CalendarKidParentReportTab
+              kidUserId={kidUserId}
+              kidName={kidName}
+              progress={progress}
+              onOpenCurriculum={onOpenCurriculum}
+            />
+          ) : (
+            <>
           {/* CARD 1: HERO CARD ("היום / היעד הבא") */}
           <div
             style={{
@@ -725,6 +785,8 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
               </div>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>,
