@@ -86,7 +86,7 @@ export const CalendarMoveEventSheet: React.FC<CalendarMoveEventSheetProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 100065,
+        zIndex: 1000015,
         background: 'rgba(15, 23, 42, 0.48)',
         backdropFilter: 'blur(6px)',
         WebkitBackdropFilter: 'blur(6px)',

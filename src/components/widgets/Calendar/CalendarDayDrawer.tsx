@@ -537,11 +537,21 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     });
   }, [dayEvents, authorFilter, personFilter]);
 
+  const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
+  const eventCardRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+
   const handleCyclePriority = async (ev: CalendarEventItem) => {
     if (!onUpdateEvent) return;
     const cur: CalendarEventPriority = ev.priority || 'normal';
     const next: CalendarEventPriority = cur === 'normal' ? 'high' : cur === 'high' ? 'urgent' : 'normal';
+    setHighlightedEventId(ev.id);
     await onUpdateEvent(ev, { priority: next });
+    window.setTimeout(() => {
+      eventCardRefs.current[ev.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    window.setTimeout(() => {
+      setHighlightedEventId((prev) => (prev === ev.id ? null : prev));
+    }, 2400);
   };
 
   const [movingEventId, setMovingEventId] = useState<string | null>(null);
@@ -1053,7 +1063,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 100060,
+            zIndex: 1000010,
             background: 'rgba(15, 23, 42, 0.48)',
             backdropFilter: 'blur(6px)',
             WebkitBackdropFilter: 'blur(6px)',
@@ -2218,26 +2228,36 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             const createdTimeStamp = ev.createdAt
               ? new Date(ev.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
               : '';
+            const isHighlighted = highlightedEventId === ev.id;
             return (
               <div
                 key={ev.id}
+                ref={(el) => {
+                  eventCardRefs.current[ev.id] = el;
+                }}
                 style={{
                   padding: '0.68rem 0.78rem',
                   borderRadius: '14px',
-                  background: hasConflict
-                    ? '#fef2f2'
-                    : evPriority === 'urgent'
-                      ? '#fff5f5'
-                      : isPrivate
-                        ? '#faf5ff'
-                        : '#ffffff',
-                  border: hasConflict
-                    ? '1.5px solid #ef4444'
-                    : evPriority === 'urgent'
-                      ? '1.5px solid #fca5a5'
-                      : isPrivate
-                        ? '1px solid #d8b4fe'
-                        : '1px solid #e2e8f0',
+                  background: isHighlighted
+                    ? '#fefce8'
+                    : hasConflict
+                      ? '#fef2f2'
+                      : evPriority === 'urgent'
+                        ? '#fff5f5'
+                        : isPrivate
+                          ? '#faf5ff'
+                          : '#ffffff',
+                  border: isHighlighted
+                    ? '2px solid #2563eb'
+                    : hasConflict
+                      ? '1.5px solid #ef4444'
+                      : evPriority === 'urgent'
+                        ? '1.5px solid #fca5a5'
+                        : isPrivate
+                          ? '1px solid #d8b4fe'
+                          : '1px solid #e2e8f0',
+                  boxShadow: isHighlighted ? '0 0 0 4px rgba(37, 99, 235, 0.22)' : undefined,
+                  transition: 'box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease',
                   borderRight: `4px solid ${accentColor}`,
                   display: 'flex',
                   flexDirection: 'column',
@@ -2245,6 +2265,21 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   opacity: ev.completed ? 0.62 : 1,
                 }}
               >
+                {isHighlighted && (
+                  <div
+                    style={{
+                      fontSize: '0.7rem',
+                      fontWeight: 900,
+                      color: '#1d4ed8',
+                      background: '#dbeafe',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      alignSelf: 'flex-start',
+                    }}
+                  >
+                    ✨ מיקום עודכן לפי עדיפות ({priorityMeta.icon} {priorityMeta.label})
+                  </div>
+                )}
                 {/* APPLE HIG CARD HIERARCHY: Task/Event Title FIRST, subtle author/time line BELOW (no giant avatar hijacking top!) */}
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.52rem', width: '100%' }}>
                   {(() => {
