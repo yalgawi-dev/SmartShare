@@ -368,6 +368,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         : null
     );
     setVisibility(ev.visibility || defaultVisibility);
+    if (ev.spaceId) {
+      setTargetSpaceId(ev.spaceId);
+    } else if (defaultTargetSpaceId) {
+      setTargetSpaceId(defaultTargetSpaceId);
+    }
     setChildScope(Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : 'all');
     setAssignedParentScope(ev.assignedParent || '');
     setTaggedPerson(
@@ -1078,6 +1083,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           style={{
             width: '100%',
             maxWidth: '560px',
+            height: '92dvh',
             maxHeight: '92dvh',
             background: '#f8fafc',
             borderTopLeftRadius: '24px',

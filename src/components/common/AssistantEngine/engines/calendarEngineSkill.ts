@@ -351,6 +351,41 @@ export function registerCalendarEngineSkill(): void {
           }
         }
 
+        // Smart Kids Default (Apple Family Sharing behavior):
+        // If user is a child/teen (non-owner member of an active Kids Layer) and did NOT explicitly ask for 'אישי',
+        // default to their parent-configured Kids Layer so the parent sees it & can award XP!
+        const explicitlyRequestedPersonal =
+          layerNeedle === 'אישי' || layerNeedle === 'personal' || layerNeedle === 'יומן אישי';
+        if (!isExplicitSharedLayer && !explicitlyRequestedPersonal) {
+          try {
+            const kidsLayersSnap = await Promise.race([
+              getDocs(query(collection(db, 'calendar_layers'), where('memberIds', 'array-contains', uid), limit(20))),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+            ]);
+            let kidLayer: { id: string; title: string } | null = null;
+            if (kidsLayersSnap) {
+              kidsLayersSnap.forEach((d) => {
+                if (kidLayer) return;
+                const data: any = d.data();
+                if (data?.isKidsLayer === true && data?.ownerId && data.ownerId !== uid) {
+                  kidLayer = { id: d.id, title: data.title || 'יומן הילדים' };
+                }
+              });
+            }
+            if (kidLayer) {
+              const kl = kidLayer as { id: string; title: string };
+              const conflictWarn = await checkConflictNotice(date, cleanTime, ['calendar_layers', kl.id, 'events']);
+              await createLayerCalendarEvent(kl.id, { ...baseEvent, visibility: 'shared' });
+              return {
+                success: true,
+                message: `נשמר ביומן "${kl.title}" ל-${formatHebrewDate(date)}${cleanTime ? ` בשעה ${cleanTime}` : ''}: "${title}".${conflictWarn}`,
+                proofUrl: '/calendar',
+                proofLabel: '📅 פתח יומן',
+              };
+            }
+          } catch {}
+        }
+
         const conflictWarn = await checkConflictNotice(date, cleanTime);
         await createPersonalCalendarEvent(uid, { ...baseEvent, visibility: 'private' });
         return {
