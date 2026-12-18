@@ -100,6 +100,8 @@ export interface StandaloneCalendarLayer {
   kidsStudyQuestionCount?: 3 | 5;
   /** Optional parent-pinned focus unit ID from CURRICULUM_UNITS (shown first with "⭐ מומלץ מההורה") */
   kidsFocusUnitId?: string;
+  /** Optional parent-entered English vocabulary list (e.g. for school dictation) */
+  kidsCustomVocab?: Array<{ en: string; he: string }>;
   /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
   kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;

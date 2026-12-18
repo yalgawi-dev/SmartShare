@@ -308,6 +308,112 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
       },
     ],
   },
+  {
+    id: 'en_vocab_daily',
+    category: 'english',
+    icon: '🔤',
+    title: 'אוצר מילים באנגלית — יומיום ובית ספר',
+    subtitle: 'מילים שימושיות שכל תלמיד חייב להכיר בשליפה',
+    summaryBullets: [
+      'Library = ספרייה | Breakfast = ארוחת בוקר | Tomorrow = מחר',
+      'Excited = נרגש | Polite = מנומס | Dangerous = מסוכן',
+      'Decision = החלטה | Environment = סביבה',
+    ],
+    examples: [
+      'I am excited about tomorrow! (אני נרגש לקראת מחר!)',
+      'We read books at the library. (אנחנו קוראים ספרים בספרייה)',
+    ],
+    questions: [
+      {
+        prompt: 'מה הפירוש של "Library"?',
+        options: ['ספרייה', 'מסעדה', 'מגרש', 'חנות'],
+        correctIndex: 0,
+        hint: 'מקום שקט מלא בספרים שבו לומדים ומשאילים ספרים.',
+        explanation: 'Library = ספרייה 📚.',
+      },
+      {
+        prompt: 'מה הפירוש של "Excited"?',
+        options: ['עייף', 'נרגש', 'כועס', 'משועמם'],
+        correctIndex: 1,
+        hint: 'איך מרגישים רגע לפני טיול שנתי או קבלת מתנה שווה?',
+        explanation: 'Excited = נרגש / מתלהב.',
+      },
+      {
+        prompt: 'מה הפירוש של "Dangerous"?',
+        options: ['בטוח', 'יקר', 'מסוכן', 'מהיר'],
+        correctIndex: 2,
+        hint: 'מגיע מהמילה Danger (סכנה)!',
+        explanation: 'Dangerous = מסוכן ⚠️.',
+      },
+      {
+        prompt: 'מה הפירוש של "Decision"?',
+        options: ['שאלה', 'הזמנה', 'החלטה', 'תשובה'],
+        correctIndex: 2,
+        hint: 'מגיע מהפועל Decide (להחליט).',
+        explanation: 'Decision = החלטה.',
+      },
+      {
+        prompt: 'מה הפירוש של "Environment"?',
+        options: ['סביבה', 'ממשלה', 'תערוכה', 'הרפתקה'],
+        correctIndex: 0,
+        hint: 'קשור לשמירה על הטבע, מחזור וכדור הארץ 🌍.',
+        explanation: 'Environment = סביבה.',
+      },
+    ],
+  },
+  {
+    id: 'en_vocab_advanced',
+    category: 'english',
+    icon: '🌟',
+    title: 'אוצר מילים באנגלית — רמת מתקדמים',
+    subtitle: 'מילים חזקות שמופיעות בקטעי קריאה ומבחנים',
+    summaryBullets: [
+      'Achievement = הישג | Responsibility = אחריות | Encourage = לעודד',
+      'Essential = חיוני / הכרחי | Consequence = תוצאה / השלכה',
+      'Inevitable = בלתי נמנע | Resilient = עמיד ומתאושש מהר',
+    ],
+    examples: [
+      'Winning the prize is a big achievement! (זכייה בפרס היא הישג גדול!)',
+      'Water is essential for life. (מים חיוניים לחיים)',
+    ],
+    questions: [
+      {
+        prompt: 'מה הפירוש של "Achievement"?',
+        options: ['כישלון', 'הישג', 'הסכם', 'הבטחה'],
+        correctIndex: 1,
+        hint: 'מגיע מהפועל Achieve (להשיג מטרה) 🏆.',
+        explanation: 'Achievement = הישג.',
+      },
+      {
+        prompt: 'מה הפירוש של "Responsibility"?',
+        options: ['אחריות', 'הזדמנות', 'סקרנות', 'מציאות'],
+        correctIndex: 0,
+        hint: 'מגיע מהמילה Responsible (אחראי).',
+        explanation: 'Responsibility = אחריות.',
+      },
+      {
+        prompt: 'מה הפירוש של "Encourage"?',
+        options: ['להתעלם', 'לעודד', 'לאכזב', 'לדחות'],
+        correctIndex: 1,
+        hint: 'מכיל בתוכו את המילה Courage (אומץ) — לתת למישהו אומץ!',
+        explanation: 'Encourage = לעודד ולחזק.',
+      },
+      {
+        prompt: 'מה הפירוש של "Essential"?',
+        options: ['מיותר', 'חיוני והכרחי', 'נדיר', 'זמני'],
+        correctIndex: 1,
+        hint: 'מילה נרדפת ל-Necessary (משהו שאי אפשר בלעדיו).',
+        explanation: 'Essential = חיוני / הכרחי.',
+      },
+      {
+        prompt: 'מה הפירוש של "Consequence"?',
+        options: ['סיבה', 'יתרון', 'תוצאה והשלכה', 'הנחה'],
+        correctIndex: 2,
+        hint: 'מה שקורה *בעקבות* מעשה או החלטה שקיבלנו.',
+        explanation: 'Consequence = תוצאה / השלכה.',
+      },
+    ],
+  },
 
   // ── HEBREW GRAMMAR & LANGUAGE ──
   {
@@ -684,3 +790,51 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
     ],
   },
 ];
+
+export interface CustomVocabPair {
+  en: string;
+  he: string;
+}
+
+/**
+ * Dynamically builds a full interactive Curriculum Unit (Mini-Lesson + 5-question multiple-choice quiz!)
+ * from the parent's custom English vocabulary list (e.g. school dictation words!).
+ */
+export function buildCustomVocabUnit(pairs: CustomVocabPair[]): CurriculumUnit | null {
+  const clean = (pairs || [])
+    .map((p) => ({ en: String(p.en || '').trim(), he: String(p.he || '').trim() }))
+    .filter((p) => p.en && p.he);
+  if (clean.length < 4) return null;
+
+  const picked = clean.slice(0, 8);
+  const quizItems = picked.slice(0, Math.min(5, picked.length));
+
+  const questions: CurriculumQuestion[] = quizItems.map((target) => {
+    const distractors = clean
+      .filter((p) => p.he !== target.he)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 3)
+      .map((p) => p.he);
+    const rawOpts = [target.he, ...distractors];
+    while (rawOpts.length < 4) rawOpts.push('אחר');
+    const shuffled = rawOpts.sort(() => Math.random() - 0.5) as [string, string, string, string];
+    return {
+      prompt: `מה הפירוש של "${target.en}"?`,
+      options: shuffled,
+      correctIndex: shuffled.indexOf(target.he),
+      hint: `זוהי אחת המילים שההורה הכניס לך לתרגול! התבונן טוב באותיות הראשונות של "${target.en}".`,
+      explanation: `${target.en} = ${target.he}.`,
+    };
+  });
+
+  return {
+    id: 'en_custom_parent_vocab',
+    category: 'english',
+    icon: '✍️',
+    title: `אוצר המילים שלי (${clean.length} מילים מההורה)`,
+    subtitle: 'רשימת המילים האישית לחיזוק והכתבה באנגלית',
+    summaryBullets: clean.slice(0, 10).map((p) => `${p.en}  =  ${p.he}`),
+    examples: ['עבור על המילים למעלה ב-30 שניות, ואז נסה להשיג 90%+ כדי לפתוח תיבת אוצר!'],
+    questions,
+  };
+}

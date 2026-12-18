@@ -946,6 +946,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         kidsStudySubject: lay.kidsStudySubject,
         kidsStudyQuestionCount: lay.kidsStudyQuestionCount,
         kidsFocusUnitId: lay.kidsFocusUnitId,
+        kidsCustomVocab: lay.kidsCustomVocab,
         kidsOverridesByUser: lay.kidsOverridesByUser,
         kidsProgressByUser: lay.kidsProgressByUser,
         isOwner: lay.ownerId === user?.id,
@@ -1789,6 +1790,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     void syncMemberDisplayNameInLayers(standaloneLayers, user.id, myRealName);
   }, [user?.id, user?.realName, user?.nickname, standaloneLayers]);
 
+  const resolveKidDisplayName = useCallback(
+    (layer: StandaloneCalendarLayer) => {
+      const memName = (layer.members || []).find((m) => m.id === user?.id)?.name?.trim();
+      const generic = new Set(['', 'שותף', 'אורח', 'משתמש']);
+      if (memName && !generic.has(memName)) return memName;
+      return (user?.realName || user?.nickname || 'הילד/ה').trim();
+    },
+    [user?.id, user?.realName, user?.nickname]
+  );
+
   const handleToggleEventCompleted = async (ev: CalendarEventItem, completed: boolean) => {
     if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
       const layId = ev.spaceId.replace(/^layer:/, '');
@@ -1797,7 +1808,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         : undefined;
 
       if (completed && user?.id && kidsLay) {
-        const myName = user.realName || user.nickname || 'הילד/ה';
+        const myName = resolveKidDisplayName(kidsLay);
         const xpVal = computeEventKidsXp(ev);
         const needsParentApproval = kidsLay.kidsRequireParentApproval !== false;
 
@@ -3065,7 +3076,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           streakDays={kidsCelebration.streakDays}
           challengesWon={kidsCelebration.challengesWon}
           onNotifyParent={() => {
-            const myName = user?.realName || user?.nickname || 'הילד/ה';
+            const myName = resolveKidDisplayName(kidsCelebration.layer);
             if (kidsCelebration.layer.ownerId) {
               void triggerPushNotification(
                 [kidsCelebration.layer.ownerId],
@@ -3100,7 +3111,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 challengesWon: prevProg?.challengesWon || 0,
               });
               if (kidsChestState.layer.ownerId) {
-                const myName = user.realName || user.nickname || 'הילד/ה';
+                const myName = resolveKidDisplayName(kidsChestState.layer);
                 void triggerPushNotification(
                   [kidsChestState.layer.ownerId],
                   `🏆 ${myName} הגיע ליעד ביומן!`,
@@ -3138,7 +3149,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 kidsStudyState.mode,
                 promptsSeen
               );
-              const myName = user.realName || user.nickname || 'הילד/ה';
+              const myName = resolveKidDisplayName(liveStudyLayer);
               if (isBoss && liveStudyLayer.ownerId && !res.isPractice && correctCount >= Math.ceil(totalCount * 0.8)) {
                 void triggerPushNotification(
                   [liveStudyLayer.ownerId],
@@ -3183,6 +3194,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             isParent={false}
             focusUnitId={liveCurLayer.kidsFocusUnitId}
             completedUnitIds={prog?.completedCurriculumUnits || []}
+            customVocab={liveCurLayer.kidsCustomVocab || []}
             onCompleteUnit={async (unit, correctCount, totalCount) => {
               const res = await completeCurriculumUnit(
                 liveCurLayer,
@@ -3192,7 +3204,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 correctCount,
                 totalCount
               );
-              const myName = user.realName || user.nickname || 'הילד/ה';
+              const myName = resolveKidDisplayName(liveCurLayer);
               if (res.unlockedChest && liveCurLayer.ownerId) {
                 void triggerPushNotification(
                   [liveCurLayer.ownerId],

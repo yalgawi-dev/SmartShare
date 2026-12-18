@@ -37,6 +37,7 @@ interface CalendarSettingsSheetProps {
       kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
       kidsStudyQuestionCount?: 3 | 5;
       kidsFocusUnitId?: string;
+      kidsCustomVocab?: Array<{ en: string; he: string }>;
     }
   ) => Promise<void>;
   onAwardKidsBonus?: (standaloneLayerId: string, kidUserId: string, kidName: string, deltaXp: number, reason: string) => Promise<void>;
@@ -1371,6 +1372,13 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                               isParent={true}
                               focusUnitId={targetLayer.kidsFocusUnitId}
                               completedUnitIds={[]}
+                              customVocab={targetLayer.kidsCustomVocab || []}
+                              onSaveCustomVocab={async (pairs) => {
+                                if (!onUpdateStandaloneLayer || !targetLayer.standaloneLayerId) return;
+                                await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
+                                  kidsCustomVocab: pairs,
+                                });
+                              }}
                               onSetFocusUnit={async (unitId) => {
                                 if (!onUpdateStandaloneLayer || !targetLayer.standaloneLayerId) return;
                                 await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {

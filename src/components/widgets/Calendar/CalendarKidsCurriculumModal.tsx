@@ -4,10 +4,12 @@ import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import {
+  buildCustomVocabUnit,
   CURRICULUM_CATEGORY_META,
   CURRICULUM_UNITS,
   CurriculumCategory,
   CurriculumUnit,
+  CustomVocabPair,
 } from '@/utils/kidsStudyCurriculum';
 import type { CurriculumUnitCompletionResult } from '@/services/calendarLayerService';
 import { playChestRevealSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
@@ -17,6 +19,8 @@ interface CalendarKidsCurriculumModalProps {
   isParent: boolean;
   focusUnitId?: string;
   completedUnitIds: string[];
+  customVocab?: CustomVocabPair[];
+  onSaveCustomVocab?: (pairs: CustomVocabPair[]) => Promise<void>;
   onSetFocusUnit?: (unitId: string) => Promise<void>;
   onCompleteUnit?: (
     unit: CurriculumUnit,
@@ -38,6 +42,8 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   isParent,
   focusUnitId,
   completedUnitIds,
+  customVocab = [],
+  onSaveCustomVocab,
   onSetFocusUnit,
   onCompleteUnit,
   onClose,
@@ -45,6 +51,10 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   const [selectedCategory, setSelectedCategory] = useState<'all' | CurriculumCategory>('all');
   const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
   const [stage, setStage] = useState<'list' | 'lesson' | 'quiz' | 'result'>('list');
+  const [showVocabEditor, setShowVocabEditor] = useState(false);
+  const [newVocabEn, setNewVocabEn] = useState('');
+  const [newVocabHe, setNewVocabHe] = useState('');
+  const [savingVocab, setSavingVocab] = useState(false);
 
   // Quiz state
   const [qIdx, setQIdx] = useState(0);
@@ -67,13 +77,41 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   useHardwareBack(true, handleBack, 'kids_curriculum_modal');
 
   const orderedUnits = useMemo(() => {
+    const customUnit = buildCustomVocabUnit(customVocab);
+    const allUnits = customUnit ? [customUnit, ...CURRICULUM_UNITS] : CURRICULUM_UNITS;
     const filtered =
       selectedCategory === 'all'
-        ? CURRICULUM_UNITS
-        : CURRICULUM_UNITS.filter((u) => u.category === selectedCategory);
+        ? allUnits
+        : allUnits.filter((u) => u.category === selectedCategory);
     if (!focusUnitId) return filtered;
     return [...filtered].sort((a, b) => (a.id === focusUnitId ? -1 : b.id === focusUnitId ? 1 : 0));
-  }, [selectedCategory, focusUnitId]);
+  }, [selectedCategory, focusUnitId, customVocab]);
+
+  const handleAddVocabPair = async () => {
+    const en = newVocabEn.trim();
+    const he = newVocabHe.trim();
+    if (!en || !he || !onSaveCustomVocab) return;
+    setSavingVocab(true);
+    try {
+      const next = [...customVocab, { en, he }];
+      await onSaveCustomVocab(next);
+      setNewVocabEn('');
+      setNewVocabHe('');
+    } finally {
+      setSavingVocab(false);
+    }
+  };
+
+  const handleRemoveVocabPair = async (idx: number) => {
+    if (!onSaveCustomVocab) return;
+    setSavingVocab(true);
+    try {
+      const next = customVocab.filter((_, i) => i !== idx);
+      await onSaveCustomVocab(next);
+    } finally {
+      setSavingVocab(false);
+    }
+  };
 
   if (typeof document === 'undefined') return null;
 
@@ -244,9 +282,110 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
           >
             <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3c3c43', lineHeight: 1.4 }}>
               {isParent
-                ? 'בחר נושא מומלץ לחיזוק השבוע (יופיע ראשון אצל הילד), או לחץ על כל נושא כדי לצפות בחומר ובשאלות.'
+                ? 'בחר נושא מומלץ לחיזוק השבוע (יופיע ראשון אצל הילד), הזן מילים אישיות להכתבה באנגלית, או בדוק כל יחידה.'
                 : 'קרא את הכלל ב-30 שניות (או דלג ישר לשאלות!) — ציון 90%+ פותח 🧰 תיבת אוצר (+15 ⭐ + 🔑)!'}
             </div>
+
+            {/* Parent Custom English Vocabulary Builder (Turns school dictation words into an interactive game!) */}
+            {isParent && onSaveCustomVocab && (
+              <div style={{ background: '#ffffff', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowVocabEditor((v) => !v)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.72rem 0.9rem',
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#1e3a8a',
+                    fontSize: '0.8rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>✍️ אוצר מילים באנגלית מההורה (להכתבה • {customVocab.length} מילים)</span>
+                  <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{showVocabEditor ? '▲' : '▼'}</span>
+                </button>
+                {showVocabEditor && (
+                  <div style={{ borderTop: '0.5px solid #E5E5EA', padding: '0.75rem 0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                    <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#64748b' }}>
+                      הזן לפחות 4 מילים (באנגלית + פירוש בעברית) — וייפתח אוטומטית אצל הילד משחק שינון + תיבת אוצר על המילים האלו!
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.35rem' }}>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        placeholder="English (e.g. excited)"
+                        value={newVocabEn}
+                        onChange={(e) => setNewVocabEn(e.target.value)}
+                        style={{ flex: 1, minWidth: 0, padding: '0.45rem 0.6rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.82rem', fontWeight: 700 }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="פירוש בעברית (נרגש)"
+                        value={newVocabHe}
+                        onChange={(e) => setNewVocabHe(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleAddVocabPair();
+                        }}
+                        style={{ flex: 1, minWidth: 0, padding: '0.45rem 0.6rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.82rem', fontWeight: 700 }}
+                      />
+                      <button
+                        type="button"
+                        disabled={savingVocab || !newVocabEn.trim() || !newVocabHe.trim()}
+                        onClick={() => void handleAddVocabPair()}
+                        style={{
+                          border: 'none',
+                          background: newVocabEn.trim() && newVocabHe.trim() ? '#007AFF' : '#cbd5e1',
+                          color: '#ffffff',
+                          borderRadius: '10px',
+                          padding: '0 0.75rem',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        + הוסף
+                      </button>
+                    </div>
+                    {customVocab.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                        {customVocab.map((p, idx) => (
+                          <span
+                            key={`${p.en}_${idx}`}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              background: '#eff6ff',
+                              color: '#1e40af',
+                              borderRadius: '999px',
+                              padding: '3px 9px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                            }}
+                          >
+                            <span dir="ltr">{p.en}</span>
+                            <span>= {p.he}</span>
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveVocabPair(idx)}
+                              style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.7rem', cursor: 'pointer', padding: 0 }}
+                            >
+                              ✕
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Category Filter Pills */}
             <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
