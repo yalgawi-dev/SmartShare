@@ -408,14 +408,22 @@ export default function AdminUsersPage() {
 
     if (u.pwaInstalled && u.lastActiveMode === 'app') {
       return (
-        <span title="אפליקציה מותקנת (לא מחובר כרגע)" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#f1f5f9', color: '#64748b', padding: '2px 6px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 600 }}>
+        <span title="אפליקציה מותקנת (לא מחובר כרגע)" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#eff6ff', color: '#1d4ed8', padding: '2px 6px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 700 }}>
           📱 אפליקציה
         </span>
       );
     }
 
+    if (u.pwaInstalled) {
+      return (
+        <span title="אפליקציה מותקנת במכשיר (כניסה אחרונה מדפדפן/קישור)" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#eff6ff', color: '#0369a1', padding: '2px 6px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 700 }}>
+          📱 מותקן
+        </span>
+      );
+    }
+
     return (
-      <span title="גולש מדפדפן (לא מחובר כרגע)" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#f1f5f9', color: '#64748b', padding: '2px 6px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 600 }}>
+      <span title="גולש מדפדפן (טרם התקין אפליקציה)" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#f1f5f9', color: '#64748b', padding: '2px 6px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 600 }}>
         🌐 דפדפן
       </span>
     );
@@ -591,7 +599,7 @@ export default function AdminUsersPage() {
               <div><span style={{ color: '#64748b' }}>מזהה:</span> <span style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{(u.id || '').substring(0,8)}...</span></div>
               <div><span style={{ color: '#64748b' }}>הצטרף ב:</span> {u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : '-'}</div>
               <div><span style={{ color: '#64748b' }}>אנשי קשר:</span> <strong style={{ color: '#2563eb' }}>{getSharedContactsForUser(u, spaces).length}</strong></div>
-              <div><span style={{ color: '#64748b' }}>גלישה:</span> {u.lastActiveMode === 'app' ? 'אפליקציה (PWA)' : 'דפדפן'}</div>
+              <div><span style={{ color: '#64748b' }}>גלישה:</span> {u.pwaInstalled ? (u.lastActiveMode === 'app' ? '📱 אפליקציה (PWA)' : '📱 אפליקציה מותקנת (כניסה אחרונה מדפדפן)') : '🌐 דפדפן'}</div>
               <div><span style={{ color: '#64748b' }}>יעד אחסון:</span> <strong>{u.storageConfig?.defaultTarget === 'local' ? '📱 מקומי במכשיר' : u.storageConfig?.defaultTarget === 'gdrive' ? '📁 Google Drive' : '☁️ ענן MySpace'}</strong></div>
               <div><span style={{ color: '#64748b' }}>החרגות מרחב:</span> <strong>{Object.keys(u.storageConfig?.spaceOverrides || {}).length} מרחבים</strong></div>
             </div>
