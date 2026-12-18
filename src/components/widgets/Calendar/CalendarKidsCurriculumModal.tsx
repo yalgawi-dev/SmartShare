@@ -61,6 +61,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
+  const [skippedCount, setSkippedCount] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const [unitResult, setUnitResult] = useState<CurriculumUnitCompletionResult | null>(null);
 
@@ -121,6 +122,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
     setSelectedOpt(null);
     setShowHint(false);
     setCorrectCount(0);
+    setSkippedCount(0);
     setUnitResult(null);
     setStage('lesson');
   };
@@ -130,6 +132,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
     setSelectedOpt(null);
     setShowHint(false);
     setCorrectCount(0);
+    setSkippedCount(0);
     setStage('quiz');
   };
 
@@ -736,7 +739,10 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
               <button
                 type="button"
                 disabled={finishing}
-                onClick={() => void handleNextQuestion()}
+                onClick={() => {
+                  setSkippedCount((s) => s + 1);
+                  void handleNextQuestion();
+                }}
                 style={{
                   alignSelf: 'center',
                   border: 'none',
@@ -796,76 +802,122 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
           </div>
         )}
 
-        {/* STAGE 4: 90%+ TREASURE CHEST RESULT SCREEN */}
-        {stage === 'result' && activeUnit && unitResult && (
-          <div style={{ padding: '1.4rem 1.1rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem' }}>
-            <div style={{ fontSize: '3.6rem', lineHeight: 1 }}>
-              {unitResult.unlockedChest ? '🧰' : unitResult.passed90 ? '🏅' : '💪'}
-            </div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#1c1c1e' }}>
-              {unitResult.unlockedChest
-                ? 'יש!! פתחת את תיבת האוצר של היחידה!'
-                : unitResult.passed90
-                  ? `אלוף! שליטה מלאה ב-${activeUnit.title} (${correctCount}/${activeUnit.questions.length})`
-                  : `ענית נכון על ${correctCount} מתוך ${activeUnit.questions.length} — קרוב מאוד ל-90%!`}
-            </div>
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              {unitResult.xpAwarded > 0 && (
-                <span style={{ background: '#fef08a', color: '#854d0e', padding: '5px 12px', borderRadius: '999px', fontSize: '0.84rem', fontWeight: 900 }}>
-                  ⭐ +{unitResult.xpAwarded} נק׳
-                </span>
-              )}
-              {unitResult.earnedKey && (
-                <span style={{ background: '#fed7aa', color: '#9a3412', padding: '5px 12px', borderRadius: '999px', fontSize: '0.84rem', fontWeight: 900 }}>
-                  🔑 +1 מפתח זהב!
-                </span>
-              )}
-              {unitResult.passed90 && (
-                <span style={{ background: '#dcfce7', color: '#15803d', padding: '5px 12px', borderRadius: '999px', fontSize: '0.82rem', fontWeight: 900 }}>
-                  🏅 מדליית שליטה בנושא
-                </span>
-              )}
-            </div>
+        {/* STAGE 4: HONEST APPLE-GRADE RESULT CARD (Zero Fake "Close to 90%" on 0/5!) */}
+        {stage === 'result' && activeUnit && unitResult && (() => {
+          const total = activeUnit.questions.length;
+          const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+          const headline = unitResult.unlockedChest
+            ? 'יש!! פתחת את תיבת האוצר של היחידה!'
+            : unitResult.passed90
+              ? `אלוף! שליטה מלאה ב-${activeUnit.title}`
+              : correctCount === 0
+                ? 'לא נורא — אפשר לחזור לכלל ולנסות שוב!'
+                : pct >= 60
+                  ? `כמעט שם! ענית נכון על ${correctCount} מתוך ${total}`
+                  : `התחלה טובה! ענית נכון על ${correctCount} מתוך ${total}`;
+          const subtext = unitResult.passed90
+            ? `ציון ${pct}% (${correctCount} מתוך ${total})`
+            : skippedCount > 0
+              ? `ציון ${pct}% • דילגת על ${skippedCount} שאלות. צריך 90%+ כדי לפתוח תיבת אוצר.`
+              : `ציון ${pct}% • הצצה קצרה בכלל תעזור להגיע ל-90%+ ולפתוח את תיבת האוצר!`;
+          return (
+            <div style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '20px',
+                  padding: '1.4rem 1.1rem',
+                  textAlign: 'center',
+                  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.06)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '0.65rem',
+                }}
+              >
+                <div style={{ fontSize: '3.2rem', lineHeight: 1 }}>
+                  {unitResult.unlockedChest ? '🧰' : unitResult.passed90 ? '🏅' : correctCount === 0 ? '📖' : '🌟'}
+                </div>
+                <div
+                  style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 900,
+                    color: unitResult.passed90 ? '#15803d' : '#007AFF',
+                    background: unitResult.passed90 ? '#dcfce7' : '#eff6ff',
+                    padding: '3px 12px',
+                    borderRadius: '999px',
+                  }}
+                >
+                  {pct}% הצלחה ({correctCount}/{total})
+                </div>
+                <div style={{ fontSize: '1.08rem', fontWeight: 900, color: '#1c1c1e', lineHeight: 1.35 }}>
+                  {headline}
+                </div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b', lineHeight: 1.4 }}>
+                  {subtext}
+                </div>
 
-            {!unitResult.passed90 && (
+                {(unitResult.xpAwarded > 0 || unitResult.earnedKey || unitResult.passed90) && (
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.2rem' }}>
+                    {unitResult.xpAwarded > 0 && (
+                      <span style={{ background: '#fef08a', color: '#854d0e', padding: '5px 12px', borderRadius: '999px', fontSize: '0.82rem', fontWeight: 900 }}>
+                        ⭐ +{unitResult.xpAwarded} נק׳
+                      </span>
+                    )}
+                    {unitResult.earnedKey && (
+                      <span style={{ background: '#fed7aa', color: '#9a3412', padding: '5px 12px', borderRadius: '999px', fontSize: '0.82rem', fontWeight: 900 }}>
+                        🔑 +1 מפתח זהב!
+                      </span>
+                    )}
+                    {unitResult.passed90 && (
+                      <span style={{ background: '#dcfce7', color: '#15803d', padding: '5px 12px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 900 }}>
+                        🏅 מדליית שליטה בנושא
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {!unitResult.passed90 && (
+                <button
+                  type="button"
+                  onClick={() => setStage('lesson')}
+                  style={{
+                    width: '100%',
+                    padding: '0.8rem',
+                    borderRadius: '14px',
+                    border: '1.5px solid #007AFF',
+                    background: '#ffffff',
+                    color: '#007AFF',
+                    fontSize: '0.9rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  📖 חזור לכלל ונסה שוב
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setStage('lesson')}
+                onClick={() => setStage('list')}
                 style={{
                   width: '100%',
-                  padding: '0.78rem',
+                  padding: '0.82rem',
                   borderRadius: '14px',
-                  border: '1.5px solid #007AFF',
-                  background: '#eff6ff',
-                  color: '#1d4ed8',
-                  fontSize: '0.9rem',
+                  border: 'none',
+                  background: '#007AFF',
+                  color: '#ffffff',
+                  fontSize: '0.92rem',
                   fontWeight: 900,
                   cursor: 'pointer',
                 }}
               >
-                📖 חזור לכלל ונסה שוב לפתוח את התיבה!
+                חזרה למסלול הנושאים 📚
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setStage('list')}
-              style={{
-                width: '100%',
-                padding: '0.8rem',
-                borderRadius: '14px',
-                border: 'none',
-                background: '#007AFF',
-                color: '#ffffff',
-                fontSize: '0.92rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              חזרה למסלול הנושאים 📚
-            </button>
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </div>
     </div>,
     document.body
