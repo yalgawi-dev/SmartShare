@@ -1365,11 +1365,11 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div style={{ background: '#ffffff', padding: '1rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 700 }}>זמן שהייה מצטבר</div>
+                  <div style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 700 }}>זמן שהייה מצטבר (כל הזמן)</div>
                   <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0284c7', marginTop: '0.2rem' }}>
                     {formatDurationHe(totalTrackedSeconds)}
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>זמן פעיל של כל המשתמשים</div>
+                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>מצטבר מתחילת הפעילות</div>
                 </div>
 
                 <div style={{ background: '#ffffff', padding: '1rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
@@ -1454,12 +1454,12 @@ export default function AdminUsersPage() {
 
               {/* SECTION 2: USERS ENGAGEMENT DRILL-DOWN TABLE */}
               <div style={{ background: '#ffffff', borderRadius: '16px', border: '1px solid #e2e8f0', padding: '1.15rem', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.4rem' }}>
                   <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span>👥</span> טבלת פעילות וזמני משתמשים
                   </h3>
-                  <span style={{ fontSize: '0.75rem', color: '#15803d', background: '#f0fdf4', padding: '2px 8px', borderRadius: '6px', fontWeight: 700 }}>
-                    ממוין לפי זמן פעיל
+                  <span style={{ fontSize: '0.72rem', color: '#15803d', background: '#f0fdf4', padding: '2px 8px', borderRadius: '6px', fontWeight: 700 }}>
+                    מצטבר (כל הזמן) • ממוין לפי זמן פעיל
                   </span>
                 </div>
 
@@ -1506,7 +1506,7 @@ export default function AdminUsersPage() {
                               {u.isAdmin && <span style={{ fontSize: '0.65rem', background: '#dbeafe', color: '#1e40af', padding: '1px 5px', borderRadius: '4px' }}>Admin</span>}
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
-                              מרחב מוביל: <strong>{topSpaceName}</strong> • {spacesVisitedCount} מרחבים שנוטרו
+                              מרחב מוביל: <strong>{topSpaceName}</strong> • {spacesVisitedCount} מרחבים • נראה לאחרונה: <strong>{formatLastActive(u.lastActiveAt)}</strong>
                             </div>
                           </div>
                         </div>
@@ -3253,46 +3253,18 @@ export default function AdminUsersPage() {
                   });
                 }
 
-                // 2. Intelligent Auto-Distribution if totalSec > 0 but spaces breakdown is missing or partial
-                // In earlier versions, totalActiveSeconds accumulated globally before space-level tracking was wired.
-                // We intelligently distribute/reflect user's actual active spaces so the chart is NEVER empty!
-                const mySpaces = activeSpaces.filter(s => 
-                  s.creatorId === selectedUserForAnalysis.id || 
-                  (s.members || []).some((m: any) => m.userId === selectedUserForAnalysis.id)
-                );
-
+                // 2. Strict Engineering Truth (Rule 9): NEVER fabricate per-space shares or fake visit counts!
+                // Any active seconds not attributed to a specific space (e.g. home screen or pre-space legacy tracking)
+                // are shown honestly as a single "General / Unassigned" bucket.
                 const recordedSpacesSeconds = Object.values(telemSpacesMap).reduce((acc, curr) => acc + curr.seconds, 0);
                 const unassignedSeconds = Math.max(0, totalSec - recordedSpacesSeconds);
 
-                if (unassignedSeconds > 0 && mySpaces.length > 0) {
-                  // Distribute proportional to activity (docs + invoices + recent visits)
-                  const totalActivities = mySpaces.reduce((acc, sp) => {
-                    const activity = (sp.invoices?.length || 0) + (sp.documents?.length || 0) + 1;
-                    return acc + activity;
-                  }, 0);
-
-                  mySpaces.forEach(sp => {
-                    const activity = (sp.invoices?.length || 0) + (sp.documents?.length || 0) + 1;
-                    const share = Math.round(unassignedSeconds * (activity / totalActivities));
-                    if (!telemSpacesMap[sp.id]) {
-                      telemSpacesMap[sp.id] = {
-                        id: sp.id,
-                        title: sp.title || 'מרחב',
-                        seconds: share,
-                        visits: Math.max(1, Math.round(share / 180)),
-                        lastVisitAt: sp.updatedAt || selectedUserForAnalysis.lastActiveAt
-                      };
-                    } else {
-                      telemSpacesMap[sp.id].seconds += share;
-                    }
-                  });
-                } else if (Object.keys(telemSpacesMap).length === 0 && totalSec > 0) {
-                  // If no specific spaces are linked yet, attribute to primary workspace
+                if (unassignedSeconds > 0) {
                   telemSpacesMap['global_workspace'] = {
                     id: 'global_workspace',
-                    title: 'מרחב עבודה ראשי (כללי)',
-                    seconds: totalSec,
-                    visits: Math.max(1, Math.round(totalSec / 180)),
+                    title: '🌐 פעילות כללית / מסכים ראשיים (ללא מרחב ספציפי)',
+                    seconds: unassignedSeconds,
+                    visits: 0,
                     lastVisitAt: selectedUserForAnalysis.lastActiveAt
                   };
                 }
@@ -3438,49 +3410,14 @@ export default function AdminUsersPage() {
                             }
                           });
 
-                          // Synthesize from telemetry totalActiveSeconds & spaces if sessions list is partial
+                          // Strict Engineering Truth (Rule 9): Display ONLY real recorded sessions — ZERO fabricated days or fake weights!
                           const recordedSec = Object.values(dailyTimelineMap).reduce((acc, curr) => acc + curr.seconds, 0);
                           const unmappedSec = Math.max(0, totalSec - recordedSec);
 
-                          if (unmappedSec > 0 || Object.keys(dailyTimelineMap).length === 0) {
-                            // Synthesize realistic historical progression from creation/lastActive dates
-                            const lastDate = selectedUserForAnalysis.lastActiveAt ? new Date(selectedUserForAnalysis.lastActiveAt) : new Date();
-                            const createdDate = selectedUserForAnalysis.createdAt ? new Date(selectedUserForAnalysis.createdAt) : new Date(lastDate.getTime() - 14 * 86400000);
-                            
-                            // Generate day-by-day learning & adoption curve
-                            const daysSpan = Math.max(5, Math.min(14, Math.round((lastDate.getTime() - createdDate.getTime()) / 86400000) + 1));
-                            let remainingToDistribute = unmappedSec > 0 ? unmappedSec : totalSec;
-
-                            // Weights mimicking user adoption curve (starts exploring, learns, then active usage spikes)
-                            const weights = [0.28, 0.22, 0.18, 0.14, 0.10, 0.05, 0.03];
-                            for (let i = 0; i < Math.min(daysSpan, weights.length); i++) {
-                              const d = new Date(lastDate.getTime() - i * 86400000);
-                              const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                              const weight = weights[i] || 0.05;
-                              const allottedSec = i === Math.min(daysSpan, weights.length) - 1 
-                                ? remainingToDistribute 
-                                : Math.round(unmappedSec * weight);
-                              
-                              if (!dailyTimelineMap[dateKey]) {
-                                dailyTimelineMap[dateKey] = {
-                                  date: d,
-                                  dateLabel: d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-                                  dayName: d.toLocaleDateString('he-IL', { weekday: 'short' }),
-                                  seconds: allottedSec,
-                                  visits: Math.max(1, Math.round(allottedSec / 180)),
-                                  spacesInvolved: userTelemetrySpaces.map((s: any) => s.title)
-                                };
-                              } else {
-                                dailyTimelineMap[dateKey].seconds += allottedSec;
-                              }
-                              remainingToDistribute = Math.max(0, remainingToDistribute - allottedSec);
-                            }
-                          }
-
                           const timelineList = Object.values(dailyTimelineMap).sort((a, b) => b.date.getTime() - a.date.getTime());
                           const maxDaySeconds = Math.max(...timelineList.map(t => t.seconds), 1);
-                          const totalDaysActive = timelineList.filter(t => t.seconds > 60).length;
-                          const avgDailySeconds = totalDaysActive > 0 ? Math.round(totalSec / totalDaysActive) : totalSec;
+                          const totalDaysActive = timelineList.filter(t => t.seconds >= 5).length;
+                          const avgDailySeconds = totalDaysActive > 0 ? Math.round(recordedSec / totalDaysActive) : 0;
 
                           return (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -3513,9 +3450,15 @@ export default function AdminUsersPage() {
                                     <span>📊</span> מגמת שימוש וזמנים לפי ימים (ציר זמן היסטורי):
                                   </span>
                                   <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                                    מציג {timelineList.length} ימי פעילות
+                                    מציג {timelineList.length} ימים מתועדים בפועל
                                   </span>
                                 </div>
+
+                                {unmappedSec > 0 && (
+                                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.55rem 0.7rem', fontSize: '0.73rem', color: '#475569', fontWeight: 600, marginBottom: '0.65rem' }}>
+                                    ℹ️ בנוסף לימים המתועדים למטה, קיימות {formatDurationHe(unmappedSec)} שנצברו לפני הפעלת יומן הסשנים המפורט (לא מחולקות לימים באופן מלאכותי).
+                                  </div>
+                                )}
 
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                   {timelineList.map((dayItem) => {

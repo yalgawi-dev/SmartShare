@@ -65,13 +65,13 @@ export async function logCalendarVisit(params: {
   try {
     const tsKey = `smartshare_cal_visit_ts_${params.userId}`;
     const docKey = `smartshare_cal_visit_doc_${params.userId}`;
-    const lastTs = Number(window.sessionStorage.getItem(tsKey) || '0');
-    const cachedDocId = window.sessionStorage.getItem(docKey) || null;
+    const lastTs = Number(window.localStorage.getItem(tsKey) || '0');
+    const cachedDocId = window.localStorage.getItem(docKey) || null;
     const nowMs = Date.now();
     if (lastTs && nowMs - lastTs < THROTTLE_MS && cachedDocId) {
       return cachedDocId;
     }
-    window.sessionStorage.setItem(tsKey, String(nowMs));
+    window.localStorage.setItem(tsKey, String(nowMs));
 
     const now = new Date();
     const docRef = await addDoc(collection(db, 'calendar_visit_logs'), {
@@ -86,7 +86,7 @@ export async function logCalendarVisit(params: {
       isKidAccount: Boolean(params.isKidAccount),
       dwellSeconds: 0,
     });
-    window.sessionStorage.setItem(docKey, docRef.id);
+    window.localStorage.setItem(docKey, docRef.id);
     return docRef.id;
   } catch {
     // Non-critical telemetry

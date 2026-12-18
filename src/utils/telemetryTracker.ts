@@ -56,12 +56,22 @@ interface TelemetryDeltaPayload {
 }
 
 const LOCAL_STORAGE_KEY = 'smartshare_user_telemetry_v1';
-const DELTA_STORAGE_KEY = 'smartshare_telemetry_delta_v2';
-const MIN_SYNC_INTERVAL_MS = 2 * 60 * 1000; // Flush unsynced deltas every 2 minutes when active
+const DELTA_STORAGE_KEY_PREFIX = 'smartshare_telemetry_delta_v2';
+const MIN_SYNC_INTERVAL_MS = 45 * 1000; // Flush unsynced deltas every 45 seconds when active
 
-// Module-level active space context so GlobalTelemetryWatcher is the ONLY timer (zero 2x double-counting!)
+// Module-level active space & user context so GlobalTelemetryWatcher is the ONLY timer (zero 2x double-counting & zero cross-user leakage!)
 let activeSpaceContext: { spaceId?: string; spaceTitle?: string } = {};
+let activeTelemetryUserId: string | null = null;
 let isFlushingDelta = false;
+
+export function setActiveTelemetryUser(userId?: string | null) {
+  activeTelemetryUserId = userId || null;
+}
+
+function getDeltaStorageKey(userId?: string | null): string {
+  const uid = userId || activeTelemetryUserId;
+  return uid ? `${DELTA_STORAGE_KEY_PREFIX}_${uid}` : DELTA_STORAGE_KEY_PREFIX;
+}
 
 export function setActiveTelemetrySpace(spaceId?: string, spaceTitle?: string) {
   activeSpaceContext = { spaceId, spaceTitle };
@@ -89,10 +99,10 @@ function emptyDelta(): TelemetryDeltaPayload {
   };
 }
 
-function getPendingDelta(): TelemetryDeltaPayload {
+function getPendingDelta(userId?: string | null): TelemetryDeltaPayload {
   if (typeof window === 'undefined') return emptyDelta();
   try {
-    const raw = localStorage.getItem(DELTA_STORAGE_KEY);
+    const raw = localStorage.getItem(getDeltaStorageKey(userId));
     if (!raw) return emptyDelta();
     const parsed = JSON.parse(raw);
     return {
@@ -112,15 +122,15 @@ function getPendingDelta(): TelemetryDeltaPayload {
   }
 }
 
-function savePendingDelta(delta: TelemetryDeltaPayload) {
+function savePendingDelta(delta: TelemetryDeltaPayload, userId?: string | null) {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(DELTA_STORAGE_KEY, JSON.stringify(delta));
+    localStorage.setItem(getDeltaStorageKey(userId), JSON.stringify(delta));
   } catch {}
 }
 
-export function hasPendingTelemetryDelta(): boolean {
-  const d = getPendingDelta();
+export function hasPendingTelemetryDelta(userId?: string | null): boolean {
+  const d = getPendingDelta(userId);
   return (
     d.seconds > 0 ||
     d.sessions.length > 0 ||
@@ -294,11 +304,11 @@ export function recordTelemetryAction(
  */
 export async function flushTelemetryDeltaToFirestore(userId: string): Promise<boolean> {
   if (typeof window === 'undefined' || !userId || isFlushingDelta) return false;
-  if (!hasPendingTelemetryDelta()) return false;
+  if (!hasPendingTelemetryDelta(userId)) return false;
 
   isFlushingDelta = true;
   try {
-    const deltaSnapshot = getPendingDelta();
+    const deltaSnapshot = getPendingDelta(userId);
     const userRef = doc(db, 'users', userId);
     const snap = await getDoc(userRef);
     const cloudRaw = snap.exists() ? (snap.data()?.telemetry as Partial<UserTelemetryPayload> | undefined) : undefined;
@@ -367,7 +377,7 @@ export async function flushTelemetryDeltaToFirestore(userId: string): Promise<bo
     });
 
     // Clear ONLY the flushed delta (preserve any new ticks accumulated while the request was in flight)
-    const afterDelta = getPendingDelta();
+    const afterDelta = getPendingDelta(userId);
     afterDelta.seconds = Math.max(0, afterDelta.seconds - deltaSnapshot.seconds);
     afterDelta.actions.invoicesCreated = Math.max(0, afterDelta.actions.invoicesCreated - deltaSnapshot.actions.invoicesCreated);
     afterDelta.actions.invoicesApproved = Math.max(0, afterDelta.actions.invoicesApproved - deltaSnapshot.actions.invoicesApproved);
@@ -385,7 +395,7 @@ export async function flushTelemetryDeltaToFirestore(userId: string): Promise<bo
         }
       }
     }
-    savePendingDelta(afterDelta);
+    savePendingDelta(afterDelta, userId);
     saveLocalTelemetry(mergedPayload);
     return true;
   } catch (err) {

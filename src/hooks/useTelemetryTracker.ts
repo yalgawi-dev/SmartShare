@@ -6,13 +6,14 @@ import {
   recordSpaceEnter,
   recordTelemetrySession,
   setActiveTelemetrySpace,
+  setActiveTelemetryUser,
   getActiveTelemetrySpace,
   flushTelemetryDeltaToFirestore,
 } from '../utils/telemetryTracker';
 import { useAuth } from '../app/context/AuthContext';
 
 const IDLE_TIMEOUT_MS = 2 * 60 * 1000; // Pause counting after 2 minutes without real user interaction (Apple Screen Time accuracy)
-const FLUSH_INTERVAL_MS = 2 * 60 * 1000; // Additive delta sync to Firestore every 2 minutes
+const FLUSH_INTERVAL_MS = 45 * 1000; // Additive delta sync to Firestore every 45s so short mobile visits & lastActiveAt are NEVER lost!
 
 /**
  * useTelemetryTracker:
@@ -45,6 +46,7 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
   // Mode B: Single Global Heartbeat Watcher (runs ONLY when currentSpaceId is undefined)
   useEffect(() => {
     if (typeof window === 'undefined' || currentSpaceId) return;
+    setActiveTelemetryUser(user?.id || null);
 
     lastTickRef.current = Date.now();
     lastInteractionRef.current = Date.now();
@@ -55,6 +57,15 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
       lastInteractionRef.current = Date.now();
     };
 
+    const resolveEffectiveSpace = (): { spaceId?: string; spaceTitle?: string } => {
+      const ctx = getActiveTelemetrySpace();
+      if (ctx.spaceId) return ctx;
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/calendar')) {
+        return { spaceId: '__calendar__', spaceTitle: '📅 יומן חכם' };
+      }
+      return {};
+    };
+
     const commitElapsedIfActive = () => {
       const now = Date.now();
       const isVisible = document.visibilityState === 'visible';
@@ -63,7 +74,7 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
       lastTickRef.current = now;
 
       if (isVisible && isRecentlyActive && elapsedSec > 0 && elapsedSec <= 60) {
-        const { spaceId, spaceTitle } = getActiveTelemetrySpace();
+        const { spaceId, spaceTitle } = resolveEffectiveSpace();
         addActiveSeconds(elapsedSec, spaceId, spaceTitle);
         activeSessionSecondsRef.current += elapsedSec;
       }
@@ -72,7 +83,7 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
     const flushSessionAndSync = () => {
       const now = Date.now();
       if (activeSessionSecondsRef.current >= 5) {
-        const { spaceId, spaceTitle } = getActiveTelemetrySpace();
+        const { spaceId, spaceTitle } = resolveEffectiveSpace();
         recordTelemetrySession({
           enteredAt: new Date(activeSessionStartRef.current).toISOString(),
           leftAt: new Date(now).toISOString(),
@@ -117,6 +128,15 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('smartshare:sync_telemetry_request', handleManualSync);
 
+    // First quick sync after 15s of real usage so short mobile/PWA visits always update lastActiveAt!
+    const initialFlushTimeout = setTimeout(() => {
+      commitElapsedIfActive();
+      if (user?.id) {
+        lastFlushRef.current = Date.now();
+        flushTelemetryDeltaToFirestore(user.id).catch(() => {});
+      }
+    }, 15000);
+
     const interval = setInterval(() => {
       commitElapsedIfActive();
       const now = Date.now();
@@ -127,6 +147,7 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
     }, 15000);
 
     return () => {
+      clearTimeout(initialFlushTimeout);
       clearInterval(interval);
       window.removeEventListener('pointerdown', markInteraction);
       window.removeEventListener('keydown', markInteraction);
