@@ -373,27 +373,32 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     } else if (defaultTargetSpaceId) {
       setTargetSpaceId(defaultTargetSpaceId);
     }
-    setChildScope(Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : 'all');
+    const explicitChildId = Array.isArray(ev.childIds) && ev.childIds.length > 0 ? ev.childIds[0] : 'all';
+    const evTitleLower = String(ev.title || '').toLowerCase();
+    const matchedChildFromTitle =
+      explicitChildId === 'all' && !ev.taggedPersonName
+        ? config.children.find((c) => c.name && evTitleLower.includes(c.name.trim().toLowerCase()))
+        : undefined;
+    const matchedUserPersonFromTitle =
+      explicitChildId === 'all' && !ev.taggedPersonName && !matchedChildFromTitle
+        ? userPeople.find((p) => p.name && evTitleLower.includes(p.name.trim().toLowerCase()))
+        : undefined;
+    setChildScope(matchedChildFromTitle ? matchedChildFromTitle.id : explicitChildId);
     setAssignedParentScope(ev.assignedParent || '');
     setTaggedPerson(
       ev.taggedPersonName
         ? { id: ev.taggedPersonId, name: ev.taggedPersonName, avatarUrl: ev.taggedPersonAvatar }
-        : null
+        : matchedUserPersonFromTitle
+          ? { id: matchedUserPersonFromTitle.id, name: matchedUserPersonFromTitle.name, avatarUrl: matchedUserPersonFromTitle.avatarUrl }
+          : null
     );
     setAttachments(Array.isArray(ev.attachments) ? ev.attachments : []);
     setLocation(ev.location || '');
     setDriverParent(ev.driverParent || '');
     setNotes(ev.notes || '');
     setRequireConfirmation(Boolean(ev.requireConfirmation));
-    const hasAdv = Boolean(
-      (ev.priority && ev.priority !== 'normal') ||
-        ev.location ||
-        (Array.isArray(ev.attachments) && ev.attachments.length > 0) ||
-        ev.customCategoryLabel ||
-        ev.requireConfirmation ||
-        ev.notes
-    );
-    setShowAdvancedEditor(hasAdv);
+    // Apple HIG: Always keep "More Options" collapsed by default (active items shown as summary badges on header!)
+    setShowAdvancedEditor(false);
     setShowAddForm(true);
   };
 
@@ -1085,7 +1090,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             maxWidth: '560px',
             height: '92dvh',
             maxHeight: '92dvh',
-            background: '#f8fafc',
+            background: '#F2F2F7',
             borderTopLeftRadius: '24px',
             borderTopRightRadius: '24px',
             boxShadow: '0 -12px 44px rgba(15, 23, 42, 0.28)',
@@ -1094,15 +1099,20 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             overflow: 'hidden',
           }}
         >
+          {/* iOS Grabber Handle */}
+          <div style={{ background: '#ffffff', display: 'flex', justifyContent: 'center', paddingTop: '8px' }}>
+            <div style={{ width: '36px', height: '4px', borderRadius: '999px', background: '#D1D1D6' }} />
+          </div>
+
           {/* STICKY APPLE NAVIGATION HEADER — Save & Cancel ALWAYS 1 tap away without scrolling! */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '0.8rem 1rem',
+              padding: '0.55rem 1rem 0.78rem',
               background: '#ffffff',
-              borderBottom: '1px solid #e2e8f0',
+              borderBottom: '0.5px solid #E5E5EA',
               flexShrink: 0,
             }}
           >
@@ -1337,24 +1347,24 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </button>
           </div>
 
-          {/* 2B. APPLE SINGLE-ROW KIDS REWARD XP SEGMENTED CONTROL (Shown ONLY to Parent/Owner!) */}
+          {/* 2B. APPLE iOS SEGMENTED CONTROL FOR KIDS REWARD XP (Shown ONLY to Parent/Owner!) */}
           {isParentOnAnyKidsLayer && (
             <div
               style={{
                 background: '#ffffff',
-                border: `1px solid ${kidsXpValue === 0 ? '#e2e8f0' : '#ddd6fe'}`,
-                borderRadius: '14px',
-                padding: '0.62rem 0.72rem',
+                borderRadius: '16px',
+                padding: '0.7rem 0.78rem',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.45rem',
+                gap: '0.5rem',
+                boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                <span style={{ fontSize: '0.76rem', fontWeight: 900, color: kidsXpValue === 0 ? '#64748b' : '#5b21b6' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: kidsXpValue === 0 ? '#64748b' : '#1e1b4b' }}>
                   {kidsXpValue === 0
-                    ? '🏆 נקודות לפרס: לא נכלל'
-                    : `🏆 נקודות לפרס: +${typeof kidsXpValue === 'number' ? kidsXpValue : computeEventKidsXp({ title })} ⭐`}
+                    ? 'נקודות לפרס • לא נכלל'
+                    : `נקודות לפרס • +${typeof kidsXpValue === 'number' ? kidsXpValue : computeEventKidsXp({ title })} ⭐`}
                 </span>
                 <input
                   type="number"
@@ -1366,14 +1376,14 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   placeholder="אחר..."
                   style={{
                     width: '62px',
-                    padding: '0.18rem 0.35rem',
+                    padding: '0.2rem 0.35rem',
                     borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                    fontSize: '0.72rem',
+                    border: 'none',
+                    background: '#F2F2F7',
+                    fontSize: '0.73rem',
                     fontWeight: 800,
                     textAlign: 'center',
-                    color: '#4c1d95',
+                    color: '#1e1b4b',
                   }}
                 />
               </div>
@@ -1381,9 +1391,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(5, 1fr)',
-                  gap: '0.22rem',
-                  background: '#f1f5f9',
-                  padding: '3px',
+                  gap: '2px',
+                  background: '#E5E5EA',
+                  padding: '2.5px',
                   borderRadius: '10px',
                 }}
               >
@@ -1394,22 +1404,26 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   { val: 30, label: '+30' },
                   { val: 50, label: '+50' },
                 ].map((opt) => {
-                  const active = kidsXpValue === opt.val;
+                  const effectiveSelected =
+                    kidsXpValue === opt.val ||
+                    (kidsXpValue === '' && opt.val === computeEventKidsXp({ title }));
                   return (
                     <button
                       key={opt.val}
                       type="button"
-                      onClick={() => setKidsXpValue(opt.val === 0 ? 0 : kidsXpValue === opt.val ? '' : opt.val)}
+                      onClick={() => setKidsXpValue(opt.val)}
                       style={{
-                        padding: '0.32rem 0.2rem',
+                        padding: '0.36rem 0.2rem',
                         borderRadius: '8px',
                         border: 'none',
-                        background: active ? (opt.val === 0 ? '#64748b' : '#7c3aed') : 'transparent',
-                        color: active ? '#ffffff' : '#334155',
-                        fontWeight: active ? 900 : 700,
-                        fontSize: '0.74rem',
+                        background: effectiveSelected ? '#ffffff' : 'transparent',
+                        color: effectiveSelected ? (opt.val === 0 ? '#64748b' : '#007AFF') : '#3c3c43',
+                        fontWeight: effectiveSelected ? 900 : 700,
+                        fontSize: '0.75rem',
                         cursor: 'pointer',
                         whiteSpace: 'nowrap',
+                        boxShadow: effectiveSelected ? '0 1px 3px rgba(0, 0, 0, 0.14)' : 'none',
+                        transition: 'all 0.15s ease',
                       }}
                     >
                       {opt.label}
@@ -1718,44 +1732,62 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             onCreatePerson={onCreateUserPerson}
           />
 
-          {/* 3.5 APPLE PROGRESSIVE DISCLOSURE: Priority, Attachments & Confirmation tucked neatly behind 1 clean toggle! */}
-          <button
-            type="button"
-            onClick={() => setShowAdvancedEditor((v) => !v)}
+          {/* 3.5 APPLE PROGRESSIVE DISCLOSURE: Collapsed by default with live summary badges + real iOS Switch! */}
+          <div
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              padding: '0.58rem 0.78rem',
-              borderRadius: '13px',
-              border: '1px solid #e2e8f0',
               background: '#ffffff',
-              color: '#334155',
-              fontSize: '0.78rem',
-              fontWeight: 800,
-              cursor: 'pointer',
+              borderRadius: '16px',
+              overflow: 'hidden',
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
             }}
           >
-            <span>
-              ⚙️ עוד אפשרויות (עדיפות, קבצים, אישור קבלה)
-              {(priority !== 'normal' || attachments.length > 0 || requireConfirmation) && (
-                <span style={{ color: '#2563eb', marginRight: '0.35rem' }}>• פעיל</span>
-              )}
-            </span>
-            <span style={{ fontSize: '0.7rem', color: '#64748b' }}>{showAdvancedEditor ? '▲' : '▼'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedEditor((v) => !v)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.45rem',
+                width: '100%',
+                padding: '0.72rem 0.85rem',
+                border: 'none',
+                background: 'transparent',
+                color: '#1c1c1e',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <span>עוד אפשרויות</span>
+                {priority !== 'normal' && (
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: '999px', background: PRIORITY_META[priority].bg, color: PRIORITY_META[priority].color }}>
+                    {PRIORITY_META[priority].icon} {PRIORITY_META[priority].label}
+                  </span>
+                )}
+                {attachments.length > 0 && (
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: '999px', background: '#E5E5EA', color: '#1c1c1e' }}>
+                    📎 {attachments.length}
+                  </span>
+                )}
+                {requireConfirmation && (
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: '999px', background: '#dbeafe', color: '#1d4ed8' }}>
+                    אישור קבלה
+                  </span>
+                )}
+              </div>
+              <span style={{ fontSize: '0.72rem', color: '#8e8e93' }}>{showAdvancedEditor ? '▲' : '▼'}</span>
+            </button>
 
           {showAdvancedEditor && (
             <div
               style={{
-                background: '#ffffff',
-                borderRadius: '14px',
-                border: '1px solid #e2e8f0',
-                padding: '0.7rem',
+                borderTop: '0.5px solid #E5E5EA',
+                padding: '0.75rem 0.85rem',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.6rem',
+                gap: '0.65rem',
               }}
             >
               {/* ONE-TAP PRIORITY SELECTOR (Normal / Important / Urgent) */}
@@ -1773,8 +1805,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         flex: 1,
                         padding: '0.34rem 0.45rem',
                         borderRadius: '10px',
-                        border: active ? `1.5px solid ${pm.color}` : '1px solid #e2e8f0',
-                        background: active ? pm.bg : '#f8fafc',
+                        border: active ? `1.5px solid ${pm.color}` : 'none',
+                        background: active ? pm.bg : '#F2F2F7',
                         color: active ? pm.color : '#475569',
                         fontSize: '0.74rem',
                         fontWeight: active ? 900 : 700,
@@ -1795,39 +1827,61 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 vaultDocuments={vaultDocuments}
               />
 
-              {/* Optional 1-Tap Confirmation Request for Shared Events */}
+              {/* Apple iOS Toggle Switch for 1-Tap Confirmation Request */}
               {(lockToCurrentSpace || visibility === 'shared') && (
-                <label
+                <div
+                  onClick={() => setRequireConfirmation((v) => !v)}
+                  role="switch"
+                  aria-checked={requireConfirmation}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '0.5rem',
-                    padding: '0.52rem 0.72rem',
-                    borderRadius: '11px',
-                    background: requireConfirmation ? '#eff6ff' : '#f8fafc',
-                    border: requireConfirmation ? '1.5px solid #93c5fd' : '1px solid #e2e8f0',
+                    gap: '0.65rem',
+                    padding: '0.55rem 0.65rem',
+                    borderRadius: '12px',
+                    background: '#F2F2F7',
                     cursor: 'pointer',
                   }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a' }}>
-                      ✋ בקש אישור קבלה מהשותף / הילד
+                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1c1c1e' }}>
+                      בקש אישור קבלה מהשותף / הילד
                     </div>
                     <div style={{ fontSize: '0.67rem', color: '#64748b' }}>
-                      יקפיץ הודעת אישור בנגיעה אחת ויעדכן אותך ברגע שיאשר שראה
+                      יקפיץ הודעת אישור בנגיעה אחת ויעדכן אותך כשיאשר
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={requireConfirmation}
-                    onChange={(e) => setRequireConfirmation(e.target.checked)}
-                    style={{ width: '17px', height: '17px', accentColor: '#2563eb', flexShrink: 0 }}
-                  />
-                </label>
+                  <div
+                    style={{
+                      width: '44px',
+                      height: '26px',
+                      borderRadius: '999px',
+                      background: requireConfirmation ? '#34C759' : '#D1D1D6',
+                      position: 'relative',
+                      flexShrink: 0,
+                      transition: 'background 0.2s ease',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '22px',
+                        height: '22px',
+                        borderRadius: '50%',
+                        background: '#ffffff',
+                        position: 'absolute',
+                        top: '2px',
+                        left: requireConfirmation ? '20px' : '2px',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                        transition: 'left 0.2s ease',
+                      }}
+                    />
+                  </div>
+                </div>
               )}
             </div>
           )}
+          </div>
 
           </div>
         </form>

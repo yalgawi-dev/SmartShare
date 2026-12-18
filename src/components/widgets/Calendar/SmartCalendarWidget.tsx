@@ -71,6 +71,7 @@ import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
 import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
 import { CalendarKidsChestModal } from './CalendarKidsChestModal';
 import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
+import { CalendarKidProfileModal } from './CalendarKidProfileModal';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -1757,6 +1758,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     chestType: 'daily' | 'midway' | 'key_vault';
   } | null>(null);
 
+  const [kidProfileModalState, setKidProfileModalState] = useState<{
+    layer: StandaloneCalendarLayer;
+    kidUserId: string;
+    kidName: string;
+    isParent: boolean;
+  } | null>(null);
+
   // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
   useEffect(() => {
     const myRealName = (user?.realName || user?.nickname || '').trim();
@@ -2330,21 +2338,71 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           const pendingForParent = (eventsByStandaloneLayerId[parentKidsLayer.id] || []).filter(
             (e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent'
           );
-          if (pendingForParent.length > 0) {
-            return (
-              <CalendarKidsParentApprovalBar
-                layer={parentKidsLayer}
-                pendingEvents={pendingForParent}
-                onApprove={(ev, xpVal) => handleApproveKidTask(parentKidsLayer, ev, xpVal)}
-                onReject={(ev) => handleRejectKidTask(parentKidsLayer, ev)}
-                onApproveAll={async (evList) => {
-                  for (const ev of evList) {
-                    await handleApproveKidTask(parentKidsLayer, ev, computeEventKidsXp(ev));
-                  }
-                }}
-              />
-            );
-          }
+          const kidMembers = (parentKidsLayer.members || []).filter((m) => m.role !== 'owner');
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {pendingForParent.length > 0 && (
+                <CalendarKidsParentApprovalBar
+                  layer={parentKidsLayer}
+                  pendingEvents={pendingForParent}
+                  onApprove={(ev, xpVal) => handleApproveKidTask(parentKidsLayer, ev, xpVal)}
+                  onReject={(ev) => handleRejectKidTask(parentKidsLayer, ev)}
+                  onApproveAll={async (evList) => {
+                    for (const ev of evList) {
+                      await handleApproveKidTask(parentKidsLayer, ev, computeEventKidsXp(ev));
+                    }
+                  }}
+                />
+              )}
+              {kidMembers.length > 0 && (
+                <div style={{ display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '2px' }}>
+                  {kidMembers.map((km) => {
+                    const prog = parentKidsLayer.kidsProgressByUser?.[km.id];
+                    const xpVal = Number(prog?.xp || 0);
+                    const gXp = Number(parentKidsLayer.kidsOverridesByUser?.[km.id]?.goalXp || parentKidsLayer.kidsRewardGoalXp || 200);
+                    const av = prog?.avatarEmoji || '🥷';
+                    return (
+                      <button
+                        key={km.id}
+                        type="button"
+                        onClick={() =>
+                          setKidProfileModalState({
+                            layer: parentKidsLayer,
+                            kidUserId: km.id,
+                            kidName: km.name || 'הילד/ה',
+                            isParent: true,
+                          })
+                        }
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.45rem',
+                          padding: '0.42rem 0.78rem',
+                          borderRadius: '14px',
+                          border: '1px solid #e2e8f0',
+                          background: '#ffffff',
+                          color: '#1c1c1e',
+                          fontSize: '0.76rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span style={{ fontSize: '1rem' }}>{av}</span>
+                        <span>{km.name || 'הילד/ה'}</span>
+                        <span dir="ltr" style={{ color: xpVal >= gXp ? '#16a34a' : '#007AFF', fontWeight: 900 }}>
+                          {xpVal}/{gXp} ⭐
+                        </span>
+                        <span style={{ color: '#8e8e93', fontSize: '0.72rem' }}>פרופיל ›</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
         }
 
         // 2. Teen / Kids Motivation Strip (rendered ONLY for kids/teens on layers marked `isKidsLayer === true`!)
@@ -3037,6 +3095,27 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onClose={() => setKidsChestState(null)}
         />
       )}
+
+      {kidProfileModalState && (() => {
+        const liveLayer =
+          standaloneLayers.find((l) => l.id === kidProfileModalState.layer.id) || kidProfileModalState.layer;
+        return (
+          <CalendarKidProfileModal
+            layer={liveLayer}
+            kidUserId={kidProfileModalState.kidUserId}
+            kidName={kidProfileModalState.kidName}
+            events={eventsByStandaloneLayerId[liveLayer.id] || []}
+            todayIso={toYMD(new Date())}
+            isParent={kidProfileModalState.isParent}
+            onApproveEvent={(ev, xpVal) => void handleApproveKidTask(liveLayer, ev, xpVal)}
+            onResetRound={async () => {
+              await resetKidsChallengeRound(liveLayer, kidProfileModalState.kidUserId);
+              showToast(`🏆 הפרס מומש! סבב אתגר חדש נפתח ל-${kidProfileModalState.kidName}!`);
+            }}
+            onClose={() => setKidProfileModalState(null)}
+          />
+        );
+      })()}
 
       {pendingApprovalState && (
         <CalendarEventApprovalPopup
