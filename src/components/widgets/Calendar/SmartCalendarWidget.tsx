@@ -70,6 +70,7 @@ import {
   updateStandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import { playXpCoinSound } from '@/utils/kidsSoundEngine';
+import { logCalendarVisit } from '@/services/calendarAnalyticsService';
 import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
 import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
 import { CalendarKidsChestModal } from './CalendarKidsChestModal';
@@ -1788,6 +1789,22 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     const myRealName = (user?.realName || user?.nickname || '').trim();
     if (!user?.id || !myRealName || standaloneLayers.length === 0) return;
     void syncMemberDisplayNameInLayers(standaloneLayers, user.id, myRealName);
+  }, [user?.id, user?.realName, user?.nickname, standaloneLayers]);
+
+  // Lightweight throttled (15-min) Calendar Engagement Analytics logger (for Admin Analytics report)
+  useEffect(() => {
+    if (!user?.id) return;
+    const kidLayer = standaloneLayers.find((l) => l.isKidsLayer && l.ownerId !== user.id);
+    const layerMemberName = kidLayer?.members?.find((m) => m.id === user.id)?.name?.trim();
+    const generic = new Set(['', 'שותף', 'אורח', 'משתמש']);
+    const resolvedName =
+      (layerMemberName && !generic.has(layerMemberName) ? layerMemberName : '') ||
+      (user.realName || user.nickname || 'משתמש').trim();
+    void logCalendarVisit({
+      userId: user.id,
+      userName: resolvedName,
+      isKidAccount: Boolean(kidLayer),
+    });
   }, [user?.id, user?.realName, user?.nickname, standaloneLayers]);
 
   const resolveKidDisplayName = useCallback(

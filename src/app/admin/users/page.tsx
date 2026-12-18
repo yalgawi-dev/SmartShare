@@ -58,6 +58,7 @@ function resolveAdminUserDisplayName(u: any, spacesList: any[]): { name: string;
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { formatTokenCostIls } from '@/components/common/AssistantEngine/assistantTokenTelemetry';
+import { CalendarAnalyticsPanel } from '@/components/admin/CalendarAnalyticsPanel';
 import VersionBadge from '@/components/common/VersionBadge';
 import { SpaceAnnouncementSettingsCard } from '../../../components/common/SpaceAnnouncementBanner';
 import { useSpaces } from '../../context/SpacesContext';
@@ -1352,6 +1353,9 @@ export default function AdminUsersPage() {
 
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {/* Dedicated Calendar Engagement & Peak-Hours Analytics Report */}
+              <CalendarAnalyticsPanel />
+
               {/* Macro KPI Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
                 <div style={{ background: '#ffffff', padding: '1rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
