@@ -17,13 +17,14 @@ function getEngagementBadge(actions: any, fallbackDetails?: { myInvoicesCount?: 
 }
 
 function formatDurationHe(totalSeconds?: number): string {
-  if (!totalSeconds || totalSeconds <= 0) return 'פחות מדקה';
+  if (!totalSeconds || totalSeconds <= 0) return '0 דק\'';
+  if (totalSeconds < 60) return `${Math.round(totalSeconds)} שנ'`;
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   if (hours > 0) {
     return `${hours} שע' ${minutes > 0 ? `ו-${minutes} דק'` : ''}`.trim();
   }
-  return `${minutes || 1} דק'`;
+  return `${minutes} דק'`;
 }
 
 /** DRY Single Source of Truth: resolves a registered user's real display name in Admin Panel (never shows misleading 'אורח'). */
@@ -67,7 +68,7 @@ import { AVAILABLE_FEATURES, getFeatureById } from '../../data/features';
 import { calculateUserStorageDetails } from '../../../utils/userStorageCalculator';
 import Link from 'next/link';
 import { db } from '../../../lib/firebase';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { AdminBugReportsModal } from '@/components/admin/AdminBugReportsModal';
 import { AdminShareGuestsSection } from '@/components/admin/AdminShareGuestsSection';
 import { AdminQuotaMonitor } from '@/components/admin/AdminQuotaMonitor';
@@ -81,6 +82,62 @@ export default function AdminUsersPage() {
   const [activeTab, setActiveTab] = useState<'users' | 'analytics' | 'spaces' | 'system'>('users');
   const [isBugReportsModalOpen, setIsBugReportsModalOpen] = useState(false);
   const [newBugReportsCount, setNewBugReportsCount] = useState(0);
+  const [resetTelemetryConfirm, setResetTelemetryConfirm] = useState<{
+    mode: 'all' | 'single';
+    userId?: string;
+    userName?: string;
+  } | null>(null);
+  const [resettingTelemetry, setResettingTelemetry] = useState(false);
+  const [resetTelemetryBanner, setResetTelemetryBanner] = useState<string | null>(null);
+
+  const handleConfirmResetLegacyTelemetry = async () => {
+    if (!resetTelemetryConfirm || resettingTelemetry) return;
+    setResettingTelemetry(true);
+    try {
+      const targets =
+        resetTelemetryConfirm.mode === 'single' && resetTelemetryConfirm.userId
+          ? allUsers.filter((u: any) => u.id === resetTelemetryConfirm.userId)
+          : allUsers.filter(
+              (u: any) =>
+                (u?.telemetry?.totalActiveSeconds || 0) > 0 ||
+                (u?.telemetry?.spaces && Object.keys(u.telemetry.spaces).length > 0) ||
+                (Array.isArray(u?.telemetry?.recentSessions) && u.telemetry.recentSessions.length > 0)
+            );
+
+      const nowIso = new Date().toISOString();
+      await Promise.all(
+        targets.map((u: any) =>
+          updateDoc(doc(db, 'users', u.id), {
+            'telemetry.totalActiveSeconds': 0,
+            'telemetry.spaces': {},
+            'telemetry.recentSessions': [],
+            'telemetry.lastSyncedAt': nowIso,
+          }).catch(() => {})
+        )
+      );
+
+      // Clear local stale telemetry mirror/deltas on this browser so old seconds aren't re-synced
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem('smartshare_user_telemetry_v1');
+          Object.keys(window.localStorage).forEach((k) => {
+            if (k.startsWith('smartshare_telemetry_delta_v2')) {
+              window.localStorage.removeItem(k);
+            }
+          });
+        } catch {}
+      }
+
+      setResetTelemetryBanner(
+        resetTelemetryConfirm.mode === 'single'
+          ? `✅ אופסו זמני השהייה ההיסטוריים של ${resetTelemetryConfirm.userName || 'המשתמש'} — המדידה האמיתית מתחילה מאפס!`
+          : `✅ אופסו זמני השהייה ההיסטוריים ל-${targets.length} משתמשים — המדידה האמיתית מתחילה כעת מאפס!`
+      );
+      setResetTelemetryConfirm(null);
+    } finally {
+      setResettingTelemetry(false);
+    }
+  };
 
   useEffect(() => {
     if (user?.isAdmin) {
@@ -1458,10 +1515,56 @@ export default function AdminUsersPage() {
                   <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span>👥</span> טבלת פעילות וזמני משתמשים
                   </h3>
-                  <span style={{ fontSize: '0.72rem', color: '#15803d', background: '#f0fdf4', padding: '2px 8px', borderRadius: '6px', fontWeight: 700 }}>
-                    מצטבר (כל הזמן) • ממוין לפי זמן פעיל
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.72rem', color: '#15803d', background: '#f0fdf4', padding: '2px 8px', borderRadius: '6px', fontWeight: 700 }}>
+                      מצטבר (כל הזמן) • ממוין לפי זמן פעיל
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setResetTelemetryConfirm({ mode: 'all' })}
+                      style={{
+                        border: '1px solid #fecaca',
+                        background: '#fef2f2',
+                        color: '#b91c1c',
+                        borderRadius: '8px',
+                        padding: '3px 9px',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🧹 אפס זמנים ישנים
+                    </button>
+                  </div>
                 </div>
+
+                {resetTelemetryBanner && (
+                  <div
+                    style={{
+                      background: '#f0fdf4',
+                      border: '1px solid #86efac',
+                      color: '#166534',
+                      borderRadius: '10px',
+                      padding: '0.55rem 0.75rem',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      marginBottom: '0.7rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <span>{resetTelemetryBanner}</span>
+                    <button
+                      type="button"
+                      onClick={() => setResetTelemetryBanner(null)}
+                      style={{ border: 'none', background: 'transparent', color: '#166534', fontWeight: 900, cursor: 'pointer' }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   {usersSortedByDwellTime.map((u: any) => {
@@ -3982,6 +4085,93 @@ export default function AdminUsersPage() {
             >
               סגור
             </button>
+          </div>
+        </div>
+      )}
+
+      {resetTelemetryConfirm && (
+        <div
+          dir="rtl"
+          onClick={() => !resettingTelemetry && setResetTelemetryConfirm(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000050,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              background: '#ffffff',
+              borderRadius: '20px',
+              padding: '1.25rem',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+            }}
+          >
+            <div style={{ fontSize: '1rem', fontWeight: 900, color: '#0f172a' }}>
+              🧹 איפוס זמני שהייה היסטוריים
+            </div>
+            <div style={{ fontSize: '0.82rem', color: '#334155', lineHeight: 1.5, fontWeight: 600 }}>
+              פעולה זו תאפס ל-<strong>0</strong> אך ורק את זמני השהייה ההיסטוריים והסשנים הישנים (מלפני תיקון המדידה) עבור{' '}
+              <strong>
+                {resetTelemetryConfirm.mode === 'single'
+                  ? resetTelemetryConfirm.userName || 'המשתמש הנבחר'
+                  : 'כל המשתמשים במערכת'}
+              </strong>
+              .
+              <br />
+              <span style={{ color: '#15803d', fontWeight: 800 }}>
+                ✓ חשבוניות, מסמכים, מרחבים, יומנים וחשבונות משתמשים לא ייפגעו כלל.
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                disabled={resettingTelemetry}
+                onClick={() => setResetTelemetryConfirm(null)}
+                style={{
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  borderRadius: '11px',
+                  padding: '0.55rem 0.95rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ביטול
+              </button>
+              <button
+                type="button"
+                disabled={resettingTelemetry}
+                onClick={() => void handleConfirmResetLegacyTelemetry()}
+                style={{
+                  border: 'none',
+                  background: '#dc2626',
+                  color: '#ffffff',
+                  borderRadius: '11px',
+                  padding: '0.55rem 1rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: resettingTelemetry ? 'wait' : 'pointer',
+                }}
+              >
+                {resettingTelemetry ? '⏳ מאפס...' : '🧹 אפס זמנים ישנים עכשיו'}
+              </button>
+            </div>
           </div>
         </div>
       )}
