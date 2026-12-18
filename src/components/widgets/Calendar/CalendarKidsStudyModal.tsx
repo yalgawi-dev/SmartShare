@@ -13,6 +13,7 @@ import {
 } from '@/utils/kidsStudyEngine';
 import type { StudySessionResult } from '@/services/calendarLayerService';
 import { playVictoryFanfareSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
+import { StudyPromptDisplay } from './StudyPromptDisplay';
 
 interface CalendarKidsStudyModalProps {
   grade: KidsGradeBand;
@@ -273,9 +274,9 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
               </div>
             )}
 
-            {/* Free Practice / Preview Subject Switcher (Lets kid choose any subject voluntarily with 0 extra XP!) */}
+            {/* Free Practice / Preview Subject Switcher — Crisp 2x2 Apple Grid (no orphan 4th pill!) */}
             {(isPracticeMode || isPreview) && !isBoss && (
-              <div style={{ display: 'flex', gap: '0.28rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.32rem' }}>
                 {(['mix', 'math', 'english', 'hebrew'] as KidsStudySubject[]).map((subId) => {
                   const active = activeSubject === subId;
                   return (
@@ -290,9 +291,9 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
                         border: active ? '1.5px solid #007AFF' : '1px solid #d1d5db',
                         background: active ? '#eff6ff' : '#ffffff',
                         color: active ? '#1d4ed8' : '#475569',
-                        borderRadius: '999px',
-                        padding: '3px 9px',
-                        fontSize: '0.7rem',
+                        borderRadius: '11px',
+                        padding: '0.34rem 0.5rem',
+                        fontSize: '0.73rem',
                         fontWeight: active ? 900 : 700,
                         cursor: 'pointer',
                       }}
@@ -320,21 +321,16 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
               </div>
             </div>
 
-            {/* Question Card */}
+            {/* Question Card (BiDi-Safe Apple/Duolingo Formatter!) */}
             <div
               style={{
                 background: '#ffffff',
                 borderRadius: '18px',
                 padding: '1.15rem 1rem',
-                fontSize: '1.08rem',
-                fontWeight: 900,
-                color: '#1c1c1e',
-                textAlign: 'center',
-                lineHeight: 1.45,
                 boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
               }}
             >
-              {q.prompt}
+              <StudyPromptDisplay prompt={q.prompt} />
             </div>
 
             {/* 4 Options */}
@@ -365,6 +361,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
                   <button
                     key={idx}
                     type="button"
+                    dir="auto"
                     disabled={answered}
                     onClick={() => handleSelectOption(idx)}
                     style={{

@@ -11,6 +11,7 @@ import {
 } from '@/utils/kidsStudyCurriculum';
 import type { CurriculumUnitCompletionResult } from '@/services/calendarLayerService';
 import { playChestRevealSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
+import { StudyPromptDisplay } from './StudyPromptDisplay';
 
 interface CalendarKidsCurriculumModalProps {
   isParent: boolean;
@@ -541,15 +542,10 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
                 background: '#ffffff',
                 borderRadius: '18px',
                 padding: '1.15rem 1rem',
-                fontSize: '1.06rem',
-                fontWeight: 900,
-                color: '#1c1c1e',
-                textAlign: 'center',
-                lineHeight: 1.45,
                 boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
               }}
             >
-              {currentQ.prompt}
+              <StudyPromptDisplay prompt={currentQ.prompt} />
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
@@ -577,6 +573,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
                   <button
                     key={idx}
                     type="button"
+                    dir="auto"
                     disabled={answered}
                     onClick={() => handlePickOption(idx)}
                     style={{
