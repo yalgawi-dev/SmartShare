@@ -15,6 +15,7 @@ import { db } from '@/lib/firebase';
 import type { CalendarEventItem } from '@/types/calendar';
 import type { CalendarDateRange } from './calendarService';
 import type { KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
+import { getStudyWeekKey } from '@/utils/kidsStudyEngine';
 
 export interface CalendarLayerMember {
   id: string;
@@ -54,6 +55,10 @@ export interface KidsLayerProgress {
   studyTotalAnswered?: number;
   studyTotalCorrect?: number;
   studyPerfectDays?: number;
+  /** Recently practiced prompts for Spaced Repetition Weekly Review */
+  recentStudyPrompts?: string[];
+  /** ISO week key (e.g. 2026-W51) when the Weekly Boss Exam was already completed */
+  lastBossWeekKey?: string;
 }
 
 export interface KidsMemberGoalOverride {
@@ -589,13 +594,16 @@ export async function completeKidsStudySession(
   layer: StandaloneCalendarLayer,
   userId: string,
   correctCount: number,
-  totalCount: number
+  totalCount: number,
+  mode: 'daily' | 'weekly_boss' = 'daily',
+  promptsSeen: string[] = []
 ): Promise<StudySessionResult> {
   const now = new Date();
   const fmt = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const todayIso = fmt(now);
   const yesterdayIso = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const currentWeekKey = getStudyWeekKey(now);
 
   const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
     xp: 0,
@@ -609,19 +617,27 @@ export async function completeKidsStudySession(
     studyTotalAnswered: 0,
     studyTotalCorrect: 0,
     studyPerfectDays: 0,
+    recentStudyPrompts: [],
   };
 
-  const isPractice = prev.lastStudyDate === todayIso;
+  const isBoss = mode === 'weekly_boss';
+  const isPractice = isBoss ? prev.lastBossWeekKey === currentWeekKey : prev.lastStudyDate === todayIso;
   const accuracy = totalCount > 0 ? correctCount / totalCount : 0;
   const curSkill = Math.max(1, Math.min(5, Number(prev.studySkillLevel || 2)));
+  const passedBoss = isBoss && accuracy >= 0.8;
   const nextSkillLevel =
-    accuracy >= 0.99 ? Math.min(5, curSkill + 1) : accuracy <= 0.34 ? Math.max(1, curSkill - 1) : curSkill;
+    passedBoss || accuracy >= 0.99
+      ? Math.min(5, curSkill + 1)
+      : accuracy <= 0.34
+        ? Math.max(1, curSkill - 1)
+        : curSkill;
   const leveledUp = nextSkillLevel > curSkill;
 
-  const baseXp = isPractice ? 0 : correctCount * 5;
+  const baseXp = isPractice ? 0 : isBoss ? (passedBoss ? 30 : correctCount * 4) : correctCount * 5;
   const usedDoubleXp = Boolean(!isPractice && baseXp > 0 && prev.activeDoubleXp);
   const xpAwarded = usedDoubleXp ? baseXp * 2 : baseXp;
-  const earnedKey = Boolean(!isPractice && totalCount > 0 && correctCount === totalCount);
+  const keysAwarded = isPractice ? 0 : isBoss ? (passedBoss ? 2 : 0) : totalCount > 0 && correctCount === totalCount ? 1 : 0;
+  const earnedKey = keysAwarded > 0;
 
   const nextStreak =
     prev.lastActiveDate === todayIso
@@ -630,19 +646,24 @@ export async function completeKidsStudySession(
         ? (prev.streakDays || 0) + 1
         : Math.max(1, prev.streakDays || 1);
 
+  const mergedPrompts = Array.from(
+    new Set([...(Array.isArray(promptsSeen) ? promptsSeen : []), ...(Array.isArray(prev.recentStudyPrompts) ? prev.recentStudyPrompts : [])])
+  ).slice(0, 24);
+
   const nextXp = (prev.xp || 0) + xpAwarded;
   const nextProgress: KidsLayerProgress = {
     ...prev,
     xp: nextXp,
     streakDays: nextStreak,
     lastActiveDate: todayIso,
-    lastStudyDate: todayIso,
+    ...(isBoss ? { lastBossWeekKey: currentWeekKey } : { lastStudyDate: todayIso }),
     activeDoubleXp: usedDoubleXp ? false : prev.activeDoubleXp,
-    goldenKeys: earnedKey ? Math.min(9, (prev.goldenKeys || 0) + 1) : (prev.goldenKeys || 0),
+    goldenKeys: Math.min(9, (prev.goldenKeys || 0) + keysAwarded),
     studySkillLevel: nextSkillLevel,
     studyTotalAnswered: (prev.studyTotalAnswered || 0) + totalCount,
     studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
     studyPerfectDays: (prev.studyPerfectDays || 0) + (earnedKey ? 1 : 0),
+    recentStudyPrompts: mergedPrompts,
   };
 
   if (layer?.id && userId) {

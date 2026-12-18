@@ -271,6 +271,9 @@ const ENGLISH_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
     { prompt: 'איך אומרים "כלב" באנגלית?', options: ['Cat', 'Bird', 'Dog', 'Fish'], correctIndex: 2, explanation: 'Dog = כלב 🐶.', difficulty: 1 },
     { prompt: 'איך אומרים "שמש" באנגלית?', options: ['Moon', 'Star', 'Rain', 'Sun'], correctIndex: 3, explanation: 'Sun = שמש ☀️.', difficulty: 2 },
     { prompt: 'מה המספר "Seven"?', options: ['5', '6', '7', '8'], correctIndex: 2, explanation: 'Seven הוא המספר 7.', difficulty: 2 },
+    { prompt: 'מה הפירוש של המילה "Water"?', options: ['חלב', 'מים', 'מיץ', 'לחם'], correctIndex: 1, explanation: 'Water = מים 💧.', difficulty: 1 },
+    { prompt: 'איך אומרים "ספר" באנגלית?', options: ['Pen', 'Bag', 'Book', 'Desk'], correctIndex: 2, explanation: 'Book = ספר 📖.', difficulty: 1 },
+    { prompt: 'מה הפירוש של "Happy"?', options: ['עצוב', 'שמח', 'עייף', 'רעב'], correctIndex: 1, explanation: 'Happy = שמח 😊.', difficulty: 2 },
   ],
   g3_4: [
     { prompt: 'השלם: "She ___ a student."', options: ['am', 'is', 'are', 'be'], correctIndex: 1, explanation: 'עם He/She/It משתמשים ב-is.', difficulty: 1 },
@@ -278,6 +281,9 @@ const ENGLISH_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
     { prompt: 'איך אומרים "מחר" באנגלית?', options: ['Yesterday', 'Today', 'Tomorrow', 'Morning'], correctIndex: 2, explanation: 'Tomorrow = מחר.', difficulty: 2 },
     { prompt: 'השלם: "They ___ playing football now."', options: ['is', 'am', 'are', 'was'], correctIndex: 2, explanation: 'עם They משתמשים ב-are.', difficulty: 2 },
     { prompt: 'מה ההפך של "Fast"?', options: ['Big', 'Slow', 'Tall', 'Happy'], correctIndex: 1, explanation: 'ההפך ממהיר (Fast) הוא איטי (Slow).', difficulty: 1 },
+    { prompt: 'מה הפירוש של "Breakfast"?', options: ['ארוחת בוקר', 'ארוחת ערב', 'הפסקה', 'שיעור'], correctIndex: 0, explanation: 'Breakfast = ארוחת בוקר 🥞.', difficulty: 2 },
+    { prompt: 'איך אומרים "חבר" באנגלית?', options: ['Family', 'Teacher', 'Friend', 'Neighbor'], correctIndex: 2, explanation: 'Friend = חבר/ה.', difficulty: 1 },
+    { prompt: 'השלם: "I ___ got a new bike."', options: ['has', 'have', 'am', 'is'], correctIndex: 1, explanation: 'עם I/You/We/They משתמשים ב-have.', difficulty: 2 },
   ],
   g5_6: [
     { prompt: 'השלם בזמן עבר: "Yesterday I ___ to the park."', options: ['go', 'went', 'going', 'goes'], correctIndex: 1, explanation: 'צורת העבר של go היא went.', difficulty: 2 },
@@ -285,6 +291,9 @@ const ENGLISH_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
     { prompt: 'השלם: "He ___ his homework every afternoon."', options: ['do', 'doing', 'does', 'done'], correctIndex: 2, explanation: 'ב-Present Simple עם He מוסיפים es → does.', difficulty: 2 },
     { prompt: 'מה הפירוש של "Excited"?', options: ['עייף', 'נרגש', 'משועמם', 'כועס'], correctIndex: 1, explanation: 'Excited = נרגש / מתלהב.', difficulty: 2 },
     { prompt: 'איזו מילה היא ההפך מ-"Polite"?', options: ['Kind', 'Smart', 'Rude', 'Brave'], correctIndex: 2, explanation: 'ההפך ממנומס (Polite) הוא גס רוח (Rude).', difficulty: 3 },
+    { prompt: 'מה הפירוש של "Dangerous"?', options: ['בטוח', 'מסוכן', 'יקר', 'מפורסם'], correctIndex: 1, explanation: 'Dangerous = מסוכן ⚠️.', difficulty: 2 },
+    { prompt: 'השלם: "This book is ___ than that one."', options: ['good', 'better', 'best', 'more good'], correctIndex: 1, explanation: 'השוואה בין שניים של good היא better.', difficulty: 3 },
+    { prompt: 'מה הפירוש של "Decision"?', options: ['שאלה', 'החלטה', 'הזמנה', 'הסבר'], correctIndex: 1, explanation: 'Decision = החלטה.', difficulty: 3 },
   ],
   g7_9: [
     { prompt: 'השלם: "If it rains tomorrow, we ___ stay home."', options: ['would', 'will', 'stayed', 'are'], correctIndex: 1, explanation: 'ב-First Conditional משתמשים ב-will בחלק התוצאה.', difficulty: 3 },
@@ -292,6 +301,9 @@ const ENGLISH_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
     { prompt: 'השלם: "She has lived here ___ 2019."', options: ['for', 'since', 'during', 'from'], correctIndex: 1, explanation: 'לפני נקודת זמן מדויקת (שנה) משתמשים ב-since.', difficulty: 3 },
     { prompt: 'מה המילה הנרדפת ל-"Essential"?', options: ['Optional', 'Necessary', 'Rare', 'Simple'], correctIndex: 1, explanation: 'Essential = חיוני / הכרחי (Necessary).', difficulty: 3 },
     { prompt: 'השלם בסביל: "The cake ___ by my mom."', options: ['baked', 'was baked', 'baking', 'is bake'], correctIndex: 1, explanation: 'סביל בעבר: was/were + V3 → was baked.', difficulty: 4 },
+    { prompt: 'מה הפירוש של "Encourage"?', options: ['לאכזב', 'לעודד', 'להתעלם', 'לדחות'], correctIndex: 1, explanation: 'Encourage = לעודד / לחזק.', difficulty: 3 },
+    { prompt: 'מה הפירוש של "Responsibility"?', options: ['אחריות', 'הזדמנות', 'סקרנות', 'מציאות'], correctIndex: 0, explanation: 'Responsibility = אחריות.', difficulty: 3 },
+    { prompt: 'השלם: "While I ___ walking home, I met Dan."', options: ['am', 'was', 'were', 'have'], correctIndex: 1, explanation: 'Past Progressive עם I: was + V-ing.', difficulty: 3 },
   ],
   g10_12: [
     { prompt: 'השלם: "Despite ___ tired, he finished the project."', options: ['he was', 'being', 'to be', 'of being'], correctIndex: 1, explanation: 'אחרי Despite מגיע שם עצם או פועל ב-ing (being).', difficulty: 4 },
@@ -299,6 +311,9 @@ const ENGLISH_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
     { prompt: 'השלם: "Had I known earlier, I ___ helped you."', options: ['will have', 'would have', 'had', 'would'], correctIndex: 1, explanation: 'Third Conditional: Had + V3 ... would have + V3.', difficulty: 5 },
     { prompt: 'מה המילה הנרדפת ל-"Ambiguous"?', options: ['Clear', 'Unclear', 'Brief', 'Accurate'], correctIndex: 1, explanation: 'Ambiguous = דו-משמעי / לא ברור (Unclear).', difficulty: 4 },
     { prompt: 'מה הפירוש של "Resilient"?', options: ['שביר', 'עמיד ומתאושש מהר', 'אדיש', 'מהסס'], correctIndex: 1, explanation: 'Resilient = חסין / בעל חוסן נפשי.', difficulty: 4 },
+    { prompt: 'מה הפירוש של "Substantial"?', options: ['זניח', 'משמעותי / ניכר', 'מזויף', 'חלקי'], correctIndex: 1, explanation: 'Substantial = משמעותי, גדול ומהותי.', difficulty: 4 },
+    { prompt: 'מה הפירוש של "Consequence"?', options: ['סיבה', 'תוצאה / השלכה', 'הנחה', 'יתרון'], correctIndex: 1, explanation: 'Consequence = תוצאה או השלכה.', difficulty: 3 },
+    { prompt: 'השלם: "Neither Tom nor his friends ___ coming."', options: ['is', 'are', 'was', 'has'], correctIndex: 1, explanation: 'ב-Neither...nor הפועל מתאים לנושא הקרוב אליו (friends → are).', difficulty: 5 },
   ],
 };
 
@@ -389,4 +404,63 @@ export function generateDailyStudySession(
     }
   }
   return questions;
+}
+
+/** Returns a stable weekly key like `2026-W51` (Sunday-based week in Israel) */
+export function getStudyWeekKey(d: Date = new Date()): string {
+  const startOfYear = new Date(d.getFullYear(), 0, 1);
+  const diffDays = Math.floor((d.getTime() - startOfYear.getTime()) / 86400000);
+  const weekNum = Math.floor((diffDays + startOfYear.getDay()) / 7) + 1;
+  return `${d.getFullYear()}-W${String(weekNum).padStart(2, '0')}`;
+}
+
+/**
+ * Generates a 5-question Weekly Review Exam (Spaced Repetition):
+ * Prioritizes words/prompts the child encountered during the week, then fills with fresh grade-matched items!
+ */
+export function generateWeeklyBossSession(
+  grade: KidsGradeBand = 'g5_6',
+  subject: KidsStudySubject = 'mix',
+  skillLevel = 2,
+  recentPrompts: string[] = []
+): KidsStudyQuestion[] {
+  const questions: KidsStudyQuestion[] = [];
+  const usedPrompts = new Set<string>();
+  const recentSet = new Set(recentPrompts);
+
+  const bankEntries: Array<{ item: StaticBankItem; subj: 'english' | 'hebrew' }> = [];
+  if (subject === 'english' || subject === 'mix') {
+    ENGLISH_BANK[grade].forEach((item) => bankEntries.push({ item, subj: 'english' }));
+  }
+  if (subject === 'hebrew' || subject === 'mix') {
+    HEBREW_BANK[grade].forEach((item) => bankEntries.push({ item, subj: 'hebrew' }));
+  }
+
+  // 1. Prioritize recently practiced words/prompts (Spaced Repetition!)
+  const prioritized = shuffle(bankEntries.filter((e) => recentSet.has(e.item.prompt)));
+  for (const entry of prioritized) {
+    if (questions.length >= 3) break;
+    usedPrompts.add(entry.item.prompt);
+    const indexed = entry.item.options.map((text, idx) => ({ text, isCorrect: idx === entry.item.correctIndex }));
+    const mixed = shuffle(indexed);
+    questions.push({
+      id: `boss_${entry.subj}_${Date.now()}_${questions.length}`,
+      subject: entry.subj,
+      prompt: entry.item.prompt,
+      options: mixed.map((m) => m.text),
+      correctIndex: mixed.findIndex((m) => m.isCorrect),
+      explanation: entry.item.explanation,
+      difficulty: entry.item.difficulty,
+    });
+  }
+
+  // 2. Fill remaining up to 5 questions
+  const extra = generateDailyStudySession(grade, subject, Math.min(5, skillLevel + 1), 5);
+  for (const q of extra) {
+    if (questions.length >= 5) break;
+    if (usedPrompts.has(q.prompt)) continue;
+    usedPrompts.add(q.prompt);
+    questions.push(q);
+  }
+  return questions.slice(0, 5);
 }

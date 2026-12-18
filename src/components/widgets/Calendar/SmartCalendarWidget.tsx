@@ -1771,7 +1771,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     isParent: boolean;
   } | null>(null);
 
-  const [kidsStudyLayer, setKidsStudyLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsStudyState, setKidsStudyState] = useState<{
+    layer: StandaloneCalendarLayer;
+    mode: 'daily' | 'weekly_boss';
+  } | null>(null);
 
   // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
   useEffect(() => {
@@ -2456,7 +2459,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               })
             }
             onOpenChest={(chestType) => setKidsChestState({ layer: activeKidsLayer, chestType })}
-            onOpenStudy={() => setKidsStudyLayer(activeKidsLayer)}
+            onOpenStudy={(studyMode) => setKidsStudyState({ layer: activeKidsLayer, mode: studyMode })}
             onUpdateStyle={(style) => {
               if (!user?.id) return;
               void updateKidsProfileStyle(activeKidsLayer, user.id, style);
@@ -3105,19 +3108,38 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         />
       )}
 
-      {kidsStudyLayer && user?.id && (() => {
-        const liveStudyLayer = standaloneLayers.find((l) => l.id === kidsStudyLayer.id) || kidsStudyLayer;
+      {kidsStudyState && user?.id && (() => {
+        const liveStudyLayer = standaloneLayers.find((l) => l.id === kidsStudyState.layer.id) || kidsStudyState.layer;
         const prog = liveStudyLayer.kidsProgressByUser?.[user.id];
         const todayIsoStr = toYMD(new Date());
+        const isBoss = kidsStudyState.mode === 'weekly_boss';
         return (
           <CalendarKidsStudyModal
             grade={liveStudyLayer.kidsStudyGrade || 'g5_6'}
             subject={liveStudyLayer.kidsStudySubject || 'mix'}
             skillLevel={Number(prog?.studySkillLevel || 2)}
-            questionCount={liveStudyLayer.kidsStudyQuestionCount === 5 ? 5 : 3}
-            isPracticeMode={prog?.lastStudyDate === todayIsoStr}
-            onComplete={async (correctCount, totalCount) => {
-              const res = await completeKidsStudySession(liveStudyLayer, user.id, correctCount, totalCount);
+            questionCount={isBoss ? 5 : liveStudyLayer.kidsStudyQuestionCount === 5 ? 5 : 3}
+            mode={kidsStudyState.mode}
+            recentPrompts={prog?.recentStudyPrompts || []}
+            isPracticeMode={!isBoss && prog?.lastStudyDate === todayIsoStr}
+            onComplete={async (correctCount, totalCount, promptsSeen) => {
+              const res = await completeKidsStudySession(
+                liveStudyLayer,
+                user.id,
+                correctCount,
+                totalCount,
+                kidsStudyState.mode,
+                promptsSeen
+              );
+              const myName = user.realName || user.nickname || 'הילד/ה';
+              if (isBoss && liveStudyLayer.ownerId && !res.isPractice && correctCount >= Math.ceil(totalCount * 0.8)) {
+                void triggerPushNotification(
+                  [liveStudyLayer.ownerId],
+                  `🏆 ${myName} עבר/ה בהצלחה את המבחן השבועי!`,
+                  `ציון ${correctCount}/${totalCount} (+${res.xpAwarded} ⭐ + 🔑🔑) — רמת הקושי עלתה ל-${res.nextSkillLevel}/5!`,
+                  { url: '/calendar', tag: `kids_boss_${liveStudyLayer.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
+                );
+              }
               if (res.justReachedGoal) {
                 const ov = liveStudyLayer.kidsOverridesByUser?.[user.id];
                 const gXp = Number(ov?.goalXp || liveStudyLayer.kidsRewardGoalXp || 200);
@@ -3131,7 +3153,6 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   challengesWon: prog?.challengesWon || 0,
                 });
                 if (liveStudyLayer.ownerId) {
-                  const myName = user.realName || user.nickname || 'הילד/ה';
                   void triggerPushNotification(
                     [liveStudyLayer.ownerId],
                     `🧠🏆 ${myName} השלים את האתגר הלימודי והגיע ליעד!`,
@@ -3142,7 +3163,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               }
               return res;
             }}
-            onClose={() => setKidsStudyLayer(null)}
+            onClose={() => setKidsStudyState(null)}
           />
         );
       })()}

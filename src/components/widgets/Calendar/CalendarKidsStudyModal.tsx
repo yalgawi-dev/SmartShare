@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import {
   generateDailyStudySession,
+  generateWeeklyBossSession,
   GRADE_BAND_META,
   KidsGradeBand,
   KidsStudySubject,
@@ -18,30 +19,39 @@ interface CalendarKidsStudyModalProps {
   subject: KidsStudySubject;
   skillLevel: number;
   questionCount: 3 | 5;
+  mode?: 'daily' | 'weekly_boss' | 'preview';
+  recentPrompts?: string[];
   isPracticeMode: boolean;
-  onComplete: (correctCount: number, totalCount: number) => Promise<StudySessionResult>;
+  onComplete?: (correctCount: number, totalCount: number, promptsSeen: string[]) => Promise<StudySessionResult>;
   onClose: () => void;
 }
 
 /**
- * Duolingo × Roblox Interactive Daily Brain Quest Modal (Rule 6, 8, 13, 22).
- * Single-attempt per question (anti-cheat), instant explanation on wrong answers,
- * tactile Web Audio sound FX, and adaptive difficulty progression!
+ * Duolingo × Roblox Interactive Daily Brain Quest & Weekly Review Modal (Rule 6, 8, 13, 22).
+ * Supports 3 modes: 'daily' (3/5 questions), 'weekly_boss' (5-question Spaced Repetition review),
+ * and 'preview' (Parent sample-question tester with zero DB writes & instant refresh!).
  */
 export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   grade,
   subject,
   skillLevel,
   questionCount,
+  mode = 'daily',
+  recentPrompts = [],
   isPracticeMode,
   onComplete,
   onClose,
 }) => {
   useHardwareBack(true, onClose, 'kids_study_quest_modal');
 
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const questions = useMemo(
-    () => generateDailyStudySession(grade, subject, skillLevel, questionCount),
-    [grade, subject, skillLevel, questionCount]
+    () =>
+      mode === 'weekly_boss'
+        ? generateWeeklyBossSession(grade, subject, skillLevel, recentPrompts)
+        : generateDailyStudySession(grade, subject, skillLevel, questionCount),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [grade, subject, skillLevel, questionCount, mode, refreshNonce]
   );
 
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -52,12 +62,22 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
 
   if (typeof document === 'undefined') return null;
 
+  const isPreview = mode === 'preview';
+  const isBoss = mode === 'weekly_boss';
   const q = questions[currentIdx];
   const answered = selectedOpt !== null;
   const isCorrect = answered && selectedOpt === q?.correctIndex;
   const progressPct = result
     ? 100
     : Math.round(((currentIdx + (answered ? 1 : 0)) / questions.length) * 100);
+
+  const handleRefreshPreview = () => {
+    setRefreshNonce((n) => n + 1);
+    setCurrentIdx(0);
+    setSelectedOpt(null);
+    setCorrectCount(0);
+    setResult(null);
+  };
 
   const handleSelectOption = (idx: number) => {
     if (answered || !q) return;
@@ -74,11 +94,25 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
       setSelectedOpt(null);
       return;
     }
+    if (isPreview || !onComplete) {
+      setResult({
+        xpAwarded: 0,
+        usedDoubleXp: false,
+        earnedKey: false,
+        nextSkillLevel: skillLevel,
+        leveledUp: false,
+        justReachedGoal: false,
+        nextXp: 0,
+        isPractice: true,
+      });
+      return;
+    }
     setFinishing(true);
     try {
-      const res = await onComplete(correctCount, questions.length);
+      const promptsSeen = questions.map((item) => item.prompt);
+      const res = await onComplete(correctCount, questions.length, promptsSeen);
       setResult(res);
-      if (correctCount === questions.length || res.justReachedGoal) {
+      if (correctCount === questions.length || res.justReachedGoal || (isBoss && correctCount >= 4)) {
         playVictoryFanfareSound();
       } else if (res.xpAwarded > 0) {
         playXpCoinSound(res.usedDoubleXp);
@@ -133,9 +167,15 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <span style={{ fontSize: '1.1rem' }}>🧠</span>
+              <span style={{ fontSize: '1.1rem' }}>{isPreview ? '👁️' : isBoss ? '🏆' : '🧠'}</span>
               <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#1c1c1e' }}>
-                {isPracticeMode ? 'אימון חופשי' : 'האתגר הלימודי היומי'}
+                {isPreview
+                  ? 'תצוגה מקדימה להורה'
+                  : isBoss
+                    ? 'מבחן שבועי מסכם (+30 ⭐)'
+                    : isPracticeMode
+                      ? 'אימון חופשי'
+                      : 'האתגר הלימודי היומי'}
               </span>
               <span
                 style={{
@@ -183,6 +223,43 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
         {/* Body */}
         {!result && q ? (
           <div style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            {isPreview && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.4rem',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: '11px',
+                  padding: '0.42rem 0.65rem',
+                  fontSize: '0.71rem',
+                  fontWeight: 800,
+                  color: '#1e40af',
+                }}
+              >
+                <span>👁️ בדיקת דוגמאות בלבד (לא משנה נקודות)</span>
+                <button
+                  type="button"
+                  onClick={handleRefreshPreview}
+                  style={{
+                    border: 'none',
+                    background: '#2563eb',
+                    color: '#ffffff',
+                    borderRadius: '8px',
+                    padding: '3px 8px',
+                    fontSize: '0.69rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  🔄 שאלות אחרות
+                </button>
+              </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.73rem', fontWeight: 800, color: '#8e8e93' }}>
               <span>
                 {STUDY_SUBJECT_META[q.subject].icon} {STUDY_SUBJECT_META[q.subject].label}

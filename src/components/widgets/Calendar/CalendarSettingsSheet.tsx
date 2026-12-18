@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { APP_VERSION } from '@/constants/version';
 import type { CalendarLayerDescriptor } from './CalendarLayersDrawer';
+import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
 
 const LAYER_ICONS = ['📅', '👨‍👩‍👧‍👦', '💼', '🏗️', '🏋️', '🎓', '❤️', '✈️'];
 const LAYER_SWATCHES = ['#4f46e5', '#059669', '#db2777', '#ea580c', '#0284c7', '#7c3aed', '#ca8a04'];
@@ -104,6 +105,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [kidsStudyCount, setKidsStudyCount] = useState<3 | 5>(
     targetLayer?.kidsStudyQuestionCount === 5 ? 5 : 3
   );
+  const [showStudyPreview, setShowStudyPreview] = useState(false);
   const [savingKids, setSavingKids] = useState(false);
   const [bonusKidId, setBonusKidId] = useState<string>('');
   const [bonusXp, setBonusXp] = useState<number>(25);
@@ -1302,6 +1304,37 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                               ))}
                             </span>
                           </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setShowStudyPreview(true)}
+                            style={{
+                              marginTop: '0.2rem',
+                              width: '100%',
+                              padding: '0.46rem 0.7rem',
+                              borderRadius: '10px',
+                              border: '1.5px solid #c7d2fe',
+                              background: '#eef2ff',
+                              color: '#3730a3',
+                              fontSize: '0.74rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            👁️ נסה ובדוק דוגמאות שאלות לכיתה זו
+                          </button>
+
+                          {showStudyPreview && (
+                            <CalendarKidsStudyModal
+                              grade={kidsStudyGrade}
+                              subject={kidsStudySubject}
+                              skillLevel={2}
+                              questionCount={kidsStudyCount}
+                              mode="preview"
+                              isPracticeMode={true}
+                              onClose={() => setShowStudyPreview(false)}
+                            />
+                          )}
                         </>
                       )}
                     </div>

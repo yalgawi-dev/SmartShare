@@ -5,6 +5,7 @@ import type { KidsLayerProgress, KidsThemeId, StandaloneCalendarLayer } from '@/
 import type { CalendarEventItem } from '@/types/calendar';
 import { formatHebrewDate } from '@/utils/bookingSlots';
 import { isKidsSoundMuted, setKidsSoundMuted } from '@/utils/kidsSoundEngine';
+import { getStudyWeekKey } from '@/utils/kidsStudyEngine';
 
 interface CalendarKidsStreakBannerProps {
   layer: StandaloneCalendarLayer;
@@ -15,7 +16,7 @@ interface CalendarKidsStreakBannerProps {
   todayIso: string;
   onOpenCelebration?: () => void;
   onOpenChest?: (chestType: 'daily' | 'midway' | 'key_vault') => void;
-  onOpenStudy?: () => void;
+  onOpenStudy?: (mode: 'daily' | 'weekly_boss') => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
 
@@ -471,27 +472,49 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
           )}
           {onOpenStudy && layer.kidsStudyEnabled !== false && (() => {
             const doneToday = progress?.lastStudyDate === todayIso;
+            const bossAvailable = progress?.lastBossWeekKey !== getStudyWeekKey();
             const qCount = layer.kidsStudyQuestionCount === 5 ? 5 : 3;
             return (
-              <button
-                type="button"
-                onClick={onOpenStudy}
-                style={{
-                  border: doneToday ? '1px solid rgba(255,255,255,0.28)' : 'none',
-                  background: doneToday
-                    ? 'rgba(255,255,255,0.14)'
-                    : 'linear-gradient(90deg, #10b981, #06b6d4)',
-                  color: '#ffffff',
-                  borderRadius: '999px',
-                  padding: '0.26rem 0.7rem',
-                  fontSize: '0.72rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {doneToday ? '🧠 אימון חופשי' : `🧠 אתגר יומי (+${qCount * 5} ⭐)`}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudy('daily')}
+                  style={{
+                    border: doneToday ? '1px solid rgba(255,255,255,0.28)' : 'none',
+                    background: doneToday
+                      ? 'rgba(255,255,255,0.14)'
+                      : 'linear-gradient(90deg, #10b981, #06b6d4)',
+                    color: '#ffffff',
+                    borderRadius: '999px',
+                    padding: '0.26rem 0.65rem',
+                    fontSize: '0.71rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {doneToday ? '🧠 אימון' : `🧠 יומי (+${qCount * 5} ⭐)`}
+                </button>
+                {bossAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStudy('weekly_boss')}
+                    style={{
+                      border: '1px solid rgba(250,204,21,0.7)',
+                      background: 'linear-gradient(90deg, #7c3aed, #ec4899)',
+                      color: '#ffffff',
+                      borderRadius: '999px',
+                      padding: '0.26rem 0.65rem',
+                      fontSize: '0.71rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    🏆 מבחן שבועי
+                  </button>
+                )}
+              </>
             );
           })()}
         </div>
