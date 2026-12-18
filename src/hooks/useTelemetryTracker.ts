@@ -57,12 +57,19 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
       lastInteractionRef.current = Date.now();
     };
 
+    const lastRecordedVirtualSpaceRef = { current: '' };
+
     const resolveEffectiveSpace = (): { spaceId?: string; spaceTitle?: string } => {
       const ctx = getActiveTelemetrySpace();
       if (ctx.spaceId) return ctx;
       if (typeof window !== 'undefined' && window.location.pathname.startsWith('/calendar')) {
+        if (lastRecordedVirtualSpaceRef.current !== '__calendar__') {
+          lastRecordedVirtualSpaceRef.current = '__calendar__';
+          recordSpaceEnter('__calendar__', '📅 יומן חכם');
+        }
         return { spaceId: '__calendar__', spaceTitle: '📅 יומן חכם' };
       }
+      lastRecordedVirtualSpaceRef.current = '';
       return {};
     };
 
@@ -70,13 +77,15 @@ export function useTelemetryTracker(currentSpaceId?: string, currentSpaceTitle?:
       const now = Date.now();
       const isVisible = document.visibilityState === 'visible';
       const isRecentlyActive = now - lastInteractionRef.current <= IDLE_TIMEOUT_MS;
-      const elapsedSec = Math.round((now - lastTickRef.current) / 1000);
+      const rawElapsedSec = Math.round((now - lastTickRef.current) / 1000);
       lastTickRef.current = now;
 
-      if (isVisible && isRecentlyActive && elapsedSec > 0 && elapsedSec <= 60) {
+      if (isVisible && isRecentlyActive && rawElapsedSec > 0) {
+        // Clamp rather than dropping when mobile browsers throttle setInterval slightly past 60s
+        const safeElapsed = Math.min(rawElapsedSec, 120);
         const { spaceId, spaceTitle } = resolveEffectiveSpace();
-        addActiveSeconds(elapsedSec, spaceId, spaceTitle);
-        activeSessionSecondsRef.current += elapsedSec;
+        addActiveSeconds(safeElapsed, spaceId, spaceTitle);
+        activeSessionSecondsRef.current += safeElapsed;
       }
     };
 

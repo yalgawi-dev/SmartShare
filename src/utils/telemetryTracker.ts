@@ -8,7 +8,7 @@
  * - Apple Screen Time Accuracy: tracks only real active interaction (pauses after 2 min idle)
  */
 
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, runTransaction } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 export interface TelemetrySessionItem {
@@ -310,71 +310,79 @@ export async function flushTelemetryDeltaToFirestore(userId: string): Promise<bo
   try {
     const deltaSnapshot = getPendingDelta(userId);
     const userRef = doc(db, 'users', userId);
-    const snap = await getDoc(userRef);
-    const cloudRaw = snap.exists() ? (snap.data()?.telemetry as Partial<UserTelemetryPayload> | undefined) : undefined;
+    const nowIso = new Date().toISOString();
 
-    const mergedSpaces: Record<string, SpaceTelemetryItem> = {};
-    if (cloudRaw?.spaces && typeof cloudRaw.spaces === 'object') {
-      for (const [sid, s] of Object.entries(cloudRaw.spaces)) {
-        if (s && typeof s === 'object') {
+    const mergedPayload = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) return null;
+      const cloudRaw = snap.data()?.telemetry as Partial<UserTelemetryPayload> | undefined;
+
+      const mergedSpaces: Record<string, SpaceTelemetryItem> = {};
+      if (cloudRaw?.spaces && typeof cloudRaw.spaces === 'object') {
+        for (const [sid, s] of Object.entries(cloudRaw.spaces)) {
+          if (s && typeof s === 'object') {
+            mergedSpaces[sid] = {
+              id: sid,
+              title: s.title || 'מרחב',
+              seconds: Number(s.seconds) || 0,
+              visits: Number(s.visits) || 0,
+              lastVisitAt: s.lastVisitAt || nowIso,
+            };
+          }
+        }
+      }
+
+      for (const [sid, dSpace] of Object.entries(deltaSnapshot.spaces)) {
+        if (!mergedSpaces[sid]) {
           mergedSpaces[sid] = {
             id: sid,
-            title: s.title || 'מרחב',
-            seconds: Number(s.seconds) || 0,
-            visits: Number(s.visits) || 0,
-            lastVisitAt: s.lastVisitAt || new Date().toISOString(),
+            title: dSpace.title || 'מרחב',
+            seconds: dSpace.seconds || 0,
+            visits: dSpace.visits || 0,
+            lastVisitAt: dSpace.lastVisitAt || nowIso,
+          };
+        } else {
+          mergedSpaces[sid] = {
+            ...mergedSpaces[sid],
+            title: dSpace.title || mergedSpaces[sid].title,
+            seconds: (mergedSpaces[sid].seconds || 0) + (dSpace.seconds || 0),
+            visits: (mergedSpaces[sid].visits || 0) + (dSpace.visits || 0),
+            lastVisitAt:
+              dSpace.lastVisitAt && dSpace.lastVisitAt > (mergedSpaces[sid].lastVisitAt || '')
+                ? dSpace.lastVisitAt
+                : mergedSpaces[sid].lastVisitAt,
           };
         }
       }
-    }
 
-    for (const [sid, dSpace] of Object.entries(deltaSnapshot.spaces)) {
-      if (!mergedSpaces[sid]) {
-        mergedSpaces[sid] = {
-          id: sid,
-          title: dSpace.title || 'מרחב',
-          seconds: dSpace.seconds || 0,
-          visits: dSpace.visits || 0,
-          lastVisitAt: dSpace.lastVisitAt || new Date().toISOString(),
-        };
-      } else {
-        mergedSpaces[sid] = {
-          ...mergedSpaces[sid],
-          title: dSpace.title || mergedSpaces[sid].title,
-          seconds: (mergedSpaces[sid].seconds || 0) + (dSpace.seconds || 0),
-          visits: (mergedSpaces[sid].visits || 0) + (dSpace.visits || 0),
-          lastVisitAt:
-            dSpace.lastVisitAt && dSpace.lastVisitAt > (mergedSpaces[sid].lastVisitAt || '')
-              ? dSpace.lastVisitAt
-              : mergedSpaces[sid].lastVisitAt,
-        };
-      }
-    }
+      const existingSessions = Array.isArray(cloudRaw?.recentSessions) ? cloudRaw!.recentSessions! : [];
+      const seenIds = new Set(existingSessions.map((s) => s.id));
+      const newUniqueSessions = deltaSnapshot.sessions.filter((s) => !seenIds.has(s.id));
+      const mergedSessions = [...newUniqueSessions, ...existingSessions].slice(0, 30);
 
-    const existingSessions = Array.isArray(cloudRaw?.recentSessions) ? cloudRaw!.recentSessions! : [];
-    const seenIds = new Set(existingSessions.map((s) => s.id));
-    const newUniqueSessions = deltaSnapshot.sessions.filter((s) => !seenIds.has(s.id));
-    const mergedSessions = [...newUniqueSessions, ...existingSessions].slice(0, 30);
+      const nextPayload: UserTelemetryPayload = {
+        totalActiveSeconds: (Number(cloudRaw?.totalActiveSeconds) || 0) + deltaSnapshot.seconds,
+        spaces: mergedSpaces,
+        recentSessions: mergedSessions,
+        actions: {
+          invoicesCreated: (Number(cloudRaw?.actions?.invoicesCreated) || 0) + deltaSnapshot.actions.invoicesCreated,
+          invoicesApproved: (Number(cloudRaw?.actions?.invoicesApproved) || 0) + deltaSnapshot.actions.invoicesApproved,
+          docsUploaded: (Number(cloudRaw?.actions?.docsUploaded) || 0) + deltaSnapshot.actions.docsUploaded,
+          ocrScans: (Number(cloudRaw?.actions?.ocrScans) || 0) + deltaSnapshot.actions.ocrScans,
+          chatMessages: (Number(cloudRaw?.actions?.chatMessages) || 0) + deltaSnapshot.actions.chatMessages,
+        },
+        lastSyncedAt: nowIso,
+      };
 
-    const nowIso = new Date().toISOString();
-    const mergedPayload: UserTelemetryPayload = {
-      totalActiveSeconds: (Number(cloudRaw?.totalActiveSeconds) || 0) + deltaSnapshot.seconds,
-      spaces: mergedSpaces,
-      recentSessions: mergedSessions,
-      actions: {
-        invoicesCreated: (Number(cloudRaw?.actions?.invoicesCreated) || 0) + deltaSnapshot.actions.invoicesCreated,
-        invoicesApproved: (Number(cloudRaw?.actions?.invoicesApproved) || 0) + deltaSnapshot.actions.invoicesApproved,
-        docsUploaded: (Number(cloudRaw?.actions?.docsUploaded) || 0) + deltaSnapshot.actions.docsUploaded,
-        ocrScans: (Number(cloudRaw?.actions?.ocrScans) || 0) + deltaSnapshot.actions.ocrScans,
-        chatMessages: (Number(cloudRaw?.actions?.chatMessages) || 0) + deltaSnapshot.actions.chatMessages,
-      },
-      lastSyncedAt: nowIso,
-    };
+      tx.update(userRef, {
+        telemetry: nextPayload,
+        lastActiveAt: nowIso,
+      });
 
-    await updateDoc(userRef, {
-      telemetry: mergedPayload,
-      lastActiveAt: nowIso,
+      return nextPayload;
     });
+
+    if (!mergedPayload) return false;
 
     // Clear ONLY the flushed delta (preserve any new ticks accumulated while the request was in flight)
     const afterDelta = getPendingDelta(userId);
