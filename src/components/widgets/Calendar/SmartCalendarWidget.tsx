@@ -947,6 +947,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         kidsStudySubject: lay.kidsStudySubject,
         kidsStudyQuestionCount: lay.kidsStudyQuestionCount,
         kidsFocusUnitId: lay.kidsFocusUnitId,
+        kidsFocusUnitIds: lay.kidsFocusUnitIds,
         kidsCustomVocab: lay.kidsCustomVocab,
         kidsOverridesByUser: lay.kidsOverridesByUser,
         kidsProgressByUser: lay.kidsProgressByUser,
@@ -3221,13 +3222,21 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           <CalendarKidsCurriculumModal
             isParent={isParentOwner}
             focusUnitId={liveCurLayer.kidsFocusUnitId}
+            focusUnitIds={liveCurLayer.kidsFocusUnitIds}
             completedUnitIds={prog?.completedCurriculumUnits || []}
             customVocab={liveCurLayer.kidsCustomVocab || []}
-            onSetFocusUnit={
+            onSetFocusUnits={
               isParentOwner
-                ? async (unitId) => {
-                    await updateStandaloneCalendarLayer(liveCurLayer.id, { kidsFocusUnitId: unitId });
-                    showToast('🎯 הנושא סומן כמומלץ עבור הילד!');
+                ? async (unitIds) => {
+                    await updateStandaloneCalendarLayer(liveCurLayer.id, {
+                      kidsFocusUnitIds: unitIds,
+                      kidsFocusUnitId: unitIds[0] || '',
+                    });
+                    showToast(
+                      unitIds.length > 0
+                        ? `🎯 עודכנו ${unitIds.length} נושאים מומלצים לילד!`
+                        : 'הוסרו הנושאים המומלצים'
+                    );
                   }
                 : undefined
             }

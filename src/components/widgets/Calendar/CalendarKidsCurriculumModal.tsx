@@ -18,10 +18,12 @@ import { StudyPromptDisplay } from './StudyPromptDisplay';
 interface CalendarKidsCurriculumModalProps {
   isParent: boolean;
   focusUnitId?: string;
+  focusUnitIds?: string[];
   completedUnitIds: string[];
   customVocab?: CustomVocabPair[];
   onSaveCustomVocab?: (pairs: CustomVocabPair[]) => Promise<void>;
   onSetFocusUnit?: (unitId: string) => Promise<void>;
+  onSetFocusUnits?: (unitIds: string[]) => Promise<void>;
   onCompleteUnit?: (
     unit: CurriculumUnit,
     correctCount: number,
@@ -42,10 +44,12 @@ interface CalendarKidsCurriculumModalProps {
 export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalProps> = ({
   isParent,
   focusUnitId,
+  focusUnitIds,
   completedUnitIds,
   customVocab = [],
   onSaveCustomVocab,
   onSetFocusUnit,
+  onSetFocusUnits,
   onCompleteUnit,
   onClose,
 }) => {
@@ -79,6 +83,11 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
 
   useHardwareBack(true, handleBack, 'kids_curriculum_modal');
 
+  const activeFocusIds = useMemo(() => {
+    if (Array.isArray(focusUnitIds)) return focusUnitIds.filter(Boolean);
+    return focusUnitId ? [focusUnitId] : [];
+  }, [focusUnitIds, focusUnitId]);
+
   const orderedUnits = useMemo(() => {
     const customUnit = buildCustomVocabUnit(customVocab);
     const allUnits = customUnit ? [customUnit, ...CURRICULUM_UNITS] : CURRICULUM_UNITS;
@@ -86,9 +95,26 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
       selectedCategory === 'all'
         ? allUnits
         : allUnits.filter((u) => u.category === selectedCategory);
-    if (!focusUnitId) return filtered;
-    return [...filtered].sort((a, b) => (a.id === focusUnitId ? -1 : b.id === focusUnitId ? 1 : 0));
-  }, [selectedCategory, focusUnitId, customVocab]);
+    if (activeFocusIds.length === 0) return filtered;
+    const focusSet = new Set(activeFocusIds);
+    return [...filtered].sort((a, b) => {
+      const aF = focusSet.has(a.id) ? 1 : 0;
+      const bF = focusSet.has(b.id) ? 1 : 0;
+      return bF - aF;
+    });
+  }, [selectedCategory, activeFocusIds, customVocab]);
+
+  const handleToggleFocusUnit = async (unitId: string) => {
+    const isCurrentlyFocused = activeFocusIds.includes(unitId);
+    const nextIds = isCurrentlyFocused
+      ? activeFocusIds.filter((id) => id !== unitId)
+      : [...activeFocusIds, unitId];
+    if (onSetFocusUnits) {
+      await onSetFocusUnits(nextIds);
+    } else if (onSetFocusUnit) {
+      await onSetFocusUnit(isCurrentlyFocused ? '' : unitId);
+    }
+  };
 
   const handleAddVocabPair = async () => {
     const en = newVocabEn.trim();
@@ -323,7 +349,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
           >
             <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3c3c43', lineHeight: 1.4 }}>
               {isParent
-                ? 'בחר נושא מומלץ לחיזוק השבוע (יופיע ראשון אצל הילד), הזן מילים אישיות להכתבה באנגלית, או בדוק כל יחידה.'
+                ? `סמן נושא אחד או יותר לחיזוק השבוע (יופיעו ראשונים אצל הילד)${activeFocusIds.length > 0 ? ` • ⭐ ${activeFocusIds.length} מסומנים` : ''}, הזן מילים אישיות להכתבה באנגלית, או בדוק כל יחידה.`
                 : 'קרא את הכלל ב-30 שניות (או דלג ישר לשאלות!) — ציון 90%+ פותח 🧰 תיבת אוצר (+15 ⭐ + 🔑)!'}
             </div>
 
@@ -475,7 +501,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               {orderedUnits.map((unit) => {
                 const mastered = completedUnitIds.includes(unit.id);
-                const isFocused = focusUnitId === unit.id;
+                const isFocused = activeFocusIds.includes(unit.id);
                 const catMeta = CURRICULUM_CATEGORY_META[unit.category];
                 return (
                   <div
@@ -546,10 +572,10 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
                       >
                         {isParent ? '👁️ בדוק חומר ושאלות' : mastered ? '🔄 תרגל שוב' : '📖 למד ופתח תיבת אוצר 🧰'}
                       </button>
-                      {isParent && onSetFocusUnit && (
+                      {isParent && (onSetFocusUnits || onSetFocusUnit) && (
                         <button
                           type="button"
-                          onClick={() => void onSetFocusUnit(isFocused ? '' : unit.id)}
+                          onClick={() => void handleToggleFocusUnit(unit.id)}
                           style={{
                             padding: '0.48rem 0.72rem',
                             borderRadius: '11px',

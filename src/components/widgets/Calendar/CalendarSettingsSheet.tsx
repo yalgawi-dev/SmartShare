@@ -37,6 +37,7 @@ interface CalendarSettingsSheetProps {
       kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
       kidsStudyQuestionCount?: 3 | 5;
       kidsFocusUnitId?: string;
+  kidsFocusUnitIds?: string[];
       kidsCustomVocab?: Array<{ en: string; he: string }>;
     }
   ) => Promise<void>;
@@ -1371,6 +1372,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                             <CalendarKidsCurriculumModal
                               isParent={true}
                               focusUnitId={targetLayer.kidsFocusUnitId}
+                              focusUnitIds={targetLayer.kidsFocusUnitIds}
                               completedUnitIds={[]}
                               customVocab={targetLayer.kidsCustomVocab || []}
                               onSaveCustomVocab={async (pairs) => {
@@ -1379,10 +1381,11 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                                   kidsCustomVocab: pairs,
                                 });
                               }}
-                              onSetFocusUnit={async (unitId) => {
+                              onSetFocusUnits={async (unitIds) => {
                                 if (!onUpdateStandaloneLayer || !targetLayer.standaloneLayerId) return;
                                 await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
-                                  kidsFocusUnitId: unitId,
+                                  kidsFocusUnitIds: unitIds,
+                                  kidsFocusUnitId: unitIds[0] || '',
                                 });
                               }}
                               onClose={() => setShowCurriculumModal(false)}
