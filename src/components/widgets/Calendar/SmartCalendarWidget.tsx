@@ -57,6 +57,7 @@ import {
   deleteStandaloneCalendarLayer,
   joinCalendarLayerByInviteCode,
   removePartnerFromCalendarLayer,
+  renameCalendarLayerMember,
   resetKidsChallengeRound,
   softDeleteLayerCalendarEvent,
   StandaloneCalendarLayer,
@@ -3183,6 +3184,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onResetRound={async () => {
               await resetKidsChallengeRound(liveLayer, kidProfileModalState.kidUserId);
               showToast(`🏆 הפרס מומש! סבב אתגר חדש נפתח ל-${kidProfileModalState.kidName}!`);
+            }}
+            onRenameKid={async (newName) => {
+              await renameCalendarLayerMember(liveLayer, kidProfileModalState.kidUserId, newName);
+              setKidProfileModalState((prev) => (prev ? { ...prev, kidName: newName } : null));
+              showToast(`✅ השם עודכן ל-${newName}!`);
             }}
             onClose={() => setKidProfileModalState(null)}
           />

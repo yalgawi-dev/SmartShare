@@ -20,6 +20,7 @@ interface CalendarKidProfileModalProps {
   isParent: boolean;
   onApproveEvent?: (ev: CalendarEventItem, xpVal: number) => void;
   onResetRound?: () => void;
+  onRenameKid?: (newName: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -58,12 +59,15 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
   isParent,
   onApproveEvent,
   onResetRound,
+  onRenameKid,
   onClose,
 }) => {
   useHardwareBack(true, onClose, 'calendar_kid_profile_modal');
 
   const [rangeMode, setRangeMode] = useState<'week' | 'month'>('week');
   const [feedFilter, setFeedFilter] = useState<'all' | 'completed' | 'pending' | 'missed'>('all');
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(kidName);
 
   const progress: KidsLayerProgress = layer.kidsProgressByUser?.[kidUserId] || {
     xp: 0,
@@ -98,7 +102,12 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
     return { total: todays.length, done: doneToday };
   }, [activeEvents, todayIso]);
 
-  // Card 2: Bar Chart buckets (7 days for Week, 4 weeks for Month) + Human Insight
+  // Card 2: Bar Chart buckets (7 days for Week, 4 weeks for Month) + Human Insight (Includes Tasks + Chests + Study + Bonus XP!)
+  const xpHistoryEntries = useMemo(
+    () => (Array.isArray(progress.xpHistory) ? progress.xpHistory : []),
+    [progress.xpHistory]
+  );
+
   const trendData = useMemo(() => {
     const getEventEarnedXp = (e: CalendarEventItem) =>
       e.completed || e.kidsCompletionStatus === 'approved'
@@ -106,6 +115,16 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
           ? e.kidsXpAwarded
           : computeEventKidsXp(e)
         : 0;
+
+    const getDayTotalXp = (iso: string) => {
+      const fromTasks = activeEvents
+        .filter((e) => e.date === iso)
+        .reduce((sum, e) => sum + getEventEarnedXp(e), 0);
+      const fromExtras = xpHistoryEntries
+        .filter((h) => h.date === iso)
+        .reduce((sum, h) => sum + (h.delta || 0), 0);
+      return fromTasks + fromExtras;
+    };
 
     if (rangeMode === 'week') {
       const days: Array<{ label: string; iso: string; xp: number; isToday: boolean }> = [];
@@ -115,9 +134,7 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
       for (let i = 6; i >= 0; i--) {
         const iso = shiftDateIso(todayIso, -i);
         const dt = parseYMD(iso);
-        const dayXp = activeEvents
-          .filter((e) => e.date === iso)
-          .reduce((sum, e) => sum + getEventEarnedXp(e), 0);
+        const dayXp = getDayTotalXp(iso);
         thisWeekTotal += dayXp;
         days.push({
           label: HEBREW_SHORT_DAYS[dt.getDay()],
@@ -128,9 +145,7 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
       }
       for (let i = 13; i >= 7; i--) {
         const iso = shiftDateIso(todayIso, -i);
-        prevWeekTotal += activeEvents
-          .filter((e) => e.date === iso)
-          .reduce((sum, e) => sum + getEventEarnedXp(e), 0);
+        prevWeekTotal += getDayTotalXp(iso);
       }
 
       const maxVal = Math.max(20, ...days.map((d) => d.xp));
@@ -154,13 +169,16 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
     for (let w = 3; w >= 0; w--) {
       const endIso = shiftDateIso(todayIso, -w * 7);
       const startIso = shiftDateIso(todayIso, -w * 7 - 6);
-      const wXp = activeEvents
+      const wTaskXp = activeEvents
         .filter((e) => e.date >= startIso && e.date <= endIso)
         .reduce((sum, e) => sum + getEventEarnedXp(e), 0);
+      const wExtraXp = xpHistoryEntries
+        .filter((h) => h.date >= startIso && h.date <= endIso)
+        .reduce((sum, h) => sum + (h.delta || 0), 0);
       weeks.push({
         label: w === 0 ? 'השבוע' : `לפני ${w} ש׳`,
         iso: endIso,
-        xp: wXp,
+        xp: wTaskXp + wExtraXp,
         isToday: w === 0,
       });
     }
@@ -171,7 +189,7 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
         ? `סה״כ ${totalMonth} נק׳ ב-4 השבועות האחרונים (${progress.completedCount || 0} משימות שהושלמו).`
         : 'נתוני החודש יתמלאו אוטומטית עם כל משימה שמאושרת.';
     return { buckets: weeks, maxVal, insight };
-  }, [activeEvents, rangeMode, todayIso, streak, goalXp, xp, progress.completedCount]);
+  }, [activeEvents, xpHistoryEntries, rangeMode, todayIso, streak, goalXp, xp, progress.completedCount]);
 
   // Card 3: Filtered History Feed
   const filteredFeed = useMemo(() => {
@@ -262,9 +280,59 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
               {avatar}
             </span>
             <div>
-              <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#1c1c1e' }}>
-                {kidName} • פרופיל והתקדמות
-              </div>
+              {editingName && isParent && onRenameKid ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                  <input
+                    type="text"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    autoFocus
+                    onKeyDown={async (e) => {
+                      if (e.key === 'Enter' && nameDraft.trim()) {
+                        await onRenameKid(nameDraft.trim());
+                        setEditingName(false);
+                      }
+                    }}
+                    style={{
+                      width: '125px',
+                      padding: '0.22rem 0.45rem',
+                      borderRadius: '8px',
+                      border: '1.5px solid #007AFF',
+                      fontSize: '0.84rem',
+                      fontWeight: 800,
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (nameDraft.trim()) {
+                        await onRenameKid(nameDraft.trim());
+                      }
+                      setEditingName(false);
+                    }}
+                    style={{ border: 'none', background: '#007AFF', color: '#ffffff', borderRadius: '8px', padding: '0.24rem 0.55rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    שמור
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.96rem', fontWeight: 900, color: '#1c1c1e' }}>
+                  <span>{kidName} • פרופיל והתקדמות</span>
+                  {isParent && onRenameKid && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNameDraft(kidName);
+                        setEditingName(true);
+                      }}
+                      title="שנה שם הילד בשכבה"
+                      style={{ border: 'none', background: '#F2F2F7', color: '#007AFF', borderRadius: '6px', padding: '1px 5px', fontSize: '0.7rem', cursor: 'pointer' }}
+                    >
+                      ✏️
+                    </button>
+                  )}
+                </div>
+              )}
               <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#8e8e93' }}>
                 {layer.icon} {layer.title}
               </div>
@@ -320,9 +388,14 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
                   {rewardTitle}
                 </div>
                 <div style={{ fontSize: '0.82rem', fontWeight: 800, color: reached ? '#16a34a' : '#007AFF' }}>
-                  <span dir="ltr">{xp} / {goalXp}</span> נקודות ({pct}%)
+                  <span dir="ltr" style={{ display: 'inline-block', unicodeBidi: 'isolate' }}>{xp} / {goalXp}</span> נקודות ({pct}%)
                 </div>
                 <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.15rem' }}>
+                  {(progress.challengesWon || 0) > 0 && (
+                    <span style={{ fontSize: '0.71rem', fontWeight: 900, color: '#854d0e', background: '#fef08a', padding: '2px 8px', borderRadius: '999px' }}>
+                      🏆 {progress.challengesWon} פרסים הושגו!
+                    </span>
+                  )}
                   <span style={{ fontSize: '0.71rem', fontWeight: 800, color: '#3c3c43', background: '#F2F2F7', padding: '2px 8px', borderRadius: '999px' }}>
                     היום: {todayStats.done} מתוך {todayStats.total}
                   </span>
@@ -544,6 +617,42 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {(feedFilter === 'all' || feedFilter === 'completed') &&
+                  xpHistoryEntries.slice(0, 12).map((h) => (
+                    <div
+                      key={h.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        padding: '0.55rem 0',
+                        borderBottom: '0.5px solid #E5E5EA',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1c1c1e', lineHeight: 1.3 }}>
+                          {h.label}
+                        </div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#8e8e93' }}>
+                          {formatShortDate(h.date)}
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.7rem',
+                          fontWeight: 900,
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          background: '#ede9fe',
+                          color: '#5b21b6',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        ✓ +{h.delta} ⭐
+                      </span>
+                    </div>
+                  ))}
                 {filteredFeed.map((ev, idx) => {
                   const isDone = Boolean(ev.completed && ev.kidsCompletionStatus !== 'pending_parent') || ev.kidsCompletionStatus === 'approved';
                   const isPending = ev.kidsCompletionStatus === 'pending_parent';

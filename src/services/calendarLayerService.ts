@@ -27,6 +27,15 @@ export interface CalendarLayerMember {
 
 export type KidsThemeId = 'galaxy' | 'cyber' | 'matrix' | 'fire';
 
+export interface KidsXpHistoryEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  delta: number;
+  source: 'chest' | 'study' | 'bonus';
+  label: string;
+  createdAt: string;
+}
+
 export interface KidsLayerProgress {
   xp: number;
   streakDays: number;
@@ -59,6 +68,8 @@ export interface KidsLayerProgress {
   recentStudyPrompts?: string[];
   /** ISO week key (e.g. 2026-W51) when the Weekly Boss Exam was already completed */
   lastBossWeekKey?: string;
+  /** Non-task XP ledger (Mystery Chests, Daily Study Quests, Parent Bonuses) so Profile Chart & Feed match 100%! */
+  xpHistory?: KidsXpHistoryEntry[];
 }
 
 export interface KidsMemberGoalOverride {
@@ -534,6 +545,24 @@ export async function claimKidsDailyChest(
   const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
   reward.justReachedGoal = goal > 0 && (prev.xp || 0) < goal && (nextProgress.xp || 0) >= goal;
 
+  if (reward.xpAwarded > 0) {
+    const chestLabel =
+      chestType === 'key_vault'
+        ? '🧰 תיבת אוצר (3 מפתחות)'
+        : chestType === 'midway'
+          ? '💎 תיבת אמצע דרך (50%)'
+          : '🎁 תיבת הפתעה יומית';
+    const entry: KidsXpHistoryEntry = {
+      id: `chest_${Date.now()}`,
+      date: todayIso,
+      delta: reward.xpAwarded,
+      source: 'chest',
+      label: `${chestLabel}: ${reward.title}`,
+      createdAt: new Date().toISOString(),
+    };
+    nextProgress.xpHistory = [entry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60);
+  }
+
   await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
     [`kidsProgressByUser.${userId}`]: nextProgress,
     updatedAt: new Date().toISOString(),
@@ -650,6 +679,20 @@ export async function completeKidsStudySession(
     new Set([...(Array.isArray(promptsSeen) ? promptsSeen : []), ...(Array.isArray(prev.recentStudyPrompts) ? prev.recentStudyPrompts : [])])
   ).slice(0, 24);
 
+  const studyHistoryEntry: KidsXpHistoryEntry | null =
+    xpAwarded > 0
+      ? {
+          id: `study_${Date.now()}`,
+          date: todayIso,
+          delta: xpAwarded,
+          source: 'study',
+          label: isBoss
+            ? `🏆 אתגר האלופים השבועי (${correctCount}/${totalCount})`
+            : `🧠 אתגר לימודי יומי (${correctCount}/${totalCount})`,
+          createdAt: new Date().toISOString(),
+        }
+      : null;
+
   const nextXp = (prev.xp || 0) + xpAwarded;
   const nextProgress: KidsLayerProgress = {
     ...prev,
@@ -664,6 +707,9 @@ export async function completeKidsStudySession(
     studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
     studyPerfectDays: (prev.studyPerfectDays || 0) + (earnedKey ? 1 : 0),
     recentStudyPrompts: mergedPrompts,
+    ...(studyHistoryEntry
+      ? { xpHistory: [studyHistoryEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      : {}),
   };
 
   if (layer?.id && userId) {
@@ -718,6 +764,25 @@ export async function resetKidsChallengeRound(
  * Self-heals generic placeholder member names ('שותף', 'אורח', '') in standalone calendar layers
  * once the user's real display name is known, so parents never see "👤 שותף" instead of their child's name!
  */
+/**
+ * Allows the Parent (layer owner) to rename a member directly inside the layer (e.g. fixing autofilled names to "איתי").
+ */
+export async function renameCalendarLayerMember(
+  layer: StandaloneCalendarLayer,
+  memberId: string,
+  newName: string
+): Promise<void> {
+  const clean = String(newName || '').trim();
+  if (!layer?.id || !memberId || !clean) return;
+  const updatedMembers = (layer.members || []).map((m) =>
+    m.id === memberId ? { ...m, name: clean } : m
+  );
+  await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    members: updatedMembers,
+    updatedAt: new Date().toISOString(),
+  }));
+}
+
 export async function syncMemberDisplayNameInLayers(
   layers: StandaloneCalendarLayer[],
   userId: string,
