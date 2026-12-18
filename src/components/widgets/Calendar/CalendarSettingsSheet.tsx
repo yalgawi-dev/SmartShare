@@ -30,6 +30,10 @@ interface CalendarSettingsSheetProps {
       kidsRewardTitle?: string;
       kidsRewardDeadline?: string;
       kidsRequireParentApproval?: boolean;
+      kidsStudyEnabled?: boolean;
+      kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
+      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudyQuestionCount?: 3 | 5;
     }
   ) => Promise<void>;
   onAwardKidsBonus?: (standaloneLayerId: string, kidUserId: string, kidName: string, deltaXp: number, reason: string) => Promise<void>;
@@ -88,6 +92,18 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [kidsRequireApproval, setKidsRequireApproval] = useState<boolean>(
     targetLayer?.kidsRequireParentApproval !== false
   );
+  const [kidsStudyEnabled, setKidsStudyEnabled] = useState<boolean>(
+    targetLayer?.kidsStudyEnabled !== false
+  );
+  const [kidsStudyGrade, setKidsStudyGrade] = useState<'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12'>(
+    targetLayer?.kidsStudyGrade || 'g5_6'
+  );
+  const [kidsStudySubject, setKidsStudySubject] = useState<'math' | 'english' | 'hebrew' | 'mix'>(
+    targetLayer?.kidsStudySubject || 'mix'
+  );
+  const [kidsStudyCount, setKidsStudyCount] = useState<3 | 5>(
+    targetLayer?.kidsStudyQuestionCount === 5 ? 5 : 3
+  );
   const [savingKids, setSavingKids] = useState(false);
   const [bonusKidId, setBonusKidId] = useState<string>('');
   const [bonusXp, setBonusXp] = useState<number>(25);
@@ -100,6 +116,10 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
     kidsRewardTitle?: string;
     kidsRewardDeadline?: string;
     kidsRequireParentApproval?: boolean;
+    kidsStudyEnabled?: boolean;
+    kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
+    kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+    kidsStudyQuestionCount?: 3 | 5;
   }) => {
     if (!targetLayer?.standaloneLayerId || !onUpdateStandaloneLayer) return;
     setSavingKids(true);
@@ -110,6 +130,10 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
         kidsRewardTitle: (overrides?.kidsRewardTitle ?? kidsRewardText).trim() || 'פיצה משפחתית 🍕',
         kidsRewardDeadline: (overrides?.kidsRewardDeadline ?? kidsDeadline).trim(),
         kidsRequireParentApproval: overrides?.kidsRequireParentApproval ?? kidsRequireApproval,
+        kidsStudyEnabled: overrides?.kidsStudyEnabled ?? kidsStudyEnabled,
+        kidsStudyGrade: overrides?.kidsStudyGrade ?? kidsStudyGrade,
+        kidsStudySubject: overrides?.kidsStudySubject ?? kidsStudySubject,
+        kidsStudyQuestionCount: overrides?.kidsStudyQuestionCount ?? kidsStudyCount,
       });
     } finally {
       setSavingKids(false);
@@ -1157,6 +1181,130 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                           </div>
                         </div>
                       )}
+
+                    {/* 5.5 Daily Brain Quest (Adaptive Study Settings — Grade & Subject!) */}
+                    <div
+                      style={{
+                        background: '#ffffff',
+                        borderRadius: '12px',
+                        padding: '0.62rem 0.72rem',
+                        border: '1px solid #e9d5ff',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.45rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#4c1d95' }}>
+                          🧠 אתגר לימודי יומי (מתמטיקה / אנגלית / עברית)
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={kidsStudyEnabled}
+                          onChange={(e) => {
+                            const next = e.target.checked;
+                            setKidsStudyEnabled(next);
+                            void persistKidsSettings({ kidsStudyEnabled: next });
+                          }}
+                          style={{ width: '17px', height: '17px', accentColor: '#7c3aed', cursor: 'pointer' }}
+                        />
+                      </div>
+
+                      {kidsStudyEnabled && (
+                        <>
+                          <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b' }}>
+                            שכבת גיל / כיתה (המערכת מתאימה את רמת הקושי אוטומטית!):
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+                            {([
+                              { id: 'g1_2', label: 'א׳–ב׳' },
+                              { id: 'g3_4', label: 'ג׳–ד׳' },
+                              { id: 'g5_6', label: 'ה׳–ו׳' },
+                              { id: 'g7_9', label: 'חטיבה ז׳–ט׳' },
+                              { id: 'g10_12', label: 'תיכון י׳–י״ב' },
+                            ] as const).map((g) => (
+                              <button
+                                key={g.id}
+                                type="button"
+                                onClick={() => {
+                                  setKidsStudyGrade(g.id);
+                                  void persistKidsSettings({ kidsStudyGrade: g.id });
+                                }}
+                                style={{
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
+                                  border: kidsStudyGrade === g.id ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                  background: kidsStudyGrade === g.id ? '#7c3aed' : '#ffffff',
+                                  color: kidsStudyGrade === g.id ? '#ffffff' : '#334155',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {g.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', marginTop: '2px' }}>
+                            מיקוד מקצוע + כמות שאלות יומית:
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                            {([
+                              { id: 'mix', label: '🎲 מיקס חכם' },
+                              { id: 'math', label: '🔢 מתמטיקה' },
+                              { id: 'english', label: '🇬🇧 אנגלית' },
+                              { id: 'hebrew', label: '📖 עברית' },
+                            ] as const).map((subj) => (
+                              <button
+                                key={subj.id}
+                                type="button"
+                                onClick={() => {
+                                  setKidsStudySubject(subj.id);
+                                  void persistKidsSettings({ kidsStudySubject: subj.id });
+                                }}
+                                style={{
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
+                                  border: kidsStudySubject === subj.id ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                                  background: kidsStudySubject === subj.id ? '#e0f2fe' : '#ffffff',
+                                  color: kidsStudySubject === subj.id ? '#0369a1' : '#334155',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {subj.label}
+                              </button>
+                            ))}
+                            <span style={{ marginRight: 'auto', display: 'inline-flex', gap: '0.2rem' }}>
+                              {([3, 5] as const).map((cnt) => (
+                                <button
+                                  key={cnt}
+                                  type="button"
+                                  onClick={() => {
+                                    setKidsStudyCount(cnt);
+                                    void persistKidsSettings({ kidsStudyQuestionCount: cnt });
+                                  }}
+                                  style={{
+                                    padding: '2px 8px',
+                                    borderRadius: '8px',
+                                    border: kidsStudyCount === cnt ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                                    background: kidsStudyCount === cnt ? '#eef2ff' : '#f8fafc',
+                                    color: kidsStudyCount === cnt ? '#4338ca' : '#64748b',
+                                    fontSize: '0.69rem',
+                                    fontWeight: 900,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {cnt} שאלות
+                                </button>
+                              ))}
+                            </span>
+                          </div>
+                        </>
+                      )}
+                    </div>
 
                     {/* 6. Per-Kid Live Progress + Start New Challenge Round */}
                     {targetLayer.kidsProgressByUser && Object.keys(targetLayer.kidsProgressByUser).length > 0 && (

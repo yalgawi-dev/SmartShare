@@ -49,6 +49,7 @@ import {
   addDirectPartnerToCalendarLayer,
   awardKidsLayerXp,
   claimKidsDailyChest,
+  completeKidsStudySession,
   computeEventKidsXp,
   createLayerCalendarEvent,
   createStandaloneCalendarLayer,
@@ -72,6 +73,7 @@ import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
 import { CalendarKidsChestModal } from './CalendarKidsChestModal';
 import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
 import { CalendarKidProfileModal } from './CalendarKidProfileModal';
+import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -936,6 +938,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         kidsRewardTitle: lay.kidsRewardTitle,
         kidsRewardDeadline: lay.kidsRewardDeadline,
         kidsRequireParentApproval: lay.kidsRequireParentApproval,
+        kidsStudyEnabled: lay.kidsStudyEnabled,
+        kidsStudyGrade: lay.kidsStudyGrade,
+        kidsStudySubject: lay.kidsStudySubject,
+        kidsStudyQuestionCount: lay.kidsStudyQuestionCount,
         kidsOverridesByUser: lay.kidsOverridesByUser,
         kidsProgressByUser: lay.kidsProgressByUser,
         isOwner: lay.ownerId === user?.id,
@@ -1765,6 +1771,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     isParent: boolean;
   } | null>(null);
 
+  const [kidsStudyLayer, setKidsStudyLayer] = useState<StandaloneCalendarLayer | null>(null);
+
   // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
   useEffect(() => {
     const myRealName = (user?.realName || user?.nickname || '').trim();
@@ -2448,6 +2456,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               })
             }
             onOpenChest={(chestType) => setKidsChestState({ layer: activeKidsLayer, chestType })}
+            onOpenStudy={() => setKidsStudyLayer(activeKidsLayer)}
             onUpdateStyle={(style) => {
               if (!user?.id) return;
               void updateKidsProfileStyle(activeKidsLayer, user.id, style);
@@ -3095,6 +3104,48 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onClose={() => setKidsChestState(null)}
         />
       )}
+
+      {kidsStudyLayer && user?.id && (() => {
+        const liveStudyLayer = standaloneLayers.find((l) => l.id === kidsStudyLayer.id) || kidsStudyLayer;
+        const prog = liveStudyLayer.kidsProgressByUser?.[user.id];
+        const todayIsoStr = toYMD(new Date());
+        return (
+          <CalendarKidsStudyModal
+            grade={liveStudyLayer.kidsStudyGrade || 'g5_6'}
+            subject={liveStudyLayer.kidsStudySubject || 'mix'}
+            skillLevel={Number(prog?.studySkillLevel || 2)}
+            questionCount={liveStudyLayer.kidsStudyQuestionCount === 5 ? 5 : 3}
+            isPracticeMode={prog?.lastStudyDate === todayIsoStr}
+            onComplete={async (correctCount, totalCount) => {
+              const res = await completeKidsStudySession(liveStudyLayer, user.id, correctCount, totalCount);
+              if (res.justReachedGoal) {
+                const ov = liveStudyLayer.kidsOverridesByUser?.[user.id];
+                const gXp = Number(ov?.goalXp || liveStudyLayer.kidsRewardGoalXp || 200);
+                const rTitle = (ov?.rewardTitle || liveStudyLayer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+                setKidsCelebration({
+                  layer: liveStudyLayer,
+                  rewardTitle: rTitle,
+                  xp: res.nextXp,
+                  goalXp: gXp,
+                  streakDays: prog?.streakDays || 1,
+                  challengesWon: prog?.challengesWon || 0,
+                });
+                if (liveStudyLayer.ownerId) {
+                  const myName = user.realName || user.nickname || 'הילד/ה';
+                  void triggerPushNotification(
+                    [liveStudyLayer.ownerId],
+                    `🧠🏆 ${myName} השלים את האתגר הלימודי והגיע ליעד!`,
+                    `${myName} ענה נכון על ${correctCount}/${totalCount} שאלות והגיע ל-${res.nextXp} נק׳ — הפרס: ${rTitle}!`,
+                    { url: '/calendar', tag: `kids_goal_${liveStudyLayer.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
+                  );
+                }
+              }
+              return res;
+            }}
+            onClose={() => setKidsStudyLayer(null)}
+          />
+        );
+      })()}
 
       {kidProfileModalState && (() => {
         const liveLayer =

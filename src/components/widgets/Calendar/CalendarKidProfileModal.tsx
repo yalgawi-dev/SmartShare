@@ -332,6 +332,11 @@ export const CalendarKidProfileModal: React.FC<CalendarKidProfileModalProps> = (
                   <span style={{ fontSize: '0.71rem', fontWeight: 800, color: '#b45309', background: '#fefce8', padding: '2px 8px', borderRadius: '999px' }}>
                     🔑 {Math.min(3, goldenKeys)}/3
                   </span>
+                  {(progress.studyTotalAnswered || 0) > 0 && (
+                    <span style={{ fontSize: '0.71rem', fontWeight: 800, color: '#4338ca', background: '#eef2ff', padding: '2px 8px', borderRadius: '999px' }}>
+                      🧠 דיוק {Math.round(((progress.studyTotalCorrect || 0) / Math.max(1, progress.studyTotalAnswered || 1)) * 100)}% • רמה {Math.max(1, Math.min(5, Number(progress.studySkillLevel || 2)))}/5
+                    </span>
+                  )}
                 </div>
               </div>
 

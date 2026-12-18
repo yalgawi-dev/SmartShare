@@ -1,0 +1,366 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
+import {
+  generateDailyStudySession,
+  GRADE_BAND_META,
+  KidsGradeBand,
+  KidsStudySubject,
+  STUDY_SUBJECT_META,
+} from '@/utils/kidsStudyEngine';
+import type { StudySessionResult } from '@/services/calendarLayerService';
+import { playVictoryFanfareSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
+
+interface CalendarKidsStudyModalProps {
+  grade: KidsGradeBand;
+  subject: KidsStudySubject;
+  skillLevel: number;
+  questionCount: 3 | 5;
+  isPracticeMode: boolean;
+  onComplete: (correctCount: number, totalCount: number) => Promise<StudySessionResult>;
+  onClose: () => void;
+}
+
+/**
+ * Duolingo × Roblox Interactive Daily Brain Quest Modal (Rule 6, 8, 13, 22).
+ * Single-attempt per question (anti-cheat), instant explanation on wrong answers,
+ * tactile Web Audio sound FX, and adaptive difficulty progression!
+ */
+export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
+  grade,
+  subject,
+  skillLevel,
+  questionCount,
+  isPracticeMode,
+  onComplete,
+  onClose,
+}) => {
+  useHardwareBack(true, onClose, 'kids_study_quest_modal');
+
+  const questions = useMemo(
+    () => generateDailyStudySession(grade, subject, skillLevel, questionCount),
+    [grade, subject, skillLevel, questionCount]
+  );
+
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [finishing, setFinishing] = useState(false);
+  const [result, setResult] = useState<StudySessionResult | null>(null);
+
+  if (typeof document === 'undefined') return null;
+
+  const q = questions[currentIdx];
+  const answered = selectedOpt !== null;
+  const isCorrect = answered && selectedOpt === q?.correctIndex;
+  const progressPct = result
+    ? 100
+    : Math.round(((currentIdx + (answered ? 1 : 0)) / questions.length) * 100);
+
+  const handleSelectOption = (idx: number) => {
+    if (answered || !q) return;
+    setSelectedOpt(idx);
+    if (idx === q.correctIndex) {
+      setCorrectCount((c) => c + 1);
+      playXpCoinSound(false);
+    }
+  };
+
+  const handleNext = async () => {
+    if (currentIdx + 1 < questions.length) {
+      setCurrentIdx((i) => i + 1);
+      setSelectedOpt(null);
+      return;
+    }
+    setFinishing(true);
+    try {
+      const res = await onComplete(correctCount, questions.length);
+      setResult(res);
+      if (correctCount === questions.length || res.justReachedGoal) {
+        playVictoryFanfareSound();
+      } else if (res.xpAwarded > 0) {
+        playXpCoinSound(res.usedDoubleXp);
+      }
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      dir="rtl"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !finishing) onClose();
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1000025,
+        background: 'rgba(15, 23, 42, 0.72)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '1rem',
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%',
+          maxWidth: '440px',
+          background: '#F2F2F7',
+          borderRadius: '24px',
+          overflow: 'hidden',
+          boxShadow: '0 24px 60px rgba(15, 23, 42, 0.42)',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {/* Top Progress Header */}
+        <div
+          style={{
+            background: '#ffffff',
+            padding: '0.8rem 1rem',
+            borderBottom: '0.5px solid #E5E5EA',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.55rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <span style={{ fontSize: '1.1rem' }}>🧠</span>
+              <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#1c1c1e' }}>
+                {isPracticeMode ? 'אימון חופשי' : 'האתגר הלימודי היומי'}
+              </span>
+              <span
+                style={{
+                  fontSize: '0.67rem',
+                  fontWeight: 800,
+                  background: '#eef2ff',
+                  color: '#4338ca',
+                  padding: '2px 7px',
+                  borderRadius: '999px',
+                }}
+              >
+                {GRADE_BAND_META[grade].short} • רמה {Math.max(1, Math.min(5, Math.round(skillLevel)))}/5
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                border: 'none',
+                background: '#E5E5EA',
+                color: '#1c1c1e',
+                width: '28px',
+                height: '28px',
+                borderRadius: '50%',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+          <div style={{ height: '7px', borderRadius: '999px', background: '#E5E5EA', overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${progressPct}%`,
+                height: '100%',
+                borderRadius: '999px',
+                background: 'linear-gradient(90deg, #34C759, #007AFF)',
+                transition: 'width 0.35s ease',
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Body */}
+        {!result && q ? (
+          <div style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.73rem', fontWeight: 800, color: '#8e8e93' }}>
+              <span>
+                {STUDY_SUBJECT_META[q.subject].icon} {STUDY_SUBJECT_META[q.subject].label}
+              </span>
+              <span>
+                שאלה {currentIdx + 1} מתוך {questions.length}
+              </span>
+            </div>
+
+            {/* Question Card */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '18px',
+                padding: '1.15rem 1rem',
+                fontSize: '1.08rem',
+                fontWeight: 900,
+                color: '#1c1c1e',
+                textAlign: 'center',
+                lineHeight: 1.45,
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
+              }}
+            >
+              {q.prompt}
+            </div>
+
+            {/* 4 Options */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+              {q.options.map((opt, idx) => {
+                const isPicked = selectedOpt === idx;
+                const isRightOpt = idx === q.correctIndex;
+                let bg = '#ffffff';
+                let border = '1.5px solid #E5E5EA';
+                let color = '#1c1c1e';
+
+                if (answered) {
+                  if (isRightOpt) {
+                    bg = '#dcfce7';
+                    border = '2px solid #22c55e';
+                    color = '#14532d';
+                  } else if (isPicked && !isRightOpt) {
+                    bg = '#fee2e2';
+                    border = '2px solid #ef4444';
+                    color = '#991b1b';
+                  } else {
+                    bg = '#f8fafc';
+                    color = '#94a3b8';
+                  }
+                }
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={answered}
+                    onClick={() => handleSelectOption(idx)}
+                    style={{
+                      padding: '0.82rem 0.65rem',
+                      borderRadius: '14px',
+                      border,
+                      background: bg,
+                      color,
+                      fontSize: '0.94rem',
+                      fontWeight: 800,
+                      cursor: answered ? 'default' : 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Instant Feedback & Explanation */}
+            {answered && (
+              <div
+                style={{
+                  background: isCorrect ? '#f0fdf4' : '#fff7ed',
+                  border: `1px solid ${isCorrect ? '#86efac' : '#fed7aa'}`,
+                  borderRadius: '14px',
+                  padding: '0.7rem 0.85rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.25rem',
+                }}
+              >
+                <div style={{ fontSize: '0.84rem', fontWeight: 900, color: isCorrect ? '#15803d' : '#c2410c' }}>
+                  {isCorrect ? '✅ תשובה נכונה! אלוף!' : '💡 כמעט! הנה ההסבר:'}
+                </div>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', lineHeight: 1.4 }}>
+                  {q.explanation}
+                </div>
+              </div>
+            )}
+
+            {answered && (
+              <button
+                type="button"
+                disabled={finishing}
+                onClick={() => void handleNext()}
+                style={{
+                  width: '100%',
+                  padding: '0.78rem',
+                  borderRadius: '14px',
+                  border: 'none',
+                  background: '#007AFF',
+                  color: '#ffffff',
+                  fontSize: '0.94rem',
+                  fontWeight: 900,
+                  cursor: finishing ? 'wait' : 'pointer',
+                }}
+              >
+                {finishing
+                  ? '⏳ מחשב פרס...'
+                  : currentIdx + 1 < questions.length
+                    ? 'לשאלה הבאה ←'
+                    : 'סיים וקבל פרס 🏆'}
+              </button>
+            )}
+          </div>
+        ) : result ? (
+          /* Summary Victory Screen */
+          <div style={{ padding: '1.3rem 1.1rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ fontSize: '3.2rem', lineHeight: 1 }}>
+              {correctCount === questions.length ? '🏆' : correctCount >= Math.ceil(questions.length / 2) ? '🌟' : '💪'}
+            </div>
+            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#1c1c1e' }}>
+              {correctCount === questions.length
+                ? 'מושלם! 100% הצלחה!'
+                : `כל הכבוד! ענית נכון על ${correctCount} מתוך ${questions.length}`}
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              {result.xpAwarded > 0 && (
+                <span style={{ background: '#fef08a', color: '#854d0e', padding: '4px 12px', borderRadius: '999px', fontSize: '0.84rem', fontWeight: 900 }}>
+                  ⭐ +{result.xpAwarded} נק׳{result.usedDoubleXp ? ' (⚡ 2x!)' : ''}
+                </span>
+              )}
+              {result.earnedKey && (
+                <span style={{ background: '#fed7aa', color: '#9a3412', padding: '4px 12px', borderRadius: '999px', fontSize: '0.84rem', fontWeight: 900 }}>
+                  🔑 +1 מפתח זהב!
+                </span>
+              )}
+              {result.leveledUp && (
+                <span style={{ background: '#dbeafe', color: '#1d4ed8', padding: '4px 12px', borderRadius: '999px', fontSize: '0.84rem', fontWeight: 900 }}>
+                  ⬆️ עלית לרמת קושי {result.nextSkillLevel}/5!
+                </span>
+              )}
+              {result.isPractice && (
+                <span style={{ background: '#E5E5EA', color: '#3c3c43', padding: '4px 12px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 800 }}>
+                  אימון חופשי • נתוני הדיוק עודכנו
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                width: '100%',
+                marginTop: '0.35rem',
+                padding: '0.78rem',
+                borderRadius: '14px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #007AFF, #4f46e5)',
+                color: '#ffffff',
+                fontSize: '0.94rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              חזרה ליומן 🚀
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </div>,
+    document.body
+  );
+};

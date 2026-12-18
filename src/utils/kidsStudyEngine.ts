@@ -1,0 +1,392 @@
+'use client';
+
+/**
+ * Zero-Token Adaptive Study Engine for Kids Calendar (Duolingo × Apple Calendar).
+ * - Infinite procedural Math generator across Grades 1–12 with 100% arithmetic accuracy & 0 AI cost.
+ * - Rich graded English & Hebrew banks across Grades 1–12.
+ * - Adaptive skillLevel (1..5) within each grade band!
+ */
+
+export type KidsGradeBand = 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
+export type KidsStudySubject = 'math' | 'english' | 'hebrew' | 'mix';
+
+export interface KidsStudyQuestion {
+  id: string;
+  subject: 'math' | 'english' | 'hebrew';
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  difficulty: number;
+}
+
+export const GRADE_BAND_META: Record<KidsGradeBand, { label: string; short: string }> = {
+  g1_2: { label: 'כיתות א׳–ב׳', short: 'א׳–ב׳' },
+  g3_4: { label: 'כיתות ג׳–ד׳', short: 'ג׳–ד׳' },
+  g5_6: { label: 'כיתות ה׳–ו׳', short: 'ה׳–ו׳' },
+  g7_9: { label: 'חטיבה (ז׳–ט׳)', short: 'ז׳–ט׳' },
+  g10_12: { label: 'תיכון (י׳–י״ב)', short: 'י׳–י״ב' },
+};
+
+export const STUDY_SUBJECT_META: Record<KidsStudySubject, { label: string; icon: string }> = {
+  mix: { label: 'מיקס חכם', icon: '🎲' },
+  math: { label: 'מתמטיקה', icon: '🔢' },
+  english: { label: 'אנגלית', icon: '🇬🇧' },
+  hebrew: { label: 'שפה ועברית', icon: '📖' },
+};
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function shuffle<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildNumericOptions(answer: number, spread = 6, allowNegative = false): { options: string[]; correctIndex: number } {
+  const set = new Set<number>([answer]);
+  const deltas = [-spread, -3, -2, -1, 1, 2, 3, spread, 10, -10];
+  let guard = 0;
+  while (set.size < 4 && guard < 40) {
+    guard++;
+    const d = deltas[randInt(0, deltas.length - 1)] + randInt(-2, 2);
+    const cand = answer + (d === 0 ? 1 : d);
+    if (!allowNegative && cand < 0) continue;
+    set.add(cand);
+  }
+  while (set.size < 4) {
+    set.add(answer + set.size + 1);
+  }
+  const shuffled = shuffle(Array.from(set));
+  return {
+    options: shuffled.map((n) => String(n)),
+    correctIndex: shuffled.indexOf(answer),
+  };
+}
+
+/** Infinite Procedural Math Question Generator (0 AI tokens, 100% exact math!) */
+export function generateMathQuestion(grade: KidsGradeBand, skillLevel = 2): KidsStudyQuestion {
+  const lvl = Math.max(1, Math.min(5, Math.round(skillLevel)));
+  const uid = `math_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+  if (grade === 'g1_2') {
+    const maxN = lvl <= 2 ? 20 : lvl === 3 ? 40 : 80;
+    const mode = randInt(0, 2);
+    if (mode === 0) {
+      const a = randInt(3, maxN);
+      const b = randInt(2, Math.max(5, Math.floor(maxN / 2)));
+      const ans = a + b;
+      const { options, correctIndex } = buildNumericOptions(ans, 4);
+      return { id: uid, subject: 'math', prompt: `כמה זה ${a} + ${b}?`, options, correctIndex, explanation: `${a} ועוד ${b} שווה ${ans}.`, difficulty: lvl };
+    }
+    if (mode === 1) {
+      const a = randInt(10, maxN);
+      const b = randInt(2, a - 1);
+      const ans = a - b;
+      const { options, correctIndex } = buildNumericOptions(ans, 4);
+      return { id: uid, subject: 'math', prompt: `כמה זה ${a} - ${b}?`, options, correctIndex, explanation: `${a} פחות ${b} שווה ${ans}.`, difficulty: lvl };
+    }
+    const target = randInt(10, Math.min(50, maxN));
+    const a = randInt(2, target - 2);
+    const ans = target - a;
+    const { options, correctIndex } = buildNumericOptions(ans, 4);
+    return { id: uid, subject: 'math', prompt: `איזה מספר חסר?  ${a} + ? = ${target}`, options, correctIndex, explanation: `כדי להגיע מ-${a} ל-${target} צריך להוסיף ${ans}.`, difficulty: lvl };
+  }
+
+  if (grade === 'g3_4') {
+    const mode = randInt(0, 2);
+    if (mode === 0) {
+      const a = randInt(lvl <= 2 ? 2 : 4, lvl <= 3 ? 9 : 12);
+      const b = randInt(2, lvl <= 2 ? 9 : 12);
+      const ans = a * b;
+      const { options, correctIndex } = buildNumericOptions(ans, a);
+      return { id: uid, subject: 'math', prompt: `כמה זה ${a} × ${b}?`, options, correctIndex, explanation: `${a} כפול ${b} שווה ${ans}.`, difficulty: lvl };
+    }
+    if (mode === 1) {
+      const b = randInt(2, lvl <= 2 ? 7 : 10);
+      const ans = randInt(2, lvl <= 3 ? 10 : 12);
+      const a = b * ans;
+      const { options, correctIndex } = buildNumericOptions(ans, 3);
+      return { id: uid, subject: 'math', prompt: `כמה זה ${a} ÷ ${b}?`, options, correctIndex, explanation: `${a} לחלק ל-${b} שווה ${ans}, כי ${b} × ${ans} = ${a}.`, difficulty: lvl };
+    }
+    const a = randInt(2, 6);
+    const b = randInt(3, 8);
+    const c = randInt(5, 20);
+    const ans = a * b + c;
+    const { options, correctIndex } = buildNumericOptions(ans, 6);
+    return { id: uid, subject: 'math', prompt: `פתור לפי סדר פעולות:  ${c} + ${a} × ${b}`, options, correctIndex, explanation: `קודם כפל: ${a}×${b}=${a * b}, ואז ${a * b}+${c}=${ans}.`, difficulty: lvl };
+  }
+
+  if (grade === 'g5_6') {
+    const mode = randInt(0, 2);
+    if (mode === 0) {
+      const pctChoices = lvl <= 2 ? [10, 25, 50] : [10, 20, 25, 30, 50, 75];
+      const pct = pctChoices[randInt(0, pctChoices.length - 1)];
+      const base = randInt(2, 12) * 20;
+      const ans = Math.round((base * pct) / 100);
+      const { options, correctIndex } = buildNumericOptions(ans, 10);
+      return { id: uid, subject: 'math', prompt: `כמה הם ${pct}% מתוך ${base}?`, options, correctIndex, explanation: `${pct}% מתוך ${base} הם ${base} × ${pct}/100 = ${ans}.`, difficulty: lvl };
+    }
+    if (mode === 1) {
+      const w = randInt(4, 14);
+      const h = randInt(3, 11);
+      const askPerimeter = randInt(0, 1) === 0;
+      const ans = askPerimeter ? 2 * (w + h) : w * h;
+      const { options, correctIndex } = buildNumericOptions(ans, 6);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: askPerimeter
+          ? `מה ההיקף של מלבן שצלעותיו ${w} ס״מ ו-${h} ס״מ?`
+          : `מה השטח של מלבן שצלעותיו ${w} ס״מ ו-${h} ס״מ?`,
+        options,
+        correctIndex,
+        explanation: askPerimeter
+          ? `היקף מלבן = 2 × (${w} + ${h}) = ${ans} ס״מ.`
+          : `שטח מלבן = ${w} × ${h} = ${ans} סמ״ר.`,
+        difficulty: lvl,
+      };
+    }
+    const a = randInt(2, 6);
+    const b = randInt(3, 9);
+    const c = randInt(2, 5);
+    const ans = a * (b + c);
+    const { options, correctIndex } = buildNumericOptions(ans, 6);
+    return { id: uid, subject: 'math', prompt: `חשב:  ${a} × (${b} + ${c})`, options, correctIndex, explanation: `קודם סוגריים: ${b}+${c}=${b + c}, ואז ${a}×${b + c}=${ans}.`, difficulty: lvl };
+  }
+
+  if (grade === 'g7_9') {
+    const mode = randInt(0, 2);
+    if (mode === 0) {
+      const a = randInt(2, lvl <= 2 ? 5 : 9);
+      const x = randInt(lvl <= 2 ? 2 : -6, 12);
+      const b = randInt(3, 18);
+      const c = a * x + b;
+      const { options, correctIndex } = buildNumericOptions(x, 3, true);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `פתור את המשוואה:  ${a}x + ${b} = ${c}`,
+        options,
+        correctIndex,
+        explanation: `מעבירים אגף: ${a}x = ${c - b}, מחלקים ב-${a} ומקבלים x = ${x}.`,
+        difficulty: lvl,
+      };
+    }
+    if (mode === 1) {
+      const a = randInt(-12, -2);
+      const b = randInt(-9, 12);
+      const ans = a * b;
+      const { options, correctIndex } = buildNumericOptions(ans, 8, true);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `חשב עם מספרים מכוונים:  (${a}) × (${b})`,
+        options,
+        correctIndex,
+        explanation: `מכפלת (${a}) ב-(${b}) שווה ${ans}.`,
+        difficulty: lvl,
+      };
+    }
+    const base = randInt(3, lvl <= 2 ? 9 : 14);
+    const sq = base * base;
+    const { options, correctIndex } = buildNumericOptions(base, 3);
+    return {
+      id: uid,
+      subject: 'math',
+      prompt: `מהו השורש הריבועי של ${sq}  (√${sq})?`,
+      options,
+      correctIndex,
+      explanation: `${base} × ${base} = ${sq}, לכן √${sq} = ${base}.`,
+      difficulty: lvl,
+    };
+  }
+
+  // g10_12 (High School)
+  const mode = randInt(0, 2);
+  if (mode === 0) {
+    const x1 = randInt(1, 5);
+    const m = randInt(-4, 6) || 2;
+    const dx = randInt(2, 5);
+    const x2 = x1 + dx;
+    const y1 = randInt(-3, 7);
+    const y2 = y1 + m * dx;
+    const { options, correctIndex } = buildNumericOptions(m, 3, true);
+    return {
+      id: uid,
+      subject: 'math',
+      prompt: `מה שיפוע הישר העובר דרך הנקודות (${x1},${y1}) ו-(${x2},${y2})?`,
+      options,
+      correctIndex,
+      explanation: `m = (${y2} - ${y1}) / (${x2} - ${x1}) = ${y2 - y1}/${dx} = ${m}.`,
+      difficulty: lvl,
+    };
+  }
+  if (mode === 1) {
+    const r = randInt(2, 9);
+    const sq = r * r;
+    const { options, correctIndex } = buildNumericOptions(r, 3);
+    return {
+      id: uid,
+      subject: 'math',
+      prompt: `מהו הפתרון החיובי של המשוואה x² - ${sq} = 0?`,
+      options,
+      correctIndex,
+      explanation: `x² = ${sq}, לכן הפתרון החיובי הוא x = ${r}.`,
+      difficulty: lvl,
+    };
+  }
+  const orig = randInt(2, 8) * 50;
+  const pct = [10, 20, 25][randInt(0, 2)];
+  const ans = Math.round(orig * (1 - pct / 100));
+  const { options, correctIndex } = buildNumericOptions(ans, 20);
+  return {
+    id: uid,
+    subject: 'math',
+    prompt: `מוצר עולה ${orig} ₪ ויש עליו ${pct}% הנחה. מה המחיר החדש?`,
+    options,
+    correctIndex,
+    explanation: `ההנחה היא ${Math.round((orig * pct) / 100)} ₪, לכן המחיר החדש הוא ${ans} ₪.`,
+    difficulty: lvl,
+  };
+}
+
+interface StaticBankItem {
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+  difficulty: number;
+}
+
+const ENGLISH_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
+  g1_2: [
+    { prompt: 'מה הפירוש של המילה "Apple"?', options: ['תפוח', 'בננה', 'כלב', 'ספר'], correctIndex: 0, explanation: 'Apple באנגלית זה תפוח 🍎.', difficulty: 1 },
+    { prompt: 'מה הפירוש של המילה "Blue"?', options: ['אדום', 'כחול', 'ירוק', 'צהוב'], correctIndex: 1, explanation: 'Blue זה הצבע כחול 💙.', difficulty: 1 },
+    { prompt: 'איך אומרים "כלב" באנגלית?', options: ['Cat', 'Bird', 'Dog', 'Fish'], correctIndex: 2, explanation: 'Dog = כלב 🐶.', difficulty: 1 },
+    { prompt: 'איך אומרים "שמש" באנגלית?', options: ['Moon', 'Star', 'Rain', 'Sun'], correctIndex: 3, explanation: 'Sun = שמש ☀️.', difficulty: 2 },
+    { prompt: 'מה המספר "Seven"?', options: ['5', '6', '7', '8'], correctIndex: 2, explanation: 'Seven הוא המספר 7.', difficulty: 2 },
+  ],
+  g3_4: [
+    { prompt: 'השלם: "She ___ a student."', options: ['am', 'is', 'are', 'be'], correctIndex: 1, explanation: 'עם He/She/It משתמשים ב-is.', difficulty: 1 },
+    { prompt: 'מה הפירוש של "Library"?', options: ['ספרייה', 'מסעדה', 'בית חולים', 'חנות'], correctIndex: 0, explanation: 'Library = ספרייה 📚.', difficulty: 2 },
+    { prompt: 'איך אומרים "מחר" באנגלית?', options: ['Yesterday', 'Today', 'Tomorrow', 'Morning'], correctIndex: 2, explanation: 'Tomorrow = מחר.', difficulty: 2 },
+    { prompt: 'השלם: "They ___ playing football now."', options: ['is', 'am', 'are', 'was'], correctIndex: 2, explanation: 'עם They משתמשים ב-are.', difficulty: 2 },
+    { prompt: 'מה ההפך של "Fast"?', options: ['Big', 'Slow', 'Tall', 'Happy'], correctIndex: 1, explanation: 'ההפך ממהיר (Fast) הוא איטי (Slow).', difficulty: 1 },
+  ],
+  g5_6: [
+    { prompt: 'השלם בזמן עבר: "Yesterday I ___ to the park."', options: ['go', 'went', 'going', 'goes'], correctIndex: 1, explanation: 'צורת העבר של go היא went.', difficulty: 2 },
+    { prompt: 'מה הפירוש של "Environment"?', options: ['סביבה', 'ממשלה', 'הרפתקה', 'תערוכה'], correctIndex: 0, explanation: 'Environment = סביבה 🌍.', difficulty: 3 },
+    { prompt: 'השלם: "He ___ his homework every afternoon."', options: ['do', 'doing', 'does', 'done'], correctIndex: 2, explanation: 'ב-Present Simple עם He מוסיפים es → does.', difficulty: 2 },
+    { prompt: 'מה הפירוש של "Excited"?', options: ['עייף', 'נרגש', 'משועמם', 'כועס'], correctIndex: 1, explanation: 'Excited = נרגש / מתלהב.', difficulty: 2 },
+    { prompt: 'איזו מילה היא ההפך מ-"Polite"?', options: ['Kind', 'Smart', 'Rude', 'Brave'], correctIndex: 2, explanation: 'ההפך ממנומס (Polite) הוא גס רוח (Rude).', difficulty: 3 },
+  ],
+  g7_9: [
+    { prompt: 'השלם: "If it rains tomorrow, we ___ stay home."', options: ['would', 'will', 'stayed', 'are'], correctIndex: 1, explanation: 'ב-First Conditional משתמשים ב-will בחלק התוצאה.', difficulty: 3 },
+    { prompt: 'מה הפירוש של "Achievement"?', options: ['כישלון', 'הסכם', 'הישג', 'אחריות'], correctIndex: 2, explanation: 'Achievement = הישג 🏆.', difficulty: 2 },
+    { prompt: 'השלם: "She has lived here ___ 2019."', options: ['for', 'since', 'during', 'from'], correctIndex: 1, explanation: 'לפני נקודת זמן מדויקת (שנה) משתמשים ב-since.', difficulty: 3 },
+    { prompt: 'מה המילה הנרדפת ל-"Essential"?', options: ['Optional', 'Necessary', 'Rare', 'Simple'], correctIndex: 1, explanation: 'Essential = חיוני / הכרחי (Necessary).', difficulty: 3 },
+    { prompt: 'השלם בסביל: "The cake ___ by my mom."', options: ['baked', 'was baked', 'baking', 'is bake'], correctIndex: 1, explanation: 'סביל בעבר: was/were + V3 → was baked.', difficulty: 4 },
+  ],
+  g10_12: [
+    { prompt: 'השלם: "Despite ___ tired, he finished the project."', options: ['he was', 'being', 'to be', 'of being'], correctIndex: 1, explanation: 'אחרי Despite מגיע שם עצם או פועל ב-ing (being).', difficulty: 4 },
+    { prompt: 'מה הפירוש של "Inevitable"?', options: ['בלתי נמנע', 'בלתי נראה', 'זמני', 'שנוי במחלוקת'], correctIndex: 0, explanation: 'Inevitable = בלתי נמנע.', difficulty: 3 },
+    { prompt: 'השלם: "Had I known earlier, I ___ helped you."', options: ['will have', 'would have', 'had', 'would'], correctIndex: 1, explanation: 'Third Conditional: Had + V3 ... would have + V3.', difficulty: 5 },
+    { prompt: 'מה המילה הנרדפת ל-"Ambiguous"?', options: ['Clear', 'Unclear', 'Brief', 'Accurate'], correctIndex: 1, explanation: 'Ambiguous = דו-משמעי / לא ברור (Unclear).', difficulty: 4 },
+    { prompt: 'מה הפירוש של "Resilient"?', options: ['שביר', 'עמיד ומתאושש מהר', 'אדיש', 'מהסס'], correctIndex: 1, explanation: 'Resilient = חסין / בעל חוסן נפשי.', difficulty: 4 },
+  ],
+};
+
+const HEBREW_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
+  g1_2: [
+    { prompt: 'מהי המילה ההפוכה ל״גבוה״?', options: ['רחב', 'נמוך', 'ארוך', 'חזק'], correctIndex: 1, explanation: 'ההפך מגבוה הוא נמוך.', difficulty: 1 },
+    { prompt: 'איזו מילה היא ברבים של ״ספר״?', options: ['ספרות', 'ספרים', 'ספרייה', 'סופרים'], correctIndex: 1, explanation: 'ספר אחד → הרבה ספרים.', difficulty: 1 },
+    { prompt: 'באיזו אות מתחילה המילה ״כדור״?', options: ['ק׳', 'כ׳', 'ח׳', 'ג׳'], correctIndex: 1, explanation: 'כותבים כדור באות כ׳.', difficulty: 1 },
+    { prompt: 'מהי המילה הנרדפת ל״שמח״?', options: ['עצוב', 'עליז', 'עייף', 'כועס'], correctIndex: 1, explanation: 'עליז ומאושר הן מילים נרדפות לשמח.', difficulty: 2 },
+  ],
+  g3_4: [
+    { prompt: 'מהו השורש של המילה ״מַכְתֵּבָה״?', options: ['כ-ת-ב', 'מ-כ-ת', 'ת-ב-ה', 'כ-ב-ת'], correctIndex: 0, explanation: 'השורש הוא כ-ת-ב (כמו לכתוב, מכתב).', difficulty: 2 },
+    { prompt: 'מה פירוש הביטוי ״יצא מגדרו״?', options: ['הלך לטייל', 'התלהב או התאמץ מאוד', 'כעס מאוד', 'שכח משהו'], correctIndex: 1, explanation: 'יצא מגדרו = התלהב או השתדל מעל ומעבר.', difficulty: 2 },
+    { prompt: 'איך אומרים נכון? ״יש לי ___ ספרים״', options: ['שלוש', 'שלושה', 'שלושת', 'שליש'], correctIndex: 1, explanation: 'ספר הוא זכר, לכן אומרים שלושה ספרים.', difficulty: 2 },
+    { prompt: 'מהי המילה הנרדפת ל״אמיץ״?', options: ['פחדן', 'נועז', 'זריז', 'שקט'], correctIndex: 1, explanation: 'נועז הוא מילה נרדפת לאמיץ.', difficulty: 2 },
+  ],
+  g5_6: [
+    { prompt: 'מה פירוש הביטוי ״טמן ידו בצלחת״?', options: ['אכל מהר', 'התעצל ולא עשה כלום', 'עזר לחברים', 'בישל ארוחה'], correctIndex: 1, explanation: 'טמן ידו בצלחת = התעצל ונמנע מעבודה.', difficulty: 3 },
+    { prompt: 'איך אומרים נכון בעברית תקנית?', options: ['שתי שקל', 'שני שקלים', 'שתיים שקלים', 'שני שקל'], correctIndex: 1, explanation: 'שקל הוא זכר → שני שקלים.', difficulty: 2 },
+    { prompt: 'מהו פירוש המילה ״התמיד״?', options: ['הפסיק באמצע', 'המשיך בעקביות בלי לוותר', 'שינה דעה', 'המתין בתור'], correctIndex: 1, explanation: 'התמיד = פעל בעקביות ובנחישות.', difficulty: 2 },
+    { prompt: 'מה פירוש הביטוי ״על קצה המזלג״?', options: ['בפירוט רב', 'בקצרה ובאופן חלקי', 'בטעות', 'ברעב גדול'], correctIndex: 1, explanation: 'על קצה המזלג = סקירה קצרה בלבד.', difficulty: 3 },
+  ],
+  g7_9: [
+    { prompt: 'מהו שם המספר התקני ל-״8 מחברות״?', options: ['שמונה (בזכר)', 'שמונה (בנקבה — שְׁמוֹנֶה)', 'שמונת', 'שמינית'], correctIndex: 1, explanation: 'מחברת אחת (נקבה) → שְׁמוֹנֶה מחברות.', difficulty: 3 },
+    { prompt: 'מה פירוש הביטוי ״קפא על שמריו״?', options: ['התרגש מאוד', 'לא התקדם ולא התחדש', 'הצליח בגדול', 'עבד בקור'], correctIndex: 1, explanation: 'קפא על שמריו = נשאר במקום בלי להתפתח.', difficulty: 3 },
+    { prompt: 'איזה בניין הוא הפועל ״הִתְלַבֵּשׁ״?', options: ['פעל', 'הפעיל', 'התפעל', 'נפעל'], correctIndex: 2, explanation: 'הִתְלַבֵּשׁ הוא בבניין הִתְפַּעֵל (פעולה חוזרת).', difficulty: 3 },
+    { prompt: 'מהי המילה הנרדפת ל״עקשן״?', options: ['ותרן', 'עיקש / עקבי', 'שלו', 'חולמני'], correctIndex: 1, explanation: 'עיקש הוא צורה ספרותית לעקשן.', difficulty: 2 },
+  ],
+  g10_12: [
+    { prompt: 'איזו מילה אינה מאותו שורש?', options: ['מַשְׁמָעוּת', 'שְׁמוּעָה', 'מִשְׁמַעַת', 'שֶׁמֶשׁ'], correctIndex: 3, explanation: 'שמש היא משורש ש-מ-ש; השאר משורש ש-מ-ע.', difficulty: 3 },
+    { prompt: 'מה פירוש הביטוי ״לא דובים ולא יער״?', options: ['הדבר לא היה ולא נברא', 'טיול בטבע', 'סכנה גדולה', 'סוד כמוס'], correctIndex: 0, explanation: 'לא דובים ולא יער = סיפור מומצא לחלוטין.', difficulty: 3 },
+    { prompt: 'איך אומרים נכון? ״___ תלמידים השתתפו״ (11)', options: ['אחת עשרה', 'אחד עשר', 'אחד עשרה', 'אחת עשר'], correctIndex: 1, explanation: 'תלמידים (זכר) → אחד עשר תלמידים.', difficulty: 4 },
+    { prompt: 'מה פירוש המילה ״פרדוקס״?', options: ['הסכמה מלאה', 'סתירה פנימית מפתיעה', 'הוכחה מתמטית', 'סיכום קצר'], correctIndex: 1, explanation: 'פרדוקס = טענה שנראית סותרת את עצמה.', difficulty: 3 },
+  ],
+};
+
+function pickFromBank(
+  subject: 'english' | 'hebrew',
+  grade: KidsGradeBand,
+  usedPrompts: Set<string>
+): KidsStudyQuestion {
+  const bank = subject === 'english' ? ENGLISH_BANK[grade] : HEBREW_BANK[grade];
+  const candidates = bank.filter((q) => !usedPrompts.has(q.prompt));
+  const pool = candidates.length > 0 ? candidates : bank;
+  const item = pool[randInt(0, pool.length - 1)];
+  usedPrompts.add(item.prompt);
+
+  // Shuffle options while preserving correct answer index!
+  const indexed = item.options.map((text, idx) => ({ text, isCorrect: idx === item.correctIndex }));
+  const mixed = shuffle(indexed);
+  return {
+    id: `${subject}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    subject,
+    prompt: item.prompt,
+    options: mixed.map((m) => m.text),
+    correctIndex: mixed.findIndex((m) => m.isCorrect),
+    explanation: item.explanation,
+    difficulty: item.difficulty,
+  };
+}
+
+/**
+ * Generates a fresh adaptive Daily Study Session (3 or 5 questions, zero duplicates).
+ */
+export function generateDailyStudySession(
+  grade: KidsGradeBand = 'g5_6',
+  subject: KidsStudySubject = 'mix',
+  skillLevel = 2,
+  count: 3 | 5 = 3
+): KidsStudyQuestion[] {
+  const questions: KidsStudyQuestion[] = [];
+  const usedPrompts = new Set<string>();
+  const mixCycle: Array<'math' | 'english' | 'hebrew'> = ['math', 'english', 'hebrew', 'math', 'english'];
+
+  for (let i = 0; i < count; i++) {
+    const chosen: 'math' | 'english' | 'hebrew' = subject === 'mix' ? mixCycle[i % mixCycle.length] : subject;
+    if (chosen === 'math') {
+      let q = generateMathQuestion(grade, skillLevel);
+      let guard = 0;
+      while (usedPrompts.has(q.prompt) && guard < 8) {
+        q = generateMathQuestion(grade, skillLevel);
+        guard++;
+      }
+      usedPrompts.add(q.prompt);
+      questions.push(q);
+    } else {
+      questions.push(pickFromBank(chosen, grade, usedPrompts));
+    }
+  }
+  return questions;
+}

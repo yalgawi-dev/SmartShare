@@ -30,6 +30,11 @@ export interface CalendarLayerDescriptor {
   spaceMemberIds?: string[];
   /** True when the current user is ONLY an external calendar guest on this Space */
   isCalendarGuestOnly?: boolean;
+  /** Daily Brain Quest (Study Challenge) settings */
+  kidsStudyEnabled?: boolean;
+  kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
+  kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+  kidsStudyQuestionCount?: 3 | 5;
   eventCount: number;
 }
 

@@ -15,6 +15,7 @@ interface CalendarKidsStreakBannerProps {
   todayIso: string;
   onOpenCelebration?: () => void;
   onOpenChest?: (chestType: 'daily' | 'midway' | 'key_vault') => void;
+  onOpenStudy?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
 
@@ -80,6 +81,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   todayIso,
   onOpenCelebration,
   onOpenChest,
+  onOpenStudy,
   onUpdateStyle,
 }) => {
   const [showCustomizer, setShowCustomizer] = useState(false);
@@ -428,7 +430,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
         </div>
       )}
 
-      {/* Golden Keys 3/3 Treasure Vault Bar (Every approved task earns +1 🔑!) */}
+      {/* Golden Keys 3/3 Treasure Vault Bar + Daily Brain Quest CTA */}
       <div
         style={{
           display: 'flex',
@@ -444,32 +446,55 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 800 }}>
           <span>{[0, 1, 2].map((idx) => (idx < goldenKeys ? '🔑' : '🔒')).join(' ')}</span>
           <span style={{ color: '#e2e8f0' }}>
-            {canOpenKeyVault ? 'תיבת האוצר מוכנה!' : `מפתחות לאוצר (${Math.min(3, goldenKeys)}/3)`}
+            {canOpenKeyVault ? 'תיבת האוצר מוכנה!' : `מפתחות (${Math.min(3, goldenKeys)}/3)`}
           </span>
         </div>
-        {canOpenKeyVault && onOpenChest ? (
-          <button
-            type="button"
-            onClick={() => onOpenChest('key_vault')}
-            style={{
-              border: 'none',
-              background: 'linear-gradient(90deg, #f59e0b, #fde047)',
-              color: '#0f172a',
-              borderRadius: '999px',
-              padding: '0.24rem 0.68rem',
-              fontSize: '0.72rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              animation: 'chestPulseBtn 1.4s ease-in-out infinite',
-            }}
-          >
-            🧰 פתח אוצר!
-          </button>
-        ) : (
-          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'rgba(255,255,255,0.68)' }}>
-            כל משימה = 🔑
-          </span>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+          {canOpenKeyVault && onOpenChest && (
+            <button
+              type="button"
+              onClick={() => onOpenChest('key_vault')}
+              style={{
+                border: 'none',
+                background: 'linear-gradient(90deg, #f59e0b, #fde047)',
+                color: '#0f172a',
+                borderRadius: '999px',
+                padding: '0.24rem 0.65rem',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                animation: 'chestPulseBtn 1.4s ease-in-out infinite',
+              }}
+            >
+              🧰 פתח אוצר!
+            </button>
+          )}
+          {onOpenStudy && layer.kidsStudyEnabled !== false && (() => {
+            const doneToday = progress?.lastStudyDate === todayIso;
+            const qCount = layer.kidsStudyQuestionCount === 5 ? 5 : 3;
+            return (
+              <button
+                type="button"
+                onClick={onOpenStudy}
+                style={{
+                  border: doneToday ? '1px solid rgba(255,255,255,0.28)' : 'none',
+                  background: doneToday
+                    ? 'rgba(255,255,255,0.14)'
+                    : 'linear-gradient(90deg, #10b981, #06b6d4)',
+                  color: '#ffffff',
+                  borderRadius: '999px',
+                  padding: '0.26rem 0.7rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {doneToday ? '🧠 אימון חופשי' : `🧠 אתגר יומי (+${qCount * 5} ⭐)`}
+              </button>
+            );
+          })()}
+        </div>
       </div>
 
       {!reached && (canOpenDailyChest || canOpenMidwayChest) ? (

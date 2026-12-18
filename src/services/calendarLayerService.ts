@@ -14,6 +14,7 @@ import {
 import { db } from '@/lib/firebase';
 import type { CalendarEventItem } from '@/types/calendar';
 import type { CalendarDateRange } from './calendarService';
+import type { KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
 
 export interface CalendarLayerMember {
   id: string;
@@ -47,6 +48,12 @@ export interface KidsLayerProgress {
   goldenKeys?: number;
   /** Collector badges unlocked from Mystery Chests & milestones */
   badges?: string[];
+  /** Daily Brain Quest (Study Challenge) adaptive mastery fields */
+  lastStudyDate?: string; // YYYY-MM-DD (anti-cheat: 1 XP-granting quest/day)
+  studySkillLevel?: number; // 1..5 adaptive difficulty inside grade band
+  studyTotalAnswered?: number;
+  studyTotalCorrect?: number;
+  studyPerfectDays?: number;
 }
 
 export interface KidsMemberGoalOverride {
@@ -68,6 +75,11 @@ export interface StandaloneCalendarLayer {
   kidsRewardDeadline?: string;
   /** Anti-cheat: require 1-tap parent approval before kid task completion awards XP (default true) */
   kidsRequireParentApproval?: boolean;
+  /** Daily Brain Quest (Study Challenge) parent configuration */
+  kidsStudyEnabled?: boolean;
+  kidsStudyGrade?: KidsGradeBand;
+  kidsStudySubject?: KidsStudySubject;
+  kidsStudyQuestionCount?: 3 | 5;
   /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
   kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;
@@ -556,6 +568,106 @@ export async function updateKidsProfileStyle(
  * Starts a fresh reward challenge round for a kid after redeeming their prize,
  * preserving their daily streak and incrementing lifetime `challengesWon` trophies!
  */
+export interface StudySessionResult {
+  xpAwarded: number;
+  usedDoubleXp: boolean;
+  earnedKey: boolean;
+  nextSkillLevel: number;
+  leveledUp: boolean;
+  justReachedGoal: boolean;
+  nextXp: number;
+  isPractice: boolean;
+}
+
+/**
+ * Records a completed Daily Brain Quest (Study Challenge):
+ * - Adaptive mastery adjusts skillLevel (1..5) based on accuracy.
+ * - First session of the day awards +5 ⭐ per correct answer (x2 if Double-XP active!) + 1 🔑 Golden Key on 100%!
+ * - Extra sessions on the same day run in unlimited Practice Mode (updates mastery, 0 extra XP).
+ */
+export async function completeKidsStudySession(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  correctCount: number,
+  totalCount: number
+): Promise<StudySessionResult> {
+  const now = new Date();
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = fmt(now);
+  const yesterdayIso = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    goldenKeys: 0,
+    studySkillLevel: 2,
+    studyTotalAnswered: 0,
+    studyTotalCorrect: 0,
+    studyPerfectDays: 0,
+  };
+
+  const isPractice = prev.lastStudyDate === todayIso;
+  const accuracy = totalCount > 0 ? correctCount / totalCount : 0;
+  const curSkill = Math.max(1, Math.min(5, Number(prev.studySkillLevel || 2)));
+  const nextSkillLevel =
+    accuracy >= 0.99 ? Math.min(5, curSkill + 1) : accuracy <= 0.34 ? Math.max(1, curSkill - 1) : curSkill;
+  const leveledUp = nextSkillLevel > curSkill;
+
+  const baseXp = isPractice ? 0 : correctCount * 5;
+  const usedDoubleXp = Boolean(!isPractice && baseXp > 0 && prev.activeDoubleXp);
+  const xpAwarded = usedDoubleXp ? baseXp * 2 : baseXp;
+  const earnedKey = Boolean(!isPractice && totalCount > 0 && correctCount === totalCount);
+
+  const nextStreak =
+    prev.lastActiveDate === todayIso
+      ? Math.max(1, prev.streakDays || 1)
+      : prev.lastActiveDate === yesterdayIso
+        ? (prev.streakDays || 0) + 1
+        : Math.max(1, prev.streakDays || 1);
+
+  const nextXp = (prev.xp || 0) + xpAwarded;
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    xp: nextXp,
+    streakDays: nextStreak,
+    lastActiveDate: todayIso,
+    lastStudyDate: todayIso,
+    activeDoubleXp: usedDoubleXp ? false : prev.activeDoubleXp,
+    goldenKeys: earnedKey ? Math.min(9, (prev.goldenKeys || 0) + 1) : (prev.goldenKeys || 0),
+    studySkillLevel: nextSkillLevel,
+    studyTotalAnswered: (prev.studyTotalAnswered || 0) + totalCount,
+    studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
+    studyPerfectDays: (prev.studyPerfectDays || 0) + (earnedKey ? 1 : 0),
+  };
+
+  if (layer?.id && userId) {
+    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+
+  const override = layer.kidsOverridesByUser?.[userId];
+  const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
+  const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
+
+  return {
+    xpAwarded,
+    usedDoubleXp,
+    earnedKey,
+    nextSkillLevel,
+    leveledUp,
+    justReachedGoal,
+    nextXp,
+    isPractice,
+  };
+}
+
 export async function resetKidsChallengeRound(
   layer: StandaloneCalendarLayer,
   userId: string
