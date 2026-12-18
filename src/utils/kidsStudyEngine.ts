@@ -32,7 +32,7 @@ export const STUDY_SUBJECT_META: Record<KidsStudySubject, { label: string; icon:
   mix: { label: 'מיקס חכם', icon: '🎲' },
   math: { label: 'מתמטיקה', icon: '🔢' },
   english: { label: 'אנגלית ודקדוק', icon: '🇬🇧' },
-  hebrew: { label: 'שפה ועברית', icon: '📖' },
+  hebrew: { label: 'עברית ולשון', icon: '📖' },
 };
 
 function randInt(min: number, max: number): number {
@@ -400,13 +400,59 @@ const ENGLISH_GRAMMAR_BY_LEVEL: Record<number, StaticBankItem[]> = {
   ],
 };
 
+/**
+ * Progressive Adaptive Hebrew Grammar & Language Bank (Levels 1..5):
+ * Level 1: Basic Nouns (שם עצם), Verbs (פועל/פעולה), Adjectives (שם תואר)
+ * Level 2: Roots (שורש), Tenses (עבר/הווה/עתיד), Infinitives (שם פועל)
+ * Level 3: Action Nouns (שם פעולה) vs Infinitive (שם פועל), Connectors, Number agreement
+ * Level 4: Hebrew Verb Patterns — 7 Binyanim (פעל, נפעל, פיעל, הפעיל, התפעל) & Subject/Predicate
+ * Level 5: Advanced Binyanim, Action-Noun Binyan mapping, High-School Syntax & Numbers
+ */
+const HEBREW_GRAMMAR_BY_LEVEL: Record<number, StaticBankItem[]> = {
+  1: [
+    { prompt: 'איזו מילה היא פועל (פעולה)?', options: ['שולחן', 'רץ', 'כחול', 'ספר'], correctIndex: 1, explanation: '״רץ״ מתאר פעולה שמישהו עושה — לכן זה פועל!', difficulty: 1 },
+    { prompt: 'איזו מילה היא שם עצם?', options: ['גדול', 'קופץ', 'כדור', 'מהר'], correctIndex: 2, explanation: '״כדור״ הוא חפץ שאפשר לראות ולגעת בו — זה שם עצם.', difficulty: 1 },
+    { prompt: 'איזו מילה היא שם תואר (מתארת איך משהו נראה)?', options: ['יפה', 'כותב', 'מחברת', 'ילד'], correctIndex: 0, explanation: '״יפה״ מתאר תכונה של שם עצם (ילד יפה) — לכן זה שם תואר.', difficulty: 1 },
+    { prompt: 'איזו מילה היא פועל (פעולה)?', options: ['כלב', 'אוכל', 'מתוק', 'כיסא'], correctIndex: 1, explanation: '״אוכל״ היא פעולה — לכן זה פועל.', difficulty: 1 },
+    { prompt: 'איזו מילה היא שם עצם?', options: ['שמח', 'ישן', 'בית', 'אדום'], correctIndex: 2, explanation: '״בית״ הוא שם עצם (מקום/דבר).', difficulty: 1 },
+  ],
+  2: [
+    { prompt: 'איזו מילה היא שם פועל (מתחיל ב-ל׳)?', options: ['כתיבה', 'לכתוב', 'כותב', 'מכתב'], correctIndex: 1, explanation: 'שם פועל מתחיל באות ל׳ ומתאר פעולה כללית: לכתוב, לשחק, לקרוא.', difficulty: 2 },
+    { prompt: 'באיזה זמן הפועל ״יִשְׁמֹר״?', options: ['עבר', 'הווה', 'עתיד', 'ציווי'], correctIndex: 2, explanation: '״ישמור״ מתאר משהו שיקרה בהמשך — זמן עתיד (אות אית״ן י׳).', difficulty: 2 },
+    { prompt: 'מהו השורש של המילים ״לשמור, שומר, משמרת״?', options: ['ש-מ-ר', 'מ-ש-ר', 'ל-ש-מ', 'ש-ר-מ'], correctIndex: 0, explanation: 'האותיות המשותפות לכל המשפחה הן ש-מ-ר.', difficulty: 2 },
+    { prompt: 'איזו מילה היא שם תואר במשפט ״הכלב החמוד נבח״?', options: ['הכלב', 'החמוד', 'נבח', 'אין'], correctIndex: 1, explanation: '״החמוד״ מתאר את הכלב — לכן זה שם תואר.', difficulty: 2 },
+    { prompt: 'באיזה זמן הפועל ״שִׂיחַקְנוּ״?', options: ['עבר', 'הווה', 'עתיד', 'שם פועל'], correctIndex: 0, explanation: '״שיחקנו״ מתאר פעולה שכבר קרתה — זמן עבר.', difficulty: 2 },
+  ],
+  3: [
+    { prompt: 'איזו מילה היא ״שם פעולה״?', options: ['לרוץ', 'ריצה', 'רץ', 'ירוץ'], correctIndex: 1, explanation: '״ריצה״ היא שם הפעולה (השם של הפעולה עצמה), ואילו ״לרוץ״ הוא שם פועל.', difficulty: 3 },
+    { prompt: 'מה ההבדל בין ״לכתוב״ לבין ״כתיבה״?', options: ['לכתוב = שם פועל, כתיבה = שם פעולה', 'שתיהן שם עצם רגיל', 'לכתוב = שם תואר', 'כתיבה = זמן עבר'], correctIndex: 0, explanation: '״לכתוב״ (עם ל׳) הוא שם פועל; ״כתיבה״ הוא שם פעולה.', difficulty: 3 },
+    { prompt: 'איזו מילת קישור מביעה ניגוד?', options: ['מפני ש', 'אולם', 'לכן', 'כדי ש'], correctIndex: 1, explanation: '״אולם״ (כמו אבל/אך) מביעה קשר של ניגוד.', difficulty: 3 },
+    { prompt: 'איזו מילה היא ״שם פעולה״?', options: ['לצייר', 'ציירתי', 'ציור', 'מצייר'], correctIndex: 2, explanation: '״ציור״ הוא שם הפעולה של הפועל לצייר.', difficulty: 3 },
+    { prompt: 'במשפט ״הילד קרא ספר מעניין״ — מהו הפועל?', options: ['הילד', 'קרא', 'ספר', 'מעניין'], correctIndex: 1, explanation: '״קרא״ הוא הפועל (הנשוא) במשפט.', difficulty: 2 },
+  ],
+  4: [
+    { prompt: 'באיזה בניין הפועל ״הִתְלַבֵּשׁ״?', options: ['פעל', 'הפעיל', 'התפעל', 'נפעל'], correctIndex: 2, explanation: 'תחילית הִתְ- (הִתְלַבֵּשׁ) מציינת את בניין הִתְפַּעֵל!', difficulty: 4 },
+    { prompt: 'באיזה בניין הפועל ״הִסְבִּיר״?', options: ['פיעל', 'הפעיל', 'פעל', 'נפעל'], correctIndex: 1, explanation: 'תבנית הִ__ִי_ (הִסְבִּיר, הִכְתִּיב) היא בניין הִפְעִיל.', difficulty: 4 },
+    { prompt: 'באיזה בניין הפועל ״נִשְׁבַּר״?', options: ['פעל', 'נפעל', 'פועל', 'הופעל'], correctIndex: 1, explanation: 'תחילית נִ- בעבר (נִשְׁבַּר, נִכְתַּב) היא בניין נִפְעַל (סביל).', difficulty: 4 },
+    { prompt: 'באיזה בניין הפועל ״סִפֵּר״ (סיפר סיפור)?', options: ['פעל', 'פיעל', 'הפעיל', 'התפעל'], correctIndex: 1, explanation: 'תבנית _ִ_ֵּ_ (סִפֵּר, דִּבֵּר, שִׂחֵק) היא בניין פִּעֵל.', difficulty: 4 },
+    { prompt: 'מהו ה״נושא״ במשפט ״התלמידים החרוצים סיימו את המשימה״?', options: ['התלמידים', 'החרוצים', 'סיימו', 'המשימה'], correctIndex: 0, explanation: 'מי סיימו? התלמידים — לכן ״התלמידים״ הוא הנושא.', difficulty: 4 },
+  ],
+  5: [
+    { prompt: 'לאיזה בניין שייך שם הפעולה ״הִתְאַמְּנוּת״?', options: ['הפעיל', 'התפעל', 'פיעל', 'נפעל'], correctIndex: 1, explanation: 'שמות פעולה בתבנית הִתְ__ּוּת (התאמנות, התלבשות) שייכים לבניין הִתְפַּעֵל.', difficulty: 5 },
+    { prompt: 'לאיזה בניין שייך שם הפעולה ״הַפְעָלָה״?', options: ['פעל', 'פיעל', 'הפעיל', 'הופעל'], correctIndex: 2, explanation: 'תבנית הַ__ָלָה (הפעלה, הזמנה, הסברה) היא שם הפעולה של בניין הִפְעִיל.', difficulty: 5 },
+    { prompt: 'באיזה בניין הפועל ״הֻזְמַן״ (הוזמן למסיבה)?', options: ['הפעיל', 'הופעל', 'נפעל', 'פועל'], correctIndex: 1, explanation: 'הֻזְמַן הוא הסביל של הִזְמִין (הפעיל) → בניין הֻפְעַל.', difficulty: 5 },
+    { prompt: 'באיזה בניין הפועל ״מְדֻבָּר״?', options: ['פיעל', 'פֻּעַל (פועל)', 'התפעל', 'נפעל'], correctIndex: 1, explanation: 'תבנית מְ_ֻ_ָּ_ (מְדֻבָּר, מְסֻדָּר) היא בניין פֻּעַל (הסביל של פיעל).', difficulty: 5 },
+    { prompt: 'איזו מילה היא תואר הפועל במשפט ״היא פתרה את התרגיל במהירות״?', options: ['פתרה', 'התרגיל', 'במהירות', 'היא'], correctIndex: 2, explanation: '״במהירות״ מתארת איך בוצעה הפעולה (פתרה) — זהו תואר הפועל.', difficulty: 5 },
+  ],
+};
+
 function pickFromBank(
   subject: 'english' | 'hebrew',
   grade: KidsGradeBand,
   usedPrompts: Set<string>,
   skillLevel = 2
 ): KidsStudyQuestion {
-  // For English: blend Adaptive Grammar & Tenses (matched to kid's skillLevel 1..5!) with grade vocabulary!
+  // Blend Adaptive Grammar & Tenses (matched to kid's skillLevel 1..5!) with grade vocabulary/idioms!
   const lvl = Math.max(1, Math.min(5, Math.round(skillLevel)));
   let bank: StaticBankItem[];
   if (subject === 'english') {
@@ -414,10 +460,13 @@ function pickFromBank(
       ...(ENGLISH_GRAMMAR_BY_LEVEL[lvl] || []),
       ...(lvl > 1 ? (ENGLISH_GRAMMAR_BY_LEVEL[lvl - 1] || []).slice(0, 2) : []),
     ];
-    // 65% grammar & tenses tailored to skillLevel, 35% grade vocabulary!
     bank = Math.random() < 0.65 && grammarPool.length > 0 ? grammarPool : ENGLISH_BANK[grade];
   } else {
-    bank = HEBREW_BANK[grade];
+    const hebGrammarPool = [
+      ...(HEBREW_GRAMMAR_BY_LEVEL[lvl] || []),
+      ...(lvl > 1 ? (HEBREW_GRAMMAR_BY_LEVEL[lvl - 1] || []).slice(0, 2) : []),
+    ];
+    bank = Math.random() < 0.68 && hebGrammarPool.length > 0 ? hebGrammarPool : HEBREW_BANK[grade];
   }
   const candidates = bank.filter((q) => !usedPrompts.has(q.prompt));
   const pool = candidates.length > 0 ? candidates : bank;

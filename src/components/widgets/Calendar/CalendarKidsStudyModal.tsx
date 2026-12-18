@@ -45,13 +45,19 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   useHardwareBack(true, onClose, 'kids_study_quest_modal');
 
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [activeSubject, setActiveSubject] = useState<KidsStudySubject>(subject);
+  const [hotStreak, setHotStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+
+  const effectiveSubject = isPracticeMode || mode === 'preview' ? activeSubject : subject;
+
   const questions = useMemo(
     () =>
       mode === 'weekly_boss'
-        ? generateWeeklyBossSession(grade, subject, skillLevel, recentPrompts)
-        : generateDailyStudySession(grade, subject, skillLevel, questionCount),
+        ? generateWeeklyBossSession(grade, effectiveSubject, skillLevel, recentPrompts)
+        : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [grade, subject, skillLevel, questionCount, mode, refreshNonce]
+    [grade, effectiveSubject, skillLevel, questionCount, mode, refreshNonce]
   );
 
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -84,7 +90,14 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
     setSelectedOpt(idx);
     if (idx === q.correctIndex) {
       setCorrectCount((c) => c + 1);
+      setHotStreak((prev) => {
+        const next = prev + 1;
+        setBestStreak((b) => Math.max(b, next));
+        return next;
+      });
       playXpCoinSound(false);
+    } else {
+      setHotStreak(0);
     }
   };
 
@@ -260,13 +273,51 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
               </div>
             )}
 
+            {/* Free Practice / Preview Subject Switcher (Lets kid choose any subject voluntarily with 0 extra XP!) */}
+            {(isPracticeMode || isPreview) && !isBoss && (
+              <div style={{ display: 'flex', gap: '0.28rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                {(['mix', 'math', 'english', 'hebrew'] as KidsStudySubject[]).map((subId) => {
+                  const active = activeSubject === subId;
+                  return (
+                    <button
+                      key={subId}
+                      type="button"
+                      onClick={() => {
+                        setActiveSubject(subId);
+                        handleRefreshPreview();
+                      }}
+                      style={{
+                        border: active ? '1.5px solid #007AFF' : '1px solid #d1d5db',
+                        background: active ? '#eff6ff' : '#ffffff',
+                        color: active ? '#1d4ed8' : '#475569',
+                        borderRadius: '999px',
+                        padding: '3px 9px',
+                        fontSize: '0.7rem',
+                        fontWeight: active ? 900 : 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {STUDY_SUBJECT_META[subId].icon} {STUDY_SUBJECT_META[subId].label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.73rem', fontWeight: 800, color: '#8e8e93' }}>
               <span>
                 {STUDY_SUBJECT_META[q.subject].icon} {STUDY_SUBJECT_META[q.subject].label}
               </span>
-              <span>
-                שאלה {currentIdx + 1} מתוך {questions.length}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                {hotStreak >= 2 && (
+                  <span style={{ color: '#ea580c', background: '#fff7ed', padding: '1px 7px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 900 }}>
+                    🔥 {hotStreak} ברצף!
+                  </span>
+                )}
+                <span>
+                  שאלה {currentIdx + 1} מתוך {questions.length}
+                </span>
+              </div>
             </div>
 
             {/* Question Card */}
@@ -411,10 +462,35 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
               )}
               {result.isPractice && (
                 <span style={{ background: '#E5E5EA', color: '#3c3c43', padding: '4px 12px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 800 }}>
-                  אימון חופשי • נתוני הדיוק עודכנו
+                  אימון חופשי (ללא נקודות פרס) • הדיוק והרמה עודכנו!
+                </span>
+              )}
+              {bestStreak >= 3 && (
+                <span style={{ background: '#fff7ed', color: '#c2410c', padding: '4px 12px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 900 }}>
+                  🔥 שיא רצף: {bestStreak} תשובות נכונות ברצף!
                 </span>
               )}
             </div>
+
+            {(isPracticeMode || isPreview) && !isBoss && (
+              <button
+                type="button"
+                onClick={handleRefreshPreview}
+                style={{
+                  width: '100%',
+                  padding: '0.72rem',
+                  borderRadius: '14px',
+                  border: '1.5px solid #007AFF',
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontSize: '0.9rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                🔄 תרגל עוד סט שאלות
+              </button>
+            )}
 
             <button
               type="button"
