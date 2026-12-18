@@ -89,6 +89,22 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
 }) => {
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => isKidsSoundMuted());
+  const [studySnoozedToday, setStudySnoozedToday] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(`smartshare_kids_hide_study_${todayIso}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSnoozeStudy = (hide: boolean) => {
+    setStudySnoozedToday(hide);
+    try {
+      if (hide) window.localStorage.setItem(`smartshare_kids_hide_study_${todayIso}`, '1');
+      else window.localStorage.removeItem(`smartshare_kids_hide_study_${todayIso}`);
+    } catch {}
+  };
 
   const override = layer.kidsOverridesByUser?.[userId];
   const goalXp = Math.max(20, Number(override?.goalXp || layer.kidsRewardGoalXp || 200));
@@ -473,6 +489,27 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
             </button>
           )}
           {onOpenStudy && layer.kidsStudyEnabled !== false && (() => {
+            if (studySnoozedToday) {
+              return (
+                <button
+                  type="button"
+                  onClick={() => handleToggleSnoozeStudy(false)}
+                  title="הצג אתגרי לימוד"
+                  style={{
+                    border: '1px solid rgba(255,255,255,0.24)',
+                    background: 'rgba(255,255,255,0.1)',
+                    color: 'rgba(255,255,255,0.8)',
+                    borderRadius: '999px',
+                    padding: '0.22rem 0.55rem',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🧠 הצג אתגרים
+                </button>
+              );
+            }
             const doneToday = progress?.lastStudyDate === todayIso;
             const bossAvailable = progress?.lastBossWeekKey !== getStudyWeekKey();
             const qCount = layer.kidsStudyQuestionCount === 5 ? 5 : 3;
@@ -535,6 +572,27 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     📚 מסלול למידה
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => handleToggleSnoozeStudy(true)}
+                  title="לא היום — הסתר כפתורי לימוד להיום"
+                  style={{
+                    border: 'none',
+                    background: 'rgba(255,255,255,0.12)',
+                    color: 'rgba(255,255,255,0.75)',
+                    borderRadius: '999px',
+                    width: '22px',
+                    height: '22px',
+                    fontSize: '0.66rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  ✕
+                </button>
               </>
             );
           })()}

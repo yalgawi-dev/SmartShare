@@ -385,6 +385,27 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
               })}
             </div>
 
+            {/* Gentle Skip Question option so the kid never feels trapped or pressured */}
+            {!answered && (
+              <button
+                type="button"
+                disabled={finishing}
+                onClick={() => void handleNext()}
+                style={{
+                  alignSelf: 'center',
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#8e8e93',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '0.2rem 0.6rem',
+                }}
+              >
+                {currentIdx + 1 < questions.length ? 'דלג על שאלה זו ←' : 'דלג וסיים ←'}
+              </button>
+            )}
+
             {/* Instant Feedback & Explanation */}
             {answered && (
               <div
