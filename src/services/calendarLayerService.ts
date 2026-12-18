@@ -70,6 +70,8 @@ export interface KidsLayerProgress {
   lastBossWeekKey?: string;
   /** Non-task XP ledger (Mystery Chests, Daily Study Quests, Parent Bonuses) so Profile Chart & Feed match 100%! */
   xpHistory?: KidsXpHistoryEntry[];
+  /** Curriculum Unit IDs mastered at 90%+ (each awards a 1-time 🧰 Treasure Chest!) */
+  completedCurriculumUnits?: string[];
 }
 
 export interface KidsMemberGoalOverride {
@@ -96,6 +98,8 @@ export interface StandaloneCalendarLayer {
   kidsStudyGrade?: KidsGradeBand;
   kidsStudySubject?: KidsStudySubject;
   kidsStudyQuestionCount?: 3 | 5;
+  /** Optional parent-pinned focus unit ID from CURRICULUM_UNITS (shown first with "⭐ מומלץ מההורה") */
+  kidsFocusUnitId?: string;
   /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
   kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;
@@ -733,6 +737,99 @@ export async function completeKidsStudySession(
     nextXp,
     isPractice,
   };
+}
+
+export interface CurriculumUnitCompletionResult {
+  passed90: boolean;
+  unlockedChest: boolean;
+  xpAwarded: number;
+  earnedKey: boolean;
+  justReachedGoal: boolean;
+  nextXp: number;
+}
+
+/**
+ * Completes a Curriculum Study Unit (Mini-Lesson + 5 focused questions).
+ * Scoring 90%+ (e.g. 5/5) unlocks a 1-time 🧰 Treasure Chest (+15 ⭐ + 1 🔑 Golden Key + 🏅 Mastery Badge)!
+ */
+export async function completeCurriculumUnit(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  unitId: string,
+  unitTitle: string,
+  correctCount: number,
+  totalCount: number
+): Promise<CurriculumUnitCompletionResult> {
+  const pct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+  const passed90 = pct >= 90;
+  const now = new Date();
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = fmt(now);
+  const yesterdayIso = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    goldenKeys: 0,
+    completedCurriculumUnits: [],
+  };
+
+  const completedList = Array.isArray(prev.completedCurriculumUnits) ? prev.completedCurriculumUnits : [];
+  const alreadyMastered = completedList.includes(unitId);
+  const unlockedChest = passed90 && !alreadyMastered;
+  const xpAwarded = unlockedChest ? 15 : 0;
+  const earnedKey = unlockedChest;
+  const nextXp = (prev.xp || 0) + xpAwarded;
+
+  const nextStreak =
+    prev.lastActiveDate === todayIso
+      ? Math.max(1, prev.streakDays || 1)
+      : prev.lastActiveDate === yesterdayIso
+        ? (prev.streakDays || 0) + 1
+        : Math.max(1, prev.streakDays || 1);
+
+  const historyEntry: KidsXpHistoryEntry | null = unlockedChest
+    ? {
+        id: `unit_${unitId}_${Date.now()}`,
+        date: todayIso,
+        delta: xpAwarded,
+        source: 'study',
+        label: `🧰 תיבת אוצר למידה: ${unitTitle} (${pct}%)`,
+        createdAt: new Date().toISOString(),
+      }
+    : null;
+
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    xp: nextXp,
+    streakDays: nextStreak,
+    lastActiveDate: todayIso,
+    goldenKeys: earnedKey ? Math.min(9, (prev.goldenKeys || 0) + 1) : (prev.goldenKeys || 0),
+    studyTotalAnswered: (prev.studyTotalAnswered || 0) + totalCount,
+    studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
+    completedCurriculumUnits: passed90 && !alreadyMastered ? [...completedList, unitId] : completedList,
+    ...(historyEntry
+      ? { xpHistory: [historyEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      : {}),
+  };
+
+  if (layer?.id && userId) {
+    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+
+  const override = layer.kidsOverridesByUser?.[userId];
+  const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
+  const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
+
+  return { passed90, unlockedChest, xpAwarded, earnedKey, justReachedGoal, nextXp };
 }
 
 export async function resetKidsChallengeRound(

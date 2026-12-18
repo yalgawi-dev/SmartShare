@@ -17,6 +17,7 @@ interface CalendarKidsStreakBannerProps {
   onOpenCelebration?: () => void;
   onOpenChest?: (chestType: 'daily' | 'midway' | 'key_vault') => void;
   onOpenStudy?: (mode: 'daily' | 'weekly_boss') => void;
+  onOpenCurriculum?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
 
@@ -83,6 +84,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenCelebration,
   onOpenChest,
   onOpenStudy,
+  onOpenCurriculum,
   onUpdateStyle,
 }) => {
   const [showCustomizer, setShowCustomizer] = useState(false);
@@ -512,6 +514,25 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     }}
                   >
                     🏆 אתגר השבוע
+                  </button>
+                )}
+                {onOpenCurriculum && (
+                  <button
+                    type="button"
+                    onClick={onOpenCurriculum}
+                    style={{
+                      border: '1px solid rgba(255,255,255,0.3)',
+                      background: 'rgba(255,255,255,0.18)',
+                      color: '#ffffff',
+                      borderRadius: '999px',
+                      padding: '0.26rem 0.65rem',
+                      fontSize: '0.71rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    📚 מסלול למידה
                   </button>
                 )}
               </>

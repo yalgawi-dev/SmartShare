@@ -1,0 +1,717 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
+import {
+  CURRICULUM_CATEGORY_META,
+  CURRICULUM_UNITS,
+  CurriculumCategory,
+  CurriculumUnit,
+} from '@/utils/kidsStudyCurriculum';
+import type { CurriculumUnitCompletionResult } from '@/services/calendarLayerService';
+import { playChestRevealSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
+
+interface CalendarKidsCurriculumModalProps {
+  isParent: boolean;
+  focusUnitId?: string;
+  completedUnitIds: string[];
+  onSetFocusUnit?: (unitId: string) => Promise<void>;
+  onCompleteUnit?: (
+    unit: CurriculumUnit,
+    correctCount: number,
+    totalCount: number
+  ) => Promise<CurriculumUnitCompletionResult>;
+  onClose: () => void;
+}
+
+/**
+ * Apple Swift Playgrounds × Duolingo Learning Path Modal (Rule 6, 8, 13, 22).
+ * Flow:
+ * 1. Unit Path Directory (with Parent Focus Pin + 4 Subject Filters including General Knowledge!)
+ * 2. Skippable 30-second Visual Mini-Lesson Card (rules + examples)
+ * 3. 5-Question Focused Quiz with live "💡 טיפ" button (teaches rule without spoiling answer!)
+ * 4. 90%+ Treasure Chest Unlock (+15 ⭐ + 🔑 Golden Key + 🏅 Mastery Badge)
+ */
+export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalProps> = ({
+  isParent,
+  focusUnitId,
+  completedUnitIds,
+  onSetFocusUnit,
+  onCompleteUnit,
+  onClose,
+}) => {
+  const [selectedCategory, setSelectedCategory] = useState<'all' | CurriculumCategory>('all');
+  const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
+  const [stage, setStage] = useState<'list' | 'lesson' | 'quiz' | 'result'>('list');
+
+  // Quiz state
+  const [qIdx, setQIdx] = useState(0);
+  const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [finishing, setFinishing] = useState(false);
+  const [unitResult, setUnitResult] = useState<CurriculumUnitCompletionResult | null>(null);
+
+  const handleBack = () => {
+    if (stage !== 'list') {
+      setStage('list');
+      setActiveUnit(null);
+      setUnitResult(null);
+    } else {
+      onClose();
+    }
+  };
+
+  useHardwareBack(true, handleBack, 'kids_curriculum_modal');
+
+  const orderedUnits = useMemo(() => {
+    const filtered =
+      selectedCategory === 'all'
+        ? CURRICULUM_UNITS
+        : CURRICULUM_UNITS.filter((u) => u.category === selectedCategory);
+    if (!focusUnitId) return filtered;
+    return [...filtered].sort((a, b) => (a.id === focusUnitId ? -1 : b.id === focusUnitId ? 1 : 0));
+  }, [selectedCategory, focusUnitId]);
+
+  if (typeof document === 'undefined') return null;
+
+  const openUnit = (unit: CurriculumUnit) => {
+    setActiveUnit(unit);
+    setQIdx(0);
+    setSelectedOpt(null);
+    setShowHint(false);
+    setCorrectCount(0);
+    setUnitResult(null);
+    setStage('lesson');
+  };
+
+  const startQuiz = () => {
+    setQIdx(0);
+    setSelectedOpt(null);
+    setShowHint(false);
+    setCorrectCount(0);
+    setStage('quiz');
+  };
+
+  const currentQ = activeUnit?.questions[qIdx];
+  const answered = selectedOpt !== null;
+  const isCorrect = answered && currentQ && selectedOpt === currentQ.correctIndex;
+
+  const handlePickOption = (idx: number) => {
+    if (answered || !currentQ) return;
+    setSelectedOpt(idx);
+    if (idx === currentQ.correctIndex) {
+      setCorrectCount((c) => c + 1);
+      playXpCoinSound(false);
+    }
+  };
+
+  const handleNextQuestion = async () => {
+    if (!activeUnit) return;
+    if (qIdx + 1 < activeUnit.questions.length) {
+      setQIdx((i) => i + 1);
+      setSelectedOpt(null);
+      setShowHint(false);
+      return;
+    }
+    if (isParent || !onCompleteUnit) {
+      const pct = Math.round((correctCount / activeUnit.questions.length) * 100);
+      setUnitResult({
+        passed90: pct >= 90,
+        unlockedChest: false,
+        xpAwarded: 0,
+        earnedKey: false,
+        justReachedGoal: false,
+        nextXp: 0,
+      });
+      setStage('result');
+      return;
+    }
+    setFinishing(true);
+    try {
+      const res = await onCompleteUnit(activeUnit, correctCount, activeUnit.questions.length);
+      setUnitResult(res);
+      setStage('result');
+      if (res.unlockedChest || res.passed90) {
+        playChestRevealSound(true);
+      }
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      dir="rtl"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !finishing) onClose();
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1000026,
+        background: 'rgba(15, 23, 42, 0.56)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%',
+          maxWidth: '540px',
+          height: '92dvh',
+          maxHeight: '92dvh',
+          background: '#F2F2F7',
+          borderTopLeftRadius: '24px',
+          borderTopRightRadius: '24px',
+          boxShadow: '0 -12px 44px rgba(15, 23, 42, 0.3)',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
+        {/* iOS Grabber */}
+        <div style={{ background: '#ffffff', display: 'flex', justifyContent: 'center', paddingTop: '8px' }}>
+          <div style={{ width: '36px', height: '4px', borderRadius: '999px', background: '#D1D1D6' }} />
+        </div>
+
+        {/* Sticky Apple Navigation Header */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0.55rem 1rem 0.78rem',
+            background: '#ffffff',
+            borderBottom: '0.5px solid #E5E5EA',
+            flexShrink: 0,
+          }}
+        >
+          {stage !== 'list' ? (
+            <button
+              type="button"
+              onClick={handleBack}
+              style={{ border: 'none', background: 'transparent', color: '#007AFF', fontSize: '0.86rem', fontWeight: 800, cursor: 'pointer' }}
+            >
+              ‹ לנושאים
+            </button>
+          ) : (
+            <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#1c1c1e' }}>
+              📚 מסלול למידה ותיבות אוצר
+            </div>
+          )}
+
+          {stage !== 'list' && activeUnit && (
+            <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#1c1c1e', textAlign: 'center', flex: 1, padding: '0 0.4rem' }}>
+              {activeUnit.icon} {activeUnit.title}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              border: 'none',
+              background: '#E5E5EA',
+              color: '#1c1c1e',
+              width: '30px',
+              height: '30px',
+              borderRadius: '50%',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* STAGE 1: CURRICULUM UNIT DIRECTORY */}
+        {stage === 'list' && (
+          <div
+            style={{
+              padding: '0.85rem 1rem max(1.4rem, env(safe-area-inset-bottom))',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem',
+            }}
+          >
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#3c3c43', lineHeight: 1.4 }}>
+              {isParent
+                ? 'בחר נושא מומלץ לחיזוק השבוע (יופיע ראשון אצל הילד), או לחץ על כל נושא כדי לצפות בחומר ובשאלות.'
+                : 'קרא את הכלל ב-30 שניות (או דלג ישר לשאלות!) — ציון 90%+ פותח 🧰 תיבת אוצר (+15 ⭐ + 🔑)!'}
+            </div>
+
+            {/* Category Filter Pills */}
+            <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('all')}
+                style={{
+                  border: 'none',
+                  background: selectedCategory === 'all' ? '#007AFF' : '#ffffff',
+                  color: selectedCategory === 'all' ? '#ffffff' : '#3c3c43',
+                  borderRadius: '999px',
+                  padding: '0.34rem 0.72rem',
+                  fontSize: '0.73rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ✨ הכל ({CURRICULUM_UNITS.length})
+              </button>
+              {(['english', 'hebrew', 'math', 'general'] as CurriculumCategory[]).map((cat) => {
+                const meta = CURRICULUM_CATEGORY_META[cat];
+                const active = selectedCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    style={{
+                      border: 'none',
+                      background: active ? meta.color : '#ffffff',
+                      color: active ? '#ffffff' : '#3c3c43',
+                      borderRadius: '999px',
+                      padding: '0.34rem 0.72rem',
+                      fontSize: '0.73rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {meta.icon} {meta.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Units List */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              {orderedUnits.map((unit) => {
+                const mastered = completedUnitIds.includes(unit.id);
+                const isFocused = focusUnitId === unit.id;
+                const catMeta = CURRICULUM_CATEGORY_META[unit.category];
+                return (
+                  <div
+                    key={unit.id}
+                    style={{
+                      background: '#ffffff',
+                      borderRadius: '16px',
+                      padding: '0.82rem 0.9rem',
+                      border: isFocused ? '2px solid #f59e0b' : 'none',
+                      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+                        <span
+                          style={{
+                            width: '38px',
+                            height: '38px',
+                            borderRadius: '12px',
+                            background: `${catMeta.color}16`,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '1.25rem',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {unit.icon}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#1c1c1e' }}>
+                            {unit.title}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748b' }}>
+                            {unit.subtitle}
+                          </div>
+                        </div>
+                      </div>
+                      {mastered ? (
+                        <span style={{ fontSize: '0.68rem', fontWeight: 900, background: '#dcfce7', color: '#15803d', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                          🏅 הושלם
+                        </span>
+                      ) : isFocused ? (
+                        <span style={{ fontSize: '0.68rem', fontWeight: 900, background: '#fef3c7', color: '#b45309', padding: '2px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                          ⭐ מומלץ
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => openUnit(unit)}
+                        style={{
+                          flex: 1,
+                          padding: '0.48rem 0.75rem',
+                          borderRadius: '11px',
+                          border: 'none',
+                          background: mastered ? '#F2F2F7' : '#007AFF',
+                          color: mastered ? '#1c1c1e' : '#ffffff',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isParent ? '👁️ בדוק חומר ושאלות' : mastered ? '🔄 תרגל שוב' : '📖 למד ופתח תיבת אוצר 🧰'}
+                      </button>
+                      {isParent && onSetFocusUnit && (
+                        <button
+                          type="button"
+                          onClick={() => void onSetFocusUnit(isFocused ? '' : unit.id)}
+                          style={{
+                            padding: '0.48rem 0.72rem',
+                            borderRadius: '11px',
+                            border: isFocused ? '1.5px solid #f59e0b' : '1px solid #d1d5db',
+                            background: isFocused ? '#fffbeb' : '#ffffff',
+                            color: isFocused ? '#b45309' : '#3c3c43',
+                            fontSize: '0.74rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {isFocused ? '✓ מומלץ לילד' : '🎯 המלץ לילד'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* STAGE 2: SKIPPABLE 30-SECOND MINI-LESSON CARD */}
+        {stage === 'lesson' && activeUnit && (
+          <div
+            style={{
+              padding: '1rem',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#007AFF' }}>
+                📖 הכלל ב-30 שניות
+              </span>
+              <button
+                type="button"
+                onClick={startQuiz}
+                style={{
+                  border: 'none',
+                  background: '#E5E5EA',
+                  color: '#1c1c1e',
+                  borderRadius: '999px',
+                  padding: '0.28rem 0.72rem',
+                  fontSize: '0.73rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                דלג ישר לשאלות ←
+              </button>
+            </div>
+
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '18px',
+                padding: '1rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.65rem',
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
+              }}
+            >
+              {activeUnit.summaryBullets.map((b, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', fontSize: '0.86rem', fontWeight: 700, color: '#1c1c1e', lineHeight: 1.45 }}>
+                  <span style={{ color: '#007AFF', fontWeight: 900 }}>•</span>
+                  <span>{b}</span>
+                </div>
+              ))}
+            </div>
+
+            <div
+              style={{
+                background: '#eff6ff',
+                borderRadius: '16px',
+                padding: '0.85rem 1rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.4rem',
+              }}
+            >
+              <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#1d4ed8' }}>✨ דוגמאות מהירות:</div>
+              {activeUnit.examples.map((ex, i) => (
+                <div key={i} style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1e3a8a', lineHeight: 1.4 }}>
+                  {ex}
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={startQuiz}
+              style={{
+                marginTop: '0.25rem',
+                width: '100%',
+                padding: '0.85rem',
+                borderRadius: '15px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #007AFF, #4f46e5)',
+                color: '#ffffff',
+                fontSize: '0.94rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                boxShadow: '0 8px 20px rgba(37, 99, 235, 0.25)',
+              }}
+            >
+              🚀 הבנתי! התחל אתגר לתיבת האוצר 🧰
+            </button>
+          </div>
+        )}
+
+        {/* STAGE 3: FOCUSED 5-QUESTION QUIZ WITH LIVE "💡 טיפ" HINT BUTTON */}
+        {stage === 'quiz' && activeUnit && currentQ && (
+          <div style={{ padding: '1rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', fontWeight: 800, color: '#64748b' }}>
+              <span>שאלה {qIdx + 1} מתוך {activeUnit.questions.length}</span>
+              <button
+                type="button"
+                onClick={() => setShowHint((v) => !v)}
+                style={{
+                  border: '1px solid #fcd34d',
+                  background: showHint ? '#fef3c7' : '#ffffff',
+                  color: '#b45309',
+                  borderRadius: '999px',
+                  padding: '0.25rem 0.72rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                💡 {showHint ? 'הסתר טיפ' : 'צריך טיפ?'}
+              </button>
+            </div>
+
+            <div style={{ height: '7px', borderRadius: '999px', background: '#E5E5EA', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.round(((qIdx + (answered ? 1 : 0)) / activeUnit.questions.length) * 100)}%`,
+                  height: '100%',
+                  borderRadius: '999px',
+                  background: 'linear-gradient(90deg, #34C759, #007AFF)',
+                  transition: 'width 0.3s ease',
+                }}
+              />
+            </div>
+
+            {showHint && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '13px',
+                  padding: '0.62rem 0.8rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  color: '#92400e',
+                  lineHeight: 1.45,
+                }}
+              >
+                💡 <strong>טיפ עזר:</strong> {currentQ.hint}
+              </div>
+            )}
+
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '18px',
+                padding: '1.15rem 1rem',
+                fontSize: '1.06rem',
+                fontWeight: 900,
+                color: '#1c1c1e',
+                textAlign: 'center',
+                lineHeight: 1.45,
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
+              }}
+            >
+              {currentQ.prompt}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+              {currentQ.options.map((opt, idx) => {
+                const isPicked = selectedOpt === idx;
+                const isRightOpt = idx === currentQ.correctIndex;
+                let bg = '#ffffff';
+                let border = '1.5px solid #E5E5EA';
+                let color = '#1c1c1e';
+                if (answered) {
+                  if (isRightOpt) {
+                    bg = '#dcfce7';
+                    border = '2px solid #22c55e';
+                    color = '#14532d';
+                  } else if (isPicked && !isRightOpt) {
+                    bg = '#fee2e2';
+                    border = '2px solid #ef4444';
+                    color = '#991b1b';
+                  } else {
+                    bg = '#f8fafc';
+                    color = '#94a3b8';
+                  }
+                }
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={answered}
+                    onClick={() => handlePickOption(idx)}
+                    style={{
+                      padding: '0.84rem 0.65rem',
+                      borderRadius: '14px',
+                      border,
+                      background: bg,
+                      color,
+                      fontSize: '0.94rem',
+                      fontWeight: 800,
+                      cursor: answered ? 'default' : 'pointer',
+                    }}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+
+            {answered && (
+              <>
+                <div
+                  style={{
+                    background: isCorrect ? '#f0fdf4' : '#fff7ed',
+                    border: `1px solid ${isCorrect ? '#86efac' : '#fed7aa'}`,
+                    borderRadius: '14px',
+                    padding: '0.7rem 0.85rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.84rem', fontWeight: 900, color: isCorrect ? '#15803d' : '#c2410c' }}>
+                    {isCorrect ? '✅ בול! תשובה נכונה!' : '💡 כמעט! הנה הכלל:'}
+                  </div>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginTop: '2px' }}>
+                    {currentQ.explanation}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={finishing}
+                  onClick={() => void handleNextQuestion()}
+                  style={{
+                    width: '100%',
+                    padding: '0.8rem',
+                    borderRadius: '14px',
+                    border: 'none',
+                    background: '#007AFF',
+                    color: '#ffffff',
+                    fontSize: '0.94rem',
+                    fontWeight: 900,
+                    cursor: finishing ? 'wait' : 'pointer',
+                  }}
+                >
+                  {finishing
+                    ? '⏳ בודק תיבת אוצר...'
+                    : qIdx + 1 < activeUnit.questions.length
+                      ? 'לשאלה הבאה ←'
+                      : 'סיים ובדוק אם נפתחה תיבת האוצר 🧰'}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* STAGE 4: 90%+ TREASURE CHEST RESULT SCREEN */}
+        {stage === 'result' && activeUnit && unitResult && (
+          <div style={{ padding: '1.4rem 1.1rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem' }}>
+            <div style={{ fontSize: '3.6rem', lineHeight: 1 }}>
+              {unitResult.unlockedChest ? '🧰' : unitResult.passed90 ? '🏅' : '💪'}
+            </div>
+            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#1c1c1e' }}>
+              {unitResult.unlockedChest
+                ? 'יש!! פתחת את תיבת האוצר של היחידה!'
+                : unitResult.passed90
+                  ? `אלוף! שליטה מלאה ב-${activeUnit.title} (${correctCount}/${activeUnit.questions.length})`
+                  : `ענית נכון על ${correctCount} מתוך ${activeUnit.questions.length} — קרוב מאוד ל-90%!`}
+            </div>
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              {unitResult.xpAwarded > 0 && (
+                <span style={{ background: '#fef08a', color: '#854d0e', padding: '5px 12px', borderRadius: '999px', fontSize: '0.84rem', fontWeight: 900 }}>
+                  ⭐ +{unitResult.xpAwarded} נק׳
+                </span>
+              )}
+              {unitResult.earnedKey && (
+                <span style={{ background: '#fed7aa', color: '#9a3412', padding: '5px 12px', borderRadius: '999px', fontSize: '0.84rem', fontWeight: 900 }}>
+                  🔑 +1 מפתח זהב!
+                </span>
+              )}
+              {unitResult.passed90 && (
+                <span style={{ background: '#dcfce7', color: '#15803d', padding: '5px 12px', borderRadius: '999px', fontSize: '0.82rem', fontWeight: 900 }}>
+                  🏅 מדליית שליטה בנושא
+                </span>
+              )}
+            </div>
+
+            {!unitResult.passed90 && (
+              <button
+                type="button"
+                onClick={() => setStage('lesson')}
+                style={{
+                  width: '100%',
+                  padding: '0.78rem',
+                  borderRadius: '14px',
+                  border: '1.5px solid #007AFF',
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontSize: '0.9rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                📖 חזור לכלל ונסה שוב לפתוח את התיבה!
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setStage('list')}
+              style={{
+                width: '100%',
+                padding: '0.8rem',
+                borderRadius: '14px',
+                border: 'none',
+                background: '#007AFF',
+                color: '#ffffff',
+                fontSize: '0.92rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              חזרה למסלול הנושאים 📚
+            </button>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+};

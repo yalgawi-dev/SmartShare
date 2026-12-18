@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { APP_VERSION } from '@/constants/version';
 import type { CalendarLayerDescriptor } from './CalendarLayersDrawer';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
+import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
 
 const LAYER_ICONS = ['📅', '👨‍👩‍👧‍👦', '💼', '🏗️', '🏋️', '🎓', '❤️', '✈️'];
 const LAYER_SWATCHES = ['#4f46e5', '#059669', '#db2777', '#ea580c', '#0284c7', '#7c3aed', '#ca8a04'];
@@ -35,6 +36,7 @@ interface CalendarSettingsSheetProps {
       kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
       kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
       kidsStudyQuestionCount?: 3 | 5;
+      kidsFocusUnitId?: string;
     }
   ) => Promise<void>;
   onAwardKidsBonus?: (standaloneLayerId: string, kidUserId: string, kidName: string, deltaXp: number, reason: string) => Promise<void>;
@@ -111,6 +113,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
     targetLayer?.kidsStudyQuestionCount === 5 ? 5 : 3
   );
   const [showStudyPreview, setShowStudyPreview] = useState(false);
+  const [showCurriculumModal, setShowCurriculumModal] = useState(false);
   const [savingKids, setSavingKids] = useState(false);
   const [bonusKidId, setBonusKidId] = useState<string>('');
   const [bonusXp, setBonusXp] = useState<number>(25);
@@ -1326,24 +1329,57 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                             </span>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => setShowStudyPreview(true)}
-                            style={{
-                              marginTop: '0.2rem',
-                              width: '100%',
-                              padding: '0.46rem 0.7rem',
-                              borderRadius: '10px',
-                              border: '1.5px solid #c7d2fe',
-                              background: '#eef2ff',
-                              color: '#3730a3',
-                              fontSize: '0.74rem',
-                              fontWeight: 900,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            👁️ נסה ובדוק דוגמאות שאלות לכיתה זו
-                          </button>
+                          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.2rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => setShowStudyPreview(true)}
+                              style={{
+                                flex: 1,
+                                padding: '0.46rem 0.6rem',
+                                borderRadius: '10px',
+                                border: '1.5px solid #c7d2fe',
+                                background: '#eef2ff',
+                                color: '#3730a3',
+                                fontSize: '0.73rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              👁️ בדוק דוגמאות
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowCurriculumModal(true)}
+                              style={{
+                                flex: 1,
+                                padding: '0.46rem 0.6rem',
+                                borderRadius: '10px',
+                                border: '1.5px solid #fde68a',
+                                background: '#fffbeb',
+                                color: '#b45309',
+                                fontSize: '0.73rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              📚 מסלול למידה וחיזוק
+                            </button>
+                          </div>
+
+                          {showCurriculumModal && targetLayer.standaloneLayerId && (
+                            <CalendarKidsCurriculumModal
+                              isParent={true}
+                              focusUnitId={targetLayer.kidsFocusUnitId}
+                              completedUnitIds={[]}
+                              onSetFocusUnit={async (unitId) => {
+                                if (!onUpdateStandaloneLayer || !targetLayer.standaloneLayerId) return;
+                                await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
+                                  kidsFocusUnitId: unitId,
+                                });
+                              }}
+                              onClose={() => setShowCurriculumModal(false)}
+                            />
+                          )}
 
                           {showStudyPreview && (
                             <CalendarKidsStudyModal

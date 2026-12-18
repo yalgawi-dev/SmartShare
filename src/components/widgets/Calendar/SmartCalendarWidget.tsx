@@ -49,6 +49,7 @@ import {
   addDirectPartnerToCalendarLayer,
   awardKidsLayerXp,
   claimKidsDailyChest,
+  completeCurriculumUnit,
   completeKidsStudySession,
   computeEventKidsXp,
   createLayerCalendarEvent,
@@ -75,6 +76,7 @@ import { CalendarKidsChestModal } from './CalendarKidsChestModal';
 import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
 import { CalendarKidProfileModal } from './CalendarKidProfileModal';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
+import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -943,6 +945,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         kidsStudyGrade: lay.kidsStudyGrade,
         kidsStudySubject: lay.kidsStudySubject,
         kidsStudyQuestionCount: lay.kidsStudyQuestionCount,
+        kidsFocusUnitId: lay.kidsFocusUnitId,
         kidsOverridesByUser: lay.kidsOverridesByUser,
         kidsProgressByUser: lay.kidsProgressByUser,
         isOwner: lay.ownerId === user?.id,
@@ -1777,6 +1780,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     mode: 'daily' | 'weekly_boss';
   } | null>(null);
 
+  const [kidsCurriculumLayer, setKidsCurriculumLayer] = useState<StandaloneCalendarLayer | null>(null);
+
   // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
   useEffect(() => {
     const myRealName = (user?.realName || user?.nickname || '').trim();
@@ -2461,6 +2466,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             }
             onOpenChest={(chestType) => setKidsChestState({ layer: activeKidsLayer, chestType })}
             onOpenStudy={(studyMode) => setKidsStudyState({ layer: activeKidsLayer, mode: studyMode })}
+            onOpenCurriculum={() => setKidsCurriculumLayer(activeKidsLayer)}
             onUpdateStyle={(style) => {
               if (!user?.id) return;
               void updateKidsProfileStyle(activeKidsLayer, user.id, style);
@@ -3165,6 +3171,52 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               return res;
             }}
             onClose={() => setKidsStudyState(null)}
+          />
+        );
+      })()}
+
+      {kidsCurriculumLayer && user?.id && (() => {
+        const liveCurLayer = standaloneLayers.find((l) => l.id === kidsCurriculumLayer.id) || kidsCurriculumLayer;
+        const prog = liveCurLayer.kidsProgressByUser?.[user.id];
+        return (
+          <CalendarKidsCurriculumModal
+            isParent={false}
+            focusUnitId={liveCurLayer.kidsFocusUnitId}
+            completedUnitIds={prog?.completedCurriculumUnits || []}
+            onCompleteUnit={async (unit, correctCount, totalCount) => {
+              const res = await completeCurriculumUnit(
+                liveCurLayer,
+                user.id,
+                unit.id,
+                unit.title,
+                correctCount,
+                totalCount
+              );
+              const myName = user.realName || user.nickname || 'הילד/ה';
+              if (res.unlockedChest && liveCurLayer.ownerId) {
+                void triggerPushNotification(
+                  [liveCurLayer.ownerId],
+                  `🧰 ${myName} סיים/ה יחידת לימוד ופתח/ה תיבת אוצר!`,
+                  `נושא: "${unit.title}" (${correctCount}/${totalCount}) • +${res.xpAwarded} ⭐ + 🔑!`,
+                  { url: '/calendar', tag: `kids_unit_${unit.id}_${user.id}`, icon: '/icons/calendar-192x192.png' }
+                );
+              }
+              if (res.justReachedGoal) {
+                const ov = liveCurLayer.kidsOverridesByUser?.[user.id];
+                const gXp = Number(ov?.goalXp || liveCurLayer.kidsRewardGoalXp || 200);
+                const rTitle = (ov?.rewardTitle || liveCurLayer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+                setKidsCelebration({
+                  layer: liveCurLayer,
+                  rewardTitle: rTitle,
+                  xp: res.nextXp,
+                  goalXp: gXp,
+                  streakDays: prog?.streakDays || 1,
+                  challengesWon: prog?.challengesWon || 0,
+                });
+              }
+              return res;
+            }}
+            onClose={() => setKidsCurriculumLayer(null)}
           />
         );
       })()}

@@ -35,6 +35,7 @@ export interface CalendarLayerDescriptor {
   kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
   kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
   kidsStudyQuestionCount?: 3 | 5;
+  kidsFocusUnitId?: string;
   eventCount: number;
 }
 
