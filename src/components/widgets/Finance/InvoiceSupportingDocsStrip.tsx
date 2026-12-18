@@ -85,6 +85,28 @@ export const InvoiceSupportingDocsStrip: React.FC<InvoiceSupportingDocsStripProp
     }
   };
 
+  const handleUpdateDocKind = (docId: string, nextKind: NonNullable<InvoiceSupportingDoc['kind']>) => {
+    const nextMeta = KIND_OPTIONS.find((k) => k.id === nextKind) || KIND_OPTIONS[0];
+    const updated = docs.map((d) => {
+      if (d.id !== docId) return d;
+      const oldPrefixes = KIND_OPTIONS.map((k) => k.label);
+      let nextTitle = d.title || nextMeta.label;
+      let replaced = false;
+      for (const pref of oldPrefixes) {
+        if (nextTitle.startsWith(pref)) {
+          nextTitle = `${nextMeta.label}${nextTitle.slice(pref.length)}`;
+          replaced = true;
+          break;
+        }
+      }
+      if (!replaced) {
+        nextTitle = `${nextMeta.label} (${nextTitle})`;
+      }
+      return { ...d, kind: nextKind, title: nextTitle };
+    });
+    onChangeDocs(updated);
+  };
+
   const handleOpenDoc = (doc: InvoiceSupportingDoc) => {
     if (onPreviewDoc) {
       onPreviewDoc(doc);
@@ -150,31 +172,35 @@ export const InvoiceSupportingDocsStrip: React.FC<InvoiceSupportingDocsStripProp
         </button>
       </div>
 
-      {/* Kind Quick Selector — Symmetric 3-Column Mobile Grid (Never clips off-screen!) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.28rem', width: '100%' }}>
+      {/* Kind Quick Selector — Crisp 3-Column Mobile Grid (Zero ellipsis clipping, also updates single existing doc!) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.3rem', width: '100%' }}>
         {KIND_OPTIONS.map((opt) => {
-          const active = selectedKind === opt.id;
+          const active = docs.length === 1 ? (docs[0].kind || 'bank_transfer') === opt.id : selectedKind === opt.id;
+          const shortLabel = opt.id === 'bank_transfer' ? 'העברה' : opt.id === 'delivery_note' ? 'משלוח' : 'אסמכתא';
           return (
             <button
               key={opt.id}
               type="button"
-              onClick={() => setSelectedKind(opt.id)}
+              onClick={() => {
+                setSelectedKind(opt.id);
+                if (docs.length === 1 && docs[0].kind !== opt.id) {
+                  handleUpdateDocKind(docs[0].id, opt.id);
+                }
+              }}
               style={{
                 border: active ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
                 background: active ? '#e0f2fe' : '#ffffff',
                 color: active ? '#0369a1' : '#475569',
                 borderRadius: '999px',
-                padding: '3px 4px',
-                fontSize: '0.66rem',
+                padding: '4px 6px',
+                fontSize: '0.72rem',
                 fontWeight: 800,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
                 textAlign: 'center',
               }}
             >
-              {opt.icon} {opt.id === 'other' ? 'אסמכתא' : opt.label}
+              {opt.icon} {shortLabel}
             </button>
           );
         })}
