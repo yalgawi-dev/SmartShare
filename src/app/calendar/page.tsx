@@ -9,6 +9,11 @@ import { useSpaces } from '@/app/context/SpacesContext';
 import { SmartCalendarWidget } from '@/components/widgets/Calendar/SmartCalendarWidget';
 import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
 import { openCalendarAppWithSso } from '@/services/calendarSsoHandoff';
+import {
+  detectPwaEnvironment,
+  getInstallFallbackGuide,
+  type PwaEnvironment,
+} from '@/utils/pwaInstallEnvironment';
 
 /**
  * Standalone Master Calendar Page (`/calendar`)
@@ -25,7 +30,7 @@ export default function StandaloneCalendarPage() {
   const [isCalendarOrigin, setIsCalendarOrigin] = useState(false);
   const [isStandaloneMode, setIsStandaloneMode] = useState(true);
   const [isSetupIntent, setIsSetupIntent] = useState(false);
-  const [deviceOs, setDeviceOs] = useState<'android' | 'ios' | 'desktop'>('desktop');
+  const [pwaEnv, setPwaEnv] = useState<PwaEnvironment>(() => detectPwaEnvironment());
   const [calInstallPrompt, setCalInstallPrompt] = useState<any>(null);
   const [promptWaitElapsed, setPromptWaitElapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -42,19 +47,14 @@ export default function StandaloneCalendarPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const ua = navigator.userAgent;
-    const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
-    const isAndroid = /Android/.test(ua);
-    setDeviceOs(isIOS ? 'ios' : isAndroid ? 'android' : 'desktop');
+    const detected = detectPwaEnvironment();
+    setPwaEnv(detected);
 
     const host = window.location.hostname.toLowerCase();
     const onCalHost = host.startsWith('cal.') || host.includes('calendar');
     setIsCalendarOrigin(onCalHost);
 
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as any).standalone === true;
-    setIsStandaloneMode(standalone);
+    setIsStandaloneMode(detected.isStandalone);
 
     const url = new URL(window.location.href);
     const hasSetup = url.searchParams.get('setup') === '1' || sessionStorage.getItem('smartshare_cal_setup') === '1';
@@ -68,19 +68,26 @@ export default function StandaloneCalendarPage() {
     try {
       setStartInCalendar(localStorage.getItem('smartshare_start_in_calendar') === '1');
       setStripDismissed(localStorage.getItem('smartshare_cal_strip_dismissed') === '1');
-      if (localStorage.getItem('smartshare_cal_installed') === '1') {
+      // Only honor stale `smartshare_cal_installed` when NOT explicitly arriving via `?setup=1`!
+      if (!hasSetup && localStorage.getItem('smartshare_cal_installed') === '1') {
         setBannerDismissed(true);
       }
     } catch {}
 
     if (onCalHost) {
+      let promptTimer: ReturnType<typeof setTimeout> | null = null;
       if ((window as any).deferredPWAInstallPrompt) {
         setCalInstallPrompt((window as any).deferredPWAInstallPrompt);
+      } else if (hasSetup) {
+        // Give Chromium up to 2.5s to fire `beforeinstallprompt`; if it doesn't (already installed,
+        // Firefox, Edge, WebView, or Chrome cooldown), surface the exact browser-specific guide!
+        promptTimer = setTimeout(() => setPromptWaitElapsed(true), detected.supportsNativePrompt ? 2500 : 150);
       }
       const onPrompt = (e: any) => {
         e.preventDefault();
         (window as any).deferredPWAInstallPrompt = e;
         setCalInstallPrompt(e);
+        if (promptTimer) clearTimeout(promptTimer);
       };
       const onInstalled = () => {
         setIsStandaloneMode(true);
@@ -96,6 +103,7 @@ export default function StandaloneCalendarPage() {
       window.addEventListener('appinstalled', onInstalled);
 
       return () => {
+        if (promptTimer) clearTimeout(promptTimer);
         window.removeEventListener('beforeinstallprompt', onPrompt);
         window.removeEventListener('appinstalled', onInstalled);
       };
@@ -111,7 +119,7 @@ export default function StandaloneCalendarPage() {
 
   const handleInstallOnCalendarOrigin = async () => {
     if (typeof window === 'undefined') return;
-    if (deviceOs === 'ios') {
+    if (pwaEnv.os === 'ios') {
       window.dispatchEvent(new CustomEvent('trigger-pwa-install'));
       return;
     }
@@ -182,13 +190,16 @@ export default function StandaloneCalendarPage() {
         gap: '0.4rem',
       }}
     >
-      {/* Dedicated Calendar Origin Install Banner (Rule 19):
-          - Android: ONLY shown when native 1-tap `calInstallPrompt` is ready (NEVER shows manual "3 dots" guide after install!)
-          - Apple (iOS): shown with guided visual Safari instructions when not standalone */}
+      {/* Dedicated Calendar Origin Install Banner (Single Source of Truth — Rule 19):
+          - Android / Desktop Chrome & Edge: native 1-tap `calInstallPrompt` when ready;
+            if user explicitly arrived via `?setup=1` and prompt didn't fire (already installed / Firefox / Edge / WebView),
+            surfaces exact browser-specific instructions instead of silently disappearing!
+          - Apple (iOS / iPadOS): tailored visual guide for Safari / Chrome / Edge / WebView */}
       {isCalendarOrigin &&
         !bannerDismissed &&
-        (!isStandaloneMode || isSetupIntent) &&
-        (deviceOs === 'ios' || Boolean(calInstallPrompt)) && (
+        (isSetupIntent || (!isStandaloneMode && (pwaEnv.os === 'ios' || Boolean(calInstallPrompt)))) && (() => {
+        const calGuide = getInstallFallbackGuide(pwaEnv, 'יומן MySpace');
+        return (
         <div
           style={{
             display: 'flex',
@@ -213,7 +224,7 @@ export default function StandaloneCalendarPage() {
                   התקנת אייקון ״יומן MySpace״ במסך הבית
                 </div>
                 <div style={{ fontSize: '0.71rem', color: '#4338ca', fontWeight: 700 }}>
-                  ✅ התחברת אוטומטית בלי SMS!
+                  ✅ התחברת אוטומטית בלי SMS • {calGuide.badge}
                 </div>
               </div>
             </div>
@@ -242,8 +253,8 @@ export default function StandaloneCalendarPage() {
             </button>
           </div>
 
-          {/* Case 1: Native 1-Tap Prompt Ready (Android Chrome Full / Desktop Chrome) */}
-          {deviceOs !== 'ios' && Boolean(calInstallPrompt) && (
+          {/* Case 1: Native 1-Tap Prompt Ready (Android / Desktop Chrome, Edge, Samsung) */}
+          {pwaEnv.os !== 'ios' && Boolean(calInstallPrompt) && (
             <button
               type="button"
               onClick={handleInstallOnCalendarOrigin}
@@ -264,8 +275,15 @@ export default function StandaloneCalendarPage() {
             </button>
           )}
 
-          {/* Case 2: Apple iOS (iPhone / iPad — Rule 19 Direct Native Guide, Zero Copy-Link Friction!) */}
-          {deviceOs === 'ios' && (
+          {/* Case 2: Waiting briefly (<=2.5s) for Chromium beforeinstallprompt on ?setup=1 */}
+          {pwaEnv.os !== 'ios' && !calInstallPrompt && pwaEnv.supportsNativePrompt && !promptWaitElapsed && (
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#312e81', padding: '0.45rem 0.65rem', background: '#ffffff', borderRadius: '10px', border: '1px solid #c7d2fe' }}>
+              ⏳ מכין התקנה בקליק אחד עבור {pwaEnv.browserLabel}...
+            </div>
+          )}
+
+          {/* Case 3: Browser-specific tailored instructions (iOS Safari/Chrome/Edge, Android Firefox/Edge/Samsung/WebView, or Desktop/already-installed Chrome) */}
+          {(pwaEnv.os === 'ios' || (!calInstallPrompt && (!pwaEnv.supportsNativePrompt || promptWaitElapsed))) && (
             <div
               style={{
                 display: 'flex',
@@ -278,37 +296,66 @@ export default function StandaloneCalendarPage() {
                 border: '1.5px solid #93c5fd',
                 borderRadius: '11px',
                 padding: '0.62rem 0.75rem',
-                lineHeight: 1.48,
+                lineHeight: 1.5,
               }}
             >
-              <div>
-                📱 <strong>הוספת אייקון היומן למסך הבית באייפון (2 לחיצות):</strong>
-                <br />
-                1. לחץ על סמל השיתוף <strong>⬆️</strong> (או תפריט <strong>≡ / ⋯</strong> ← <strong>שתף</strong>) בדפדפן שבו אתה נמצא עכשיו.
-                <br />
-                2. בחר <strong>״הוסף למסך הבית״</strong> ← <strong>״הוסף״</strong> — וזהו! האייקון יופיע במסך הבית.
-              </div>
-              <button
-                type="button"
-                onClick={handleInstallOnCalendarOrigin}
-                style={{
-                  alignSelf: 'flex-start',
-                  padding: '0.42rem 0.8rem',
-                  borderRadius: '9px',
-                  border: 'none',
-                  background: '#2563eb',
-                  color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: '0.76rem',
-                  cursor: 'pointer',
-                }}
-              >
-                ✨ הראה לי איפה ללחוץ
-              </button>
+              <div style={{ fontWeight: 900, color: '#0f172a' }}>{calGuide.title}:</div>
+              <ol style={{ margin: 0, paddingRight: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                {calGuide.steps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+              {calGuide.note && (
+                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#f8fafc', padding: '0.35rem 0.55rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  ℹ️ {calGuide.note}
+                </div>
+              )}
+              {pwaEnv.os === 'android' && pwaEnv.browser === 'webview' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bare = window.location.href.replace(/^https?:\/\//, '');
+                    window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.android.chrome;end`;
+                  }}
+                  style={{
+                    alignSelf: 'flex-start',
+                    padding: '0.45rem 0.85rem',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: '#16a34a',
+                    color: '#ffffff',
+                    fontWeight: 900,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🚀 פתח ב-Chrome להתקנה בקליק
+                </button>
+              )}
+              {pwaEnv.os === 'ios' && (
+                <button
+                  type="button"
+                  onClick={handleInstallOnCalendarOrigin}
+                  style={{
+                    alignSelf: 'flex-start',
+                    padding: '0.42rem 0.8rem',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: '#2563eb',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.76rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ✨ הראה לי איפה ללחוץ
+                </button>
+              )}
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Quick Access Strip (hidden when already running on dedicated Calendar Origin or dismissed by user) */}
       {!isCalendarOrigin && !stripDismissed && (

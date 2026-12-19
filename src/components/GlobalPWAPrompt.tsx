@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../app/context/AuthContext';
 import { openCalendarAppWithSso, openMainAppInChromeWithSso } from '../services/calendarSsoHandoff';
+import { detectPwaEnvironment } from '../utils/pwaInstallEnvironment';
 
 /**
  * GlobalPWAPrompt v4
@@ -61,20 +62,12 @@ export default function GlobalPWAPrompt() {
     } catch {}
 
     const detectPlatform = (): 'android-chrome' | 'android-webview' | 'ios-safari' | 'ios-chrome' | 'ios-webview' | 'other' | null => {
-      const ua = navigator.userAgent;
-      const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
-      const isAndroid = /Android/.test(ua);
-      const isWebView = ua.includes('WhatsApp') || ua.includes('FBAN') || ua.includes('FBAV')
-        || ua.includes('Instagram') || /wv\)/.test(ua);
-      const isCriOS = /CriOS/.test(ua);
-      const isSafari = /Safari/.test(ua) && !/Chrome/.test(ua) && !isCriOS;
-
-      if (isAndroid && isWebView)      return 'android-webview';
-      if (isAndroid)                   return 'android-chrome';
-      if (isIOS && isWebView)          return 'ios-webview';
-      if (isIOS && isCriOS)            return 'ios-chrome';
-      if (isIOS && isSafari)           return 'ios-safari';
-      if (isIOS)                       return 'ios-safari';
+      const env = detectPwaEnvironment();
+      if (env.os === 'android' && env.browser === 'webview') return 'android-webview';
+      if (env.os === 'android') return 'android-chrome';
+      if (env.os === 'ios' && env.browser === 'webview') return 'ios-webview';
+      if (env.os === 'ios' && (env.browser === 'chrome' || env.browser === 'edge')) return 'ios-chrome';
+      if (env.os === 'ios') return 'ios-safari';
       return 'other';
     };
 

@@ -3,6 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { openMainAppInChromeWithSso } from '@/services/calendarSsoHandoff';
+import {
+  detectPwaEnvironment,
+  getInstallFallbackGuide,
+  type PwaEnvironment,
+} from '@/utils/pwaInstallEnvironment';
 
 /**
  * Clean Install App Header Button (Rules 19 & 22):
@@ -17,7 +22,7 @@ export default function InstallAppHeaderButton() {
   const [show, setShow] = useState(false);
   const [promptReady, setPromptReady] = useState(false);
   const [handingOff, setHandingOff] = useState(false);
-  const [fallbackModal, setFallbackModal] = useState<'samsung' | 'android' | null>(null);
+  const [fallbackEnv, setFallbackEnv] = useState<PwaEnvironment | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -36,13 +41,13 @@ export default function InstallAppHeaderButton() {
       e.preventDefault();
       (window as any).deferredPWAInstallPrompt = e;
       setPromptReady(true);
-      setFallbackModal(null);
+      setFallbackEnv(null);
     };
 
     const onAppInstalled = () => {
       (window as any).deferredPWAInstallPrompt = null;
       setPromptReady(false);
-      setFallbackModal(null);
+      setFallbackEnv(null);
       setShow(false);
     };
 
@@ -58,17 +63,14 @@ export default function InstallAppHeaderButton() {
 
   const handleInstallClick = async () => {
     if (typeof window === 'undefined' || handingOff) return;
-    const ua = navigator.userAgent;
-    const isAndroid = /Android/.test(ua);
-    const isSamsung = /SamsungBrowser/i.test(ua);
+    const env = detectPwaEnvironment();
     const isSamsungFallback = new URLSearchParams(window.location.search).get('samsungFallback') === '1';
     const isCalendarOnlyPage =
       (window.location.hostname.startsWith('cal.') || window.location.hostname.includes('calendar')) &&
       (window.location.pathname === '/' || window.location.pathname.startsWith('/calendar'));
 
-    // On Samsung Internet (for the main MySpace app), seamlessly hand off 1-tap to Google Chrome with SSO
-    // so the installed app supports 100% FULL external file sharing (WhatsApp/Gallery/PDF/CAD -> Share -> MySpace)!
-    if (isAndroid && isSamsung && !isCalendarOnlyPage && !isSamsungFallback) {
+    // Android Samsung Internet or Android WebView (WhatsApp/FB/IG): seamless 1-tap Chrome SSO handoff
+    if (env.os === 'android' && (env.browser === 'samsung' || env.browser === 'webview') && !isCalendarOnlyPage && !isSamsungFallback) {
       setHandingOff(true);
       try {
         await openMainAppInChromeWithSso({ autoInstall: true });
@@ -78,6 +80,7 @@ export default function InstallAppHeaderButton() {
       return;
     }
 
+    // Native 1-Tap Install Prompt (Android/Desktop Chrome, Edge, Samsung)
     const promptEvent = (window as any).deferredPWAInstallPrompt;
     if (promptEvent) {
       try {
@@ -95,14 +98,15 @@ export default function InstallAppHeaderButton() {
       }
     }
 
-    if (isAndroid) {
-      // Never use `window.alert()` (Rule 22) and never show wrong Chrome-only instructions on Samsung Internet!
-      setFallbackModal(isSamsung ? 'samsung' : 'android');
+    // Apple (iOS / iPadOS) — open guided visual install sheet (Rule 19)
+    if (env.os === 'ios') {
+      window.dispatchEvent(new Event('trigger-pwa-install'));
       return;
     }
 
-    // Apple (iOS) — open guided visual Safari install sheet (Rule 19)
-    window.dispatchEvent(new Event('trigger-pwa-install'));
+    // Android (Chrome/Edge/Firefox/Samsung without prompt) OR Desktop (Windows/macOS without prompt):
+    // Always show exact browser-specific modal (NEVER iOS guide on Desktop, NEVER window.alert!)
+    setFallbackEnv(env);
   };
 
   return (
@@ -145,10 +149,13 @@ export default function InstallAppHeaderButton() {
         {handingOff ? 'מעביר...' : 'התקן'}
       </button>
 
-      {fallbackModal && typeof document !== 'undefined' && createPortal(
+      {fallbackEnv && typeof document !== 'undefined' && (() => {
+        const isCalHost = window.location.hostname.startsWith('cal.') || window.location.hostname.includes('calendar');
+        const guide = getInstallFallbackGuide(fallbackEnv, isCalHost ? 'יומן MySpace' : 'MySpace');
+        return createPortal(
         <div
           dir="rtl"
-          onClick={() => setFallbackModal(null)}
+          onClick={() => setFallbackEnv(null)}
           style={{
             position: 'fixed',
             inset: 0,
@@ -176,13 +183,18 @@ export default function InstallAppHeaderButton() {
               textAlign: 'right',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontWeight: 900, fontSize: '0.98rem', color: '#0f172a' }}>
-                📲 התקנת MySpace למסך הבית
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+              <div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#2563eb', marginBottom: '2px' }}>
+                  {guide.badge}
+                </div>
+                <div style={{ fontWeight: 900, fontSize: '0.98rem', color: '#0f172a' }}>
+                  📲 {guide.title}
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => setFallbackModal(null)}
+                onClick={() => setFallbackEnv(null)}
                 style={{
                   width: '28px',
                   height: '28px',
@@ -192,44 +204,45 @@ export default function InstallAppHeaderButton() {
                   color: '#475569',
                   fontWeight: 800,
                   cursor: 'pointer',
+                  flexShrink: 0,
                 }}
               >
                 ✕
               </button>
             </div>
-            <div style={{ fontSize: '0.84rem', color: '#334155', lineHeight: 1.5 }}>
-              {fallbackModal === 'samsung' ? (
-                <>
-                  בדפדפן <strong>Samsung Internet</strong>, ניתן לרענן פעם אחת להתקנה אוטומטית בלחיצה, או ללחוץ בתפריט למטה על{' '}
-                  <strong>⊕ הוסף דף ל- ← מסך הבית</strong> (או על חץ ההורדה ↓ בשורת הכתובת למעלה).
-                </>
-              ) : (
-                <>
-                  הדפדפן עדיין מסיים להכין את ההתקנה המהירה. לחץ על <strong>רענן להתקנה אוטומטית</strong> והחלונית תיפתח מיד (או שהאפליקציה כבר מותקנת במכשירך).
-                </>
+            <ol style={{ margin: 0, paddingRight: '1.2rem', fontSize: '0.84rem', color: '#334155', lineHeight: 1.55, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              {guide.steps.map((step, idx) => (
+                <li key={idx}>{step}</li>
+              ))}
+            </ol>
+            {guide.note && (
+              <div style={{ fontSize: '0.76rem', color: '#475569', background: '#f8fafc', padding: '0.5rem 0.7rem', borderRadius: '10px', border: '1px solid #e2e8f0', lineHeight: 1.45 }}>
+                ℹ️ {guide.note}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.15rem' }}>
+              {fallbackEnv.supportsNativePrompt && (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  style={{
+                    flex: 1.35,
+                    padding: '0.72rem',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.86rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🔄 רענן להתקנה מהירה
+                </button>
               )}
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button
                 type="button"
-                onClick={() => window.location.reload()}
-                style={{
-                  flex: 1.4,
-                  padding: '0.72rem',
-                  borderRadius: '12px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: '0.88rem',
-                  cursor: 'pointer',
-                }}
-              >
-                🔄 רענן להתקנה אוטומטית
-              </button>
-              <button
-                type="button"
-                onClick={() => setFallbackModal(null)}
+                onClick={() => setFallbackEnv(null)}
                 style={{
                   flex: 1,
                   padding: '0.72rem',
@@ -242,13 +255,14 @@ export default function InstallAppHeaderButton() {
                   cursor: 'pointer',
                 }}
               >
-                סגור
+                הבנתי, סגור
               </button>
             </div>
           </div>
         </div>,
         document.body
-      )}
+      );
+      })()}
     </>
   );
 }
