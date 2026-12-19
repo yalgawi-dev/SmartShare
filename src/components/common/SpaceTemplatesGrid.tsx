@@ -71,11 +71,16 @@ export const SPACE_TEMPLATES: SpaceTemplateDef[] = [
     title: 'ניהול הוצאות והתחשבנויות',
     desc: 'סריקת קבלות, הזנה ידנית, חלוקת הוצאות בין שותפים ומעקב התחשבנות ברור.',
     icon: '💰',
-    badge: 'פופולרי',
+    badge: 'ייעודי ✨',
     accent: '#059669',
     accentSoft: '#d1fae5',
     gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
     features: ['finance', 'scanner', 'partners', 'vault', 'fileshare', 'chat'],
+    seedShelves: [
+      { id: 'shelf-finance-receipts', name: 'קבלות וחשבוניות', icon: '🧾', color: '#059669', allowedPartners: [] },
+      { id: 'shelf-finance-agreements', name: 'הסכמים וחוזים', icon: '📄', color: '#0284c7', allowedPartners: [] },
+      { id: 'shelf-finance-reports', name: 'דוחות ואישורים', icon: '📊', color: '#7c3aed', allowedPartners: [] },
+    ],
   },
 ];
 

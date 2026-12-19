@@ -6022,14 +6022,14 @@ const handleDeleteDocument = (docId: string, title?: string) => {
     <div style={{ padding: '0', paddingBottom: '6rem' }}>
       <div style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(248, 250, 252, 0.95)', backdropFilter: 'blur(10px)', padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '1rem' }}>
         <h2 style={{ margin: 0, color: '#1e293b', fontSize: '1.1rem', display: 'flex', flexDirection: 'column', lineHeight: '1', flexShrink: 0 }}>
-          {(space as any)?.templateId === 'coparenting' || (space as any)?.templateId === 'rental' ? 'תיקיות' : 'נושאים'}
-          {(space as any)?.templateId !== 'coparenting' && (space as any)?.templateId !== 'rental' && (
+          {(space as any)?.templateId === 'coparenting' || (space as any)?.templateId === 'rental' || (space as any)?.templateId === 'finance' ? 'תיקיות' : 'נושאים'}
+          {(space as any)?.templateId !== 'coparenting' && (space as any)?.templateId !== 'rental' && (space as any)?.templateId !== 'finance' && (
             <span style={{ fontSize: '0.6rem', color: '#3b82f6', marginTop: '2px' }}>{APP_VERSION}</span>
           )}
         </h2>
 
-        {/* Add New Shelf / Topic Button (hidden in Co-Parenting & Rental where '+ תיקייה' is already on the bottom Action Dock — zero duplication!) */}
-        {(space as any)?.templateId !== 'coparenting' && (space as any)?.templateId !== 'rental' && (
+        {/* Add New Shelf / Topic Button (hidden in Co-Parenting, Rental & Finance where '+ תיקייה' is already on the bottom Action Dock — zero duplication!) */}
+        {(space as any)?.templateId !== 'coparenting' && (space as any)?.templateId !== 'rental' && (space as any)?.templateId !== 'finance' && (
           <button
             type="button"
             onClick={() => {

@@ -1093,7 +1093,7 @@ const [isMounted, setIsMounted] = useState(false);
       
         {/* TABS - Handled by Bottom Nav Bar */}
         <div style={{ padding: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem 1rem 0' : '1.5rem', paddingTop: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem' : '0' }}>
-          {isContractLedgersEnabled && (space as any)?.templateId !== 'rental' && (
+          {isContractLedgersEnabled && (space as any)?.templateId !== 'rental' && (space as any)?.templateId !== 'finance' && (
             <div
               dir="rtl"
               style={{

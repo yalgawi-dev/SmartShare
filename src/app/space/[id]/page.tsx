@@ -16,6 +16,8 @@ import { CoParentingHub } from '../../../components/widgets/CoParenting/CoParent
 import { CoParentingActionDock } from '../../../components/widgets/CoParenting/CoParentingActionDock';
 import { RentalHub } from '../../../components/widgets/Rental/RentalHub';
 import { RentalActionDock } from '../../../components/widgets/Rental/RentalActionDock';
+import { FinanceHub } from '../../../components/widgets/Finance/FinanceHub';
+import { FinanceActionDock } from '../../../components/widgets/Finance/FinanceActionDock';
 import BookingStudioHub from '../../../components/widgets/BookingStudio/BookingStudioHub';
 import SpaceClientCrmWidget from '../../../components/common/ClientCrmEngine/SpaceClientCrmWidget';
 import { IncomeWidget } from '../../../components/widgets/Income/IncomeWidget';
@@ -617,21 +619,23 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const hasSmartCalendar = spaceFeatures.includes('smart_calendar');
   const isCoParentingSpace = (space as any)?.templateId === 'coparenting';
   const isRentalSpace = (space as any)?.templateId === 'rental';
-  const isCustomShellSpace = isCoParentingSpace || isRentalSpace;
+  const isFinanceSpace = (space as any)?.templateId === 'finance';
+  const isCustomShellSpace = isCoParentingSpace || isRentalSpace || isFinanceSpace;
   const coParentingLandingInitRef = useRef<string | null>(null);
 
   // Land directly on the Flagship Home Dashboard (`🏡 בית`) when opening a Co-Parenting or Rental space
+  // (Finance spaces land directly on `summary` — the natural settlements dashboard!)
   // NOTE: All hooks MUST be called unconditionally BEFORE early `if (!isLoaded) / if (!space)` returns (prevents React Error #310!).
   useEffect(() => {
     if (!space?.id) return;
-    if (isCustomShellSpace && coParentingLandingInitRef.current !== space.id) {
+    if ((isCoParentingSpace || isRentalSpace) && coParentingLandingInitRef.current !== space.id) {
       coParentingLandingInitRef.current = space.id;
       const urlTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
       if (!urlTab && financeTab === 'summary') {
         setFinanceTab((isCoParentingSpace ? 'coparent_home' : 'rental_home') as any, { replace: true });
       }
     }
-  }, [isCustomShellSpace, isCoParentingSpace, space?.id, financeTab, setFinanceTab]);
+  }, [isCoParentingSpace, isRentalSpace, space?.id, financeTab, setFinanceTab]);
 
   // If space does not have finance, automatically switch active tab to shelves, fileshare, smart_calendar, or income without polluting back stack
   useEffect(() => {
@@ -1649,6 +1653,19 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
             />
           )}
 
+          {/* Flagship Finance & Settlements Shell (Template #4 — strictly for `finance` template spaces) */}
+          {isFinanceSpace && (
+            <FinanceHub
+              space={space}
+              activeTab={financeTab}
+              onSelectTab={(tab) => setFinanceTab(tab as any)}
+              onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
+              onOpenChat={() => setActiveChatId('group')}
+              onOpenToolsMenu={() => handleRestrictedAction(() => setShowFeatureMenu(true))}
+              onGoHome={() => router.push('/')}
+            />
+          )}
+
           {/* Finance is always at the top if active (hidden when on Vault, Sharing Wall, SmartCalendar, Income, or Flagship Home screens) */}
           <div style={{ display: hasFinance && financeTab !== 'documents' && financeTab !== 'shelves' && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' && (financeTab as string) !== 'coparent_home' && (financeTab as string) !== 'rental_home' ? 'block' : 'none' }}>
             {hasFinance && <FinanceWidget ref={financeRef} space={space} activePartnersCount={activePartnersCount} isAddingExpense={isAddingExpense} setIsAddingExpense={setIsAddingExpense} onRestrictedAction={handleRestrictedAction} onOpenPartnersModal={() => setShowPartnersModal(true)} onOpenInvitePartner={() => setShowInviteModal(true)} onOpenScanner={() => handleRestrictedAction(() => { setScannerMode('camera'); setScannerCategory('receipt'); setIsScannerOpen(true); })} activeTab={financeTab as any} setActiveTab={setFinanceTab as any} />}
@@ -1747,7 +1764,28 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
         />
       )}
 
-      {/* Hide generic FloatingActionBar inside Flagship Co-Parenting & Rental shells (they use their own context-only ActionDock) */}
+      {/* Context-Only Finance & Settlements Action Pill (Template #4 — ZERO duplicate nav tabs!) */}
+      {isFinanceSpace && !isRestricted && (
+        <FinanceActionDock
+          activeTab={financeTab}
+          hasScanner={hasScanner}
+          onAddExpense={() => handleRestrictedAction(() => setIsAddingExpense(true))}
+          onOpenScanner={(mode = 'camera', category = 'receipt') =>
+            handleRestrictedAction(() => {
+              setScannerMode(mode);
+              setScannerCategory(category);
+              setIsScannerOpen(true);
+            })
+          }
+          onAddShelf={() =>
+            handleRestrictedAction(() => {
+              window.dispatchEvent(new CustomEvent('smartshare:open_new_shelf_prompt'));
+            })
+          }
+        />
+      )}
+
+      {/* Hide generic FloatingActionBar inside Flagship Co-Parenting, Rental & Finance shells (they use their own context-only ActionDock) */}
       {spaceFeatures.length > 0 && !isRestricted && !isCustomShellSpace && (
         <>
           <FloatingActionBar 
