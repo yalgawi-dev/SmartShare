@@ -8,7 +8,10 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
 import { SmartCalendarWidget } from '@/components/widgets/Calendar/SmartCalendarWidget';
 import { APP_VERSION, MAIN_APP_ORIGIN } from '@/constants/version';
-import { openCalendarAppWithSso } from '@/services/calendarSsoHandoff';
+import {
+  openCalendarAppWithSso,
+  prefetchSsoHandoffCode,
+} from '@/services/calendarSsoHandoff';
 import {
   detectPwaEnvironment,
   getInstallFallbackGuide,
@@ -109,6 +112,17 @@ export default function StandaloneCalendarPage() {
       };
     }
   }, []);
+
+  // Pre-mint a fresh 90s SSO code while viewing /calendar on Android so tapping
+  // "התקן אייקון יומן נפרד" or "פתח ב-Chrome להתקנה בקליק אחד" fires 100% synchronously!
+  useEffect(() => {
+    if (!user?.id || pwaEnv.os !== 'android') return;
+    if (!isCalendarOrigin && !hasInstalledCalendarIcon) {
+      prefetchSsoHandoffCode();
+    } else if (isCalendarOrigin && isSetupIntent && !calInstallPrompt) {
+      prefetchSsoHandoffCode();
+    }
+  }, [user?.id, pwaEnv.os, isCalendarOrigin, hasInstalledCalendarIcon, isSetupIntent, calInstallPrompt]);
 
   // Cross-origin truth sync: when opened directly from the installed `יומן MySpace` Home-Screen icon
   // (NOT from ?setup=1 Custom Tab!), stamp `calendarIconInstalled: true` on Firestore `users/{uid}`!
@@ -282,56 +296,67 @@ export default function StandaloneCalendarPage() {
             </div>
           )}
 
-          {/* Case 3: Browser-specific tailored instructions (iOS Safari/Chrome/Edge, Android Firefox/Edge/Samsung/WebView, or Desktop/already-installed Chrome) */}
+          {/* Case 3: When native 1-tap prompt wasn't fired (iOS, Chrome Custom Tab, Firefox, Edge, WebView) */}
           {(pwaEnv.os === 'ios' || (!calInstallPrompt && (!pwaEnv.supportsNativePrompt || promptWaitElapsed))) && (
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.45rem',
+                gap: '0.5rem',
                 fontSize: '0.78rem',
                 fontWeight: 700,
                 color: '#1e3a8a',
                 background: '#ffffff',
                 border: '1.5px solid #93c5fd',
                 borderRadius: '11px',
-                padding: '0.62rem 0.75rem',
+                padding: '0.68rem 0.78rem',
                 lineHeight: 1.5,
               }}
             >
-              <div style={{ fontWeight: 900, color: '#0f172a' }}>{calGuide.title}:</div>
-              <ol style={{ margin: 0, paddingRight: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                {calGuide.steps.map((step, idx) => (
-                  <li key={idx}>{step}</li>
-                ))}
-              </ol>
-              {calGuide.note && (
-                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#f8fafc', padding: '0.35rem 0.55rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  ℹ️ {calGuide.note}
-                </div>
+              {/* Android: 1-Tap Full-Chrome Escape Button FIRST (breaks out of Chrome Custom Tab / WebView so 1-tap native prompt fires!) */}
+              {pwaEnv.os === 'android' && (pwaEnv.browser === 'chrome' || pwaEnv.browser === 'webview' || pwaEnv.browser === 'samsung') && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void openCalendarAppWithSso()}
+                    style={{
+                      width: '100%',
+                      padding: '0.68rem 0.9rem',
+                      borderRadius: '11px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #16a34a, #059669)',
+                      color: '#ffffff',
+                      fontWeight: 900,
+                      fontSize: '0.86rem',
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 12px rgba(22,163,74,0.3)',
+                    }}
+                  >
+                    🚀 פתח ב-Chrome להתקנה בקליק אחד
+                  </button>
+                  <div style={{ fontSize: '0.74rem', color: '#475569', background: '#f8fafc', padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #e2e8f0', lineHeight: 1.45 }}>
+                    או ישירות מכאן: לחץ <strong>⋮</strong> למעלה ← <strong>״התקנה ויצירת קיצור דרך״</strong> (אם כבר מותקן, פתח את האייקון ממסך הבית).
+                  </div>
+                </>
               )}
-              {pwaEnv.os === 'android' && pwaEnv.browser === 'webview' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const bare = window.location.href.replace(/^https?:\/\//, '');
-                    window.location.href = `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.android.chrome;end`;
-                  }}
-                  style={{
-                    alignSelf: 'flex-start',
-                    padding: '0.45rem 0.85rem',
-                    borderRadius: '9px',
-                    border: 'none',
-                    background: '#16a34a',
-                    color: '#ffffff',
-                    fontWeight: 900,
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  🚀 פתח ב-Chrome להתקנה בקליק
-                </button>
+
+              {/* Other Android browsers (Firefox / Edge) & Desktop & iOS: concise exact browser steps */}
+              {(pwaEnv.os !== 'android' || (pwaEnv.browser !== 'chrome' && pwaEnv.browser !== 'webview' && pwaEnv.browser !== 'samsung')) && (
+                <>
+                  <div style={{ fontWeight: 900, color: '#0f172a' }}>{calGuide.title}:</div>
+                  <ol style={{ margin: 0, paddingRight: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                    {calGuide.steps.map((step, idx) => (
+                      <li key={idx}>{step}</li>
+                    ))}
+                  </ol>
+                  {calGuide.note && (
+                    <div style={{ fontSize: '0.72rem', color: '#475569', background: '#f8fafc', padding: '0.35rem 0.55rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                      ℹ️ {calGuide.note}
+                    </div>
+                  )}
+                </>
               )}
+
               {pwaEnv.os === 'ios' && (
                 <button
                   type="button"

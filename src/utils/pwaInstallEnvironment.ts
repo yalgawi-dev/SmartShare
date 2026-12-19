@@ -202,15 +202,15 @@ export function getInstallFallbackGuide(env: PwaEnvironment, appName = 'MySpace'
         ],
       };
     }
-    // Default Android Chrome / other
+    // Default Android Chrome / other (matches Chrome 125+ real Hebrew menu label!)
     return {
       badge: `🤖 אנדרואיד — ${env.browserLabel}`,
       title: `התקנת ${appName} למסך הבית`,
       steps: [
-        'לחץ על תפריט ⋮ (3 נקודות) בפינה העליונה של הדפדפן.',
-        'בחר ״הוסף למסך הבית״ ← ״התקן״.',
+        'לחץ על תפריט ⋮ (3 נקודות למעלה).',
+        'בחר ״התקנה ויצירת קיצור דרך״ (או ״הוסף למסך הבית״) ← ״התקן״.',
       ],
-      note: 'טיפ: אם האפליקציה כבר הותקנה בעבר, Chrome לא מקפיץ התקנה אוטומטית — בדוק אם האייקון כבר קיים במסך הבית או במגירת האפליקציות.',
+      note: 'טיפ: אם האפליקציה כבר הותקנה בעבר, בדוק אם האייקון כבר קיים במסך הבית או במגירת האפליקציות.',
     };
   }
 

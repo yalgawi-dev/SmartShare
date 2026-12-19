@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { openMainAppInChromeWithSso } from '@/services/calendarSsoHandoff';
+import { openMainAppInChromeWithSso, prefetchSsoHandoffCode } from '@/services/calendarSsoHandoff';
 import {
   detectPwaEnvironment,
   getInstallFallbackGuide,
@@ -33,6 +33,10 @@ export default function InstallAppHeaderButton() {
     if (isStandalone) return;
 
     setShow(true);
+    const detectedEnv = detectPwaEnvironment();
+    if (detectedEnv.os === 'android' && (detectedEnv.browser === 'samsung' || detectedEnv.browser === 'webview')) {
+      prefetchSsoHandoffCode();
+    }
     if ((window as any).deferredPWAInstallPrompt) {
       setPromptReady(true);
     }
