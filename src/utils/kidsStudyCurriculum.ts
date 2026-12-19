@@ -45,7 +45,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
     title: 'פועל To Be (am / is / are)',
     subtitle: 'הבסיס הכי חשוב באנגלית — מתי שמים am, is או are',
     summaryBullets: [
-      'עם I (אני) תמיד משתמשים ב-am (I am).',
+      'בפועל To Be בהווה: עם I (אני) משתמשים ב-am (I am).',
       'עם יחיד — He / She / It (או שם של אדם/חפץ אחד) משתמשים ב-is.',
       'עם רבים — We / You / They (או שני שמות ויותר) משתמשים ב-are.',
     ],
@@ -60,7 +60,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         options: ['am', 'is', 'are', 'be'],
         correctIndex: 0,
         hint: 'בדוק מי הנושא: עם הגוף I (אני) יש פועל To Be מיוחד ששייך רק לו.',
-        explanation: 'עם I תמיד משתמשים ב-am (I am).',
+        explanation: 'בפועל To Be בהווה, עם I משתמשים ב-am (I am).',
       },
       {
         prompt: 'השלם: "Dan ___ a very good football player."',
@@ -99,8 +99,8 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
     title: 'שייכות: Have / Has',
     subtitle: 'איך אומרים ״יש לי / יש לו״ בלי להתבלבל אף פעם',
     summaryBullets: [
-      'עם I / You / We / They (ורבים) תמיד משתמשים ב-have.',
-      'עם He / She / It (ויחיד) תמיד משתמשים ב-has.',
+      'לציון שייכות ("יש לי/לנו") עם I / You / We / They (ורבים) משתמשים ב-have.',
+      'לציון שייכות ("יש לו/לה") עם He / She / It (ויחיד) משתמשים ב-has.',
       'טיפ לזכור: has נגמר ב-s — בדיוק כמו הפעלים של He/She/It!',
     ],
     examples: [
@@ -114,7 +114,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         options: ['have', 'has', 'is', 'are'],
         correctIndex: 1,
         hint: 'הנושא הוא She (יחיד). זכור את הכלל: איזו מילה נגמרת ב-s ומתאימה ל-He/She/It?',
-        explanation: 'עם He / She / It תמיד משתמשים ב-has.',
+        explanation: 'לציון שייכות ("יש לה") עם He / She / It משתמשים ב-has.',
       },
       {
         prompt: 'השלם: "We ___ a big test next week."',
@@ -135,7 +135,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         options: ['has', 'have', 'is', 'are'],
         correctIndex: 1,
         hint: 'למרות ש-I זה יחיד, הוא תמיד הולך עם קבוצת I / You / We / They!',
-        explanation: 'עם I תמיד משתמשים ב-have (I have).',
+        explanation: 'לציון שייכות ("יש לי") עם I משתמשים ב-have (I have).',
       },
       {
         prompt: 'השלם: "Tom and Noa ___ a great idea!"',

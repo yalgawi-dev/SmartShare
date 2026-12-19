@@ -360,9 +360,9 @@ const HEBREW_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
  */
 const ENGLISH_GRAMMAR_BY_LEVEL: Record<number, StaticBankItem[]> = {
   1: [
-    { prompt: 'To Be — השלם: "I ___ ten years old."', options: ['am', 'is', 'are', 'be'], correctIndex: 0, explanation: 'עם הגוף I תמיד משתמשים ב-am (I am).', difficulty: 1 },
-    { prompt: 'To Be — השלם: "He ___ my best friend."', options: ['am', 'is', 'are', 'has'], correctIndex: 1, explanation: 'עם He / She / It (יחיד) תמיד משתמשים ב-is.', difficulty: 1 },
-    { prompt: 'To Be — השלם: "We ___ ready for school!"', options: ['am', 'is', 'are', 'was'], correctIndex: 2, explanation: 'עם We / You / They (רבים) תמיד משתמשים ב-are.', difficulty: 1 },
+    { prompt: 'To Be — השלם: "I ___ ten years old."', options: ['am', 'is', 'are', 'be'], correctIndex: 0, explanation: 'בפועל To Be ("להיות") בהווה, עם הגוף I משתמשים ב-am (I am).', difficulty: 1 },
+    { prompt: 'To Be — השלם: "He ___ my best friend."', options: ['am', 'is', 'are', 'has'], correctIndex: 1, explanation: 'בפועל To Be ("להיות") בהווה, עם He / She / It משתמשים ב-is ("הוא החבר הכי טוב שלי"). המילה has פירושה "יש לו" ואינה מתאימה כאן.', difficulty: 1 },
+    { prompt: 'To Be — השלם: "We ___ ready for school!"', options: ['am', 'is', 'are', 'was'], correctIndex: 2, explanation: 'בפועל To Be ("להיות") בהווה, עם We / You / They (רבים) משתמשים ב-are (We are).', difficulty: 1 },
     { prompt: 'To Be — השלם: "The dog ___ very cute."', options: ['am', 'are', 'is', 'be'], correctIndex: 2, explanation: 'The dog = It (יחיד), לכן משתמשים ב-is.', difficulty: 1 },
     { prompt: 'To Be (שלילה) — השלם: "They ___ at home right now."', options: ['isn\'t', 'aren\'t', 'am not', 'doesn\'t'], correctIndex: 1, explanation: 'עם They השלילה של are היא aren\'t (are not).', difficulty: 1 },
     { prompt: 'To Be (שאלה) — השלם: "___ she your sister?"', options: ['Am', 'Are', 'Is', 'Do'], correctIndex: 2, explanation: 'בשאלת To Be עם she מתחילים ב-Is (Is she...?).', difficulty: 1 },
