@@ -24,6 +24,18 @@ export default function AuthWall() {
   const [isSmsBlockedError, setIsSmsBlockedError] = useState(false);
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
 
+  // Ultimate safety net: if AuthWall is somehow STILL mounted 5.5s after Firebase Auth confirmed the OTP,
+  // reload cleanly so the authenticated session hydrates immediately. Cancelled on unmount!
+  useEffect(() => {
+    if (!isVerifiedEntering) return;
+    const t = setTimeout(() => {
+      if (typeof window !== 'undefined' && auth.currentUser) {
+        window.location.reload();
+      }
+    }, 5500);
+    return () => clearTimeout(t);
+  }, [isVerifiedEntering]);
+
 
   useEffect(() => {
     // If user is logged in but missing realName, move to Step 3 (profile completion + backup email)

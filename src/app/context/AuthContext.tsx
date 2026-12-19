@@ -285,10 +285,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch {}
       }
 
-      // Refresh authoritative profile from Firestore in background
+      // Refresh authoritative profile from Firestore in background.
+      // Safety net: if cold Firestore WebChannel stalls (>4s) or throws after SMS verification on a new origin
+      // (e.g. myspace-calendar.vercel.app), NEVER leave the user frozen on AuthWall ("הקוד אומת! נכנסים...")!
+      const buildProvisionalUser = (): UserProfile => ({
+        id: firebaseUser.uid,
+        realName: firebaseUser.displayName || firebaseUser.providerData?.[0]?.displayName || '',
+        nickname: (firebaseUser.displayName || '').split(' ')[0] || 'משתמש',
+        phone: firebaseUser.phoneNumber || undefined,
+        email: firebaseUser.email || firebaseUser.providerData?.[0]?.email || undefined,
+        avatarUrl: firebaseUser.photoURL || firebaseUser.providerData?.[0]?.photoURL || undefined,
+        isAdmin: checkIsSuperAdmin(firebaseUser.email, firebaseUser.phoneNumber),
+        spaceKeys: {},
+        contacts: [],
+        createdAt: new Date().toISOString(),
+      });
+
+      let firestoreProfileResolved = false;
+      const firestoreAuthFallbackTimer = !hydratedCachedSig
+        ? setTimeout(() => {
+            if (firestoreProfileResolved) return;
+            if (firebaseUser.phoneNumber || firebaseUser.email) {
+              console.warn('[AuthContext] Cold Firestore getDoc stalled >4s after sign-in — unlocking UI with provisional Firebase Auth profile');
+              authSettled = true;
+              clearTimeout(bootWatchdog);
+              setUser((prev) => prev || buildProvisionalUser());
+              setIsLoaded(true);
+            }
+          }, 4000)
+        : null;
+
       try {
         const userRef = doc(db, 'users', firebaseUser.uid);
         const userSnap = await getDoc(userRef);
+        firestoreProfileResolved = true;
+        if (firestoreAuthFallbackTimer) clearTimeout(firestoreAuthFallbackTimer);
         
         let activeUser: UserProfile;
         let canonicalUserId = firebaseUser.uid;
@@ -525,9 +556,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setIsLoaded(true);
         }
       } catch (error) {
+        firestoreProfileResolved = true;
+        if (firestoreAuthFallbackTimer) clearTimeout(firestoreAuthFallbackTimer);
         console.error("Auth context error:", error);
         authSettled = true;
         clearTimeout(bootWatchdog);
+        if (firebaseUser.phoneNumber || firebaseUser.email) {
+          setUser((prev) => prev || buildProvisionalUser());
+        }
         setIsLoaded(true);
       }
     });
