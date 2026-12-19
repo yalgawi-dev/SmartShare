@@ -8,6 +8,7 @@ export interface ConfirmModalProps {
   title: string;
   message: string;
   itemTitle?: string;
+  detailsList?: string[];
   confirmText?: string;
   cancelText?: string;
   variant?: 'danger' | 'warning' | 'primary';
@@ -21,6 +22,7 @@ export default function ConfirmModal({
   title,
   message,
   itemTitle,
+  detailsList,
   confirmText = 'מחק לצמיתות',
   cancelText = 'ביטול',
   variant = 'danger',
@@ -142,10 +144,30 @@ export default function ConfirmModal({
           margin: '0 0 1rem 0',
           color: '#475569',
           fontSize: '0.95rem',
-          lineHeight: '1.5'
+          lineHeight: '1.5',
+          whiteSpace: 'pre-line'
         }}>
           {message}
         </p>
+
+        {detailsList && detailsList.length > 0 && (
+          <div style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderRadius: '12px',
+            padding: '0.65rem 0.85rem',
+            marginBottom: '1rem',
+            textAlign: 'right',
+            maxHeight: '140px',
+            overflowY: 'auto'
+          }}>
+            {detailsList.map((item, idx) => (
+              <div key={idx} style={{ fontSize: '0.86rem', fontWeight: 700, color: '#991b1b', padding: '0.18rem 0' }}>
+                • {item}
+              </div>
+            ))}
+          </div>
+        )}
 
         {itemTitle && (
           <div style={{

@@ -15,10 +15,12 @@ import { getSharedContactsForUser } from '../../utils/partnerUtils';
 import { compressImageWebP } from '../../utils/imageOptimizer';
 import { calculateUserStorageDetails } from '../../utils/userStorageCalculator';
 import UniversalViewerModal from '../../components/common/ViewerEngine/UniversalViewerModal';
+import ConfirmModal, { type ConfirmModalProps } from '../../components/common/ConfirmModal';
 
 export default function SettingsPage() {
   const { user, allUsers, updateProfile, logout, deleteMyAccount } = useAuth();
   const { spaces, deleteSpace, restoreSpace, permanentlyDeleteSpace, removeMember } = useSpaces() as any;
+  const [confirmModalState, setConfirmModalState] = useState<Omit<ConfirmModalProps, 'onClose'> | null>(null);
   
   const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'spaces' | 'storage' | 'system'>(() => {
     if (typeof window !== 'undefined') {
@@ -930,9 +932,19 @@ export default function SettingsPage() {
                     {contact.spaces.length > 0 && (
                       <button 
                         onClick={() => {
-                          if (confirm('האם אתה בטוח שברצונך להסיר את ' + contact.name + ' מכל הפרויקטים המשותפים?')) {
-                            contact.spaces.forEach(s => removeMember(s.id, contact.id, user.id));
-                          }
+                          setConfirmModalState({
+                            isOpen: true,
+                            title: `הסרת ${contact.name} מכל המרחבים`,
+                            message: `האם אתה בטוח שברצונך להסיר את "${contact.name}" מהמרחבים הבאים?\nהיסטוריית ההוצאות הקיימת תישמר לצפייה בלבד.`,
+                            detailsList: contact.spaces.map((s: any) => s.title),
+                            confirmText: `הסר מ-${contact.spaces.length} מרחבים`,
+                            cancelText: 'ביטול',
+                            variant: 'danger',
+                            icon: '⚠️',
+                            onConfirm: () => {
+                              contact.spaces.forEach((s: any) => removeMember(s.id, contact.id, user.id));
+                            }
+                          });
                         }}
                         style={{ padding: '0.4rem 0.85rem', borderRadius: '20px', border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, color: '#ef4444', whiteSpace: 'nowrap' }}
                       >
@@ -1162,17 +1174,26 @@ export default function SettingsPage() {
                                 <button 
                                   onClick={(e) => {
                                     e.preventDefault();
-                                    if (confirm('האם אתה בטוח שברצונך להתנתק ולעזוב את המרחב "' + s.title + '"?')) {
-                                      const myMember = (s.members || []).find((m: any) => m.userId === user?.id || (user?.phone && m.phone === user.phone));
-                                      removeMember(s.id, myMember?.userId || user.id, user.realName || user.id);
-                                      try {
-                                        const localKeys = JSON.parse(localStorage.getItem('smartshare_keys') || '{}');
-                                        if (localKeys[s.id]) {
-                                          delete localKeys[s.id];
-                                          localStorage.setItem('smartshare_keys', JSON.stringify(localKeys));
-                                        }
-                                      } catch (err) {}
-                                    }
+                                    setConfirmModalState({
+                                      isOpen: true,
+                                      title: 'התנתקות מהמרחב',
+                                      message: `האם אתה בטוח שברצונך להתנתק ולעזוב את המרחב "${s.title}"?`,
+                                      confirmText: 'התנתק מהמרחב',
+                                      cancelText: 'ביטול',
+                                      variant: 'danger',
+                                      icon: '🚪',
+                                      onConfirm: () => {
+                                        const myMember = (s.members || []).find((m: any) => m.userId === user?.id || (user?.phone && m.phone === user.phone));
+                                        removeMember(s.id, myMember?.userId || user.id, user.realName || user.id);
+                                        try {
+                                          const localKeys = JSON.parse(localStorage.getItem('smartshare_keys') || '{}');
+                                          if (localKeys[s.id]) {
+                                            delete localKeys[s.id];
+                                            localStorage.setItem('smartshare_keys', JSON.stringify(localKeys));
+                                          }
+                                        } catch (err) {}
+                                      }
+                                    });
                                   }}
                                   style={{ 
                                     background: '#fff7ed', 
@@ -1292,15 +1313,22 @@ export default function SettingsPage() {
                             </>
                           ) : (
                             <button 
-                              onClick={async () => {
-                                if (confirm(`להסיר את המרחב "${s.title}" מרשימת המרחבים שלך? (המרחב לא יימחק לצמיתות מהיוצר, רק יוסר מחשבונך)`)) {
-                                  const myMember = (s.members || []).find((m: any) => m.userId === user?.id || (m.phone && m.phone === user?.phone));
-                                  if (myMember) {
-                                    await removeMember(s.id, myMember.userId);
-                                  } else {
-                                    alert('המרחב הוסר מחשבונך.');
+                              onClick={() => {
+                                setConfirmModalState({
+                                  isOpen: true,
+                                  title: 'הסרת מרחב מהרשימה שלך',
+                                  message: `להסיר את המרחב "${s.title}" מרשימת המרחבים שלך?\nהמרחב לא יימחק לצמיתות מהיוצר, אלא רק יוסר מחשבונך.`,
+                                  confirmText: 'הסר מהרשימה שלי',
+                                  cancelText: 'ביטול',
+                                  variant: 'warning',
+                                  icon: '🚪',
+                                  onConfirm: async () => {
+                                    const myMember = (s.members || []).find((m: any) => m.userId === user?.id || (m.phone && m.phone === user?.phone));
+                                    if (myMember) {
+                                      await removeMember(s.id, myMember.userId);
+                                    }
                                   }
-                                }
+                                });
                               }}
                               style={{ padding: '0.45rem 0.9rem', background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '10px', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                             >
@@ -2666,6 +2694,13 @@ export default function SettingsPage() {
             a.download = title || 'document';
             a.click();
           }}
+        />
+      )}
+
+      {confirmModalState && (
+        <ConfirmModal
+          {...confirmModalState}
+          onClose={() => setConfirmModalState(null)}
         />
       )}
 

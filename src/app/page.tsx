@@ -31,12 +31,15 @@ import SavedSharedLinksHub from '../components/share/SavedSharedLinksHub';
 import HomeMyBookingsStrip from '../components/common/BookingEngine/HomeMyBookingsStrip';
 import { SpaceQuickMenuSheet } from '../components/dashboard/SpaceQuickMenuSheet';
 import { LinkedContractsHomeSection } from '../components/widgets/Rental/LinkedContractsHomeSection';
+import ConfirmModal, { type ConfirmModalProps } from '../components/common/ConfirmModal';
+import { SpaceTemplatesGrid } from '../components/common/SpaceTemplatesGrid';
 
 
 
 export default function Dashboard() {
   const router = useRouter();
   const { spaces, deleteSpace, updateSpaceTitle, updateSpaceLogo, getRoleForSpace, isLoaded: isSpacesLoaded, finalizeGuestJoin, declinePendingInvite, removeMember, globalAnnouncement } = useSpaces();
+  const [confirmModalState, setConfirmModalState] = useState<Omit<ConfirmModalProps, 'onClose'> | null>(null);
 
   // Optional 1-Tap Startup Preference: launch into /calendar ONCE per app session on cold boot,
   // so returning to Home (/) or (/home) from any Space or from /calendar NEVER bounces back to /calendar!
@@ -816,6 +819,18 @@ export default function Dashboard() {
           </div>
         )}
 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingBottom: '14rem' }}>
+          {isSpacesLoaded && visibleSpaces.length === 0 && (
+            <div style={{ padding: '0.25rem 0.15rem 1rem' }}>
+              <SpaceTemplatesGrid
+                heading={myPendingInvites.length > 0 ? 'או פתח מרחב משלך' : 'במה נתחיל היום?'}
+                subheading="בחר תבנית מוכנה כדי להתחיל תוך שניות — תמיד אפשר לשנות או להוסיף עוד."
+                onSelectTemplate={(t) => router.push(`/space/new?template=${t.id}`)}
+                showTrustCue={true}
+                showCustomLink={true}
+              />
+            </div>
+          )}
+
           {searchedSpaces.length === 0 && visibleSpaces.length > 0 && (
             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>
               לא נמצאו מרחבים תואמים לחיפוש
@@ -1040,41 +1055,76 @@ export default function Dashboard() {
               setTimeout(() => document.getElementById('global-logo-gallery')?.click(), 50);
             }}
             onDelete={() => {
-              const activePartners = (activeMenuSpace.members || []).filter((m: any) => m.userId !== activeMenuSpace.creatorId && m.isActive !== false);
+              const targetSpace = activeMenuSpace;
+              const activePartners = (targetSpace.members || []).filter((m: any) => m.userId !== targetSpace.creatorId && m.isActive !== false);
               if (activePartners.length > 0) {
-                alert(`לא ניתן למחוק את המרחב כיוון שיש בו ${activePartners.length} שותפים פעילים. על השותפים לעזוב או לאשר את סגירתו.`);
+                setConfirmModalState({
+                  isOpen: true,
+                  title: 'לא ניתן למחוק מרחב עם שותפים פעילים',
+                  message: `במרחב "${targetSpace.title}" יש כרגע ${activePartners.length} שותפים פעילים.\nכדי למחוק את המרחב, יש להסיר קודם את השותפים או שהם יעזבו אותו.`,
+                  confirmText: 'הבנתי',
+                  cancelText: 'סגור',
+                  variant: 'warning',
+                  icon: '⚠️',
+                  onConfirm: () => {},
+                });
                 return;
               }
-              if (confirm('למחוק את המרחב "' + activeMenuSpace.title + '"? הפעולה תעביר אותו לארכיון המחיקה.')) {
-                deleteSpace(activeMenuSpace.id);
-              }
+              setConfirmModalState({
+                isOpen: true,
+                title: 'העברת מרחב לארכיון',
+                message: `האם להעביר את המרחב "${targetSpace.title}" לארכיון המחיקה?\nניתן לשחזר אותו תוך 14 ימים מהגדרות המערכת.`,
+                confirmText: 'העבר לארכיון',
+                cancelText: 'ביטול',
+                variant: 'danger',
+                icon: '🗑️',
+                onConfirm: () => {
+                  deleteSpace(targetSpace.id);
+                },
+              });
             }}
             onLeave={() => {
-              if (confirm('האם אתה בטוח שברצונך להתנתק ולעזוב את המרחב "' + activeMenuSpace.title + '"?')) {
-                const partnerToken = user?.spaceKeys?.[activeMenuSpace.id]?.token || clientKeys[activeMenuSpace.id]?.token;
-                const myMember = (activeMenuSpace.members || []).find((m: any) =>
-                  (user?.id && m.userId === user.id) ||
-                  (partnerToken && m.userId === partnerToken) ||
-                  guestTokens.includes(m.userId)
-                );
-                const memberIdToRemove = myMember?.userId || user?.id;
-                if (memberIdToRemove && removeMember) {
-                  removeMember(activeMenuSpace.id, memberIdToRemove, user?.realName || user?.id || 'שותף');
-                }
-                try {
-                  const localKeys = JSON.parse(localStorage.getItem('smartshare_keys') || '{}');
-                  if (localKeys[activeMenuSpace.id]) {
-                    delete localKeys[activeMenuSpace.id];
-                    localStorage.setItem('smartshare_keys', JSON.stringify(localKeys));
-                    setClientKeys({ ...localKeys });
+              const targetSpace = activeMenuSpace;
+              setConfirmModalState({
+                isOpen: true,
+                title: 'התנתקות מהמרחב',
+                message: `האם אתה בטוח שברצונך להתנתק ולעזוב את המרחב "${targetSpace.title}"?\nהיסטוריית ההוצאות הקיימת תישמר לצפייה.`,
+                confirmText: 'התנתק מהמרחב',
+                cancelText: 'ביטול',
+                variant: 'danger',
+                icon: '🚪',
+                onConfirm: () => {
+                  const partnerToken = user?.spaceKeys?.[targetSpace.id]?.token || clientKeys[targetSpace.id]?.token;
+                  const myMember = (targetSpace.members || []).find((m: any) =>
+                    (user?.id && m.userId === user.id) ||
+                    (partnerToken && m.userId === partnerToken) ||
+                    guestTokens.includes(m.userId)
+                  );
+                  const memberIdToRemove = myMember?.userId || user?.id;
+                  if (memberIdToRemove && removeMember) {
+                    removeMember(targetSpace.id, memberIdToRemove, user?.realName || user?.id || 'שותף');
                   }
-                } catch {}
-              }
+                  try {
+                    const localKeys = JSON.parse(localStorage.getItem('smartshare_keys') || '{}');
+                    if (localKeys[targetSpace.id]) {
+                      delete localKeys[targetSpace.id];
+                      localStorage.setItem('smartshare_keys', JSON.stringify(localKeys));
+                      setClientKeys({ ...localKeys });
+                    }
+                  } catch {}
+                },
+              });
             }}
             onClose={() => setMenuSpaceId(null)}
           />
         );
       })()}
+      {confirmModalState && (
+        <ConfirmModal
+          {...confirmModalState}
+          onClose={() => setConfirmModalState(null)}
+        />
+      )}
       </>
           )}
         </>

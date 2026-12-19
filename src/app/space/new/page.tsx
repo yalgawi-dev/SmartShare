@@ -7,112 +7,9 @@ import { useSpaces } from '../../context/SpacesContext';
 import { AVAILABLE_FEATURES } from '../../data/features';
 import { APP_VERSION } from '@/constants/version';
 import { BUSINESS_CATEGORIES, type BusinessCategoryId } from '@/types/booking';
+import { ALL_SPACE_TEMPLATES, SpaceTemplatesGrid } from '@/components/common/SpaceTemplatesGrid';
 
-const TEMPLATES = [
-  {
-    id: 'coparenting',
-    title: 'הורות משותפת וגירושים',
-    desc: 'ניהול רגוע, מסודר ומתועד להורים שלא גרים יחד: זמני שהות והחלפות ימים, כרטיסי ילדים ומסמכים, הוצאות משותפות ותקשורת מתועדת.',
-    icon: '👨‍👩‍👧‍👦',
-    badge: 'ייעודי ✨',
-    accent: '#4f46e5',
-    accentSoft: '#eef2ff',
-    gradient: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
-    features: ['smart_calendar', 'vault', 'scanner', 'finance', 'partners', 'chat'],
-    seedShelves: [
-      { id: 'shelf-coparent-agreements', name: 'הסכמים ופסקי דין', icon: '⚖️', color: '#4f46e5', allowedPartners: [] },
-      { id: 'shelf-coparent-children', name: 'מסמכי ילדים', icon: '👧', color: '#0891b2', allowedPartners: [] },
-      { id: 'shelf-coparent-expenses', name: 'קבלות והוצאות חריגות', icon: '🧾', color: '#059669', allowedPartners: [] },
-    ],
-  },
-  {
-    id: 'rental',
-    title: 'שכירות ונכסים',
-    desc: 'ניהול שכירות חכם למשכיר או שוכר: כרטיסי דירות וחוזים, אחוזי שותפים נפרדים לכל נכס, פורטל ישיר לשוכר באפליקציה, חשבונות ותחזוקה.',
-    icon: '🏠',
-    badge: 'ייעודי ✨',
-    accent: '#0f766e',
-    accentSoft: '#f0fdfa',
-    gradient: 'linear-gradient(135deg, #0f766e 0%, #0284c7 100%)',
-    features: ['finance', 'vault', 'scanner', 'partners', 'smart_calendar', 'chat'],
-    seedShelves: [
-      { id: 'shelf-rental-contracts', name: 'חוזים וערבויות', icon: '📄', color: '#0f766e', allowedPartners: [], isSystemBuiltIn: true },
-      { id: 'shelf-rental-utilities', name: 'חשבונות ומונים', icon: '⚡', color: '#0284c7', allowedPartners: [], isSystemBuiltIn: true },
-      { id: 'shelf-rental-maintenance', name: 'תיקונים ותחזוקה', icon: '🔧', color: '#d97706', allowedPartners: [], isSystemBuiltIn: true },
-    ],
-  },
-  {
-    id: 'booking_studio',
-    title: 'עסק, תורים ולקוחות',
-    desc: 'יומן תורים חכם לבעלי מקצוע (ספרים, מאמני כושר, דיאטניות, מורים וקליניקות): דף הזמנה ב-3 קליקים, הטמעה באתר, התראות Push, ניהול לקוחות ועדכוני עיכוב.',
-    icon: '💈',
-    badge: 'ייעודי ✨',
-    accent: '#2563eb',
-    accentSoft: '#eff6ff',
-    gradient: 'linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%)',
-    features: ['booking', 'clients_crm'],
-  },
-  { 
-    id: 'scanner', 
-    title: 'סורק ומחסן מסמכים חכם', 
-    desc: 'סריקה מקצועית מהירה, עריכה, שיתוף, ותיוק מסמכים לפי מדפים ותיקיות בענן.', 
-    icon: '📷', 
-    accent: '#0284c7',
-    accentSoft: '#e0f2fe',
-    gradient: 'linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)',
-    features: ['scanner', 'vault', 'partners', 'chat'] 
-  },
-  { 
-    id: 'finance', 
-    title: 'ניהול הוצאות / התחשבנויות', 
-    desc: 'ניהול תקציב, סריקת קבלות וחלוקת הוצאות בין שותפים.', 
-    icon: '💰', 
-    accent: '#059669',
-    accentSoft: '#d1fae5',
-    gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-    features: ['finance', 'scanner', 'partners', 'vault', 'chat'] 
-  },
-  { 
-    id: 'medical', 
-    title: 'תיעוד מסמכים ותהליכים בזמן', 
-    desc: 'ציר זמן חכם לסריקת מסמכים, סיכומי פגישות ושיתוף בעלי עניין.', 
-    icon: '🗂️', 
-    accent: '#d97706',
-    accentSoft: '#fef3c7',
-    gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
-    features: ['chat', 'partners', 'vault', 'scanner'] 
-  },
-  { 
-    id: 'event', 
-    title: 'תכנון אירוע / חתונה (בקרוב)', 
-    desc: 'ניהול מוזמנים (RSVP), הוצאות ספקים ותיאום משותף.', 
-    icon: '🎉', 
-    accent: '#db2777',
-    accentSoft: '#fce7f3',
-    gradient: 'linear-gradient(135deg, #db2777 0%, #ec4899 100%)',
-    features: ['finance'] 
-  },
-  { 
-    id: 'construction', 
-    title: 'פרויקט בנייה / שיפוץ (בקרוב)', 
-    desc: 'ניהול קבלנים, סריקת חשבוניות ותוכניות אדריכליות.', 
-    icon: '🏗️', 
-    accent: '#ea580c',
-    accentSoft: '#ffedd5',
-    gradient: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
-    features: ['finance'] 
-  },
-  { 
-    id: 'custom', 
-    title: 'הרכב בעצמך (Custom)', 
-    desc: 'מרחב נקי לגמרי. התחל מאפס והוסף כלים ממחסן הכלים.', 
-    icon: '🧩', 
-    accent: '#334155',
-    accentSoft: '#f1f5f9',
-    gradient: 'linear-gradient(135deg, #334155 0%, #475569 100%)',
-    features: [] 
-  }
-];
+const TEMPLATES = ALL_SPACE_TEMPLATES;
 
 export default function CreateSpacePage() {
   return (
@@ -138,15 +35,19 @@ function CreateSpaceContent() {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
   useEffect(() => {
+    const preselect = searchParams?.get('template');
+    if (preselect) {
+      const matched = TEMPLATES.find(t => t.id === preselect);
+      if (matched) {
+        setSelectedTemplate(matched.id);
+        setSpaceName(matched.title);
+        setSelectedFeatures(matched.id !== 'custom' ? matched.features : []);
+        return;
+      }
+    }
     const highlight = searchParams?.get('highlight');
     if (highlight && TEMPLATES.find(t => t.id === highlight)) {
       setHighlightedId(highlight);
-      setTimeout(() => {
-        const el = document.getElementById(`template-${highlight}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 300);
     }
   }, [searchParams]);
 
@@ -211,7 +112,7 @@ function CreateSpaceContent() {
       ...(seededShelves ? { shelves: seededShelves } : {}),
     } as any);
 
-    router.push(`/?highlight=${newId}`);
+    router.push(`/space/${newId}`);
   };
 
   useEffect(() => {
@@ -515,174 +416,12 @@ function CreateSpaceContent() {
           </p>
         </header>
 
-        {/* Crisp, Color-Coded Elevated Template Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '0.85rem' }}>
-          {TEMPLATES.map((template: any) => {
-            const isHighlighted = highlightedId === template.id;
-            const isDimmed = highlightedId && !isHighlighted;
-            const isToolsOpen = Boolean(expandedToolsIds[template.id]);
-            const hasTools = template.features && template.features.length > 0;
-            const accent = template.accent || '#4f46e5';
-            const accentSoft = template.accentSoft || '#eef2ff';
-            const gradient = template.gradient || 'linear-gradient(135deg, #4f46e5, #6366f1)';
-
-            return (
-              <div
-                key={template.id}
-                id={`template-${template.id}`}
-                onClick={() => handleSelectTemplate(template.id)}
-                style={{
-                  background: '#ffffff',
-                  borderRadius: '18px',
-                  border: isHighlighted ? `2px solid ${accent}` : '1px solid #cbd5e1',
-                  borderRight: `5px solid ${accent}`,
-                  padding: '1.05rem 1.1rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '0.75rem',
-                  opacity: isDimmed ? 0.5 : 1,
-                  transform: isHighlighted ? 'scale(1.015)' : 'scale(1)',
-                  boxShadow: isHighlighted
-                    ? `0 0 0 3px ${accent}28, 0 16px 32px rgba(15, 23, 42, 0.14)`
-                    : '0 6px 18px rgba(15, 23, 42, 0.07)',
-                  transition: 'all 0.2s ease',
-                  position: 'relative',
-                  cursor: 'pointer',
-                }}
-              >
-                {isHighlighted && (
-                  <div style={{ position: 'absolute', top: '-10px', left: '1rem', background: accent, color: '#ffffff', padding: '2px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 900, boxShadow: '0 4px 10px rgba(0,0,0,0.18)' }}>
-                    מומלץ עבורך! 👇
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.8rem' }}>
-                  {/* Vibrant Gradient Squircle Icon Tile */}
-                  <div
-                    style={{
-                      width: '48px',
-                      height: '48px',
-                      borderRadius: '14px',
-                      background: gradient,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '1.55rem',
-                      flexShrink: 0,
-                      boxShadow: `0 6px 14px ${accent}38`,
-                    }}
-                  >
-                    {template.icon}
-                  </div>
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                      <span style={{ fontWeight: 900, fontSize: '1.02rem', color: '#0f172a', lineHeight: 1.25 }}>
-                        {template.title}
-                      </span>
-                      {template.badge && (
-                        <span
-                          style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 900,
-                            background: accentSoft,
-                            color: accent,
-                            border: `1px solid ${accent}40`,
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            flexShrink: 0,
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {template.badge}
-                        </span>
-                      )}
-                    </div>
-                    <p style={{ fontSize: '0.83rem', color: '#475569', lineHeight: 1.48, margin: '0.32rem 0 0' }}>
-                      {template.desc}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Bottom Action Bar: Collapsible Tools Peek + Clear Colored CTA Pill */}
-                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                    {hasTools ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedToolsIds(prev => ({ ...prev, [template.id]: !prev[template.id] }));
-                        }}
-                        style={{
-                          background: '#f1f5f9',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '999px',
-                          padding: '0.26rem 0.68rem',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.35rem',
-                          color: '#334155',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <span>כלים כלולים ({template.features.length})</span>
-                        <span style={{ fontSize: '0.66rem' }}>{isToolsOpen ? '▲' : '▼'}</span>
-                      </button>
-                    ) : (
-                      <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: 700 }}>
-                        בחירה חופשית של כלים
-                      </span>
-                    )}
-
-                    <span
-                      style={{
-                        background: accentSoft,
-                        color: accent,
-                        border: `1px solid ${accent}38`,
-                        borderRadius: '999px',
-                        padding: '0.28rem 0.78rem',
-                        fontSize: '0.76rem',
-                        fontWeight: 900,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      בחר ←
-                    </span>
-                  </div>
-
-                  {isToolsOpen && hasTools && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.15rem' }}>
-                      {template.features.map((fId: string) => {
-                        const f = AVAILABLE_FEATURES.find(feat => feat.id === fId);
-                        return f ? (
-                          <span
-                            key={fId}
-                            style={{
-                              fontSize: '0.72rem',
-                              fontWeight: 700,
-                              background: accentSoft,
-                              color: '#1e293b',
-                              padding: '3px 8px',
-                              borderRadius: '8px',
-                              border: `1px solid ${accent}30`,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {f.icon} {f.name}
-                          </span>
-                        ) : null;
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <SpaceTemplatesGrid
+          onSelectTemplate={(t) => handleSelectTemplate(t.id)}
+          highlightedId={highlightedId}
+          showTrustCue={true}
+          showCustomLink={true}
+        />
       </div>
     </div>
   );
