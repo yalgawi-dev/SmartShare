@@ -1141,6 +1141,7 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
 
   React.useEffect(() => {
     const handleBackStep = (e: any) => {
+      if (e?.detail?.handled) return;
       if (navigateBackOneStep()) {
         if (e?.detail) e.detail.handled = true;
       }
@@ -1191,23 +1192,6 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
       }
     }));
   }, [activeShelfId, currentFolderId, space.documentFolders]);
-
-  React.useEffect(() => {
-    const handleBackOneStep = (e: any) => {
-      if (currentFolderId) {
-        const allFolders: DocumentFolder[] = (space.documentFolders || []).filter(f => !f.deletedAt && f.shelfId === activeShelfId);
-        const activeFolder = allFolders.find(f => f.id === currentFolderId);
-        setCurrentFolderId(activeFolder?.parentId || null);
-        if (e?.detail) e.detail.handled = true;
-      } else if (activeShelfId) {
-        setActiveShelfId(null);
-        setActiveTab('vault');
-        if (e?.detail) e.detail.handled = true;
-      }
-    };
-    window.addEventListener('smartshare:navigate_back_one_step', handleBackOneStep);
-    return () => window.removeEventListener('smartshare:navigate_back_one_step', handleBackOneStep);
-  }, [activeShelfId, currentFolderId, space.documentFolders, showTimeline]);
 
   React.useEffect(() => {
     if (previewState) {

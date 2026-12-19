@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { isCashboxEnabled, TREASURY_MEMBER_ID, createVirtualTreasury } from '../Cashbox/CashboxEngine';
 import { CashboxWidget } from '../Cashbox/CashboxWidget';
 import { getCoPartnerIdsForUser } from '@/utils/contractPrivacy';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 interface FinanceSummaryProps { [key: string]: any;
   onTriggerTransfer?: any;
   space: any;
@@ -47,6 +48,8 @@ export function FinanceSummary({
   const [transactionAction, setTransactionAction] = useState('deposit');
   const [depositPartnerId, setDepositPartnerId] = useState('');
   const [showSettlementBreakdown, setShowSettlementBreakdown] = useState(false);
+  useHardwareBack(showSettlementBreakdown, () => setShowSettlementBreakdown(false), 'finance-settlement-breakdown');
+  useHardwareBack(showDepositModal, () => setShowDepositModal(false), 'finance-cashbox-deposit');
   const isSharedOnly = Boolean(space?.settings?.sharedExpensesOnly || space?.settings?.disableSettlements);
   const isMonthlyRolling = Boolean(space?.settings?.monthlyRollingDefault);
 

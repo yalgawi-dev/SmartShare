@@ -2,6 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useRef, useState, useEffect } from 'react';
+import { triggerSingleStepBack } from '@/hooks/useHardwareBack';
 
 export function FloatingActionBar({
   hasFinance,
@@ -292,10 +293,7 @@ export function FloatingActionBar({
           <button 
             type="button"
             onClick={() => {
-              const stepEvent = new CustomEvent('smartshare:navigate_back_one_step', {
-                detail: { handled: false },
-              });
-              window.dispatchEvent(stepEvent);
+              triggerSingleStepBack();
             }}
             style={{
               background: 'rgba(59, 130, 246, 0.08)', 

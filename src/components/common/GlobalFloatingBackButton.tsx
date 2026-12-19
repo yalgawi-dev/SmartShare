@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { triggerSingleStepBack } from '@/hooks/useHardwareBack';
 
 interface HierarchyState {
   shelfId: string | null;
@@ -85,12 +86,8 @@ export default function GlobalFloatingBackButton() {
   };
 
   const handleBackClick = () => {
-    // 1. First let any active inner view (e.g. open folder, open shelf, open modal in Space) handle 1 step back
-    const stepEvent = new CustomEvent('smartshare:navigate_back_one_step', {
-      detail: { handled: false },
-    });
-    window.dispatchEvent(stepEvent);
-    if ((stepEvent as any).detail?.handled) {
+    // 1. First let the unified global LIFO stack (open modal, folder, shelf, tab) step back 1 single level
+    if (triggerSingleStepBack()) {
       return;
     }
 

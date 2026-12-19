@@ -49,7 +49,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import InstallAppHeaderButton from '../../../components/InstallAppHeaderButton';
 import { SpaceAnnouncementBanner } from '../../../components/common/SpaceAnnouncementBanner';
 import VersionBadge from '../../../components/common/VersionBadge';
-import { useHardwareBack, useHardwareBackStep } from '@/hooks/useHardwareBack';
+import { useCanStepBack, useHardwareBack, useHardwareBackStep, triggerSingleStepBack } from '@/hooks/useHardwareBack';
 
 function EmptyStateCarousel() {
   return (
@@ -654,12 +654,29 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
     }
   }, [space?.id, hasFinance, hasVault, hasFileShare, hasSmartCalendar, hasIncome, financeTab, setFinanceTab]);
 
+  const canStepBackInSpace = useCanStepBack();
+  const handleSpaceStepBack = useCallback(() => {
+    if (triggerSingleStepBack()) return;
+    if (typeof window !== 'undefined') {
+      const fromParam = new URLSearchParams(window.location.search).get('from');
+      if (fromParam === 'settings_active') {
+        router.push(`/settings?tab=spaces&sub=active&targetSpace=${id}`);
+        return;
+      }
+      if (fromParam === 'settings_archived') {
+        router.push(`/settings?tab=spaces&sub=archived&targetSpace=${id}`);
+        return;
+      }
+    }
+    router.push('/');
+  }, [router, id]);
+
   if (!isLoaded) return <div className={styles.container} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><h2>טוען מרחב...</h2></div>;
   if (!space) return <div className={styles.container}><h1>המרחב לא נמצא.</h1></div>;
 
   // Flagship Booking & Client Studio Shell (Template #3 — clean 3-tab Apple UX, zero flash of SmartCalendarWidget!)
   if ((space as any)?.templateId === 'booking_studio' || spaceFeatures.includes('booking')) {
-    return <BookingStudioHub space={space} onGoHome={() => router.push('/')} />;
+    return <BookingStudioHub space={space} onGoHome={handleSpaceStepBack} />;
   }
 
   const hasPartners = spaceFeatures.includes('partners');
@@ -967,14 +984,14 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
         ...(isCustomShellSpace ? { display: 'none' } : {})
       }}>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          {/* Home Navigation Button */}
+          {/* Step-Back / Home Navigation Button (1 step back at a time on Apple & Android!) */}
           <button
             type="button"
-            onClick={() => router.push('/')}
+            onClick={handleSpaceStepBack}
             style={{
-              background: 'transparent',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-light)',
+              background: canStepBackInSpace ? '#eef2ff' : 'transparent',
+              color: canStepBackInSpace ? '#3730a3' : 'var(--text-primary)',
+              border: canStepBackInSpace ? '1.5px solid #818cf8' : '1px solid var(--border-light)',
               width: '40px',
               height: '40px',
               borderRadius: '50%',
@@ -984,11 +1001,12 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               cursor: 'pointer',
               boxShadow: 'var(--shadow-sm)',
               fontSize: '1.25rem',
+              fontWeight: 900,
               transition: 'all 0.15s ease'
             }}
-            title="חזרה ללוח הראשי"
+            title={canStepBackInSpace ? 'חזרה צעד אחד אחורה' : 'חזרה ללוח הראשי'}
           >
-            🏠
+            {canStepBackInSpace ? '↩' : '🏠'}
           </button>
           <InstallAppHeaderButton />
           {(isCreatorOfSpace || myRole === 'creator' || myRole === 'admin' || user?.isAdmin) && (
@@ -1638,7 +1656,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               onSelectTab={(tab) => setFinanceTab(tab as any)}
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
               onOpenChat={() => setActiveChatId('group')}
-              onGoHome={() => router.push('/')}
+              onGoHome={handleSpaceStepBack}
             />
           )}
 
@@ -1652,7 +1670,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
               onOpenChat={() => setActiveChatId('group')}
               onOpenToolsMenu={() => handleRestrictedAction(() => setShowFeatureMenu(true))}
-              onGoHome={() => router.push('/')}
+              onGoHome={handleSpaceStepBack}
             />
           )}
 
@@ -1665,7 +1683,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
               onOpenChat={() => setActiveChatId('group')}
               onOpenToolsMenu={() => handleRestrictedAction(() => setShowFeatureMenu(true))}
-              onGoHome={() => router.push('/')}
+              onGoHome={handleSpaceStepBack}
             />
           )}
 
@@ -1705,7 +1723,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
           )}
 
           {/* Other features */}
-          {hasBookingTool && <BookingStudioHub space={space} onGoHome={() => router.push('/')} />}
+          {hasBookingTool && <BookingStudioHub space={space} onGoHome={handleSpaceStepBack} />}
           {hasClientsCrm && !hasBookingTool && <SpaceClientCrmWidget space={space} />}
           {hasGallery && <GalleryWidget space={space} isGuestMode={isRestricted} />}
           {hasGuestbook && <AlbumWidget space={space} isGuestMode={isRestricted} />}

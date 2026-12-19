@@ -30,6 +30,7 @@ import { isCashboxEnabled, createVirtualTreasury } from './Cashbox/CashboxEngine
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { shareDocument } from '@/utils/documentUtils';
 import VersionBadge from '@/components/common/VersionBadge';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 
 const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddingExpense, setIsAddingExpense, onRestrictedAction, activeTab, setActiveTab, onOpenPartnersModal, onOpenInvitePartner, onOpenScanner }: { space: any, activePartnersCount: number, onRemove?: () => void, isAddingExpense?: boolean, setIsAddingExpense?: (v: boolean) => void, onRestrictedAction?: (action: () => void) => void, activeTab: 'summary'|'transactions'|'inbox', setActiveTab: (tab: 'summary'|'transactions'|'inbox') => void, onOpenPartnersModal?: () => void, onOpenInvitePartner?: () => void, onOpenScanner?: () => void }, ref) => {
   const { user } = useAuth();
@@ -174,6 +175,7 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
   const [scannedImage, setScannedImage] = useState<string | null>(null);
   const [reviewingInboxItemId, setReviewingInboxItemId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  useHardwareBack(Boolean(previewImage), () => setPreviewImage(null), 'finance-receipt-preview');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [batchQueue, setBatchQueue] = useState<string[]>([]);
 

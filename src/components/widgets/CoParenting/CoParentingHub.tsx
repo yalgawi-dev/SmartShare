@@ -25,6 +25,7 @@ import { ChildProfileModal } from './ChildProfileModal';
 import { CoParentingSettingsModal } from './CoParentingSettingsModal';
 import { TwoHomesStageCard } from './TwoHomesStageCard';
 import { CoParentingHeaderShell, CoParentingTabId } from './CoParentingHeaderShell';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { AgendaItemView, CoParentingAgendaCard } from './CoParentingAgendaCard';
 import { useCalendarEventReminders } from '@/hooks/useCalendarEventReminders';
 import { CalendarAlarmOverlay } from '@/components/widgets/Calendar/CalendarAlarmOverlay';
@@ -72,6 +73,8 @@ export const CoParentingHub: React.FC<CoParentingHubProps> = ({
     child: null,
   });
   const [showFamilySettings, setShowFamilySettings] = useState(false);
+  useHardwareBack(showFamilySettings, () => setShowFamilySettings(false), 'coparent-family-settings');
+  useHardwareBack(selectedChildModal.open, () => setSelectedChildModal({ open: false, child: null }), 'coparent-child-modal');
   const [familySettingsTab, setFamilySettingsTab] = useState<'children' | 'parents' | 'custody' | 'holidays' | 'alimony'>('children');
   const [returnToSettingsAfterChild, setReturnToSettingsAfterChild] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);

@@ -17,6 +17,7 @@ import { CreateContractLedgerModal } from './CreateContractLedgerModal';
 import { ContractLedgerDetailModal } from './ContractLedgerDetailModal';
 import { ContractAnnualTaxReportModal } from './ContractAnnualTaxReportModal';
 import { filterVisibleContractLedgers } from '@/utils/contractPrivacy';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 
 interface ContractLedgersHubProps {
   space: any;
@@ -64,6 +65,10 @@ export const ContractLedgersHub: React.FC<ContractLedgersHubProps> = ({
   const [showTaxReportModal, setShowTaxReportModal] = useState(false);
   const [confirmPurgeId, setConfirmPurgeId] = useState<string | null>(null);
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
+  useHardwareBack(Boolean(activeLedgerId), () => setActiveLedgerId(null), 'contract-ledger-detail');
+  useHardwareBack(showCreateModal, () => setShowCreateModal(false), 'contract-ledger-create');
+  useHardwareBack(showTaxReportModal, () => setShowTaxReportModal(false), 'contract-tax-report');
+  useHardwareBack(Boolean(confirmPurgeId), () => setConfirmPurgeId(null), 'contract-purge-confirm');
   const deepLinkConsumedRef = React.useRef(false);
 
   useEffect(() => {
