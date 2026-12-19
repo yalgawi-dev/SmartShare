@@ -101,6 +101,9 @@ export function FinanceAddExpenseForm({
   };
   const [isStoreCredit, setIsStoreCredit] = React.useState(false);
   const [isNoVat, setIsNoVat] = React.useState<boolean>(() => Boolean(retroInvoiceToEdit?.isNoVat));
+  const [showAdvancedFields, setShowAdvancedFields] = React.useState<boolean>(() =>
+    Boolean(ocrData?.vatAmount || ocrData?.clientName || ocrData?.invoiceNumber || ocrData?.vatNumber || retroInvoiceToEdit?.isNoVat)
+  );
   const [payerSplitMode, setPayerSplitMode] = useState<PayerSplitMode>(() => retroInvoiceToEdit?.payerSplitMode || 'single');
   const [payerSplits, setPayerSplits] = useState<Record<string, number>>(() => retroInvoiceToEdit?.payerSplits || {});
   const [payerSplitPercents, setPayerSplitPercents] = useState<Record<string, number>>({});
@@ -739,124 +742,143 @@ export function FinanceAddExpenseForm({
             </div>
           )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
-              {renderSmartInput('supplier', 'text', 'שם העסק / תיאור', 'שם הספק / תיאור', formValues.supplier, !!ocrData.vendor, true)}
-                {renderSmartInput('clientName', 'text', 'מקבל השירות (לכבוד)', 'מקבל השירות', formValues.clientName, !!ocrData.clientName, false)}
-              
+          {/* Core Essential Fields (Apple-grade Progressive Disclosure: 3 clean fields upfront!) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+            {renderSmartInput('supplier', 'text', 'שם העסק / תיאור', 'למשל: הום סנטר, חשמל...', formValues.supplier, !!ocrData.vendor, true)}
+            <div style={{ display: 'flex', gap: '0.5rem', width: '100%' }}>
+              {renderSmartInput(
+                'amount',
+                'number',
+                isNoVat ? 'סכום נטו (₪)' : 'סכום כולל מע״מ (₪)',
+                'סכום ₪',
+                formValues.amount,
+                !!ocrData.amount,
+                true,
+                '0.01'
+              )}
+              {renderSmartInput('date', 'date', 'תאריך ההוצאה', '', formValues.date, !!ocrData.date, true)}
             </div>
-          </div>
-          
-          <div style={{ display: 'flex', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
-            {renderSmartInput(
-              'amount',
-              'number',
-              isNoVat ? 'סכום הוצאה נטו ללא מע״מ (₪)' : 'סכום כולל מע״מ (₪)',
-              isNoVat ? 'סכום הוצאה מלא (ללא מע״מ)' : 'סכום כולל מע״מ',
-              formValues.amount,
-              !!ocrData.amount,
-              true,
-              '0.01'
-            )}
-            {!isNoVat ? (
-              renderSmartInput('vatAmount', 'number', 'סכום מע״מ (₪)', 'אופציונלי', formValues.vatAmount, !!ocrData.vatAmount, false, '0.01')
-            ) : (
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '130px' }}>
-                <label style={{ fontSize: '0.85rem', color: '#16a34a', fontWeight: 'bold' }}>
-                  סטטוס מע״מ
-                </label>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.875rem',
-                  borderRadius: '12px',
-                  background: '#f0fdf4',
-                  border: '1.5px solid #86efac',
-                  color: '#15803d',
-                  fontSize: '0.88rem',
-                  fontWeight: 700
-                }}>
-                  <span>🛡️</span>
-                  <span>פטור ממע״מ / הוצאה מלאה (0 ₪ מע״מ)</span>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* NO-VAT CHECKBOX TOGGLE */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: isNoVat ? '#f0fdf4' : 'rgba(0,0,0,0.02)',
-            border: isNoVat ? '1.5px solid #86efac' : '1px solid var(--border-light)',
-            borderRadius: '12px',
-            padding: '0.65rem 0.85rem',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease'
-          }}
-          onClick={() => {
-            setIsNoVat(prev => {
-              const next = !prev;
-              if (next) {
-                setFormValues(f => ({ ...f, vatAmount: '' }));
-              }
-              return next;
-            });
-          }}
+          <input type="hidden" name="isNoVat" value={isNoVat ? 'true' : 'false'} />
+
+          {/* Collapsible Advanced Accounting Details (VAT, Client, Invoice #, Company ID) */}
+          <button
+            type="button"
+            onClick={() => setShowAdvancedFields((prev) => !prev)}
+            style={{
+              width: '100%',
+              padding: '0.58rem 0.85rem',
+              borderRadius: '12px',
+              border: '1px solid var(--border-light)',
+              background: showAdvancedFields ? '#eef2ff' : '#f8fafc',
+              color: showAdvancedFields ? '#3730a3' : '#475569',
+              fontSize: '0.82rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
           >
-            <input type="hidden" name="isNoVat" value={isNoVat ? 'true' : 'false'} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <input
-                type="checkbox"
-                checked={isNoVat}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setIsNoVat(checked);
-                  if (checked) {
-                    setFormValues(f => ({ ...f, vatAmount: '' }));
-                  }
-                }}
-                onClick={(e) => e.stopPropagation()}
-                style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#16a34a' }}
-              />
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '0.88rem', fontWeight: 800, color: isNoVat ? '#15803d' : 'var(--text-primary)' }}>
-                  הוצאה ללא מע״מ (פטור ממע״מ / מיסי מקרקעין)
-                </span>
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                  לדוגמה: מס שבח, מס רכישה, היטל השבחה או קנסות — סכום ההוצאה הוא נטו מלא ללא מרכיב מע״מ.
-                </span>
-              </div>
-            </div>
+            <span>{showAdvancedFields ? '▾ הסתר פרטים נוספים' : '➕ פרטים נוספים (מע״מ, ח.פ, אסמכתא, לכבוד)'}</span>
             {isNoVat && (
-              <span style={{ fontSize: '0.74rem', fontWeight: 800, background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: '8px' }}>
-                מסומן ללא מע״מ
+              <span style={{ fontSize: '0.72rem', background: '#dcfce7', color: '#166534', padding: '2px 7px', borderRadius: '999px' }}>
+                ללא מע״מ
               </span>
             )}
-          </div>
-          
-          <div style={{ display: 'flex', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
-            {renderSmartInput('date', 'date', 'תאריך ההוצאה', '', formValues.date, !!ocrData.date, true)}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '130px' }}>
-              <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between' }}>
-                <span>מס' חשבונית / אסמכתא</span>
-                {!!ocrData.invoiceNumber && <span title="זוהה אוטומטית ע״י AI" style={{ color: '#10b981', fontSize: '0.9rem' }}>✨ חולץ ע״י AI</span>}
-              </label>
-              <input name="invoiceNumber" defaultValue={ocrData.invoiceNumber || ''} placeholder="מספר מסמך (אופציונלי)" style={{ width: '100%', padding: '0.875rem', borderRadius: '12px', border: !!ocrData.invoiceNumber ? '2px solid #10b981' : '1px solid var(--border-light)', background: !!ocrData.invoiceNumber ? '#ecfdf5' : 'rgba(0,0,0,0.02)', fontSize: '1rem', color: 'var(--text-primary)' }} />
+          </button>
+
+          {showAdvancedFields && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', padding: '0.75rem', borderRadius: '14px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
+                {renderSmartInput('clientName', 'text', 'מקבל השירות (לכבוד)', 'אופציונלי', formValues.clientName, !!ocrData.clientName, false)}
+                {!isNoVat ? (
+                  renderSmartInput('vatAmount', 'number', 'סכום מע״מ (₪)', 'אופציונלי', formValues.vatAmount, !!ocrData.vatAmount, false, '0.01')
+                ) : (
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '130px' }}>
+                    <label style={{ fontSize: '0.85rem', color: '#16a34a', fontWeight: 'bold' }}>
+                      סטטוס מע״מ
+                    </label>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.875rem',
+                      borderRadius: '12px',
+                      background: '#f0fdf4',
+                      border: '1.5px solid #86efac',
+                      color: '#15803d',
+                      fontSize: '0.84rem',
+                      fontWeight: 700
+                    }}>
+                      <span>🛡️</span>
+                      <span>פטור ממע״מ (0 ₪)</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* NO-VAT CHECKBOX TOGGLE */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                background: isNoVat ? '#f0fdf4' : '#ffffff',
+                border: isNoVat ? '1.5px solid #86efac' : '1px solid var(--border-light)',
+                borderRadius: '12px',
+                padding: '0.6rem 0.8rem',
+                cursor: 'pointer',
+              }}
+              onClick={() => {
+                setIsNoVat(prev => {
+                  const next = !prev;
+                  if (next) setFormValues(f => ({ ...f, vatAmount: '' }));
+                  return next;
+                });
+              }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={isNoVat}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIsNoVat(checked);
+                      if (checked) setFormValues(f => ({ ...f, vatAmount: '' }));
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#16a34a' }}
+                  />
+                  <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    <span style={{ fontSize: '0.84rem', fontWeight: 800, color: isNoVat ? '#15803d' : 'var(--text-primary)' }}>
+                      הוצאה ללא מע״מ (פטור / מיסי מקרקעין)
+                    </span>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                      לדוגמה: מס שבח, מס רכישה, היטל השבחה או קנסות.
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '130px' }}>
+                  <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>מס&apos; חשבונית / אסמכתא</span>
+                    {!!ocrData.invoiceNumber && <span title="זוהה אוטומטית ע״י AI" style={{ color: '#10b981', fontSize: '0.82rem' }}>✨ AI</span>}
+                  </label>
+                  <input name="invoiceNumber" defaultValue={ocrData.invoiceNumber || ''} placeholder="אופציונלי" style={{ width: '100%', padding: '0.8rem', borderRadius: '12px', border: !!ocrData.invoiceNumber ? '2px solid #10b981' : '1px solid var(--border-light)', background: !!ocrData.invoiceNumber ? '#ecfdf5' : '#ffffff', fontSize: '0.95rem', color: 'var(--text-primary)' }} />
+                </div>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '130px' }}>
+                  <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>ח.פ / עוסק מורשה</span>
+                    {!!ocrData.vatNumber && <span title="זוהה אוטומטית ע״י AI" style={{ color: '#10b981', fontSize: '0.82rem' }}>✨ AI</span>}
+                  </label>
+                  <input name="vatNumber" defaultValue={ocrData.vatNumber || ''} placeholder="אופציונלי" style={{ width: '100%', padding: '0.8rem', borderRadius: '12px', border: !!ocrData.vatNumber ? '2px solid #10b981' : '1px solid var(--border-light)', background: !!ocrData.vatNumber ? '#ecfdf5' : '#ffffff', fontSize: '0.95rem', color: 'var(--text-primary)' }} />
+                </div>
+              </div>
             </div>
-          </div>
-          
-          <div style={{ display: 'flex', gap: '0.5rem', width: '100%' }}>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
-              <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between' }}>
-                <span>ח.פ / עוסק מורשה</span>
-                {!!ocrData.vatNumber && <span title="זוהה אוטומטית ע״י AI" style={{ color: '#10b981', fontSize: '0.9rem' }}>✨ חולץ ע״י AI</span>}
-              </label>
-              <input name="vatNumber" defaultValue={ocrData.vatNumber || ''} placeholder="מספר תאגיד (אופציונלי)" style={{ width: '100%', padding: '0.875rem', borderRadius: '12px', border: !!ocrData.vatNumber ? '2px solid #10b981' : '1px solid var(--border-light)', background: !!ocrData.vatNumber ? '#ecfdf5' : 'rgba(0,0,0,0.02)', fontSize: '1rem', color: 'var(--text-primary)' }} />
-            </div>
-          </div>
+          )}
           
           {effectiveValidMembers.length > 0 && (
             selectedCategory === 'העברה/קיזוז' || selectedCategory === 'הכנסת עסק' ? (
@@ -1028,7 +1050,7 @@ export function FinanceAddExpenseForm({
                   }}
                 >
                   <span>📎</span>
-                  <span>צרף חשבונית / קבלה (תמונה או PDF)</span>
+                  <span dir="rtl">צרף חשבונית / קבלה (תמונה או PDF&#x200F;)</span>
                 </button>
               )}
             </div>

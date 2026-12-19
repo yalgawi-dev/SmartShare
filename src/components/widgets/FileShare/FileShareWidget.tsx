@@ -1760,19 +1760,19 @@ export function FileShareWidget({
             onClick={() => fileInputRef.current?.click()}
             style={{
               flex: 1.35,
-              padding: '0.72rem 0.9rem',
-              borderRadius: '14px',
+              padding: '0.54rem 0.78rem',
+              borderRadius: '12px',
               border: 'none',
               background: 'linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)',
               color: '#ffffff',
-              fontSize: '0.88rem',
+              fontSize: '0.82rem',
               fontWeight: 900,
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '0.45rem',
-              boxShadow: '0 6px 16px rgba(79, 70, 229, 0.26)',
+              gap: '0.4rem',
+              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.24)',
             }}
           >
             <span>📤</span>
@@ -1783,18 +1783,18 @@ export function FileShareWidget({
             onClick={() => setShowNewFolderModal(true)}
             style={{
               flex: 0.9,
-              padding: '0.72rem 0.8rem',
-              borderRadius: '14px',
+              padding: '0.54rem 0.7rem',
+              borderRadius: '12px',
               border: '1.5px solid #cbd5e1',
               background: '#ffffff',
               color: '#0f172a',
-              fontSize: '0.84rem',
+              fontSize: '0.8rem',
               fontWeight: 800,
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '0.35rem',
+              gap: '0.3rem',
             }}
           >
             <span>📁</span>

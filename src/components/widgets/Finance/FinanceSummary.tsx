@@ -761,7 +761,7 @@ export function FinanceSummary({
                   <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                     {!unifiedBalances.has(myLookupId) ? 'התחשבנות כוללת' : (myBalance > 0.5 ? 'שותפים חייבים לי:' : (myBalance < -0.5 ? 'אני חייב/ת להעביר:' : 'החשבון שלי מאוזן'))}
                   </p>
-                  <h3 style={{ margin: '0.5rem 0 0 0', fontSize: '1.75rem', color: myBalance >= 0 ? '#10b981' : '#ef4444' }} dir="ltr">
+                  <h3 style={{ margin: '0.5rem 0 0 0', fontSize: 'clamp(1.25rem, 5vw, 1.7rem)', whiteSpace: 'nowrap', color: myBalance >= 0 ? '#10b981' : '#ef4444' }} dir="ltr">
                     {!unifiedBalances.has(myLookupId) ? <span style={{fontSize: '1.1rem', textDecoration:'underline'}}>פירוט חובות</span> : `${Math.abs(myBalance).toLocaleString(undefined, {maximumFractionDigits: 0})} ₪`}
                   </h3>
                 </div>

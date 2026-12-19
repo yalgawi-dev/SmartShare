@@ -845,7 +845,7 @@ export function CreateShareLinkModal({
         inset: 0,
         background: 'rgba(15, 23, 42, 0.72)',
         backdropFilter: 'blur(8px)',
-        zIndex: 100000,
+        zIndex: 100020,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

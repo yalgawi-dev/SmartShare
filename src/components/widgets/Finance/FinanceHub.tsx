@@ -64,7 +64,7 @@ export const FinanceHub: React.FC<FinanceHubProps> = ({
       }
     }
     if (hasVault) list.push({ id: 'shelves', label: 'מסמכים', icon: '📁' });
-    if (hasFileShare) list.push({ id: 'fileshare', label: 'שיתוף', icon: '📤' });
+    if (hasFileShare) list.push({ id: 'fileshare', label: 'קיר שיתוף', icon: '📤' });
     if (hasCalendar) list.push({ id: 'smart_calendar', label: 'יומן', icon: '📅' });
     if (hasIncome) list.push({ id: 'income', label: 'הכנסות', icon: '💵' });
     return list;
