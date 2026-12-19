@@ -75,7 +75,7 @@ export const SPACE_TEMPLATES: SpaceTemplateDef[] = [
     accent: '#059669',
     accentSoft: '#d1fae5',
     gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-    features: ['finance', 'scanner', 'partners', 'vault', 'chat'],
+    features: ['finance', 'scanner', 'partners', 'vault', 'fileshare', 'chat'],
   },
 ];
 

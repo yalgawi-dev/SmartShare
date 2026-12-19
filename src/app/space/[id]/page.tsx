@@ -1651,7 +1651,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
 
           {/* Finance is always at the top if active (hidden when on Vault, Sharing Wall, SmartCalendar, Income, or Flagship Home screens) */}
           <div style={{ display: hasFinance && financeTab !== 'documents' && financeTab !== 'shelves' && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' && (financeTab as string) !== 'coparent_home' && (financeTab as string) !== 'rental_home' ? 'block' : 'none' }}>
-            {hasFinance && <FinanceWidget ref={financeRef} space={space} activePartnersCount={activePartnersCount} isAddingExpense={isAddingExpense} setIsAddingExpense={setIsAddingExpense} onRestrictedAction={handleRestrictedAction} onOpenPartnersModal={() => setShowPartnersModal(true)} onOpenScanner={() => handleRestrictedAction(() => { setScannerMode('camera'); setScannerCategory('receipt'); setIsScannerOpen(true); })} activeTab={financeTab as any} setActiveTab={setFinanceTab as any} />}
+            {hasFinance && <FinanceWidget ref={financeRef} space={space} activePartnersCount={activePartnersCount} isAddingExpense={isAddingExpense} setIsAddingExpense={setIsAddingExpense} onRestrictedAction={handleRestrictedAction} onOpenPartnersModal={() => setShowPartnersModal(true)} onOpenInvitePartner={() => setShowInviteModal(true)} onOpenScanner={() => handleRestrictedAction(() => { setScannerMode('camera'); setScannerCategory('receipt'); setIsScannerOpen(true); })} activeTab={financeTab as any} setActiveTab={setFinanceTab as any} />}
           </div>
           <div style={{ display: hasVault && financeTab !== 'fileshare' && financeTab !== 'smart_calendar' && financeTab !== 'income' && (financeTab as string) !== 'coparent_home' && (financeTab as string) !== 'rental_home' && (!hasFinance || financeTab === 'documents' || financeTab === 'shelves') ? 'block' : 'none' }}>
             {hasVault && <DocumentsWidget ref={documentsRef} space={space} activePartnersCount={activePartnersCount} />}
@@ -1964,12 +1964,9 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
 
       {/* Unified Partners Management Modal (v5.0) */}
       {showPartnersModal && (
-        <div onClick={() => setShowPartnersModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 10000, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', background: 'rgba(0,0,0,0.6)', padding: '1rem', backdropFilter: 'blur(4px)' }}>
-           <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-main)', borderRadius: '24px', padding: '1.5rem', width: '100%', maxWidth: '550px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 40px rgba(0,0,0,0.3)' }}>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
-                <button onClick={() => setShowPartnersModal(false)} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-light)', borderRadius: '50%', width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem', cursor: 'pointer', color: 'var(--text-secondary)' }}>&times;</button>
-              </div>
-              <PartnersDirectoryWidget space={space} />
+        <div onClick={() => setShowPartnersModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 100002, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', background: 'rgba(15, 23, 42, 0.62)', padding: '1rem', backdropFilter: 'blur(6px)' }}>
+           <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-main, #ffffff)', borderRadius: '24px', padding: '1.25rem 1.25rem 1.4rem', width: '100%', maxWidth: '480px', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 24px 48px rgba(15, 23, 42, 0.28)' }}>
+              <PartnersDirectoryWidget space={space} onClose={() => setShowPartnersModal(false)} />
            </div>
         </div>
       )}

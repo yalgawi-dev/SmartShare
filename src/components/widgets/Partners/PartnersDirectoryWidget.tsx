@@ -13,7 +13,7 @@ import { subscribeSpaceContractLedgers } from '@/services/contractLedgerService'
 import type { ContractLedger } from '@/types/contractLedger';
 import { getCoPartnerIdsForUser } from '@/utils/contractPrivacy';
 
-export function PartnersDirectoryWidget({ space }: { space: any }) {
+export function PartnersDirectoryWidget({ space, onClose }: { space: any; onClose?: () => void }) {
   const { user, allUsers } = useAuth();
   const { spaces, getRoleForSpace, removeMember, reactivateMember, updateMemberStatus, approveGroupMember, rejectGroupMember, approveAllGroupMembers, declinePendingInvite, updateSharesBulk, finalizeGuestJoin } = useSpaces() as any;
   const { openChat } = useChat();
@@ -224,64 +224,95 @@ export function PartnersDirectoryWidget({ space }: { space: any }) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.25rem', fontWeight: 800 }}>ספריית שותפים</h3>
-          <span style={{ fontWeight: 700, color: '#2563eb', background: '#eff6ff', padding: '3px 10px', borderRadius: '20px', border: '1px solid #bfdbfe', fontSize: '0.78rem' }}>
-            🏠 {space.title || 'מרחב'}
-          </span>
+    <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0, flex: 1 }}>
+          <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.22rem', fontWeight: 900, lineHeight: 1.2 }}>
+            ספריית שותפים
+          </h3>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#2563eb', fontSize: '0.8rem', fontWeight: 700 }}>
+            <span>🏠</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{space.title || 'מרחב'}</span>
+          </div>
         </div>
-        {canInvitePartners && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {isCreatorMe && activeSpaceMembers.length > 0 && !isSharedOnly && (
-              <button 
-                type="button"
-                onClick={() => setShowSharesModal(true)} 
-                style={{ 
-                  background: '#f8fafc', 
-                  color: '#16a34a', 
-                  border: '1px solid #86efac', 
-                  padding: '0.5rem 0.9rem', 
-                  borderRadius: '12px', 
-                  cursor: 'pointer', 
-                  fontSize: '0.85rem', 
-                  fontWeight: 700, 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '0.35rem',
-                  height: '38px',
-                  boxSizing: 'border-box'
-                }}
-              >
-                <span>📊</span> ערוך אחוזים
-              </button>
-            )}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="סגור"
+            style={{
+              background: '#f1f5f9',
+              border: '1px solid #e2e8f0',
+              borderRadius: '50%',
+              width: '34px',
+              height: '34px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '1.15rem',
+              cursor: 'pointer',
+              color: '#475569',
+              flexShrink: 0,
+            }}
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
+      {canInvitePartners && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {isCreatorMe && activeSpaceMembers.length > 0 && !isSharedOnly && (
             <button 
               type="button"
-              onClick={() => setShowInviteModal(true)} 
+              onClick={() => setShowSharesModal(true)} 
               style={{ 
-                background: '#4f46e5', 
-                color: 'white', 
-                border: 'none', 
-                padding: '0.5rem 1rem', 
+                flex: 1,
+                background: '#f8fafc', 
+                color: '#16a34a', 
+                border: '1px solid #86efac', 
+                padding: '0.5rem 0.9rem', 
                 borderRadius: '12px', 
                 cursor: 'pointer', 
                 fontSize: '0.85rem', 
                 fontWeight: 700, 
                 display: 'flex', 
                 alignItems: 'center', 
-                gap: '0.35rem', 
-                boxShadow: '0 2px 6px rgba(79,70,229,0.25)',
-                height: '38px',
+                justifyContent: 'center',
+                gap: '0.35rem',
+                height: '40px',
                 boxSizing: 'border-box'
               }}
             >
-              <span>➕</span> הזמן שותפים
+              <span>📊</span> ערוך אחוזים
             </button>
-          </div>
-        )}
-      </div>
+          )}
+          <button 
+            type="button"
+            onClick={() => setShowInviteModal(true)} 
+            style={{ 
+              flex: 1.2,
+              background: '#4f46e5', 
+              color: 'white', 
+              border: 'none', 
+              padding: '0.5rem 1rem', 
+              borderRadius: '12px', 
+              cursor: 'pointer', 
+              fontSize: '0.85rem', 
+              fontWeight: 800, 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center',
+              gap: '0.35rem', 
+              boxShadow: '0 4px 12px rgba(79,70,229,0.28)',
+              height: '40px',
+              boxSizing: 'border-box'
+            }}
+          >
+            <span>➕</span> הזמן שותפים
+          </button>
+        </div>
+      )}
 
       {showInviteModal && <PartnersInviteModal space={space} onClose={() => setShowInviteModal(false)} />}
       {showSharesModal && <SharesEditorModal space={space} user={user} onClose={() => setShowSharesModal(false)} updateSharesBulk={updateSharesBulk} />}
@@ -674,6 +705,28 @@ export function PartnersDirectoryWidget({ space }: { space: any }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {!canInvitePartners && (
+        <div
+          style={{
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            borderRadius: '12px',
+            padding: '0.65rem 0.85rem',
+            fontSize: '0.78rem',
+            color: '#475569',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+            lineHeight: 1.45,
+          }}
+        >
+          <span>🔒</span>
+          <span>
+            רק מנהל המרחב (<strong>{creatorDisplayName}</strong>) יכול להזמין שותפים נוספים או לשנות אחוזי חלוקה.
+          </span>
         </div>
       )}
 
