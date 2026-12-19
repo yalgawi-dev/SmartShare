@@ -619,7 +619,10 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const hasSmartCalendar = spaceFeatures.includes('smart_calendar');
   const isCoParentingSpace = (space as any)?.templateId === 'coparenting';
   const isRentalSpace = (space as any)?.templateId === 'rental';
-  const isFinanceSpace = (space as any)?.templateId === 'finance';
+  const isBookingSpace = (space as any)?.templateId === 'booking_studio';
+  const isFinanceSpace =
+    (space as any)?.templateId === 'finance' ||
+    (hasFinance && !isCoParentingSpace && !isRentalSpace && !isBookingSpace && (space as any)?.templateId !== 'custom');
   const isCustomShellSpace = isCoParentingSpace || isRentalSpace || isFinanceSpace;
   const coParentingLandingInitRef = useRef<string | null>(null);
 
