@@ -404,6 +404,8 @@ export interface Space {
   shelfEvents?: ShelfEvent[];
   mediaItems: MediaItem[];
   fileShareItems?: any[];
+  /** Hidden from Home project cards; serves as the user's personal general sharing folder inside /shares */
+  isPersonalShareHub?: boolean;
   members: SpaceMember[];
   auditLogs?: AuditRecord[];
   date?: string;

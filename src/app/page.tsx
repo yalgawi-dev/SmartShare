@@ -320,7 +320,8 @@ export default function Dashboard() {
     return false;
   };
 
-  const visibleSpaces = spaces.filter(s => s.status !== 'pending_deletion' && isUserMemberOfSpace(s));
+  const allMemberSpaces = spaces.filter(s => s.status !== 'pending_deletion' && isUserMemberOfSpace(s));
+  const visibleSpaces = allMemberSpaces.filter(s => !(s as any).isPersonalShareHub);
 
 
 
@@ -758,7 +759,7 @@ export default function Dashboard() {
               (s: any) => s?.templateId === 'booking_studio' || (Array.isArray(s?.features) && s.features.includes('booking'))
             );
             const showMyBookingsBtn = hasBookingStudioSpace || hasClientBookings;
-            const totalIncomingSubmissions = visibleSpaces.reduce((acc: number, sp: any) => {
+            const totalIncomingSubmissions = allMemberSpaces.reduce((acc: number, sp: any) => {
               const items = Array.isArray(sp?.fileShareItems) ? sp.fileShareItems : [];
               return acc + items.filter((i: any) => i && !i.deletedAt && i.type === 'folder' && isIncomingSubmissionFolder(i)).length;
             }, 0);

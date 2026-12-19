@@ -42,6 +42,10 @@ interface FileShareWidgetProps {
   onOpenScanner?: () => void;
   onBackToSpace?: () => void;
   onOpenPartners?: () => void;
+  initialWallTab?: 'my_files' | 'incoming_submissions';
+  initialFolderId?: string | null;
+  autoTriggerAction?: 'upload' | 'new_folder' | null;
+  onAutoTriggerConsumed?: () => void;
 }
 
 export function FileShareWidget({
@@ -51,7 +55,11 @@ export function FileShareWidget({
   activePartnersCount = 0,
   onOpenScanner,
   onBackToSpace,
-  onOpenPartners
+  onOpenPartners,
+  initialWallTab = 'my_files',
+  initialFolderId = null,
+  autoTriggerAction = null,
+  onAutoTriggerConsumed,
 }: FileShareWidgetProps) {
   const { user } = useAuth();
   const { spaces, updateFileShareItems, getRoleForSpace, getTokenForSpace, markConversationRead } = useSpaces() as any;
@@ -59,8 +67,8 @@ export function FileShareWidget({
   const { updateScreenContext } = useAssistant();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
-  const [activeWallTab, setActiveWallTab] = useState<'my_files' | 'incoming_submissions'>('my_files');
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(initialFolderId);
+  const [activeWallTab, setActiveWallTab] = useState<'my_files' | 'incoming_submissions'>(initialWallTab);
   const [isGuestInboxOpen, setIsGuestInboxOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeShareItem, setActiveShareItem] = useState<FileShareItem | null>(null);
@@ -71,6 +79,20 @@ export function FileShareWidget({
   // Folder creation prompt modal state
   const [showNewFolderModal, setShowNewFolderModal] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+
+  useEffect(() => {
+    if (!autoTriggerAction) return;
+    if (autoTriggerAction === 'new_folder') {
+      setShowNewFolderModal(true);
+    } else if (autoTriggerAction === 'upload') {
+      const t = setTimeout(() => {
+        fileInputRef.current?.click();
+      }, 80);
+      onAutoTriggerConsumed?.();
+      return () => clearTimeout(t);
+    }
+    onAutoTriggerConsumed?.();
+  }, [autoTriggerAction, onAutoTriggerConsumed]);
 
   // Floating save feedback toast
   const [saveFeedbackToast, setSaveFeedbackToast] = useState<string | null>(null);
@@ -1130,7 +1152,7 @@ export function FileShareWidget({
               transition: 'all 0.15s',
             }}
           >
-            <span>📥 הצעות והגשות</span>
+            <span>📥 התקבלו מאורחים</span>
             {(incomingTotalFilesCount > 0 || incomingRootFolders.length > 0) && (
               <span
                 style={{
@@ -1302,9 +1324,9 @@ export function FileShareWidget({
                   gap: '0.2rem',
                   flexShrink: 0,
                 }}
-                title="מעקב שיתופים, צפיות ונמענים"
+                title="נמענים, אנשי קשר וקישורים פעילים"
               >
-                <span>📊</span>
+                <span>👥</span>
                 {totalRecipients > 0 && (
                   <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#4338ca' }}>
                     {totalRecipients}
