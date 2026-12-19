@@ -1065,217 +1065,93 @@ export function FileShareWidget({
   return (
     <div style={{
       background: 'var(--bg-main, #f8fafc)',
-      borderRadius: '24px',
+      borderRadius: '20px',
       border: '1.5px solid var(--border-light, #e2e8f0)',
-      padding: '1.25rem',
+      padding: '0.85rem',
       display: 'flex',
       flexDirection: 'column',
-      gap: '1rem',
+      gap: '0.65rem',
       boxShadow: 'var(--shadow-sm)',
       direction: 'rtl'
     }}>
-      {/* 1. WIDGET HEADER */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-          <div style={{
-            width: '40px',
-            height: '40px',
-            borderRadius: '12px',
-            background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
-            color: '#ffffff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '1.3rem',
-            boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)'
-          }}>
-            📤
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.12rem', color: 'var(--text-primary)', fontWeight: 900 }}>
-                שיתוף קבצים
-              </h2>
-              <VersionBadge />
-            </div>
-            {totalItemsInFolder > 0 && (
-              <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600, marginTop: '1px' }}>
-                {folders.length > 0 ? `${folders.length} תיקיות • ` : ''}{files.length} קבצים
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Compact Utility Icons ONLY (View Mode + Recycle Bin + Undo/Redo) */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem' }}>
-          {/* View Mode Switcher (List / Medium Grid / Large Grid) - Shown only when there are items */}
-          {totalItemsInFolder > 0 && (
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                onClick={() => setShowViewDropdown(!showViewDropdown)}
+      {/* 1. ROW 1 (APPLE HIERARCHY): VIEW NAVIGATION FIRST (My Files vs Incoming Submissions) */}
+      {!currentFolderId && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '0.3rem',
+            padding: '0.24rem',
+            background: '#e2e8f0',
+            borderRadius: '13px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setActiveWallTab('my_files');
+              setCurrentFolderId(null);
+            }}
+            style={{
+              border: 'none',
+              borderRadius: '10px',
+              padding: '0.48rem 0.45rem',
+              fontSize: '0.82rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              background: activeWallTab === 'my_files' ? '#ffffff' : 'transparent',
+              color: activeWallTab === 'my_files' ? '#0f172a' : '#475569',
+              boxShadow: activeWallTab === 'my_files' ? '0 2px 8px rgba(15,23,42,0.08)' : 'none',
+              transition: 'all 0.15s',
+            }}
+          >
+            📂 הקבצים שלי {totalItemsInFolder > 0 && activeWallTab === 'my_files' ? `(${totalItemsInFolder})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveWallTab('incoming_submissions');
+              setCurrentFolderId(null);
+            }}
+            style={{
+              border: 'none',
+              borderRadius: '10px',
+              padding: '0.48rem 0.45rem',
+              fontSize: '0.82rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.35rem',
+              background: activeWallTab === 'incoming_submissions' ? '#ffffff' : 'transparent',
+              color: activeWallTab === 'incoming_submissions' ? '#4338ca' : '#475569',
+              boxShadow: activeWallTab === 'incoming_submissions' ? '0 2px 8px rgba(79,70,229,0.14)' : 'none',
+              transition: 'all 0.15s',
+            }}
+          >
+            <span>📥 הצעות והגשות</span>
+            {(incomingTotalFilesCount > 0 || incomingRootFolders.length > 0) && (
+              <span
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #cbd5e1',
-                  color: '#334155',
-                  padding: '4px 10px',
-                  borderRadius: '10px',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  boxShadow: showViewDropdown ? '0 2px 6px rgba(59,130,246,0.15)' : 'none',
-                  transition: 'all 0.15s ease'
+                  background: activeWallTab === 'incoming_submissions' ? '#4f46e5' : '#ef4444',
+                  color: '#ffffff',
+                  fontSize: '0.68rem',
+                  fontWeight: 900,
+                  padding: '1px 6px',
+                  borderRadius: '999px',
+                  lineHeight: 1.3,
                 }}
-                title="שינוי תצוגת פריסה (רשימה / בינוני / גדול)"
               >
-                <span style={{ fontSize: '0.9rem' }}>
-                  {viewMode === 'list' ? '☰' : viewMode === 'grid_large' ? '☷' : '▦'}
-                </span>
-                <span>
-                  {viewMode === 'list' ? 'רשימה' : viewMode === 'grid_large' ? 'גדול' : 'בינוני'}
-                </span>
-                <span style={{ fontSize: '0.65rem', opacity: 0.65 }}>▾</span>
-              </button>
-
-              {showViewDropdown && (
-                <>
-                  <div onClick={() => setShowViewDropdown(false)} style={{ position: 'fixed', inset: 0, zIndex: 9998 }} />
-                  <div style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 4px)',
-                    left: 0,
-                    background: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '12px',
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
-                    padding: '4px',
-                    zIndex: 9999,
-                    minWidth: '120px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '2px',
-                    animation: 'fadeIn 0.15s ease-out'
-                  }}>
-                    <button
-                      type="button"
-                      onClick={() => handleSetViewMode('list')}
-                      style={{
-                        border: 'none',
-                        background: viewMode === 'list' ? '#eff6ff' : 'transparent',
-                        color: viewMode === 'list' ? '#1d4ed8' : '#334155',
-                        fontWeight: viewMode === 'list' ? 800 : 500,
-                        borderRadius: '8px',
-                        padding: '6px 10px',
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        textAlign: 'right',
-                        width: '100%'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.95rem' }}>☰</span>
-                      <span>רשימה</span>
-                      {viewMode === 'list' && <span style={{ marginRight: 'auto', color: '#3b82f6', fontWeight: 900 }}>✓</span>}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSetViewMode('grid_medium')}
-                      style={{
-                        border: 'none',
-                        background: viewMode === 'grid_medium' ? '#eff6ff' : 'transparent',
-                        color: viewMode === 'grid_medium' ? '#1d4ed8' : '#334155',
-                        fontWeight: viewMode === 'grid_medium' ? 800 : 500,
-                        borderRadius: '8px',
-                        padding: '6px 10px',
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        textAlign: 'right',
-                        width: '100%'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.95rem' }}>▦</span>
-                      <span>בינוני</span>
-                      {viewMode === 'grid_medium' && <span style={{ marginRight: 'auto', color: '#3b82f6', fontWeight: 900 }}>✓</span>}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSetViewMode('grid_large')}
-                      style={{
-                        border: 'none',
-                        background: viewMode === 'grid_large' ? '#eff6ff' : 'transparent',
-                        color: viewMode === 'grid_large' ? '#1d4ed8' : '#334155',
-                        fontWeight: viewMode === 'grid_large' ? 800 : 500,
-                        borderRadius: '8px',
-                        padding: '6px 10px',
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        textAlign: 'right',
-                        width: '100%'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.95rem' }}>☷</span>
-                      <span>גדול</span>
-                      {viewMode === 'grid_large' && <span style={{ marginRight: 'auto', color: '#3b82f6', fontWeight: 900 }}>✓</span>}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {deletedItems.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowRecycleBin(true)}
-              style={{
-                padding: '0.35rem 0.6rem',
-                background: '#fef2f2',
-                border: '1px solid #fecaca',
-                borderRadius: '10px',
-                color: '#ef4444',
-                fontWeight: 'bold',
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                whiteSpace: 'nowrap'
-              }}
-              title="סל אשפה (קבצים ותיקיות שנמחקו ב-12 השעות האחרונות)"
-            >
-              <span>🗑️</span>
-              <span>{deletedItems.length}</span>
-            </button>
-          )}
-
-          {/* Word-style Undo / Redo Bar (appears automatically after any move/copy/rename/delete) */}
-          <UndoRedoBar
-            canUndo={actionHistory.canUndo}
-            canRedo={actionHistory.canRedo}
-            lastUndoLabel={actionHistory.lastUndoLabel}
-            lastRedoLabel={actionHistory.lastRedoLabel}
-            isApplying={actionHistory.isApplying}
-            onUndo={actionHistory.undo}
-            onRedo={actionHistory.redo}
-          />
+                {incomingTotalFilesCount || incomingRootFolders.length}
+              </span>
+            )}
+          </button>
         </div>
-      </div>
+      )}
 
-      {/* 1B. HERO ACTIONS BAR — Clean 2-Button Visual Hierarchy (Share CTA + Share Tracking Hub) */}
-      {!isMultiSelect && !isInsideIncomingContext && allItems.length > 0 && (() => {
+      {/* 2. ROW 2: SINGLE UNIFIED ACTION BAR (1 Primary CTA + Clean Secondary Controls) */}
+      {!isMultiSelect && !isInsideIncomingContext && (() => {
         const totalRecipients = !currentFolderItem
           ? (activeItems || []).reduce((acc: number, it: any) => acc + (it?.shareLink?.recipients?.length || 0), 0)
           : (() => {
@@ -1295,106 +1171,189 @@ export function FileShareWidget({
                 .reduce((acc: number, it: any) => acc + (it?.shareLink?.recipients?.length || 0), 0);
             })();
 
+        const openShareAction = () => {
+          if (currentFolderItem) {
+            setActiveShareItem(currentFolderItem);
+          } else {
+            const rootFolder: FileShareItem = (allItems.find(i => i.id === '__root_wall__' || i.id === `wall_${space.id}`) as FileShareItem) || {
+              id: `wall_${space.id}`,
+              spaceId: space.id,
+              name: space.title || 'שיתוף כל הקיר',
+              type: 'folder',
+              parentId: null,
+              createdAt: Date.now(),
+              createdBy: currentUserId,
+              creatorName: user?.realName || user?.nickname || 'שותף',
+              allowedPartners: []
+            };
+            setActiveShareItem(rootFolder);
+          }
+        };
+
         return (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1.45fr 1fr',
-              gap: '0.5rem',
-            }}
-          >
-            {/* Primary Hero Green CTA — Unmistakable #1 Action */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
+            {/* Single Primary Colored CTA: Upload File */}
             <button
               type="button"
-              onClick={() => {
-                if (currentFolderItem) {
-                  setActiveShareItem(currentFolderItem);
-                } else {
-                  const rootFolder: FileShareItem = (allItems.find(i => i.id === '__root_wall__' || i.id === `wall_${space.id}`) as FileShareItem) || {
-                    id: `wall_${space.id}`,
-                    spaceId: space.id,
-                    name: space.title || 'שיתוף כל הקיר',
-                    type: 'folder',
-                    parentId: null,
-                    createdAt: Date.now(),
-                    createdBy: currentUserId,
-                    creatorName: user?.realName || user?.nickname || 'שותף',
-                    allowedPartners: []
-                  };
-                  setActiveShareItem(rootFolder);
-                }
-              }}
+              onClick={() => fileInputRef.current?.click()}
               style={{
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                color: '#ffffff',
+                flex: 1.35,
+                padding: '0.56rem 0.65rem',
+                borderRadius: '12px',
                 border: 'none',
-                padding: '0.62rem 0.8rem',
-                borderRadius: '13px',
-                fontSize: '0.84rem',
+                background: 'linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)',
+                color: '#ffffff',
+                fontSize: '0.82rem',
                 fontWeight: 900,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '0.4rem',
-                boxShadow: '0 4px 14px rgba(16, 185, 129, 0.34)',
+                gap: '0.35rem',
+                boxShadow: '0 4px 12px rgba(79, 70, 229, 0.24)',
+                whiteSpace: 'nowrap',
                 minWidth: 0,
               }}
-              title={currentFolderItem ? `שתף את התיקייה "${currentFolderItem.name}" עם אנשים` : 'שתף קבצים ותיקיות עם אנשים בקישור מאובטח'}
             >
               <span>📤</span>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {currentFolderItem ? `שתף את "${currentFolderItem.name}"` : 'שתף עם אנשים'}
-              </span>
+              <span>העלה קובץ</span>
             </button>
 
-            {/* Secondary Clean Share Tracking Hub Button */}
+            {/* Secondary Clean Share CTA */}
+            {allItems.length > 0 && (
+              <button
+                type="button"
+                onClick={openShareAction}
+                style={{
+                  flex: 0.95,
+                  padding: '0.56rem 0.55rem',
+                  borderRadius: '12px',
+                  border: '1.5px solid #86efac',
+                  background: '#f0fdf4',
+                  color: '#166534',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.3rem',
+                  whiteSpace: 'nowrap',
+                  minWidth: 0,
+                }}
+                title={currentFolderItem ? `שתף את "${currentFolderItem.name}"` : 'שתף קבצים עם אנשים בקישור מאובטח'}
+              >
+                <span>🔗</span>
+                <span>שתף</span>
+              </button>
+            )}
+
+            {/* Secondary Clean New Folder CTA */}
             <button
               type="button"
-              onClick={() => {
-                if (currentFolderItem && totalRecipients > 0) {
-                  setActiveShareItem(currentFolderItem);
-                } else {
-                  setShowShareHub(true);
-                }
-              }}
+              onClick={() => setShowNewFolderModal(true)}
               style={{
-                background: '#eef2ff',
-                color: '#3730a3',
-                border: '1.5px solid #c7d2fe',
-                padding: '0.62rem 0.65rem',
-                borderRadius: '13px',
+                flex: 0.95,
+                padding: '0.56rem 0.5rem',
+                borderRadius: '12px',
+                border: '1.5px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
                 fontSize: '0.8rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '0.32rem',
+                gap: '0.28rem',
                 whiteSpace: 'nowrap',
+                minWidth: 0,
               }}
-              title="מעקב שיתופים, צפיות, זמני צפייה ונמענים"
+              title="צור תיקייה חדשה"
             >
-              <span>🔗</span>
-              <span>{currentFolderItem && totalRecipients > 0 ? 'משותפים' : 'מעקב שיתופים'}</span>
-              {totalRecipients > 0 && (
-                <span
-                  style={{
-                    background: '#4f46e5',
-                    color: '#ffffff',
-                    borderRadius: '999px',
-                    padding: '1px 6px',
-                    fontSize: '0.68rem',
-                    fontWeight: 900,
-                  }}
-                >
-                  {totalRecipients}
-                </span>
-              )}
+              <span>📁</span>
+              <span>תיקייה</span>
             </button>
+
+            {/* Compact Share Tracking Hub Icon Button */}
+            {allItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentFolderItem && totalRecipients > 0) {
+                    setActiveShareItem(currentFolderItem);
+                  } else {
+                    setShowShareHub(true);
+                  }
+                }}
+                style={{
+                  position: 'relative',
+                  padding: '0.56rem 0.58rem',
+                  borderRadius: '12px',
+                  border: '1.5px solid #c7d2fe',
+                  background: '#eef2ff',
+                  color: '#3730a3',
+                  fontSize: '0.84rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.2rem',
+                  flexShrink: 0,
+                }}
+                title="מעקב שיתופים, צפיות ונמענים"
+              >
+                <span>📊</span>
+                {totalRecipients > 0 && (
+                  <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#4338ca' }}>
+                    {totalRecipients}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         );
       })()}
+
+      {/* Optional compact utility strip ONLY when Recycle Bin or Undo/Redo has active items */}
+      {(deletedItems.length > 0 || actionHistory.canUndo || actionHistory.canRedo) && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.4rem' }}>
+          {deletedItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowRecycleBin(true)}
+              style={{
+                padding: '0.3rem 0.6rem',
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '10px',
+                color: '#ef4444',
+                fontWeight: 'bold',
+                fontSize: '0.76rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+                whiteSpace: 'nowrap'
+              }}
+              title="סל אשפה (קבצים ותיקיות שנמחקו ב-12 השעות האחרונות)"
+            >
+              <span>🗑️</span>
+              <span>סל אשפה ({deletedItems.length})</span>
+            </button>
+          )}
+          <UndoRedoBar
+            canUndo={actionHistory.canUndo}
+            canRedo={actionHistory.canRedo}
+            lastUndoLabel={actionHistory.lastUndoLabel}
+            lastRedoLabel={actionHistory.lastRedoLabel}
+            isApplying={actionHistory.isApplying}
+            onUndo={actionHistory.undo}
+            onRedo={actionHistory.redo}
+          />
+        </div>
+      )}
 
       {/* UNIFIED STICKY CUT/COPY/PASTE CLIPBOARD BAR (DRY Single Source of Truth) */}
       <VaultTransferClipboardBar
@@ -1657,82 +1616,6 @@ export function FileShareWidget({
         );
       })()}
 
-      {/* 2.5 DEDICATED 2-TAB SEPARATION: Owner's Shared Files vs Incoming Guest Submissions / Price Quotes */}
-      {!currentFolderId && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '0.35rem',
-            padding: '0.28rem',
-            background: '#e2e8f0',
-            borderRadius: '14px',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setActiveWallTab('my_files');
-              setCurrentFolderId(null);
-            }}
-            style={{
-              border: 'none',
-              borderRadius: '11px',
-              padding: '0.52rem 0.5rem',
-              fontSize: '0.8rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              background: activeWallTab === 'my_files' ? '#ffffff' : 'transparent',
-              color: activeWallTab === 'my_files' ? '#0f172a' : '#475569',
-              boxShadow: activeWallTab === 'my_files' ? '0 2px 8px rgba(15,23,42,0.08)' : 'none',
-              transition: 'all 0.15s',
-            }}
-          >
-            📂 הקבצים שלי
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveWallTab('incoming_submissions');
-              setCurrentFolderId(null);
-            }}
-            style={{
-              border: 'none',
-              borderRadius: '11px',
-              padding: '0.52rem 0.5rem',
-              fontSize: '0.8rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.35rem',
-              background: activeWallTab === 'incoming_submissions' ? '#ffffff' : 'transparent',
-              color: activeWallTab === 'incoming_submissions' ? '#4338ca' : '#475569',
-              boxShadow: activeWallTab === 'incoming_submissions' ? '0 2px 8px rgba(79,70,229,0.14)' : 'none',
-              transition: 'all 0.15s',
-            }}
-          >
-            <span>📥 הצעות והגשות</span>
-            {(incomingTotalFilesCount > 0 || incomingRootFolders.length > 0) && (
-              <span
-                style={{
-                  background: activeWallTab === 'incoming_submissions' ? '#4f46e5' : '#ef4444',
-                  color: '#ffffff',
-                  fontSize: '0.68rem',
-                  fontWeight: 900,
-                  padding: '1px 6px',
-                  borderRadius: '999px',
-                  lineHeight: 1.3,
-                }}
-              >
-                {incomingTotalFilesCount || incomingRootFolders.length}
-              </span>
-            )}
-          </button>
-        </div>
-      )}
-
       {/* 2.6 SENDER BUSINESS CARD BANNER (Shown inside any incoming guest/contractor submission folder!) */}
       {currentFolderItem && isIncomingSubmissionFolder(currentFolderItem) && (
         <IncomingSenderCardBanner
@@ -1743,7 +1626,7 @@ export function FileShareWidget({
         />
       )}
 
-      {/* 3. SEARCH BAR & HIDDEN UPLOAD INPUT (Shown only when there are at least 3 items to avoid clutter when empty/minimal) */}
+      {/* 3. ROW 3: SEARCH BAR + VIEW SIZE SWITCHER ON ONE SINGLE ROW + HIDDEN UPLOAD INPUT */}
       <input 
         ref={fileInputRef}
         type="file" 
@@ -1753,60 +1636,10 @@ export function FileShareWidget({
         style={{ display: 'none' }}
       />
 
-      {activeWallTab === 'my_files' && (folders.length > 0 || files.length > 0) && (
-        <div style={{ display: 'flex', gap: '0.55rem', width: '100%' }}>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            style={{
-              flex: 1.35,
-              padding: '0.54rem 0.78rem',
-              borderRadius: '12px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)',
-              color: '#ffffff',
-              fontSize: '0.82rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.4rem',
-              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.24)',
-            }}
-          >
-            <span>📤</span>
-            <span>העלה קובץ / תמונה</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowNewFolderModal(true)}
-            style={{
-              flex: 0.9,
-              padding: '0.54rem 0.7rem',
-              borderRadius: '12px',
-              border: '1.5px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#0f172a',
-              fontSize: '0.8rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.3rem',
-            }}
-          >
-            <span>📁</span>
-            <span>תיקייה חדשה</span>
-          </button>
-        </div>
-      )}
-
-      {(totalItemsInFolder >= 3 || searchQuery.trim().length > 0) && (
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', width: '100%' }}>
+      {(totalItemsInFolder > 0 || searchQuery.trim().length > 0) && (
+        <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', width: '100%' }}>
           {/* Search input */}
-          <div style={{ flex: 1, width: '100%' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <input
               type="text"
               placeholder="🔍 חפש קובץ או תיקייה..."
@@ -1814,15 +1647,93 @@ export function FileShareWidget({
               onChange={e => setSearchQuery(e.target.value)}
               style={{
                 width: '100%',
-                padding: '0.65rem 0.85rem',
-                borderRadius: '12px',
+                padding: '0.52rem 0.78rem',
+                borderRadius: '11px',
                 border: '1px solid var(--border-light)',
                 background: 'var(--bg-card, #ffffff)',
-                fontSize: '0.85rem',
+                fontSize: '0.83rem',
                 color: 'var(--text-primary)',
                 boxSizing: 'border-box'
               }}
             />
+          </div>
+
+          {/* Inline View Mode Switcher (List / Medium / Large) right next to Search */}
+          <div style={{ position: 'relative', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => setShowViewDropdown(!showViewDropdown)}
+              style={{
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                color: '#334155',
+                padding: '0.52rem 0.65rem',
+                borderRadius: '11px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                whiteSpace: 'nowrap',
+              }}
+              title="שינוי תצוגת פריסה (רשימה / בינוני / גדול)"
+            >
+              <span>{viewMode === 'list' ? '☰' : viewMode === 'grid_large' ? '☷' : '▦'}</span>
+              <span>{viewMode === 'list' ? 'רשימה' : viewMode === 'grid_large' ? 'גדול' : 'בינוני'}</span>
+              <span style={{ fontSize: '0.62rem', opacity: 0.65 }}>▾</span>
+            </button>
+            {showViewDropdown && (
+              <>
+                <div onClick={() => setShowViewDropdown(false)} style={{ position: 'fixed', inset: 0, zIndex: 9998 }} />
+                <div style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 4px)',
+                  left: 0,
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '12px',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+                  padding: '4px',
+                  zIndex: 9999,
+                  minWidth: '120px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px',
+                }}>
+                  {[
+                    { id: 'list' as const, icon: '☰', label: 'רשימה' },
+                    { id: 'grid_medium' as const, icon: '▦', label: 'בינוני' },
+                    { id: 'grid_large' as const, icon: '☷', label: 'גדול' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSetViewMode(opt.id)}
+                      style={{
+                        border: 'none',
+                        background: viewMode === opt.id ? '#eff6ff' : 'transparent',
+                        color: viewMode === opt.id ? '#1d4ed8' : '#334155',
+                        fontWeight: viewMode === opt.id ? 800 : 500,
+                        borderRadius: '8px',
+                        padding: '6px 10px',
+                        fontSize: '0.78rem',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        textAlign: 'right',
+                        width: '100%',
+                      }}
+                    >
+                      <span>{opt.icon}</span>
+                      <span>{opt.label}</span>
+                      {viewMode === opt.id && <span style={{ marginRight: 'auto', color: '#3b82f6', fontWeight: 900 }}>✓</span>}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -883,7 +883,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
 
 
   return (
-    <div className={styles.container} style={{ maxWidth: '1200px', ...(isCustomShellSpace ? { paddingTop: isCoParentingSpace ? 'calc(122px + env(safe-area-inset-top, 0px))' : 'calc(114px + env(safe-area-inset-top, 0px))' } : {}) }}>
+    <div className={styles.container} style={{ maxWidth: '1200px', ...(isCustomShellSpace ? { paddingTop: isCoParentingSpace ? 'calc(114px + env(safe-area-inset-top, 0px))' : 'calc(100px + env(safe-area-inset-top, 0px))' } : {}) }}>
 
       
       {/* Toast Notification */}
