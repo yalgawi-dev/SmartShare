@@ -27,8 +27,9 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { compressImage } from '../utils/imageOptimizer';
 import { sortSpacesByUsagePriority, recordSpaceVisit, getPinnedSpaceIds, savePinnedSpaceIdsLocal } from '../utils/spaceSorting';
 import VersionBadge from '../components/common/VersionBadge';
-import SavedSharedLinksHub from '../components/share/SavedSharedLinksHub';
 import HomeMyBookingsStrip from '../components/common/BookingEngine/HomeMyBookingsStrip';
+import { getSavedSharedLinks } from '@/utils/savedSharedLinksUtils';
+import { isIncomingSubmissionFolder } from '@/utils/fileShareUtils';
 import { SpaceQuickMenuSheet } from '../components/dashboard/SpaceQuickMenuSheet';
 import { LinkedContractsHomeSection } from '../components/widgets/Rental/LinkedContractsHomeSection';
 import ConfirmModal, { type ConfirmModalProps } from '../components/common/ConfirmModal';
@@ -40,6 +41,15 @@ export default function Dashboard() {
   const router = useRouter();
   const { spaces, deleteSpace, updateSpaceTitle, updateSpaceLogo, getRoleForSpace, isLoaded: isSpacesLoaded, finalizeGuestJoin, declinePendingInvite, removeMember, globalAnnouncement } = useSpaces();
   const [confirmModalState, setConfirmModalState] = useState<Omit<ConfirmModalProps, 'onClose'> | null>(null);
+  const [hasClientBookings, setHasClientBookings] = useState(false);
+  const [savedLinksCount, setSavedLinksCount] = useState(0);
+
+  useEffect(() => {
+    const syncSaved = () => setSavedLinksCount(getSavedSharedLinks().length);
+    syncSaved();
+    window.addEventListener('myspace:saved_links_updated', syncSaved);
+    return () => window.removeEventListener('myspace:saved_links_updated', syncSaved);
+  }, []);
 
   // Optional 1-Tap Startup Preference: launch into /calendar ONCE per app session on cold boot,
   // so returning to Home (/) or (/home) from any Space or from /calendar NEVER bounces back to /calendar!
@@ -700,7 +710,7 @@ export default function Dashboard() {
         )}
 
         <PushNotificationReminder userId={user?.id} />
-        <HomeMyBookingsStrip />
+        <HomeMyBookingsStrip onHasBookingsChange={setHasClientBookings} />
 
         {user && user.phone && user.phoneVerified === false && (
           <div style={{
@@ -743,39 +753,82 @@ export default function Dashboard() {
         )}
       
           
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
-            {visibleSpaces.length >= 2 && (
-              <input
-                type="text"
-                placeholder="חיפוש מרחב..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                style={{ flex: 1, minWidth: 0, padding: '0.68rem 0.9rem', borderRadius: '12px', border: '1px solid var(--border-color)', fontSize: '0.95rem', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
-              />
-            )}
-            <Link
-              href="/my-bookings"
-              title="התורים והעסקים שלי"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                padding: '0.68rem 0.85rem',
-                borderRadius: '12px',
-                border: '1px solid #bfdbfe',
-                background: '#eff6ff',
-                color: '#1d4ed8',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                textDecoration: 'none',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              <span>🎟️</span>
-              <span>התורים שלי</span>
-            </Link>
-          </div>
+          {(() => {
+            const hasBookingStudioSpace = visibleSpaces.some(
+              (s: any) => s?.templateId === 'booking_studio' || (Array.isArray(s?.features) && s.features.includes('booking'))
+            );
+            const showMyBookingsBtn = hasBookingStudioSpace || hasClientBookings;
+            const totalIncomingSubmissions = visibleSpaces.reduce((acc: number, sp: any) => {
+              const items = Array.isArray(sp?.fileShareItems) ? sp.fileShareItems : [];
+              return acc + items.filter((i: any) => i && !i.deletedAt && i.type === 'folder' && isIncomingSubmissionFolder(i)).length;
+            }, 0);
+            const sharesBadgeCount = totalIncomingSubmissions + savedLinksCount;
+
+            return (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '1.1rem' }}>
+                {visibleSpaces.length >= 2 && (
+                  <input
+                    type="text"
+                    placeholder="חיפוש מרחב..."
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, padding: '0.62rem 0.85rem', borderRadius: '12px', border: '1px solid var(--border-color)', fontSize: '0.9rem', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                  />
+                )}
+                <Link
+                  href="/shares"
+                  title="מרכז שיתופים — קבצים ששיתפתי, הגשות וקישורים שקיבלתי"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.32rem',
+                    padding: '0.62rem 0.78rem',
+                    borderRadius: '12px',
+                    border: '1px solid #c7d2fe',
+                    background: '#eef2ff',
+                    color: '#3730a3',
+                    fontWeight: 800,
+                    fontSize: '0.82rem',
+                    textDecoration: 'none',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span>📤</span>
+                  <span>שיתופים</span>
+                  {sharesBadgeCount > 0 && (
+                    <span style={{ background: totalIncomingSubmissions > 0 ? '#ef4444' : '#4f46e5', color: '#ffffff', borderRadius: '999px', padding: '0 6px', fontSize: '0.68rem', fontWeight: 900, lineHeight: 1.45 }}>
+                      {sharesBadgeCount}
+                    </span>
+                  )}
+                </Link>
+                {showMyBookingsBtn && (
+                  <Link
+                    href="/my-bookings"
+                    title="התורים והעסקים שלי"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.32rem',
+                      padding: '0.62rem 0.78rem',
+                      borderRadius: '12px',
+                      border: '1px solid #bfdbfe',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontWeight: 800,
+                      fontSize: '0.82rem',
+                      textDecoration: 'none',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span>🎟️</span>
+                    <span>התורים שלי</span>
+                  </Link>
+                )}
+              </div>
+            );
+          })()}
 
         {myPendingInvites.length > 0 && (
           <div style={{ padding: '0 1rem', marginBottom: '1rem' }}>
@@ -1209,9 +1262,6 @@ export default function Dashboard() {
       {showShareModal && (
         <AppShareModal onClose={() => setShowShareModal(false)} />
       )}
-      
-      {/* מרכז קישורים שקיבלתי */}
-      <SavedSharedLinksHub />
     </div>
   );
 }

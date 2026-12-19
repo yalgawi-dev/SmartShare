@@ -71,8 +71,8 @@ export default function GlobalFloatingBackButton() {
 
   if (!mounted || isPreviewOpen) return null;
 
-  // Hide on the root dashboard ('/' or '/home'), on reports, and on admin control panel
-  if (!pathname || pathname === '/' || pathname === '/home' || pathname.includes('/reports') || pathname.startsWith('/admin')) return null;
+  // Hide on the root dashboard ('/' or '/home'), on /shares (has its own header ↩), on reports, and on admin control panel
+  if (!pathname || pathname === '/' || pathname === '/home' || pathname === '/shares' || pathname.includes('/reports') || pathname.startsWith('/admin')) return null;
 
   const isSpaceSubPage = /^\/space\/[^/]+\/(settings|reports|features)/.test(pathname);
   const isSpaceMainPage = /^\/space\/[^/]+$/.test(pathname) && pathname !== '/space/new';

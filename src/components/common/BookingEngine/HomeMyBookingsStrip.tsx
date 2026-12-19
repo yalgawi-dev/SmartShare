@@ -12,7 +12,11 @@ import type { EnrichedClientAppointment } from '@/app/api/booking/my-bookings/ro
  * (never clutters `/home` for a booking 6 months away!).
  * Users can ALWAYS access all bookings spontaneously via the permanent `🗓️` icon in the top header.
  */
-export default function HomeMyBookingsStrip() {
+export default function HomeMyBookingsStrip({
+  onHasBookingsChange,
+}: {
+  onHasBookingsChange?: (hasAny: boolean) => void;
+} = {}) {
   const { user } = useAuth();
   const [nextAppt, setNextAppt] = useState<EnrichedClientAppointment | null>(null);
   const [soonCount, setSoonCount] = useState(0);
@@ -32,6 +36,7 @@ export default function HomeMyBookingsStrip() {
       .then((data) => {
         if (cancelled || !data) return;
         const appts: EnrichedClientAppointment[] = Array.isArray(data.appointments) ? data.appointments : [];
+        onHasBookingsChange?.(appts.length > 0);
         // Strict 48-hour window: Today (not yet finished!) or Tomorrow ONLY!
         const within48h = appts.filter(
           (a) =>
