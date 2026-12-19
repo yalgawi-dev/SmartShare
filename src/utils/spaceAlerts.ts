@@ -74,6 +74,34 @@ export function sanitizeAlertText(text: any, fallback = 'הודעת מערכת')
   return str.length >= 2 ? str : fallback;
 }
 
+/**
+ * Single Source of Truth (DRY): Determines whether a pending invoice/transfer
+ * actually requires approval from the given user (used by both Notification Center & PendingInvoicesBanner).
+ */
+export function doesInvoiceNeedUserApproval(inv: any, userId?: string | null, myActualId?: string | null): boolean {
+  if (!inv || inv.status !== 'pending' || inv.isActive === false || inv.deletedAt) return false;
+  const ids = [userId, myActualId].filter((v): v is string => Boolean(v));
+  if (ids.length === 0) return false;
+
+  if (inv.type === 'transfer') {
+    return Boolean(inv.targetId && ids.includes(inv.targetId));
+  }
+
+  const approvedBy: string[] = Array.isArray(inv.approvedBy) ? inv.approvedBy : [];
+  const excluded: string[] = Array.isArray(inv.excludedMembers) ? inv.excludedMembers : [];
+
+  const isPayerOrUploader =
+    inv.payerId === 'me' ||
+    (inv.payerId && ids.includes(inv.payerId)) ||
+    (inv.uploaderId && ids.includes(inv.uploaderId));
+
+  if (isPayerOrUploader) return false;
+  if (ids.some(id => approvedBy.includes(id))) return false;
+  if (ids.some(id => excluded.includes(id))) return false;
+
+  return true;
+}
+
 export function calculateSpaceNotifications(spaces: Space[], user: any): AppNotification[] {
   if (!user || !Array.isArray(spaces)) return [];
   const dismissedAlerts: string[] = user.dismissedAlerts || [];
@@ -106,21 +134,51 @@ export function calculateSpaceNotifications(spaces: Space[], user: any): AppNoti
     // 1. Invoices (pending, missing, dispute) — strictly exclude deleted/archived invoices!
     (space.invoices || []).forEach(inv => {
       if (!inv || inv.isActive === false || (inv as any).deletedAt) return;
-      if (inv.status === 'pending' || inv.status === 'missing' || inv.status === 'dispute') {
-        if (isCreator || inv.payerId === user.id || (inv as any).uploaderId === user.id) {
-          notifs.push({
-            id: 'inv-' + space.id + '-' + inv.id,
-            invoiceId: inv.id,
-            type: 'invoice',
-            priority: inv.status === 'dispute' ? 'high' : 'medium',
-            title: inv.status === 'dispute' ? 'התראת מחלוקת חשבון' : 'התראת חשבונית ממתינה לטיפול',
-            text: 'חשבונית ע"ס ' + (inv.supplier || 'ספק לא ידוע') + ' בסך ₪' + (inv.amount || 0),
-            spaceId: space.id,
-            spaceName: space.title || 'מרחב',
-            createdAt: inv.date || space.createdAt || new Date().toISOString(),
-            actionable: true
-          });
-        }
+      const isPayerOrUploader =
+        inv.payerId === user.id ||
+        (myActualId && inv.payerId === myActualId) ||
+        (inv as any).uploaderId === user.id ||
+        (myActualId && (inv as any).uploaderId === myActualId);
+
+      if (inv.status === 'pending' && doesInvoiceNeedUserApproval(inv, user.id, myActualId)) {
+        notifs.push({
+          id: 'inv-' + space.id + '-' + inv.id,
+          invoiceId: inv.id,
+          type: 'invoice',
+          priority: 'medium',
+          title: 'חשבונית ממתינה לאישורך',
+          text: 'חשבונית ע"ס ' + (inv.supplier || 'ספק לא ידוע') + ' בסך ₪' + (inv.amount || 0),
+          spaceId: space.id,
+          spaceName: space.title || 'מרחב',
+          createdAt: inv.date || space.createdAt || new Date().toISOString(),
+          actionable: true
+        });
+      } else if (inv.status === 'dispute' && (isCreator || isPayerOrUploader)) {
+        notifs.push({
+          id: 'inv-' + space.id + '-' + inv.id,
+          invoiceId: inv.id,
+          type: 'invoice',
+          priority: 'high',
+          title: 'התראת מחלוקת חשבון',
+          text: 'חשבונית ע"ס ' + (inv.supplier || 'ספק לא ידוע') + ' בסך ₪' + (inv.amount || 0),
+          spaceId: space.id,
+          spaceName: space.title || 'מרחב',
+          createdAt: inv.date || space.createdAt || new Date().toISOString(),
+          actionable: true
+        });
+      } else if (inv.status === 'missing' && isPayerOrUploader) {
+        notifs.push({
+          id: 'inv-' + space.id + '-' + inv.id,
+          invoiceId: inv.id,
+          type: 'invoice',
+          priority: 'medium',
+          title: 'חסרה קבלה לחשבונית',
+          text: 'חשבונית ע"ס ' + (inv.supplier || 'ספק לא ידוע') + ' בסך ₪' + (inv.amount || 0),
+          spaceId: space.id,
+          spaceName: space.title || 'מרחב',
+          createdAt: inv.date || space.createdAt || new Date().toISOString(),
+          actionable: true
+        });
       }
 
       // 1.1 Deletion Request Alert for Approving Partners
@@ -175,17 +233,17 @@ export function calculateSpaceNotifications(spaces: Space[], user: any): AppNoti
           });
         }
 
-        if (member.shareChangeRequest && (isCreator || member.userId === user.id)) {
+        if (member.shareChangeRequest && isCreator) {
           notifs.push({
             id: 'share-' + space.id + '-' + member.userId,
             type: 'share',
             priority: 'high',
             title: 'שינוי אחוזים דורש אישור',
-            text: isCreator ? 'בקשה ממתינה לשינוי של ' + member.name : 'ממתין לאישור מנהל על שינוי אחוזים',
+            text: 'בקשה ממתינה לשינוי של ' + member.name,
             spaceId: space.id,
             spaceName: space.title || 'מרחב',
             createdAt: space.createdAt || new Date().toISOString(),
-            actionable: isCreator
+            actionable: true
           });
         }
       });
@@ -252,20 +310,22 @@ export function calculateSpaceNotifications(spaces: Space[], user: any): AppNoti
         }
       }
 
-      // 4. Pending Group Approval Requests
-      (space.pendingGroupMembers || []).forEach((pending: any) => {
-        notifs.push({
-          id: 'grp-pend-' + space.id + '-' + pending.id,
-          type: 'system',
-          priority: 'high',
-          title: 'בקשת הצטרפות לקבוצה',
-          text: pending.name + ' ממתין/ה לאישורך להצטרף למרחב.',
-          spaceId: space.id,
-          spaceName: space.title || 'מרחב',
-          createdAt: pending.requestedAt || space.createdAt || new Date().toISOString(),
-          actionable: true
+      // 4. Pending Group Approval Requests (Creator/Admin only)
+      if (isCreator) {
+        (space.pendingGroupMembers || []).forEach((pending: any) => {
+          notifs.push({
+            id: 'grp-pend-' + space.id + '-' + pending.id,
+            type: 'system',
+            priority: 'high',
+            title: 'בקשת הצטרפות לקבוצה',
+            text: pending.name + ' ממתין/ה לאישורך להצטרף למרחב.',
+            spaceId: space.id,
+            spaceName: space.title || 'מרחב',
+            createdAt: pending.requestedAt || space.createdAt || new Date().toISOString(),
+            actionable: true
+          });
         });
-      });
+      }
     }
 
     // 5. Chat Notifications (Group + P2P + External Guest Share Links) - Single Source of Truth

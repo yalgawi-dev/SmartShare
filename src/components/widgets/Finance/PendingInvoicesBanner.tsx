@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../../app/context/AuthContext';
 import { useSpaces } from '../../../app/context/SpacesContext';
+import { doesInvoiceNeedUserApproval } from '../../../utils/spaceAlerts';
 
 export default function PendingInvoicesBanner({ space, onScrollToFinance }: { space: any, onScrollToFinance: () => void }) {
   const { user } = useAuth();
@@ -25,15 +26,9 @@ export default function PendingInvoicesBanner({ space, onScrollToFinance }: { sp
   const myRole = space ? getRoleForSpace(space.id) : 'none';
   const isCreatorMe = myRole === 'creator' || (space?.creatorId && user.id === space.creatorId);
   const myEffectiveId = user?.id || 'me';
-  const pendingInvoices = space.invoices.filter((inv: any) => {
-    if (inv.status !== 'pending' || inv.isActive === false) return false;
-    if (inv.type === 'transfer') {
-      return inv.targetId === myEffectiveId;
-    }
-    const approvedBy = inv.approvedBy || [];
-    const excluded = inv.excludedMembers || [];
-    return inv.payerId !== myEffectiveId && inv.payerId !== 'me' && !approvedBy.includes(myEffectiveId) && !excluded.includes(myEffectiveId);
-  });
+  const pendingInvoices = space.invoices.filter((inv: any) =>
+    doesInvoiceNeedUserApproval(inv, myEffectiveId)
+  );
 
   const pendingCount = pendingInvoices.length;
   if (pendingCount === 0) return null;

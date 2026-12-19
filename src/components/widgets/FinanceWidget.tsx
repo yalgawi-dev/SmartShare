@@ -12,6 +12,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useSpaces } from '../../app/context/SpacesContext';
 import { useAuth } from '../../app/context/AuthContext';
 import { FinanceSummary } from './Finance/FinanceSummary';
+import { FinanceOnboardingCard } from './Finance/FinanceOnboardingCard';
 import { FinanceInbox } from './Finance/FinanceInbox';
 import { calculateCurrentSharesSnapshot } from '../../utils/partnerUtils';
 import { parseFormattedAmount } from '../../utils/numberFormat';
@@ -30,7 +31,7 @@ import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { shareDocument } from '@/utils/documentUtils';
 import VersionBadge from '@/components/common/VersionBadge';
 
-const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddingExpense, setIsAddingExpense, onRestrictedAction, activeTab, setActiveTab, onOpenPartnersModal }: { space: any, activePartnersCount: number, onRemove?: () => void, isAddingExpense?: boolean, setIsAddingExpense?: (v: boolean) => void, onRestrictedAction?: (action: () => void) => void, activeTab: 'summary'|'transactions'|'inbox', setActiveTab: (tab: 'summary'|'transactions'|'inbox') => void, onOpenPartnersModal?: () => void }, ref) => {
+const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddingExpense, setIsAddingExpense, onRestrictedAction, activeTab, setActiveTab, onOpenPartnersModal, onOpenScanner }: { space: any, activePartnersCount: number, onRemove?: () => void, isAddingExpense?: boolean, setIsAddingExpense?: (v: boolean) => void, onRestrictedAction?: (action: () => void) => void, activeTab: 'summary'|'transactions'|'inbox', setActiveTab: (tab: 'summary'|'transactions'|'inbox') => void, onOpenPartnersModal?: () => void, onOpenScanner?: () => void }, ref) => {
   const { user } = useAuth();
   const { spaces } = useSpaces();
   const router = useRouter();
@@ -1284,6 +1285,17 @@ const [isMounted, setIsMounted] = useState(false);
           )}
 
           {activeTab === 'summary' && (
+          <>
+          {sanitizedSummaryInvoices.length === 0 && (
+            <FinanceOnboardingCard
+              spaceId={space.id}
+              activePartnersCount={activePartnersCount}
+              hasScanner={Boolean(hasScanner && onOpenScanner)}
+              onAddManualExpense={() => handleRestrictedAction(() => setIsAddingExpense?.(true))}
+              onScanReceipt={() => onOpenScanner?.()}
+              onOpenPartners={onOpenPartnersModal}
+            />
+          )}
           <FinanceSummary 
             space={space}
             user={user}
@@ -1299,6 +1311,7 @@ const [isMounted, setIsMounted] = useState(false);
             onTriggerTransfer={onTriggerTransfer}
             onOpenPartnersModal={onOpenPartnersModal}
           />
+          </>
         )}
 
         {activeTab === 'transactions' && (

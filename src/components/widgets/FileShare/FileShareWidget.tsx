@@ -1753,6 +1753,56 @@ export function FileShareWidget({
         style={{ display: 'none' }}
       />
 
+      {activeWallTab === 'my_files' && (folders.length > 0 || files.length > 0) && (
+        <div style={{ display: 'flex', gap: '0.55rem', width: '100%' }}>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              flex: 1.35,
+              padding: '0.72rem 0.9rem',
+              borderRadius: '14px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)',
+              color: '#ffffff',
+              fontSize: '0.88rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.45rem',
+              boxShadow: '0 6px 16px rgba(79, 70, 229, 0.26)',
+            }}
+          >
+            <span>📤</span>
+            <span>העלה קובץ / תמונה</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowNewFolderModal(true)}
+            style={{
+              flex: 0.9,
+              padding: '0.72rem 0.8rem',
+              borderRadius: '14px',
+              border: '1.5px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              fontSize: '0.84rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.35rem',
+            }}
+          >
+            <span>📁</span>
+            <span>תיקייה חדשה</span>
+          </button>
+        </div>
+      )}
+
       {(totalItemsInFolder >= 3 || searchQuery.trim().length > 0) && (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', width: '100%' }}>
           {/* Search input */}

@@ -1059,6 +1059,26 @@ export function FinanceAddExpenseForm({
                 דלג על חשבונית זו (כפילות)
               </button>
             )}
+            <div style={{
+              marginBottom: '0.65rem',
+              padding: '0.5rem 0.75rem',
+              borderRadius: '10px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              color: '#475569',
+              fontSize: '0.78rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              lineHeight: 1.4
+            }}>
+              <span>🔒</span>
+              <span>
+                {Number(formValues.amount) > 0
+                  ? `הוצאה של ₪${Number(formValues.amount).toLocaleString('he-IL')} תירשם במרחב — תמיד ניתן לערוך או למחוק בכל רגע.`
+                  : 'אין חיובים אמיתיים — ההוצאה רק נרשמת לחישוב במרחב, ותמיד ניתן לערוך או למחוק.'}
+              </span>
+            </div>
             <button type="submit" disabled={!isFormValid && !isAnalyzing} style={{ width: '100%', background: (isFormValid || isAnalyzing) ? 'var(--primary)' : '#9ca3af', color: 'white', border: 'none', padding: '1rem', borderRadius: '12px', cursor: (isFormValid || isAnalyzing) ? 'pointer' : 'not-allowed', fontWeight: 'bold', fontSize: '1rem', boxShadow: (isFormValid || isAnalyzing) ? '0 4px 12px rgba(79, 70, 229, 0.3)' : 'none', transition: 'all 0.2s ease' }}>
               {retroInvoiceToEdit ? 'שמור וצרף חשבונית' : 'שמור הוצאה'}
             </button>
