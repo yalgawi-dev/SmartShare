@@ -313,8 +313,8 @@ export default function StandaloneCalendarPage() {
                 lineHeight: 1.5,
               }}
             >
-              {/* Android: 1-Tap Full-Chrome Escape Button FIRST (breaks out of Chrome Custom Tab / WebView so 1-tap native prompt fires!) */}
-              {pwaEnv.os === 'android' && (pwaEnv.browser === 'chrome' || pwaEnv.browser === 'webview' || pwaEnv.browser === 'samsung') && (
+              {/* Non-Chrome Android containers (WhatsApp/IG WebView or Samsung Internet): 1-tap escape into Full Chrome genuinely switches apps! */}
+              {pwaEnv.os === 'android' && (pwaEnv.browser === 'webview' || pwaEnv.browser === 'samsung') && (
                 <>
                   <button
                     type="button"
@@ -334,10 +334,34 @@ export default function StandaloneCalendarPage() {
                   >
                     🚀 פתח ב-Chrome להתקנה בקליק אחד
                   </button>
-                  <div style={{ fontSize: '0.74rem', color: '#475569', background: '#f8fafc', padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #e2e8f0', lineHeight: 1.45 }}>
-                    או ישירות מכאן: לחץ <strong>⋮</strong> למעלה ← <strong>״התקנה ויצירת קיצור דרך״</strong> (אם כבר מותקן, פתח את האייקון ממסך הבית).
+                  <div style={{ fontSize: '0.73rem', color: '#475569', background: '#f8fafc', padding: '0.4rem 0.6rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    {calGuide.steps[0]} ← {calGuide.steps[1]}
                   </div>
                 </>
+              )}
+
+              {/* Android Chrome Custom Tab (hosted by MySpace PWA — Chrome forbids JS escaping CCT into Chrome,
+                  so NEVER render a looping Chrome intent button! Show clean 2-tap visual cue directly to the real ⋮ menu!) */}
+              {pwaEnv.os === 'android' && pwaEnv.browser === 'chrome' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <div style={{ fontWeight: 900, fontSize: '0.86rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <span>↖️</span>
+                    <span>התקנה ב-2 לחיצות מהתפריט העליון:</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.82rem', color: '#1e293b', fontWeight: 700 }}>
+                    <div>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '20px', height: '20px', borderRadius: '50%', background: '#4f46e5', color: '#fff', fontSize: '0.72rem', fontWeight: 900, marginLeft: '6px' }}>1</span>
+                      לחץ על <strong>⋮</strong> (3 הנקודות בפינה העליונה משמאל)
+                    </div>
+                    <div>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '20px', height: '20px', borderRadius: '50%', background: '#16a34a', color: '#fff', fontSize: '0.72rem', fontWeight: 900, marginLeft: '6px' }}>2</span>
+                      בחר <strong>״התקנה ויצירת קיצור דרך״</strong> (או ״הוסף למסך הבית״)
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#475569', background: '#f8fafc', padding: '0.4rem 0.6rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    ℹ️ אם האייקון כבר הותקן בעבר, פשוט פתח אותו ישירות ממסך הבית.
+                  </div>
+                </div>
               )}
 
               {/* Other Android browsers (Firefox / Edge) & Desktop & iOS: concise exact browser steps */}
