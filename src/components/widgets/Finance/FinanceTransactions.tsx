@@ -144,7 +144,8 @@ export function FinanceTransactions({
   const [memberFilter, setMemberFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
+  const [showFiltersPanel, setShowFiltersPanel] = useState<boolean>(false);
     const [retroScanInvoice, setRetroScanInvoice] = useState<any>(null);
   const [matchModalExpense, setMatchModalExpense] = useState<any>(null);
   const [viewerDoc, setViewerDoc] = useState<ViewerDocument | null>(null);
@@ -1313,194 +1314,324 @@ export function FinanceTransactions({
         const pendingPartnersCount = relevantInvoices.filter((i: any) => i.status === "pending" && (i.payerId === myEffectiveId || i.payerId === "me")).length;
         const noReceiptCount = relevantInvoices.filter((i: any) => i.isActive !== false && !i.hasAttachment && i.type !== 'transfer' && i.type !== 'income').length;
         
+        const activeFiltersCount =
+          (filter !== 'all' ? 1 : 0) +
+          (categoryFilter !== 'all' ? 1 : 0) +
+          (memberFilter !== 'all' ? 1 : 0);
+
         return (
-          <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.5rem", overflowX: "auto", paddingBottom: "0.5rem", scrollbarWidth: "none" }}>
-            <button id="finance-tab-all" onClick={() => setFilter("all")} style={{ padding: "0.4rem 1rem", borderRadius: "var(--radius-full)", border: "1px solid var(--border-light)", fontWeight: filter === "all" ? "bold" : "normal", cursor: "pointer", whiteSpace: "nowrap", background: filter === "all" ? "var(--bg-hover)" : "transparent" }}>
-              הוצאות פעילות
-            </button>
-            {hasArchive && (
-              <button id="finance-tab-archive" onClick={() => setFilter("archive")} style={{ padding: "0.4rem 1rem", borderRadius: "var(--radius-full)", border: "1px solid var(--border-light)", background: filter === "archive" ? "var(--bg-hover)" : "transparent", fontWeight: filter === "archive" ? "bold" : "normal", cursor: "pointer", whiteSpace: "nowrap" }}>
-                ארכיון מחוקים
-              </button>
-            )}
-            {activePartnersCount > 0 && (
-              <button id="finance-tab-pending_me" onClick={() => setFilter("pending_me")} style={{ padding: "0.4rem 1rem", borderRadius: "var(--radius-full)", border: "1px solid var(--border-light)", background: filter === "pending_me" ? "var(--bg-hover)" : "transparent", fontWeight: filter === "pending_me" ? "bold" : "normal", cursor: "pointer", display: "flex", alignItems: "center", gap: "0.5rem", whiteSpace: "nowrap" }}>
-                ממתינים לאישורי
-                {pendingMeCount > 0 && (
-                  <span style={{ background: "#f59e0b", color: "white", borderRadius: "50%", width: "18px", height: "18px", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "0.7rem" }}>
-                    {pendingMeCount}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', marginBottom: '0.65rem' }}>
+            {/* Single-Row Apple Search + Filter + View Toggle Bar (saves ~175px above the list!) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.42rem' }}>
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '11px',
+                  padding: '0.46rem 0.68rem',
+                }}
+              >
+                <span style={{ color: '#64748b', fontSize: '0.86rem', flexShrink: 0 }}>🔍</span>
+                <input
+                  type="text"
+                  placeholder="חיפוש ספק, הערה או קטגוריה..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    border: 'none',
+                    background: 'transparent',
+                    outline: 'none',
+                    fontSize: '0.86rem',
+                    color: '#0f172a',
+                  }}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    style={{
+                      border: 'none',
+                      background: '#e2e8f0',
+                      color: '#475569',
+                      width: '18px',
+                      height: '18px',
+                      borderRadius: '50%',
+                      fontSize: '0.65rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowFiltersPanel((v) => !v)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.28rem',
+                  padding: '0.48rem 0.68rem',
+                  borderRadius: '11px',
+                  border: showFiltersPanel || activeFiltersCount > 0 ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                  background: showFiltersPanel || activeFiltersCount > 0 ? '#eef2ff' : '#ffffff',
+                  color: showFiltersPanel || activeFiltersCount > 0 ? '#3730a3' : '#334155',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                <span>🎛️</span>
+                <span>סינון</span>
+                {(activeFiltersCount > 0 || pendingMeCount > 0) && (
+                  <span
+                    style={{
+                      background: activeFiltersCount > 0 ? '#4f46e5' : '#f59e0b',
+                      color: '#ffffff',
+                      fontSize: '0.66rem',
+                      fontWeight: 900,
+                      padding: '0 5px',
+                      borderRadius: '999px',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {activeFiltersCount > 0 ? activeFiltersCount : pendingMeCount}
                   </span>
                 )}
               </button>
-            )}
-            {activePartnersCount > 0 && (
-              <button id="finance-tab-pending_partners" onClick={() => setFilter("pending_partners")} style={{ padding: "0.4rem 1rem", borderRadius: "var(--radius-full)", border: "1px solid var(--border-light)", background: filter === "pending_partners" ? "var(--bg-hover)" : "transparent", fontWeight: filter === "pending_partners" ? "bold" : "normal", cursor: "pointer", display: "flex", alignItems: "center", gap: "0.5rem", whiteSpace: "nowrap" }}>
-                ממתין לאישור השותפים
-                {pendingPartnersCount > 0 && (
-                  <span style={{ background: "#3b82f6", color: "white", borderRadius: "50%", width: "18px", height: "18px", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "0.7rem" }}>
-                    {pendingPartnersCount}
+
+              <button
+                type="button"
+                onClick={() => setViewMode((prev) => (prev === 'cards' ? 'table' : 'cards'))}
+                title={viewMode === 'table' ? 'עבור לתצוגת כרטיסים מורחבת' : 'עבור לתצוגה מרוכזת'}
+                style={{
+                  padding: '0.48rem 0.58rem',
+                  borderRadius: '11px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: '0.86rem',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                {viewMode === 'table' ? '🗂️' : '📄'}
+              </button>
+            </div>
+
+            {/* Active Filter Quick Chips (shown ONLY when a filter is active & panel is closed) */}
+            {!showFiltersPanel && activeFiltersCount > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {filter !== 'all' && (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe', padding: '2px 8px', borderRadius: '999px' }}>
+                    {filter === 'pending_me'
+                      ? 'ממתינים לאישורי'
+                      : filter === 'pending_partners'
+                        ? 'ממתין לשותפים'
+                        : filter === 'archive'
+                          ? 'ארכיון מחוקים'
+                          : 'במחלוקת'}
                   </span>
                 )}
-              </button>
-            )}
-            {(() => {
-              const hasDispute = relevantInvoices.some((i: any) => i.status === "dispute");
-              if (!hasDispute) return null;
-              return (
-                <button id="finance-tab-dispute" onClick={() => setFilter("dispute")} style={{ padding: "0.4rem 1rem", borderRadius: "var(--radius-full)", border: "1px solid var(--border-light)", background: filter === "dispute" ? "var(--bg-hover)" : "transparent", fontWeight: filter === "dispute" ? "bold" : "normal", cursor: "pointer", display: "flex", alignItems: "center", gap: "0.5rem", whiteSpace: "nowrap" }}>
-                  בבירור / במחלוקת
+                {categoryFilter !== 'all' && (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', padding: '2px 8px', borderRadius: '999px' }}>
+                    קטגוריה: {categoryFilter}
+                  </span>
+                )}
+                {memberFilter !== 'all' && (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', padding: '2px 8px', borderRadius: '999px' }}>
+                    שולם ע״י: {allUsers.find((u) => u.id === memberFilter)?.name || 'שותף'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilter('all');
+                    setCategoryFilter('all');
+                    setMemberFilter('all');
+                  }}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#dc2626',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    padding: '2px 4px',
+                  }}
+                >
+                  נקה הכל ✕
                 </button>
-              );
-            })()}
+              </div>
+            )}
+
+            {/* Collapsible Apple Filter Panel (opened on demand via 🎛️ סינון) */}
+            {showFiltersPanel && (
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '14px',
+                  padding: '0.72rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.65rem',
+                }}
+              >
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <button id="finance-tab-all" type="button" onClick={() => setFilter('all')} style={{ padding: '0.34rem 0.72rem', borderRadius: '999px', border: filter === 'all' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1', fontWeight: filter === 'all' ? 900 : 700, fontSize: '0.75rem', cursor: 'pointer', background: filter === 'all' ? '#eef2ff' : '#ffffff', color: filter === 'all' ? '#3730a3' : '#475569' }}>
+                    הוצאות פעילות
+                  </button>
+                  {activePartnersCount > 0 && (
+                    <button id="finance-tab-pending_me" type="button" onClick={() => setFilter('pending_me')} style={{ padding: '0.34rem 0.72rem', borderRadius: '999px', border: filter === 'pending_me' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1', background: filter === 'pending_me' ? '#eef2ff' : '#ffffff', color: filter === 'pending_me' ? '#3730a3' : '#475569', fontWeight: filter === 'pending_me' ? 900 : 700, fontSize: '0.75rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <span>ממתינים לאישורי</span>
+                      {pendingMeCount > 0 && (
+                        <span style={{ background: '#f59e0b', color: 'white', borderRadius: '999px', padding: '0 5px', fontSize: '0.68rem', fontWeight: 900 }}>
+                          {pendingMeCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  {activePartnersCount > 0 && (
+                    <button id="finance-tab-pending_partners" type="button" onClick={() => setFilter('pending_partners')} style={{ padding: '0.34rem 0.72rem', borderRadius: '999px', border: filter === 'pending_partners' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1', background: filter === 'pending_partners' ? '#eef2ff' : '#ffffff', color: filter === 'pending_partners' ? '#3730a3' : '#475569', fontWeight: filter === 'pending_partners' ? 900 : 700, fontSize: '0.75rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <span>ממתין לשותפים</span>
+                      {pendingPartnersCount > 0 && (
+                        <span style={{ background: '#3b82f6', color: 'white', borderRadius: '999px', padding: '0 5px', fontSize: '0.68rem', fontWeight: 900 }}>
+                          {pendingPartnersCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  {hasArchive && (
+                    <button id="finance-tab-archive" type="button" onClick={() => setFilter('archive')} style={{ padding: '0.34rem 0.72rem', borderRadius: '999px', border: filter === 'archive' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1', background: filter === 'archive' ? '#eef2ff' : '#ffffff', color: filter === 'archive' ? '#3730a3' : '#475569', fontWeight: filter === 'archive' ? 900 : 700, fontSize: '0.75rem', cursor: 'pointer' }}>
+                      ארכיון מחוקים
+                    </button>
+                  )}
+                  {relevantInvoices.some((i: any) => i.status === 'dispute') && (
+                    <button id="finance-tab-dispute" type="button" onClick={() => setFilter('dispute')} style={{ padding: '0.34rem 0.72rem', borderRadius: '999px', border: filter === 'dispute' ? '1.5px solid #dc2626' : '1px solid #fecaca', background: filter === 'dispute' ? '#fee2e2' : '#ffffff', color: '#b91c1c', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}>
+                      במחלוקת
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: activePartnersCount > 0 && filter !== 'pending_me' ? '1fr 1fr' : '1fr', gap: '0.5rem' }}>
+                  {allCategories.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b' }}>קטגוריה</span>
+                      <select
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                        style={{ width: '100%', padding: '0.45rem 0.55rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.82rem', fontWeight: 700 }}
+                      >
+                        <option value="all">הכל</option>
+                        {allCategories.map((c: any) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {activePartnersCount > 0 && filter !== 'pending_me' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b' }}>
+                        {filter === 'pending_partners' ? 'לאישור של' : filter === 'dispute' ? 'נדחה ע״י' : 'שולם ע״י'}
+                      </span>
+                      <select
+                        value={memberFilter}
+                        onChange={(e) => setMemberFilter(e.target.value)}
+                        style={{ width: '100%', padding: '0.45rem 0.55rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.82rem', fontWeight: 700 }}
+                      >
+                        <option value="all">הכל</option>
+                        {allUsers
+                          .filter((u) => (filter === 'pending_partners' ? u.id !== myEffectiveId : true))
+                          .map((u) => (
+                            <option key={u.id} value={u.id}>{u.name}</option>
+                          ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  {activeFiltersCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilter('all');
+                        setCategoryFilter('all');
+                        setMemberFilter('all');
+                      }}
+                      style={{ border: 'none', background: 'transparent', color: '#dc2626', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer', padding: 0 }}
+                    >
+                      אפס סינונים
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowFiltersPanel(false)}
+                    style={{ border: 'none', borderRadius: '9px', background: '#4f46e5', color: '#ffffff', padding: '0.35rem 0.85rem', fontSize: '0.76rem', fontWeight: 900, cursor: 'pointer' }}
+                  >
+                    ✓ סיום
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         );
       })()}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
-        {/* Search Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-main)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-md)', padding: '0.4rem 0.8rem' }}>
-          <span style={{ marginRight: '0.5rem', color: 'var(--text-secondary)' }}>🔍</span>
-          <input 
-            type="text" 
-            placeholder="חיפוש לפי ספק, הערה או קטגוריה..." 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: '0.9rem', color: 'var(--text-main)', width: '100%' }}
-          />
-        </div>
-
-        {/* Filters Container */}
-        <div style={{ display: 'flex', gap: '1rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-          {/* Category Filter (Global) */}
-          {allCategories.length > 0 && (
-            <div style={{ flex: 1, minWidth: '120px', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                קטגוריה:
-              </span>
-              <select 
-                value={categoryFilter} 
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', background: 'var(--bg-main)', fontSize: '0.9rem' }}
-              >
-                <option value="all">הכל</option>
-                {allCategories.map((c: any) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Member Filter (hidden in pending_me) */}
-          {activePartnersCount > 0 && filter !== 'pending_me' && (
-            <div style={{ flex: 1, minWidth: '120px', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                {filter === 'pending_partners' ? 'לאישור של:' : filter === 'dispute' ? 'נדחה ע"י:' : 'שולם ע"י:'}
-              </span>
-              <select 
-                value={memberFilter} 
-                onChange={(e) => setMemberFilter(e.target.value)}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', background: 'var(--bg-main)', fontSize: '0.9rem' }}
-              >
-                <option value="all">הכל</option>
-                {allUsers
-                  .filter(u => filter === 'pending_partners' ? u.id !== myEffectiveId : true)
-                  .map(u => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        {activePartnersCount > 0 && filter !== 'pending_me' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {/* Dynamic Banner to explain the filter as requested by user */}
-            {memberFilter !== 'all' && (
-              <div style={{ fontSize: '0.8rem', color: 'var(--primary)', marginTop: '0.2rem', background: 'rgba(16, 185, 129, 0.1)', padding: '0.4rem', borderRadius: '6px', textAlign: 'center', fontWeight: '500' }}>
-                {(() => {
-                  const selectedName = allUsers.find(u => u.id === memberFilter)?.name || '';
-                  if (filter === 'pending_partners') return `מציג הוצאות שמחכות לאישור של ${selectedName}`;
-                  if (filter === 'dispute') return `מציג מחלוקות שקשורות אל ${selectedName}`;
-                  return `מציג הוצאות ששולמו על ידי ${selectedName}`;
-                })()}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Clean Non-Overlapping Summary & View-Mode Bar (never trapped behind fixed Space headers!) */}
+      {/* Slim Single-Line Total Strip (zero duplicate view-toggle button!) */}
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: '0.5rem',
-          padding: '0.65rem 0.85rem',
-          borderRadius: '13px',
+          padding: '0.45rem 0.78rem',
+          borderRadius: '11px',
           background: '#f8fafc',
           border: '1px solid #e2e8f0',
-          marginBottom: '0.75rem',
+          marginBottom: '0.6rem',
         }}
       >
-        <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a', minWidth: 0 }}>
-          {memberFilter === 'all' ? (
-            <>
-              <span style={{ color: '#64748b', fontWeight: 700 }}>סך הכל ({finallyFiltered.length}): </span>
-              <span dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                ₪{finallyFiltered.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0).toLocaleString()}
-              </span>
-            </>
-          ) : (
-            <>
-              <span style={{ color: '#64748b', fontWeight: 700 }}>
-                חלק משולם ({allUsers.find(u => u.id === memberFilter)?.name || 'שותף'}):{' '}
-              </span>
-              <span dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                ₪
-                {Math.round(
-                  finallyFiltered.reduce((sum, inv) => {
-                    if (inv.payerSplits && inv.payerSplits[memberFilter] !== undefined) {
-                      return sum + (Number(inv.payerSplits[memberFilter]) || 0);
-                    }
-                    if (inv.payerSplitMode === 'all_by_shares') {
-                      const partnerCount = Math.max(1, allPartnerOptions.length);
-                      const pOpt = allPartnerOptions.find(p => p.userId === memberFilter);
-                      const pct = pOpt?.defaultSharePct ? pOpt.defaultSharePct / 100 : 1 / partnerCount;
-                      return sum + (Number(inv.amount) || 0) * pct;
-                    }
-                    return sum + (Number(inv.amount) || 0);
-                  }, 0)
-                ).toLocaleString()}
-              </span>
-            </>
-          )}
+        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b' }}>
+          {memberFilter === 'all'
+            ? `סך הכל (${finallyFiltered.length} תנועות)`
+            : `חלק משולם (${allUsers.find(u => u.id === memberFilter)?.name || 'שותף'})`}
         </div>
-        <button
-          type="button"
-          onClick={() => setViewMode(prev => prev === 'cards' ? 'table' : 'cards')}
-          style={{
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            borderRadius: '10px',
-            padding: '0.38rem 0.68rem',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            color: '#1e293b',
-            fontSize: '0.78rem',
-            fontWeight: 800,
-            whiteSpace: 'nowrap',
-            flexShrink: 0,
-          }}
-        >
-          {viewMode === 'cards' ? (
-            <><span>📄</span> תצוגה מרוכזת</>
-          ) : (
-            <><span>🗂️</span> תצוגת כרטיסים</>
-          )}
-        </button>
+        <div dir="ltr" style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+          ₪
+          {memberFilter === 'all'
+            ? finallyFiltered.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0).toLocaleString()
+            : Math.round(
+                finallyFiltered.reduce((sum, inv) => {
+                  if (inv.payerSplits && inv.payerSplits[memberFilter] !== undefined) {
+                    return sum + (Number(inv.payerSplits[memberFilter]) || 0);
+                  }
+                  if (inv.payerSplitMode === 'all_by_shares') {
+                    const partnerCount = Math.max(1, allPartnerOptions.length);
+                    const pOpt = allPartnerOptions.find(p => p.userId === memberFilter);
+                    const pct = pOpt?.defaultSharePct ? pOpt.defaultSharePct / 100 : 1 / partnerCount;
+                    return sum + (Number(inv.amount) || 0) * pct;
+                  }
+                  return sum + (Number(inv.amount) || 0);
+                }, 0)
+              ).toLocaleString()}
+        </div>
       </div>
       {finallyFiltered.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)', background: 'rgba(0,0,0,0.02)', borderRadius: 'var(--radius-md)' }}>
@@ -1536,6 +1667,17 @@ export function FinanceTransactions({
               const displayTitle = inv.supplier || (inv.type === 'income' ? inv.clientName : '') || 'ללא שם';
               const statusColor = isActuallyApproved ? '#10b981' : inv.status === 'pending' ? '#f59e0b' : '#ef4444';
               const statusLabel = isActuallyApproved ? 'מאושר' : inv.status === 'pending' ? 'ממתין לאישור' : 'במחלוקת';
+              const payerShortLabel = (() => {
+                if (inv.payerSplitMode === 'all_by_shares') return '🏦 חשבון משותף';
+                if (inv.payerSplitMode === 'custom_split' || (inv.payerSplits && Object.keys(inv.payerSplits).length > 1)) {
+                  return '⚖️ פיצול שותפים';
+                }
+                const matchedPayer = allUsers.find((u) => u.id === inv.payerId);
+                const rawName = matchedPayer?.name || inv.payerName || '';
+                const firstWord = String(rawName).trim().split(' ')[0];
+                return firstWord ? `👤 ${firstWord}` : '';
+              })();
+              const showCategoryTag = Boolean(inv.category && inv.category !== 'כללי');
 
               return (
                 <React.Fragment key={inv.id}>
@@ -1606,6 +1748,18 @@ export function FinanceTransactions({
                         <span dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
                           {formatDisplayDate(inv.date)}
                         </span>
+                        {payerShortLabel && (
+                          <>
+                            <span style={{ color: '#cbd5e1' }}>•</span>
+                            <span style={{ color: '#334155', fontWeight: 700 }}>{payerShortLabel}</span>
+                          </>
+                        )}
+                        {showCategoryTag && (
+                          <>
+                            <span style={{ color: '#cbd5e1' }}>•</span>
+                            <span style={{ color: '#475569' }}>{inv.category}</span>
+                          </>
+                        )}
                         {!isActuallyApproved && (
                           <span
                             style={{
