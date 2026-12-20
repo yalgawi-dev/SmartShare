@@ -1026,8 +1026,8 @@ const [isMounted, setIsMounted] = useState(false);
       )}
 
       
-      {/* Header and Controls (hidden in Contracts mode to save ~115px and avoid partner-transfer confusion!) */}
-      {!(isContractLedgersEnabled && financeViewMode === 'contracts') && (
+      {/* Header and Controls (shown ONLY on Summary tab — hidden in Transactions & Contracts so lists start immediately!) */}
+      {!(isContractLedgersEnabled && financeViewMode === 'contracts') && activeTab === 'summary' && (
       <div style={{ padding: '1.15rem 1.5rem 0.7rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ fontSize: '1.18rem', margin: 0, color: 'var(--text-primary)', fontWeight: '800', letterSpacing: '-0.02em', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -1094,7 +1094,7 @@ const [isMounted, setIsMounted] = useState(false);
 
       
         {/* TABS - Handled by Bottom Nav Bar */}
-        <div style={{ padding: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem 1rem 0' : '1.5rem', paddingTop: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem' : '0' }}>
+        <div style={{ padding: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem 1rem 0' : '1.5rem', paddingTop: isContractLedgersEnabled && financeViewMode === 'contracts' ? '0.85rem' : activeTab === 'summary' ? '0' : '1rem' }}>
           {isContractLedgersEnabled && (space as any)?.templateId !== 'rental' && (space as any)?.templateId !== 'finance' && (
             <div
               dir="rtl"

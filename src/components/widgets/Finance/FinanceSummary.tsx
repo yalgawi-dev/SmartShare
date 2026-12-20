@@ -491,7 +491,8 @@ export function FinanceSummary({
               isLongPressTriggeredRef.current = false;
               return;
             }
-            setShowTotalBreakdown(true);
+            setFilter('all');
+            setActiveTab('transactions');
           }}
           onMouseDown={() => {
             if (!isMonthlyRolling) return;
@@ -643,6 +644,33 @@ export function FinanceSummary({
               )}
             </div>
           )}
+
+          {/* Subtle Apple Action Row: Clear tap cue to Expenses + optional Breakdown modal */}
+          <div style={{ marginTop: '0.45rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#4f46e5' }}>
+              לפירוט כל ההוצאות ‹
+            </span>
+            <span style={{ color: '#cbd5e1' }}>•</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowTotalBreakdown(true);
+              }}
+              style={{
+                border: '1px solid #e2e8f0',
+                background: '#ffffff',
+                color: '#475569',
+                borderRadius: '999px',
+                padding: '2px 9px',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              פילוח שותפים
+            </button>
+          </div>
 
           {/* Contextual Notice */}
           <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>

@@ -1,6 +1,11 @@
 // Import the functions you need from the SDKs you need
 import { initializeApp, getApps } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import {
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+} from "firebase/auth";
 import {
   getFirestore,
   initializeFirestore,
@@ -24,7 +29,20 @@ const firebaseConfig = {
 // Initialize Firebase (avoid re-initializing in Next.js dev mode)
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 
-export const auth = getAuth(app);
+// Explicit durable persistence chain (IndexedDB -> localStorage) so mobile browsers/WebViews
+// NEVER silently fall back to inMemoryPersistence and force repeated phone OTP re-verification!
+export const auth = (() => {
+  if (typeof window === 'undefined') {
+    return getAuth(app);
+  }
+  try {
+    return initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    });
+  } catch {
+    return getAuth(app);
+  }
+})();
 // Set default language for SMS verification codes to Hebrew so Israeli cellular networks deliver them cleanly
 if (typeof window !== 'undefined') {
   auth.languageCode = 'iw';
