@@ -90,6 +90,11 @@ export interface KidsLayerProgress {
   studyAttemptLog?: StudyAttemptRecord[];
   /** Streak day milestones already rewarded (e.g. [3, 7, 14]) so each milestone awards its bonus once per streak cycle */
   streakMilestonesClaimed?: number[];
+  /** Kids Brain Arena (Boss Battle & Skin Shop) separate coin currency — NEVER spends parent reward XP! */
+  arenaCoins?: number;
+  ownedHeroIds?: string[];
+  equippedHeroId?: string;
+  arenaWins?: number;
 }
 
 export interface KidsXpRules {
@@ -1123,4 +1128,178 @@ export async function softDeleteLayerCalendarEvent(
       deletedByName,
     })
   );
+}
+
+export interface KidsArenaBattleResult {
+  won: boolean;
+  coinsAwarded: number;
+  xpAwarded: number;
+  nextCoins: number;
+  nextXp: number;
+  justReachedGoal: boolean;
+}
+
+/**
+ * Records a completed Kids Brain Arena Boss Battle (60s stylized 3D boss fight):
+ * - Always rewards effort with Arena Coins (🪙) + XP (⭐)
+ * - Defeating the boss grants full Victory Coins + XP + increments `arenaWins`
+ */
+export async function completeKidsArenaBattle(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  params: {
+    bossName: string;
+    won: boolean;
+    correctCount: number;
+    totalAnswered: number;
+    maxCombo: number;
+    winCoins: number;
+    winXp: number;
+  }
+): Promise<KidsArenaBattleResult> {
+  const now = new Date();
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = fmt(now);
+  const yesterdayIso = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    goldenKeys: 0,
+    arenaCoins: 0,
+    ownedHeroIds: ['hero-ninja'],
+    equippedHeroId: 'hero-ninja',
+    arenaWins: 0,
+  };
+
+  const comboBonus = Math.min(15, Math.max(0, (params.maxCombo - 1) * 4));
+  const coinsAwarded = params.won
+    ? params.winCoins + comboBonus
+    : Math.min(20, Math.max(5, params.correctCount * 5));
+  const baseXp = params.won
+    ? params.winXp
+    : params.correctCount > 0
+      ? Math.min(10, Math.max(3, params.correctCount * 2))
+      : 0;
+
+  const nextStreak =
+    prev.lastActiveDate === todayIso
+      ? Math.max(1, prev.streakDays || 1)
+      : prev.lastActiveDate === yesterdayIso
+        ? (prev.streakDays || 0) + 1
+        : Math.max(1, prev.streakDays || 1);
+
+  const streakReward = evaluateStreakMilestoneBonus(nextStreak, prev.streakMilestonesClaimed);
+  const xpAwarded = baseXp + streakReward.bonusXp;
+  const nextXp = (prev.xp || 0) + xpAwarded;
+  const nextCoins = (prev.arenaCoins || 0) + coinsAwarded;
+
+  const newEntries: KidsXpHistoryEntry[] = [];
+  if (baseXp > 0) {
+    newEntries.push({
+      id: `arena_${Date.now()}`,
+      date: todayIso,
+      delta: baseXp,
+      source: 'study',
+      label: params.won
+        ? `⚔️ ניצחון בזירה מול ${params.bossName} (+${coinsAwarded} 🪙)`
+        : `⚔️ אימון בזירה מול ${params.bossName} (${params.correctCount} נכונות)`,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  if (streakReward.bonusXp > 0 && streakReward.milestoneLabel) {
+    newEntries.push({
+      id: `streak_${nextStreak}_${Date.now() + 1}`,
+      date: todayIso,
+      delta: streakReward.bonusXp,
+      source: 'bonus',
+      label: `🎁 בונוס ${streakReward.milestoneLabel}`,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    xp: nextXp,
+    streakDays: nextStreak,
+    lastActiveDate: todayIso,
+    streakMilestonesClaimed: streakReward.nextClaimed,
+    arenaCoins: nextCoins,
+    arenaWins: (prev.arenaWins || 0) + (params.won ? 1 : 0),
+    ownedHeroIds: Array.isArray(prev.ownedHeroIds) && prev.ownedHeroIds.length > 0 ? prev.ownedHeroIds : ['hero-ninja'],
+    equippedHeroId: prev.equippedHeroId || 'hero-ninja',
+    studyTotalAnswered: (prev.studyTotalAnswered || 0) + params.totalAnswered,
+    studyTotalCorrect: (prev.studyTotalCorrect || 0) + params.correctCount,
+    ...(newEntries.length > 0
+      ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      : {}),
+  };
+
+  if (layer?.id && userId) {
+    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+
+  const override = layer.kidsOverridesByUser?.[userId];
+  const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
+  const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
+  return { won: params.won, coinsAwarded, xpAwarded, nextCoins, nextXp, justReachedGoal };
+}
+
+/**
+ * Purchases a 3D Hero skin using Arena Coins (🪙) or equips an already-owned Hero.
+ */
+export async function purchaseOrEquipKidsHero(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  heroId: string,
+  costCoins: number
+): Promise<{ ok: boolean; reason?: 'not_enough_coins'; nextCoins: number }> {
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    arenaCoins: 0,
+    ownedHeroIds: ['hero-ninja'],
+    equippedHeroId: 'hero-ninja',
+  };
+
+  const owned = Array.from(new Set(['hero-ninja', ...(Array.isArray(prev.ownedHeroIds) ? prev.ownedHeroIds : [])]));
+  const currentCoins = Math.max(0, Number(prev.arenaCoins || 0));
+
+  let nextCoins = currentCoins;
+  let nextOwned = owned;
+  if (!owned.includes(heroId)) {
+    if (currentCoins < costCoins) {
+      return { ok: false, reason: 'not_enough_coins', nextCoins: currentCoins };
+    }
+    nextCoins = currentCoins - costCoins;
+    nextOwned = [...owned, heroId];
+  }
+
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    arenaCoins: nextCoins,
+    ownedHeroIds: nextOwned,
+    equippedHeroId: heroId,
+  };
+
+  if (layer?.id && userId) {
+    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+
+  return { ok: true, nextCoins };
 }

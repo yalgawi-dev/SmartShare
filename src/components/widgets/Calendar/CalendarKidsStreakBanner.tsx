@@ -11,6 +11,7 @@ import type { CalendarEventItem } from '@/types/calendar';
 import { formatHebrewDate } from '@/utils/bookingSlots';
 import { isKidsSoundMuted, setKidsSoundMuted } from '@/utils/kidsSoundEngine';
 import { getStudyWeekKey } from '@/utils/kidsStudyEngine';
+import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 
 interface CalendarKidsStreakBannerProps {
   layer: StandaloneCalendarLayer;
@@ -23,6 +24,7 @@ interface CalendarKidsStreakBannerProps {
   onOpenChest?: (chestType: 'daily' | 'midway' | 'key_vault') => void;
   onOpenStudy?: (mode: 'daily' | 'weekly_boss') => void;
   onOpenCurriculum?: () => void;
+  onOpenArena?: (initialTab: 'battle' | 'shop') => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
 
@@ -90,6 +92,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenChest,
   onOpenStudy,
   onOpenCurriculum,
+  onOpenArena,
   onUpdateStyle,
 }) => {
   const [showCustomizer, setShowCustomizer] = useState(false);
@@ -130,6 +133,8 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   const remainingXp = Math.max(0, goalXp - xp);
   const rewardTitle = (override?.rewardTitle || layer.kidsRewardTitle || '').trim() || 'פרס מיוחד 🏆';
   const avatar = progress?.avatarEmoji || '🥷';
+  const equippedHero = getArenaHeroById(progress?.equippedHeroId);
+  const arenaCoins = Math.max(0, Number(progress?.arenaCoins || 0));
   const themeId: KidsThemeId = progress?.themeId && THEME_PALETTES[progress.themeId] ? progress.themeId : 'galaxy';
   const theme = THEME_PALETTES[themeId];
   const { level, rank } = getKidLevel(xp);
@@ -193,23 +198,29 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
           <button
             type="button"
-            onClick={() => setShowCustomizer((v) => !v)}
-            title="שנה דמות וצבע"
+            onClick={() => (onOpenArena ? onOpenArena('shop') : setShowCustomizer((v) => !v))}
+            title="הדמות שלי וחנות הסקינים"
             style={{
-              width: '38px',
-              height: '38px',
+              width: '42px',
+              height: '42px',
               borderRadius: '13px',
-              border: '1.5px solid rgba(255,255,255,0.32)',
-              background: 'rgba(255,255,255,0.14)',
-              fontSize: '1.35rem',
+              border: `2px solid ${equippedHero.accentColor}`,
+              boxShadow: `0 0 12px ${equippedHero.glowColor}`,
+              background: 'rgba(15,23,42,0.5)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              overflow: 'hidden',
+              padding: 0,
               flexShrink: 0,
             }}
           >
-            {avatar}
+            <img
+              src={equippedHero.imageUrl}
+              alt={equippedHero.name}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
             <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#ffffff' }}>
@@ -258,6 +269,25 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
             <span>⭐</span>
             <span dir="ltr">{xp} / {goalXp}</span>
           </button>
+          {onOpenArena && (
+            <button
+              type="button"
+              onClick={() => onOpenArena('shop')}
+              title="מטבעות זירה — לקניית סקינים 3D"
+              style={{
+                background: 'rgba(250, 204, 21, 0.2)',
+                border: '1px solid rgba(250, 204, 21, 0.55)',
+                color: '#fef08a',
+                padding: '3px 8px',
+                borderRadius: '999px',
+                fontSize: '0.7rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🪙 {arenaCoins}
+            </button>
+          )}
           {freezes > 0 && (
             <button
               type="button"
@@ -597,6 +627,53 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
           </button>
         )}
       </div>
+
+      {/* Prominent Unmissable 3D Boss Arena + Daily Brain Quest Bar */}
+      {onOpenArena && layer.kidsStudyEnabled !== false && (
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <button
+            type="button"
+            onClick={() => onOpenArena('battle')}
+            style={{
+              flex: 1.4,
+              border: '1.5px solid rgba(250, 204, 21, 0.7)',
+              background: 'linear-gradient(90deg, #f59e0b 0%, #ef4444 55%, #7c3aed 100%)',
+              color: '#ffffff',
+              borderRadius: '13px',
+              padding: '0.58rem 0.75rem',
+              fontSize: '0.84rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.38rem',
+              boxShadow: '0 4px 16px rgba(239, 68, 68, 0.35)',
+            }}
+          >
+            <span>⚔️</span>
+            <span>זירת האלופים (קרב בוס!)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenArena('shop')}
+            style={{
+              flex: 0.75,
+              border: '1px solid rgba(255,255,255,0.3)',
+              background: 'rgba(15,23,42,0.45)',
+              color: '#fef08a',
+              borderRadius: '13px',
+              padding: '0.58rem 0.55rem',
+              fontSize: '0.78rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            🛍️ סקינים
+          </button>
+        </div>
+      )}
 
       {/* Prominent Unmissable Daily Brain Quest + Study Track Bar (never squeezed off-screen!) */}
       {onOpenStudy && layer.kidsStudyEnabled !== false && (() => {

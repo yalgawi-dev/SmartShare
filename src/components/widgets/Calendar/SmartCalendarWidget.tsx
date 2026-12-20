@@ -77,6 +77,7 @@ import { CalendarKidsChestModal } from './CalendarKidsChestModal';
 import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
 import { CalendarKidProfileModal } from './CalendarKidProfileModal';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
+import { CalendarKidsArenaModal } from './CalendarKidsArenaModal';
 import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
 import {
   addDirectSpaceCalendarGuest,
@@ -1779,6 +1780,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     isParent: boolean;
   } | null>(null);
 
+  const [kidsArenaState, setKidsArenaState] = useState<{
+    layer: StandaloneCalendarLayer;
+    initialTab: 'battle' | 'shop';
+  } | null>(null);
   const [kidsStudyState, setKidsStudyState] = useState<{
     layer: StandaloneCalendarLayer;
     mode: 'daily' | 'weekly_boss';
@@ -2506,6 +2511,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onOpenChest={(chestType) => setKidsChestState({ layer: activeKidsLayer, chestType })}
             onOpenStudy={(studyMode) => setKidsStudyState({ layer: activeKidsLayer, mode: studyMode })}
             onOpenCurriculum={() => setKidsCurriculumLayer(activeKidsLayer)}
+            onOpenArena={(tab) => setKidsArenaState({ layer: activeKidsLayer, initialTab: tab })}
             onUpdateStyle={(style) => {
               if (!user?.id) return;
               void updateKidsProfileStyle(activeKidsLayer, user.id, style);
@@ -3170,6 +3176,44 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onClose={() => setKidsChestState(null)}
         />
       )}
+
+      {kidsArenaState && user?.id && (() => {
+        const liveArenaLayer =
+          standaloneLayers.find((l) => l.id === kidsArenaState.layer.id) || kidsArenaState.layer;
+        const arenaProg = liveArenaLayer.kidsProgressByUser?.[user.id] || {
+          xp: 0,
+          streakDays: 0,
+          lastActiveDate: '',
+          completedCount: 0,
+          streakFreezes: 1,
+          challengesWon: 0,
+        };
+        return (
+          <CalendarKidsArenaModal
+            layer={liveArenaLayer}
+            userId={user.id}
+            progress={arenaProg}
+            initialTab={kidsArenaState.initialTab}
+            onBattleFinished={(res) => {
+              if (res.justReachedGoal) {
+                const ov = liveArenaLayer.kidsOverridesByUser?.[user.id];
+                const gXp = Number(ov?.goalXp || liveArenaLayer.kidsRewardGoalXp || 200);
+                const rTitle = (ov?.rewardTitle || liveArenaLayer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+                setKidsArenaState(null);
+                setKidsCelebration({
+                  layer: liveArenaLayer,
+                  rewardTitle: rTitle,
+                  xp: res.nextXp,
+                  goalXp: gXp,
+                  streakDays: arenaProg.streakDays || 1,
+                  challengesWon: arenaProg.challengesWon || 0,
+                });
+              }
+            }}
+            onClose={() => setKidsArenaState(null)}
+          />
+        );
+      })()}
 
       {kidsStudyState && user?.id && (() => {
         const liveStudyLayer = standaloneLayers.find((l) => l.id === kidsStudyState.layer.id) || kidsStudyState.layer;
