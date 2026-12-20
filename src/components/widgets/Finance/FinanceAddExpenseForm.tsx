@@ -6,7 +6,7 @@ import { uploadBlobToStorage } from '@/lib/firebase';
 import { parseCleanAmount, matchInvoiceToExpenses } from '@/utils/invoiceMatcher';
 import { useSpaces, InvoiceSupportingDoc } from '@/app/context/SpacesContext';
 import { InvoiceSupportingDocsStrip } from './InvoiceSupportingDocsStrip';
-import { calculateCurrentSharesSnapshot } from '@/utils/partnerUtils';
+import { calculateCurrentSharesSnapshot, getOtherSpaceParticipants } from '@/utils/partnerUtils';
 import { PayerSplitEditor, PayerSplitMode, SplitPartnerOption, buildSpacePartnerOptions, computeSplitsFromPercents } from './PayerSplitEditor';
 import { formatAmountInputDisplay, stripAmountCommas } from '@/utils/numberFormat';
 
@@ -177,10 +177,8 @@ export function FinanceAddExpenseForm({
 
   const effectiveValidMembers = useMemo(() => {
     if (!isSwitchedSpace) return validMembers;
-    return (currentSpace?.members || []).filter(
-      (m: any) => m && m.userId && m.userId !== user?.id && m.status !== 'removed'
-    );
-  }, [isSwitchedSpace, validMembers, currentSpace?.members, user?.id]);
+    return getOtherSpaceParticipants(currentSpace, user?.id);
+  }, [isSwitchedSpace, validMembers, currentSpace, user?.id]);
 
   // Build unified list of participating partners (self + effectiveValidMembers) using DRY Single Source of Truth helper
   const allPartnerOptions: SplitPartnerOption[] = useMemo(

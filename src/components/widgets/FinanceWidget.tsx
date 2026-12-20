@@ -14,7 +14,7 @@ import { useAuth } from '../../app/context/AuthContext';
 import { FinanceSummary } from './Finance/FinanceSummary';
 import { FinanceOnboardingCard } from './Finance/FinanceOnboardingCard';
 import { FinanceInbox } from './Finance/FinanceInbox';
-import { calculateCurrentSharesSnapshot } from '../../utils/partnerUtils';
+import { calculateCurrentSharesSnapshot, getOtherSpaceParticipants } from '../../utils/partnerUtils';
 import { parseFormattedAmount } from '../../utils/numberFormat';
 import { FinanceTransactions } from './Finance/FinanceTransactions';
 import { FinanceAddExpenseForm } from './Finance/FinanceAddExpenseForm';
@@ -593,7 +593,7 @@ const [isMounted, setIsMounted] = useState(false);
   });
 
 
-  const validMembers = space.members?.filter((m: any) => m.userId !== myEffectiveId && m.userId !== user?.id && m.status !== 'removed') || [];
+  const validMembers = getOtherSpaceParticipants(space, myEffectiveId, user?.id);
   if (isCashboxEnabled(space)) {
     validMembers.push(createVirtualTreasury());
   }
@@ -606,7 +606,7 @@ const [isMounted, setIsMounted] = useState(false);
         : space;
     const isMovingToOtherSpace = destinationSpace.id !== space.id;
     const destMembers = isMovingToOtherSpace
-      ? (destinationSpace.members || []).filter((m: any) => m.userId !== myEffectiveId && m.userId !== user?.id && m.status !== 'removed')
+      ? getOtherSpaceParticipants(destinationSpace, myEffectiveId, user?.id)
       : validMembers;
     const destActivePartnersCount = isMovingToOtherSpace
       ? (destinationSpace.members || []).filter((m: any) => m.userId !== (destinationSpace.creatorId || destinationSpace.createdBy) && m.isActive !== false && m.status !== 'removed').length

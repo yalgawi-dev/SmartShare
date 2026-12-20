@@ -191,15 +191,34 @@ export function FinanceSummary({
   }
 
   const resolveSingleUserId = (rawId: string | undefined, rawName?: string): string => {
-    let resolvedId = rawId;
+    const resolvedId = rawId;
     const trimmedName = (rawName || '').trim();
-    if (resolvedId === 'me' || trimmedName === 'אני' || trimmedName === 'אורח' || trimmedName === 'אני (לא פעיל)') return creatorId;
+
+    // 1. Exact UID match ALWAYS takes precedence over display-name heuristics!
+    // Prevents non-creator partner expenses from ever being misattributed to creatorId.
+    if (resolvedId && (resolvedId === TREASURY_MEMBER_ID || unifiedBalances.has(resolvedId))) {
+      return resolvedId;
+    }
+    if ((isCreatorMe && resolvedId === user?.id) || (space.creatorId && resolvedId === space.creatorId) || (space.createdBy && resolvedId === space.createdBy)) {
+      return creatorId;
+    }
+
+    // 2. Legacy 'me' / 'אני' fallback (respect actual viewer identity when non-creator)
+    if (resolvedId === 'me' || trimmedName === 'אני' || trimmedName === 'אורח' || trimmedName === 'אני (לא פעיל)') {
+      return isCreatorMe ? creatorId : (unifiedBalances.has(myId) ? myId : creatorId);
+    }
+
+    // 3. Name-based fallback ONLY when UID was not already resolved above
     if (trimmedName) {
-      if (trimmedName === user?.realName || trimmedName === creatorName || trimmedName === space.createdBy) return creatorId;
+      if (trimmedName === creatorName || trimmedName === space.createdBy || (isCreatorMe && myRealName && trimmedName === myRealName)) {
+        return creatorId;
+      }
       const existingMember = validMembers.find((m: any) => m.name === trimmedName);
       if (existingMember) return existingMember.userId;
+      if (!isCreatorMe && myRealName && trimmedName === myRealName && unifiedBalances.has(myId)) {
+        return myId;
+      }
     }
-    if ((isCreatorMe && resolvedId === user?.id) || (space.creatorId && resolvedId === space.creatorId) || (space.createdBy && resolvedId === space.createdBy)) return creatorId;
 
     if (resolvedId !== TREASURY_MEMBER_ID && (!resolvedId || !unifiedBalances.has(resolvedId))) {
       if (trimmedName) return 'guest_name_' + trimmedName;

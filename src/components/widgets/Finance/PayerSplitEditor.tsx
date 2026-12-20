@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { calculateCurrentSharesSnapshot } from '@/utils/partnerUtils';
+import { calculateCurrentSharesSnapshot, getOtherSpaceParticipants } from '@/utils/partnerUtils';
 import { formatAmountInputDisplay, stripAmountCommas } from '@/utils/numberFormat';
 
 export interface SplitPartnerOption {
@@ -28,7 +28,7 @@ export function buildSpacePartnerOptions(
 
   const rawMembers: any[] = Array.isArray(explicitMembers)
     ? explicitMembers
-    : (space.members || []).filter(
+    : getOtherSpaceParticipants(space, myUid).filter(
         (m: any) =>
           m &&
           m.userId &&

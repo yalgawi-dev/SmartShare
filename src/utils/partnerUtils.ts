@@ -30,6 +30,53 @@ export const calculateCurrentSharesSnapshot = (space: any): Record<string, numbe
   return snapshot;
 };
 
+/**
+ * Single Source of Truth (DRY) for listing all OTHER participants in a space
+ * relative to the currently logged-in user.
+ * Crucially includes `space.creatorId` whenever the current user is a non-creator partner
+ * (because Firestore stores the creator in `space.creatorId` / `space.createdBy`, not in `space.members`).
+ */
+export const getOtherSpaceParticipants = (
+  space: any,
+  currentUserId?: string | null,
+  extraExcludeId?: string | null
+): any[] => {
+  if (!space) return [];
+  const excludedIds = new Set<string>();
+  if (currentUserId) excludedIds.add(currentUserId);
+  if (extraExcludeId) excludedIds.add(extraExcludeId);
+
+  const seen = new Set<string>();
+  const result: any[] = [];
+
+  const creatorId = space.creatorId;
+  if (creatorId && !excludedIds.has(creatorId)) {
+    const rawCreatorName = (space.createdBy || '').trim();
+    const creatorDisplayName =
+      rawCreatorName && rawCreatorName !== 'אני' && rawCreatorName !== 'אורח'
+        ? rawCreatorName
+        : 'יוצר המרחב';
+    seen.add(creatorId);
+    result.push({
+      userId: creatorId,
+      name: creatorDisplayName,
+      role: 'creator',
+      status: 'active',
+      isActive: true,
+      sharePercentage: space.settings?.mySharePercentage,
+    });
+  }
+
+  (space.members || []).forEach((m: any) => {
+    if (!m || !m.userId || m.status === 'removed') return;
+    if (excludedIds.has(m.userId) || seen.has(m.userId)) return;
+    seen.add(m.userId);
+    result.push(m);
+  });
+
+  return result;
+};
+
 export const resolveUserSpaceIdentity = (space: any, user: any): { myId: string; isCreator: boolean } => {
   if (!space) return { myId: user?.id || 'me', isCreator: false };
 

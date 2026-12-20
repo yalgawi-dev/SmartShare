@@ -117,17 +117,18 @@ export function computeSettlementReport(space: any, invoices: any[], currentUser
   const creatorShare = totalActive <= 1 ? 100 : Math.max(0, Number((100 - totalPartnerShares).toFixed(1)));
   partnerShares.set(creatorId, creatorShare);
 
-  // Helper to resolve payer ID
+  // Helper to resolve payer ID (exact UID match always wins over display-name heuristics)
   const resolveId = (inv: any, idField: string, nameField: string) => {
     const val = inv[idField];
     const name = (inv[nameField] || '').trim();
+    if (val && memberMap.has(val)) return val;
+    if (val === creatorId || val === space.creatorId || val === space.createdBy) return creatorId;
     if (val === 'me' || name === 'אני' || name === 'אורח') return creatorId;
     if (name) {
       if (name === creatorName) return creatorId;
       const found = Array.from(memberMap.values()).find(m => m.name === name);
       if (found) return found.userId;
     }
-    if (val === creatorId || val === space.creatorId || val === space.createdBy) return creatorId;
     return val || creatorId;
   };
 
