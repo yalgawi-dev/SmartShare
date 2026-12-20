@@ -1429,38 +1429,76 @@ export function FinanceTransactions({
         )}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', position: 'sticky', top: '73px', zIndex: 40, background: 'var(--bg-main)', borderBottom: '1px solid var(--border-light)', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)', paddingBottom: '1rem', margin: '0 -0.5rem 0 -0.5rem' }}>
-        <div style={{ fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--text-secondary)' }}>
+      {/* Clean Non-Overlapping Summary & View-Mode Bar (never trapped behind fixed Space headers!) */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.5rem',
+          padding: '0.65rem 0.85rem',
+          borderRadius: '13px',
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          marginBottom: '0.75rem',
+        }}
+      >
+        <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a', minWidth: 0 }}>
           {memberFilter === 'all' ? (
-            <>סך הכל: ₪{finallyFiltered.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0).toLocaleString()}</>
+            <>
+              <span style={{ color: '#64748b', fontWeight: 700 }}>סך הכל ({finallyFiltered.length}): </span>
+              <span dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                ₪{finallyFiltered.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0).toLocaleString()}
+              </span>
+            </>
           ) : (
             <>
-              חלק משולם ({allUsers.find(u => u.id === memberFilter)?.name || 'שותף'}): ₪
-              {Math.round(
-                finallyFiltered.reduce((sum, inv) => {
-                  if (inv.payerSplits && inv.payerSplits[memberFilter] !== undefined) {
-                    return sum + (Number(inv.payerSplits[memberFilter]) || 0);
-                  }
-                  if (inv.payerSplitMode === 'all_by_shares') {
-                    const partnerCount = Math.max(1, allPartnerOptions.length);
-                    const pOpt = allPartnerOptions.find(p => p.userId === memberFilter);
-                    const pct = pOpt?.defaultSharePct ? pOpt.defaultSharePct / 100 : 1 / partnerCount;
-                    return sum + (Number(inv.amount) || 0) * pct;
-                  }
-                  return sum + (Number(inv.amount) || 0);
-                }, 0)
-              ).toLocaleString()}
+              <span style={{ color: '#64748b', fontWeight: 700 }}>
+                חלק משולם ({allUsers.find(u => u.id === memberFilter)?.name || 'שותף'}):{' '}
+              </span>
+              <span dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                ₪
+                {Math.round(
+                  finallyFiltered.reduce((sum, inv) => {
+                    if (inv.payerSplits && inv.payerSplits[memberFilter] !== undefined) {
+                      return sum + (Number(inv.payerSplits[memberFilter]) || 0);
+                    }
+                    if (inv.payerSplitMode === 'all_by_shares') {
+                      const partnerCount = Math.max(1, allPartnerOptions.length);
+                      const pOpt = allPartnerOptions.find(p => p.userId === memberFilter);
+                      const pct = pOpt?.defaultSharePct ? pOpt.defaultSharePct / 100 : 1 / partnerCount;
+                      return sum + (Number(inv.amount) || 0) * pct;
+                    }
+                    return sum + (Number(inv.amount) || 0);
+                  }, 0)
+                ).toLocaleString()}
+              </span>
             </>
           )}
         </div>
-        <button 
+        <button
+          type="button"
           onClick={() => setViewMode(prev => prev === 'cards' ? 'table' : 'cards')}
-          style={{ background: 'transparent', border: '1px solid var(--border-light)', borderRadius: '8px', padding: '0.4rem 0.6rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-primary)', fontSize: '0.8rem' }}
+          style={{
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: '10px',
+            padding: '0.38rem 0.68rem',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            color: '#1e293b',
+            fontSize: '0.78rem',
+            fontWeight: 800,
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
         >
           {viewMode === 'cards' ? (
-            <><span style={{ fontSize: '1rem' }}>📄</span> תצוגת טבלה</>
+            <><span>📄</span> תצוגה מרוכזת</>
           ) : (
-            <><span style={{ fontSize: '1rem' }}>🗂️</span> תצוגת קוביות</>
+            <><span>🗂️</span> תצוגת כרטיסים</>
           )}
         </button>
       </div>
@@ -1480,67 +1518,180 @@ export function FinanceTransactions({
           </div>
         ) : (
         viewMode === 'table' ? (
-          <div style={{ background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-light)' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-              <thead>
-                <tr style={{ background: 'var(--bg-card)', borderBottom: '2px solid var(--border-light)', textAlign: 'right', position: 'sticky', top: '128px', zIndex: 30 }}>
-                  <th style={{ padding: '0.6rem 0.4rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>{typeFilter === 'transfer' ? 'מקור' : typeFilter === 'income' ? 'לקוח/מקור' : 'ספק/עסק'}</th>
-                  <th style={{ padding: '0.6rem 0.4rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>תאריך</th>
-                  <th style={{ padding: '0.6rem 0.4rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>סכום</th>
-                  <th style={{ padding: '0.6rem 0.4rem', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 'bold' }}>📎</th>
-                </tr>
-              </thead>
-              <tbody>
-                {finallyFiltered.map((inv: any) => (
-                  <React.Fragment key={inv.id}>
-                    {(() => {
-                      const meta = getInvoiceApprovalMeta(inv);
-                      const isActuallyApproved = inv.status === 'approved' || meta.isAutoApprovedPast;
-                      return (
-                        <tr 
-                          onClick={() => setExpandedInvoiceId(expandedInvoiceId === inv.id ? null : inv.id)}
-                          style={{ borderBottom: '1px solid var(--border-light)', cursor: 'pointer', background: expandedInvoiceId === inv.id ? 'rgba(99,102,241,0.05)' : 'transparent', transition: 'background 0.2s' }}
+          /* Apple Card / Bank Ledger Compact List — Zero horizontal clipping, full readable names, tabular-nums amounts! */
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              border: '1px solid #e2e8f0',
+              overflow: 'hidden',
+              marginBottom: '5.5rem',
+              boxShadow: '0 2px 10px rgba(15,23,42,0.04)',
+            }}
+          >
+            {finallyFiltered.map((inv: any, idx: number) => {
+              const meta = getInvoiceApprovalMeta(inv);
+              const isActuallyApproved = inv.status === 'approved' || meta.isAutoApprovedPast;
+              const isExpanded = expandedInvoiceId === inv.id;
+              const displayTitle = inv.supplier || (inv.type === 'income' ? inv.clientName : '') || 'ללא שם';
+              const statusColor = isActuallyApproved ? '#10b981' : inv.status === 'pending' ? '#f59e0b' : '#ef4444';
+              const statusLabel = isActuallyApproved ? 'מאושר' : inv.status === 'pending' ? 'ממתין לאישור' : 'במחלוקת';
+
+              return (
+                <React.Fragment key={inv.id}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setExpandedInvoiceId(isExpanded ? null : inv.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setExpandedInvoiceId(isExpanded ? null : inv.id);
+                      }
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                      padding: '0.8rem 0.9rem',
+                      borderBottom: idx < finallyFiltered.length - 1 || isExpanded ? '1px solid #f1f5f9' : 'none',
+                      background: isExpanded ? '#eef2ff' : '#ffffff',
+                      cursor: 'pointer',
+                      transition: 'background 0.15s ease',
+                    }}
+                  >
+                    {/* Right Column: Status dot + Full readable supplier name + subtle metadata */}
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.24rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                        <span
+                          aria-label={statusLabel}
+                          style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            background: statusColor,
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontSize: '0.92rem',
+                            fontWeight: 800,
+                            color: '#0f172a',
+                            lineHeight: 1.25,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                            wordBreak: 'break-word',
+                          }}
                         >
-                          <td style={{ padding: '0.8rem 0.4rem', fontWeight: 'bold', maxWidth: '110px' }} title={inv.supplier || (inv.type === 'income' ? inv.clientName : '') || '---'}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', overflow: 'hidden' }}>
-                              <div title={isActuallyApproved ? 'מאושר' : inv.status === 'pending' ? 'ממתין' : 'נדחה'} style={{ width: '8px', height: '8px', borderRadius: '50%', background: isActuallyApproved ? '#10b981' : inv.status === 'pending' ? '#f59e0b' : '#ef4444', flexShrink: 0 }} />
-                              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{inv.supplier || (inv.type === 'income' ? inv.clientName : '') || '---'}</span>
-                              {inv.isNoVat && (
-                                <span title="ללא מע״מ" style={{ fontSize: '0.65rem', background: '#dcfce7', color: '#166534', padding: '0 4px', borderRadius: '4px', fontWeight: 800, flexShrink: 0 }}>
-                                  🛡️
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td style={{ padding: '0.8rem 0.4rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{formatDisplayDate(inv.date)}</td>
-                          <td style={{ padding: '0.8rem 0.4rem', fontWeight: 'bold', color: inv.type === 'income' ? '#10b981' : 'inherit', whiteSpace: 'nowrap' }}>₪{Number(inv.amount || 0).toLocaleString()}</td>
-                          <td style={{ padding: '0.8rem 0.4rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                            {inv.hasAttachment ? <span title="מצורפת חשבונית">📎</span> : <span style={{ color: '#ef4444' }} title="חסרה חשבונית">⚠️</span>}
-                            {Array.isArray(inv.supportingDocs) && inv.supportingDocs.length > 0 && (
-                              <span
-                                title={`צורפו ${inv.supportingDocs.length} מסמכים נלווים (אישור העברה / אסמכתא — לא במקום חשבונית)`}
-                                style={{ marginRight: '3px', fontSize: '0.82rem' }}
-                              >
-                                🏦
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })()}
-                    {expandedInvoiceId === inv.id && (
-                      <tr>
-                        <td colSpan={4} style={{ padding: 0 }}>
-                          <div style={{ borderBottom: '2px solid var(--primary)' }}>
-                            {renderExpandedDetails(inv)}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
+                          {displayTitle}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.38rem',
+                          flexWrap: 'wrap',
+                          paddingRight: '0.9rem',
+                          fontSize: '0.73rem',
+                          color: '#64748b',
+                          fontWeight: 600,
+                        }}
+                      >
+                        <span dir="ltr" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {formatDisplayDate(inv.date)}
+                        </span>
+                        {!isActuallyApproved && (
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              color: inv.status === 'pending' ? '#b45309' : '#b91c1c',
+                              background: inv.status === 'pending' ? '#fef3c7' : '#fee2e2',
+                              padding: '0 6px',
+                              borderRadius: '999px',
+                            }}
+                          >
+                            {statusLabel}
+                          </span>
+                        )}
+                        {inv.isNoVat && (
+                          <span
+                            style={{
+                              fontSize: '0.67rem',
+                              fontWeight: 800,
+                              color: '#166534',
+                              background: '#dcfce7',
+                              padding: '0 6px',
+                              borderRadius: '999px',
+                            }}
+                          >
+                            ללא מע״מ
+                          </span>
+                        )}
+                        {Array.isArray(inv.supportingDocs) && inv.supportingDocs.length > 0 && (
+                          <span
+                            style={{
+                              fontSize: '0.67rem',
+                              fontWeight: 800,
+                              color: '#0369a1',
+                              background: '#e0f2fe',
+                              padding: '0 6px',
+                              borderRadius: '999px',
+                            }}
+                          >
+                            🏦 אסמכתא ({inv.supportingDocs.length})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Left Column: Tabular-nums Amount + Crisp Attachment Status */}
+                    <div
+                      style={{
+                        flexShrink: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-end',
+                        gap: '0.2rem',
+                      }}
+                    >
+                      <div
+                        dir="ltr"
+                        style={{
+                          fontSize: '0.96rem',
+                          fontWeight: 900,
+                          fontVariantNumeric: 'tabular-nums',
+                          color: inv.type === 'income' ? '#059669' : '#0f172a',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        ₪{Number(inv.amount || 0).toLocaleString()}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', fontSize: '0.7rem', fontWeight: 700 }}>
+                        {inv.hasAttachment ? (
+                          <span style={{ color: '#475569' }}>📎 קבלה</span>
+                        ) : (
+                          <span style={{ color: '#dc2626' }}>⚠️ ללא קבלה</span>
+                        )}
+                        <span style={{ color: '#94a3b8', fontSize: '0.68rem' }}>{isExpanded ? '▴' : '▾'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div style={{ borderBottom: '2px solid var(--primary)', background: '#ffffff' }}>
+                      {renderExpandedDetails(inv)}
+                    </div>
+                  )}
+                </React.Fragment>
+              );
+            })}
           </div>
         ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
