@@ -94,16 +94,22 @@ export function FinanceAddExpenseForm({
       setManualUploadPercent(null);
     } catch (err) {
       console.error('Manual attach without OCR failed:', err);
-      alert('העלאת הקובץ נכשלה. נסה שוב.');
+      setManualUploadError('העלאת הקובץ נכשלה. נסה שוב.');
       setManualUploadPercent(null);
       setManualAttachmentName('');
     }
   };
+  const [manualUploadError, setManualUploadError] = React.useState<string | null>(null);
   const [isStoreCredit, setIsStoreCredit] = React.useState(false);
   const [isNoVat, setIsNoVat] = React.useState<boolean>(() => Boolean(retroInvoiceToEdit?.isNoVat));
   const [showAdvancedFields, setShowAdvancedFields] = React.useState<boolean>(() =>
-    Boolean(ocrData?.vatAmount || ocrData?.clientName || ocrData?.invoiceNumber || ocrData?.vatNumber || retroInvoiceToEdit?.isNoVat)
+    Boolean(ocrData?.vatAmount || ocrData?.clientName || ocrData?.invoiceNumber || ocrData?.vatNumber)
   );
+  const [showSupportingDocs, setShowSupportingDocs] = React.useState<boolean>(() =>
+    Array.isArray(retroInvoiceToEdit?.supportingDocs) && retroInvoiceToEdit.supportingDocs.length > 0
+  );
+  const [customCategoryText, setCustomCategoryText] = React.useState<string>('');
+  const [customCategoryConfirmed, setCustomCategoryConfirmed] = React.useState<boolean>(false);
   const [payerSplitMode, setPayerSplitMode] = useState<PayerSplitMode>(() => retroInvoiceToEdit?.payerSplitMode || 'single');
   const [payerSplits, setPayerSplits] = useState<Record<string, number>>(() => retroInvoiceToEdit?.payerSplits || {});
   const [payerSplitPercents, setPayerSplitPercents] = useState<Record<string, number>>({});
@@ -306,18 +312,21 @@ export function FinanceAddExpenseForm({
               <span style={{ fontSize: '0.72rem', background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '1px 6px', fontWeight: 'bold' }}>{APP_VERSION}</span>
             </div>
             {currentSpace?.title && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                  <span>{isSwitchedSpace ? '🔄 נשמר אל:' : '📁 מרחב פעיל:'}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'nowrap', fontSize: '0.82rem', color: 'var(--text-secondary)', minWidth: 0 }}>
                   <span style={{
                     fontWeight: 700,
                     color: isSwitchedSpace ? '#0369a1' : 'var(--primary)',
                     background: isSwitchedSpace ? '#e0f2fe' : 'rgba(79, 70, 229, 0.08)',
                     border: isSwitchedSpace ? '1px solid #7dd3fc' : 'none',
-                    padding: '1px 8px',
-                    borderRadius: '8px'
+                    padding: '2px 8px',
+                    borderRadius: '8px',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    maxWidth: '200px',
                   }}>
-                    {currentSpace.icon ? currentSpace.icon + ' ' : ''}{currentSpace.title}
+                    {isSwitchedSpace ? '🔄 ' : '📁 '}{currentSpace.icon ? currentSpace.icon + ' ' : ''}{currentSpace.title}
                   </span>
                   {!retroInvoiceToEdit && financeEligibleSpaces.length > 1 && (
                     <button
@@ -328,13 +337,15 @@ export function FinanceAddExpenseForm({
                         color: '#475569',
                         border: '1px solid #cbd5e1',
                         borderRadius: '8px',
-                        padding: '1px 7px',
+                        padding: '2px 7px',
                         fontSize: '0.72rem',
                         fontWeight: 700,
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
                       }}
                     >
-                      {isSpacePickerOpen ? 'סגור' : '⇄ החלף מרחב'}
+                      {isSpacePickerOpen ? 'סגור' : '⇄ החלף'}
                     </button>
                   )}
                 </div>
@@ -762,18 +773,67 @@ export function FinanceAddExpenseForm({
 
           <input type="hidden" name="isNoVat" value={isNoVat ? 'true' : 'false'} />
 
-          {/* Collapsible Advanced Accounting Details (VAT, Client, Invoice #, Company ID) */}
+          {/* NO-VAT CHECKBOX TOGGLE — Always visible right under Amount for immediate clarity */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: isNoVat ? '#f0fdf4' : '#f8fafc',
+              border: isNoVat ? '1.5px solid #86efac' : '1px solid var(--border-light)',
+              borderRadius: '12px',
+              padding: '0.6rem 0.85rem',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+            onClick={() => {
+              setIsNoVat((prev) => {
+                const next = !prev;
+                if (next) setFormValues((f) => ({ ...f, vatAmount: '' }));
+                return next;
+              });
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <input
+                type="checkbox"
+                checked={isNoVat}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setIsNoVat(checked);
+                  if (checked) setFormValues((f) => ({ ...f, vatAmount: '' }));
+                }}
+                onClick={(e) => e.stopPropagation()}
+                style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#16a34a', flexShrink: 0 }}
+              />
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontSize: '0.85rem', fontWeight: 800, color: isNoVat ? '#15803d' : 'var(--text-primary)' }}>
+                  הוצאה ללא מע״מ (פטור / מיסי מקרקעין)
+                </span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                  לדוגמה: מס שבח, מס רכישה, היטל השבחה או קנסות
+                </span>
+              </div>
+            </div>
+            {isNoVat && (
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#dcfce7', color: '#166534', padding: '2px 7px', borderRadius: '999px', flexShrink: 0 }}>
+                0 ₪ מע״מ
+              </span>
+            )}
+          </div>
+
+          {/* Collapsible Advanced Accounting Details (Client, VAT #, Invoice #, Company ID) */}
           <button
             type="button"
             onClick={() => setShowAdvancedFields((prev) => !prev)}
             style={{
               width: '100%',
-              padding: '0.58rem 0.85rem',
+              padding: '0.56rem 0.85rem',
               borderRadius: '12px',
               border: '1px solid var(--border-light)',
               background: showAdvancedFields ? '#eef2ff' : '#f8fafc',
               color: showAdvancedFields ? '#3730a3' : '#475569',
-              fontSize: '0.82rem',
+              fontSize: '0.81rem',
               fontWeight: 800,
               cursor: 'pointer',
               display: 'flex',
@@ -781,12 +841,7 @@ export function FinanceAddExpenseForm({
               justifyContent: 'space-between',
             }}
           >
-            <span>{showAdvancedFields ? '▾ הסתר פרטים נוספים' : '➕ פרטים נוספים (מע״מ, ח.פ, אסמכתא, לכבוד)'}</span>
-            {isNoVat && (
-              <span style={{ fontSize: '0.72rem', background: '#dcfce7', color: '#166534', padding: '2px 7px', borderRadius: '999px' }}>
-                ללא מע״מ
-              </span>
-            )}
+            <span>{showAdvancedFields ? '▾ הסתר פרטי הנה״ח נוספים' : '➕ פרטים נוספים (ח.פ, אסמכתא, מע״מ, לכבוד)'}</span>
           </button>
 
           {showAdvancedFields && (
@@ -817,48 +872,6 @@ export function FinanceAddExpenseForm({
                     </div>
                   </div>
                 )}
-              </div>
-
-              {/* NO-VAT CHECKBOX TOGGLE */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                background: isNoVat ? '#f0fdf4' : '#ffffff',
-                border: isNoVat ? '1.5px solid #86efac' : '1px solid var(--border-light)',
-                borderRadius: '12px',
-                padding: '0.6rem 0.8rem',
-                cursor: 'pointer',
-              }}
-              onClick={() => {
-                setIsNoVat(prev => {
-                  const next = !prev;
-                  if (next) setFormValues(f => ({ ...f, vatAmount: '' }));
-                  return next;
-                });
-              }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                  <input
-                    type="checkbox"
-                    checked={isNoVat}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setIsNoVat(checked);
-                      if (checked) setFormValues(f => ({ ...f, vatAmount: '' }));
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#16a34a' }}
-                  />
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <span style={{ fontSize: '0.84rem', fontWeight: 800, color: isNoVat ? '#15803d' : 'var(--text-primary)' }}>
-                      הוצאה ללא מע״מ (פטור / מיסי מקרקעין)
-                    </span>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                      לדוגמה: מס שבח, מס רכישה, היטל השבחה או קנסות.
-                    </span>
-                  </div>
-                </div>
               </div>
 
               <div style={{ display: 'flex', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
@@ -924,7 +937,13 @@ export function FinanceAddExpenseForm({
             <select 
               required 
               value={selectedCategory}
-              onChange={e => setSelectedCategory(e.target.value)}
+              onChange={e => {
+                setSelectedCategory(e.target.value);
+                if (e.target.value !== 'other') {
+                  setCustomCategoryText('');
+                  setCustomCategoryConfirmed(false);
+                }
+              }}
               style={{ padding: '0.875rem', borderRadius: '12px', border: '1px solid var(--border-light)', fontSize: '1rem', background: 'rgba(0,0,0,0.02)' }}
             >
               <option value="כללי">כללי</option>
@@ -944,12 +963,106 @@ export function FinanceAddExpenseForm({
               <option value="other">אחר (הזן קטגוריה)...</option>
             </select>
             {selectedCategory === 'other' && (
-              <input 
-                required 
-                name="categoryCustom" 
-                placeholder="הקלד קטגוריה..." 
-                style={{ padding: '0.875rem', borderRadius: '12px', border: '1px solid var(--primary)', fontSize: '1rem', background: '#fff' }} 
-              />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.2rem' }}>
+                {customCategoryConfirmed && customCategoryText.trim() ? (
+                  <>
+                    <input type="hidden" name="categoryCustom" value={customCategoryText.trim()} />
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        padding: '0.68rem 0.85rem',
+                        borderRadius: '12px',
+                        background: '#f0fdf4',
+                        border: '1.5px solid #86efac',
+                        color: '#15803d',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                        <span>✅</span>
+                        <span style={{ fontSize: '0.86rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          קטגוריה חדשה: &quot;{customCategoryText.trim()}&quot; (תישמר ברשימה)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCustomCategoryConfirmed(false)}
+                        style={{
+                          padding: '0.25rem 0.6rem',
+                          borderRadius: '8px',
+                          border: '1px solid #86efac',
+                          background: '#ffffff',
+                          color: '#166534',
+                          fontSize: '0.76rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        ערוך
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'stretch' }}>
+                      <input
+                        required
+                        name="categoryCustom"
+                        value={customCategoryText}
+                        onChange={(e) => {
+                          setCustomCategoryText(e.target.value);
+                          setCustomCategoryConfirmed(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && customCategoryText.trim()) {
+                            e.preventDefault();
+                            setCustomCategoryConfirmed(true);
+                          }
+                        }}
+                        placeholder="הקלד שם קטגוריה חדשה..."
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          padding: '0.8rem 0.9rem',
+                          borderRadius: '12px',
+                          border: '1.5px solid var(--primary)',
+                          fontSize: '0.98rem',
+                          background: '#fff',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={!customCategoryText.trim()}
+                        onClick={() => {
+                          if (customCategoryText.trim()) setCustomCategoryConfirmed(true);
+                        }}
+                        style={{
+                          padding: '0 0.95rem',
+                          borderRadius: '12px',
+                          border: 'none',
+                          background: customCategoryText.trim() ? '#16a34a' : '#cbd5e1',
+                          color: '#ffffff',
+                          fontSize: '0.86rem',
+                          fontWeight: 900,
+                          cursor: customCategoryText.trim() ? 'pointer' : 'not-allowed',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        ✓ אשר
+                      </button>
+                    </div>
+                    {customCategoryText.trim() && (
+                      <div style={{ fontSize: '0.75rem', color: '#15803d', fontWeight: 700, paddingRight: '0.2rem' }}>
+                        ✓ &quot;{customCategoryText.trim()}&quot; תתווסף אוטומטית לרשימת הקטגוריות שלך בשמירה
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             )}
           </div>
           
@@ -1032,7 +1145,10 @@ export function FinanceAddExpenseForm({
               ) : (
                 <button
                   type="button"
-                  onClick={() => manualFileInputRef.current?.click()}
+                  onClick={() => {
+                    setManualUploadError(null);
+                    manualFileInputRef.current?.click();
+                  }}
                   style={{
                     width: '100%',
                     padding: '0.68rem 0.85rem',
@@ -1050,59 +1166,127 @@ export function FinanceAddExpenseForm({
                   }}
                 >
                   <span>📎</span>
-                  <span dir="rtl">צרף חשבונית / קבלה (תמונה או PDF&#x200F;)</span>
+                  <span>צרף חשבונית / קבלה — תמונה או PDF</span>
                 </button>
+              )}
+              {manualUploadError && (
+                <div style={{ fontSize: '0.78rem', color: '#dc2626', fontWeight: 700, textAlign: 'center' }}>
+                  ⚠️ {manualUploadError}
+                </div>
               )}
             </div>
           )}
 
-          {/* Non-Accounting Supporting Documents (e.g. Bank Transfer Confirmation while waiting for Tax Invoice) */}
+          {/* Collapsible Non-Accounting Supporting Documents (e.g. Bank Transfer Confirmation while waiting for Tax Invoice) */}
           {currentSpace?.id && (
-            <InvoiceSupportingDocsStrip
-              spaceId={currentSpace.id}
-              docs={supportingDocs}
-              uploadedByName={user?.realName || user?.nickname || 'שותף'}
-              compact
-              onChangeDocs={setSupportingDocs}
-              onPreviewDoc={(doc) => {
-                const isPdf = doc.mimeType === 'application/pdf' || doc.url.toLowerCase().includes('.pdf');
-                if (isPdf) {
-                  window.open(doc.url, '_blank', 'noopener,noreferrer');
-                } else {
-                  setPreviewImage(doc.url);
-                }
-              }}
-            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <button
+                type="button"
+                onClick={() => setShowSupportingDocs((prev) => !prev)}
+                style={{
+                  width: '100%',
+                  padding: '0.56rem 0.85rem',
+                  borderRadius: '12px',
+                  border: '1px solid var(--border-light)',
+                  background: showSupportingDocs || supportingDocs.length > 0 ? '#f0f9ff' : '#f8fafc',
+                  color: showSupportingDocs || supportingDocs.length > 0 ? '#0369a1' : '#475569',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>
+                  {showSupportingDocs
+                    ? '▾ הסתר מסמכים נלווים (אישור העברה / משלוח)'
+                    : '🏦 מסמכים נלווים — אישור העברה / תעודת משלוח (אופציונלי)'}
+                </span>
+                {supportingDocs.length > 0 && (
+                  <span style={{ fontSize: '0.7rem', background: '#0284c7', color: '#ffffff', padding: '1px 7px', borderRadius: '999px', fontWeight: 900 }}>
+                    {supportingDocs.length}
+                  </span>
+                )}
+              </button>
+
+              {showSupportingDocs && (
+                <InvoiceSupportingDocsStrip
+                  spaceId={currentSpace.id}
+                  docs={supportingDocs}
+                  uploadedByName={user?.realName || user?.nickname || 'שותף'}
+                  compact
+                  onChangeDocs={setSupportingDocs}
+                  onPreviewDoc={(doc) => {
+                    const isPdf = doc.mimeType === 'application/pdf' || doc.url.toLowerCase().includes('.pdf');
+                    if (isPdf) {
+                      window.open(doc.url, '_blank', 'noopener,noreferrer');
+                    } else {
+                      setPreviewImage(doc.url);
+                    }
+                  }}
+                />
+              )}
+            </div>
           )}
 
-          <div style={{ marginTop: '0.5rem' }}>
+          {/* Sticky Apple-Grade Save Footer with Live Amount Preview */}
+          <div
+            style={{
+              position: 'sticky',
+              bottom: '-2rem',
+              marginTop: '0.5rem',
+              marginLeft: '-2rem',
+              marginRight: '-2rem',
+              padding: '0.75rem 2rem calc(0.85rem + env(safe-area-inset-bottom, 0px))',
+              background: 'rgba(255,255,255,0.96)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+              borderTop: '1px solid #e2e8f0',
+              zIndex: 15,
+            }}
+          >
             {ocrData?._duplicateWarning && (
-              <button type="button" onClick={() => handleCloseForm()} style={{ width: '100%', marginBottom: '1rem', background: '#fee2e2', color: '#b91c1c', border: '1px solid #f87171', padding: '1rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 'bold', fontSize: '1rem', transition: 'all 0.2s ease' }}>
+              <button type="button" onClick={() => handleCloseForm()} style={{ width: '100%', marginBottom: '0.65rem', background: '#fee2e2', color: '#b91c1c', border: '1px solid #f87171', padding: '0.85rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.95rem', transition: 'all 0.2s ease' }}>
                 דלג על חשבונית זו (כפילות)
               </button>
             )}
             <div style={{
-              marginBottom: '0.65rem',
-              padding: '0.5rem 0.75rem',
-              borderRadius: '10px',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              color: '#475569',
-              fontSize: '0.78rem',
+              marginBottom: '0.5rem',
+              color: '#64748b',
+              fontSize: '0.75rem',
               display: 'flex',
               alignItems: 'center',
-              gap: '0.4rem',
-              lineHeight: 1.4
+              justifyContent: 'center',
+              gap: '0.35rem',
+              lineHeight: 1.35,
+              textAlign: 'center',
             }}>
               <span>🔒</span>
-              <span>
-                {Number(formValues.amount) > 0
-                  ? `הוצאה של ₪${Number(formValues.amount).toLocaleString('he-IL')} תירשם במרחב — תמיד ניתן לערוך או למחוק בכל רגע.`
-                  : 'אין חיובים אמיתיים — ההוצאה רק נרשמת לחישוב במרחב, ותמיד ניתן לערוך או למחוק.'}
-              </span>
+              <span>אין חיובים אמיתיים — תמיד ניתן לערוך או למחוק בכל רגע.</span>
             </div>
-            <button type="submit" disabled={!isFormValid && !isAnalyzing} style={{ width: '100%', background: (isFormValid || isAnalyzing) ? 'var(--primary)' : '#9ca3af', color: 'white', border: 'none', padding: '1rem', borderRadius: '12px', cursor: (isFormValid || isAnalyzing) ? 'pointer' : 'not-allowed', fontWeight: 'bold', fontSize: '1rem', boxShadow: (isFormValid || isAnalyzing) ? '0 4px 12px rgba(79, 70, 229, 0.3)' : 'none', transition: 'all 0.2s ease' }}>
-              {retroInvoiceToEdit ? 'שמור וצרף חשבונית' : 'שמור הוצאה'}
+            <button
+              type="submit"
+              disabled={!isFormValid && !isAnalyzing}
+              style={{
+                width: '100%',
+                background: (isFormValid || isAnalyzing) ? 'var(--primary)' : '#9ca3af',
+                color: 'white',
+                border: 'none',
+                padding: '0.95rem 1rem',
+                borderRadius: '13px',
+                cursor: (isFormValid || isAnalyzing) ? 'pointer' : 'not-allowed',
+                fontWeight: 900,
+                fontSize: '1rem',
+                boxShadow: (isFormValid || isAnalyzing) ? '0 4px 14px rgba(79, 70, 229, 0.32)' : 'none',
+                transition: 'all 0.2s ease',
+              }}
+            >
+              {(() => {
+                const baseLabel = retroInvoiceToEdit ? '💾 שמור וצרף חשבונית' : '💾 שמור הוצאה';
+                const amt = Number(formValues.amount);
+                return amt > 0 ? `${baseLabel} • ₪${amt.toLocaleString('he-IL')}` : baseLabel;
+              })()}
             </button>
           </div>
         </form>
