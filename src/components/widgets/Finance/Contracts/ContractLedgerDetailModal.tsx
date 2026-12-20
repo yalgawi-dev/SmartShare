@@ -40,6 +40,7 @@ import { ContractDeleteModal } from './ContractDeleteModal';
 import { ContractPropertyExpenseForm } from './ContractPropertyExpenseForm';
 import { CounterpartyProfileCard } from './CounterpartyProfileCard';
 import { ContractMessagesPanel } from './ContractMessagesPanel';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 
 interface ContractLedgerDetailModalProps {
   space: any;
@@ -122,6 +123,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
 
   // Per-Card Partner Ownership Shares Editor (retroactive & live-synced to Parent Settlement!)
   const [showSharesPanel, setShowSharesPanel] = useState(false);
+  useHardwareBack(showSharesPanel, () => setShowSharesPanel(false), 'contract-shares-sheet');
   const [useCustomShares, setUseCustomShares] = useState(
     Boolean(ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0)
   );
@@ -777,7 +779,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
               onUpdated={(msg) => flash(msg)}
             />
 
-            {/* Dedicated Property Ownership & Co-Partners Strip (100% separated from Tenant Portal!) */}
+            {/* Calm Single-Line Apple Ownership Row (100% separated from Tenant Portal, opens dedicated Sheet!) */}
             {(spaceShareMembers.length >= 2 || (space?.templateId === 'rental' && ledger.direction === 'income')) && (() => {
               const hasCustom = Boolean(ledger.partnerShares && Object.keys(ledger.partnerShares).length > 0);
               const ownershipSummary = hasCustom
@@ -792,78 +794,163 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                   ? 'לפי ברירת המחדל'
                   : '100% בבעלותך';
               return (
-                <div
+                <button
+                  type="button"
+                  onClick={handleOpenSharesPanel}
                   style={{
+                    width: '100%',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '0.5rem',
-                    background: hasCustom ? '#f0fdf4' : '#f8fafc',
-                    border: hasCustom ? '1px solid #86efac' : '1px solid #e2e8f0',
-                    borderRadius: '13px',
-                    padding: '0.48rem 0.7rem',
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '12px',
+                    padding: '0.5rem 0.72rem',
+                    cursor: 'pointer',
+                    textAlign: 'right',
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '0.67rem', fontWeight: 800, color: '#64748b' }}>
-                      👥 בעלות ושותפים בנכס
-                    </div>
-                    <div
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                    <span style={{ fontSize: '0.88rem', flexShrink: 0 }}>👥</span>
+                    <span style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 700, flexShrink: 0 }}>
+                      בעלות:
+                    </span>
+                    <span
                       style={{
-                        fontSize: '0.78rem',
+                        fontSize: '0.8rem',
                         fontWeight: 900,
-                        color: hasCustom ? '#065f46' : '#0f172a',
+                        color: '#0f172a',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                       }}
                     >
                       {ownershipSummary}
-                    </div>
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenSharesPanel}
+                  <span
                     style={{
-                      border: hasCustom ? '1px solid #059669' : '1px solid #cbd5e1',
-                      borderRadius: '9px',
-                      padding: '0.32rem 0.62rem',
-                      background: '#ffffff',
-                      color: hasCustom ? '#065f46' : '#334155',
-                      fontSize: '0.73rem',
+                      fontSize: '0.75rem',
                       fontWeight: 800,
-                      cursor: 'pointer',
+                      color: '#4f46e5',
                       whiteSpace: 'nowrap',
                       flexShrink: 0,
                     }}
                   >
-                    ⚖️ {showSharesPanel ? 'סיום' : hasCustom ? 'ערוך אחוזים' : 'הגדר אחוזים'}
-                  </button>
-                </div>
+                    ניהול שותפים ‹
+                  </span>
+                </button>
               );
             })()}
 
-            {/* Per-Card Partner Shares Panel (Fixed 0-partners empty state!) */}
-            {showSharesPanel && (
-              spaceShareMembers.length < 2 ? (
+            {/* Dedicated Apple Bottom Sheet for Property Ownership & Partner Shares (never clutters main card!) */}
+            {showSharesPanel && typeof document !== 'undefined' && createPortal(
+              <div
+                dir="rtl"
+                onClick={() => setShowSharesPanel(false)}
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 100040,
+                  background: 'rgba(15, 23, 42, 0.56)',
+                  backdropFilter: 'blur(4px)',
+                  display: 'flex',
+                  alignItems: 'flex-end',
+                  justifyContent: 'center',
+                  padding: '0.75rem',
+                }}
+              >
                 <div
+                  onClick={(e) => e.stopPropagation()}
                   style={{
+                    width: '100%',
+                    maxWidth: '480px',
+                    maxHeight: '82dvh',
+                    overflowY: 'auto',
                     background: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '12px',
-                    padding: '0.7rem 0.8rem',
+                    borderRadius: '22px',
+                    padding: '1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))',
+                    boxShadow: '0 24px 60px rgba(15,23,42,0.32)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.45rem',
+                    gap: '0.8rem',
                   }}
                 >
-                  <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
-                    👥 כרגע אתה השותף היחיד במרחב (100%)
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: '#0f172a' }}>
+                        👥 בעלות ושותפים בנכס
+                      </h3>
+                      <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {ledger.title}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSharesPanel(false)}
+                      style={{
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '999px',
+                        border: 'none',
+                        background: '#f1f5f9',
+                        color: '#475569',
+                        fontSize: '1rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                      title="סגור"
+                      aria-label="סגור"
+                    >
+                      ✕
+                    </button>
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#475569', lineHeight: 1.45 }}>
-                    כדי להגדיר חלוקת אחוזים אישית לכרטיסייה זו (למשל 50%/50% או 90%/10%), יש להוסיף תחילה שותף למרחב.
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+
+                  {spaceShareMembers.length < 2 ? (
+                    <div
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '14px',
+                        padding: '0.85rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a' }}>
+                        כרגע אתה הבעלים היחיד בנכס (100%)
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: 1.5 }}>
+                        כדי לחלק הכנסות והוצאות של נכס זה עם שותף (למשל 50%/50% או 90%/10%), הוסף תחילה שותף למרחב.
+                      </div>
+                    </div>
+                  ) : (
+                    <ContractPartnerSharesEditor
+                      space={space}
+                      currentUser={currentUser}
+                      enabled={true}
+                      shares={draftShares}
+                      direction={ledger.direction}
+                      onToggleEnabled={setUseCustomShares}
+                      onChangeShares={handleInstantSharesChange}
+                      instantMode={true}
+                      saveStatus={sharesSaveStatus}
+                      isUsingDefault={!useCustomShares}
+                      onResetToDefault={handleResetSharesToDefault}
+                      canUndo={Boolean(
+                        previousSharesSnapshot &&
+                          (previousSharesSnapshot.hadCustom !== useCustomShares ||
+                            JSON.stringify(previousSharesSnapshot.shares) !== JSON.stringify(draftShares))
+                      )}
+                      onUndo={handleUndoShares}
+                    />
+                  )}
+
+                  {/* Footer Actions: ALWAYS offer adding a new partner + crystal-clear Done button */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.2rem' }}>
                     {onOpenPartnersModal && (
                       <button
                         type="button"
@@ -873,58 +960,46 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
                           onOpenPartnersModal();
                         }}
                         style={{
-                          border: 'none',
-                          borderRadius: '9px',
-                          padding: '0.42rem 0.8rem',
-                          background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                          color: '#ffffff',
-                          fontSize: '0.74rem',
+                          width: '100%',
+                          border: '1.5px solid #c7d2fe',
+                          borderRadius: '13px',
+                          padding: '0.72rem 0.9rem',
+                          background: '#eef2ff',
+                          color: '#3730a3',
+                          fontSize: '0.86rem',
                           fontWeight: 900,
                           cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.4rem',
                         }}
                       >
-                        👥 + הוסף שותף למרחב
+                        <span>➕</span>
+                        <span>הוסף שותף חדש למרחב</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => setShowSharesPanel(false)}
                       style={{
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '9px',
-                        padding: '0.38rem 0.75rem',
-                        background: '#f8fafc',
-                        color: '#475569',
-                        fontSize: '0.74rem',
-                        fontWeight: 800,
+                        width: '100%',
+                        border: 'none',
+                        borderRadius: '13px',
+                        padding: '0.82rem 1rem',
+                        background: 'linear-gradient(135deg, #0f172a, #1e293b)',
+                        color: '#ffffff',
+                        fontSize: '0.92rem',
+                        fontWeight: 900,
                         cursor: 'pointer',
                       }}
                     >
-                      סגור
+                      ✓ סיום
                     </button>
                   </div>
                 </div>
-              ) : (
-                <ContractPartnerSharesEditor
-                  space={space}
-                  currentUser={currentUser}
-                  enabled={true}
-                  shares={draftShares}
-                  direction={ledger.direction}
-                  onToggleEnabled={setUseCustomShares}
-                  onChangeShares={handleInstantSharesChange}
-                  instantMode={true}
-                  saveStatus={sharesSaveStatus}
-                  isUsingDefault={!useCustomShares}
-                  onResetToDefault={handleResetSharesToDefault}
-                  canUndo={Boolean(
-                    previousSharesSnapshot &&
-                      (previousSharesSnapshot.hadCustom !== useCustomShares ||
-                        JSON.stringify(previousSharesSnapshot.shares) !== JSON.stringify(draftShares))
-                  )}
-                  onUndo={handleUndoShares}
-                />
-              )
+              </div>,
+              document.body
             )}
 
             {/* Balance Strip (Calm 3-KPI Big-Tech Layout) */}

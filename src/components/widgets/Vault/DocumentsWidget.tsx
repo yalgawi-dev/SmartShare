@@ -25,7 +25,7 @@ import { DuplicateWarningModal } from './DuplicateWarningModal';
 import { CreateShareLinkModal } from '../FileShare/CreateShareLinkModal';
 import { ImportExistingFileModal } from '../FileShare/ImportExistingFileModal';
 import { FileShareItem, ShareLinkConfig } from '@/utils/fileShareUtils';
-import { useHardwareBackStep } from '@/hooks/useHardwareBack';
+import { useHardwareBackStep, triggerSingleStepBack } from '@/hooks/useHardwareBack';
 import {
   VaultTransferClipboardBar,
   VaultContextMenuPopover,
@@ -2434,61 +2434,59 @@ const handleDeleteDocument = (docId: string, title?: string) => {
     return (
       <>
         <div style={{ padding: '0', paddingBottom: '6rem' }}>
-        <div style={{ position: 'sticky', top: '56px', zIndex: 40, background: 'var(--bg-main, #f8fafc)', borderBottom: '1px solid #e2e8f0', margin: '0 -1rem 1rem -1rem', padding: '0.5rem 1rem 0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <h2 onClick={() => handleRenameShelf(activeShelf.id, activeShelf.name)} style={{ margin: 0, color: '#1e293b', fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}>
-                {activeShelf.icon || '🗂️'} {activeShelf.name}
-                <span style={{ fontSize: '0.75rem', color: '#cbd5e1' }}>✏️</span>
-                <span style={{ fontSize: '0.62rem', color: '#3b82f6', background: '#eff6ff', border: '1px solid #bfdbfe', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>{APP_VERSION}</span>
-              </h2>
-              {(() => {
-                const shelfPrivacy = getPrivacyInfo(activeShelf.allowedPartners);
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setPrivacyTarget({
-                      type: 'shelf',
-                      id: activeShelf.id,
-                      name: activeShelf.name,
-                      allowedPartners: activeShelf.allowedPartners || []
-                    })}
-                    style={{
-                      background: shelfPrivacy.bg,
-                      border: `1px solid ${shelfPrivacy.border}`,
-                      color: shelfPrivacy.color,
-                      fontSize: '0.74rem',
-                      padding: '2px 8px',
-                      borderRadius: '12px',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                    title={`הרשאות מדף ראשי: ${shelfPrivacy.text} (לחץ לעריכה)`}
-                  >
-                    <span>{shelfPrivacy.icon}</span>
-                    <span>{shelfPrivacy.text}</span>
-                  </button>
-                );
-              })()}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <button onClick={() => setEditingShelfCoverId(activeShelf.id)} style={{ background: 'transparent', border: 'none', padding: '0', color: '#3b82f6', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.85rem' }}>
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '16px',
+            margin: '0 0.75rem 0.85rem 0.75rem',
+            padding: '0.65rem 0.85rem',
+            boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+          }}
+        >
+          {/* Apple-Style Top Back Bar (Always visible below fixed Space headers — never trapped!) */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.5rem' }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (!triggerSingleStepBack()) {
+                  navigateBackOneStep();
+                }
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.32rem 0.7rem',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#1e293b',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+              title="חזרה צעד אחד אחורה"
+            >
+              <span>‹</span>
+              <span>{currentFolderId ? 'חזרה לתיקיית האב' : 'חזרה לכל המסמכים'}</span>
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <button onClick={() => setEditingShelfCoverId(activeShelf.id)} style={{ background: 'transparent', border: 'none', padding: '0', color: '#3b82f6', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.8rem' }}>
                 🎨 עיצוב
               </button>
               {totalTrashCount > 0 && (
                 <button 
                   onClick={handleOpenRecycleBin}
                   style={{ 
-                    padding: '0.35rem 0.5rem', 
+                    padding: '0.28rem 0.48rem', 
                     background: '#fef2f2', 
                     border: '1px solid #fecaca', 
                     borderRadius: '10px', 
                     color: '#ef4444', 
                     fontWeight: 'bold', 
-                    fontSize: '0.78rem', 
+                    fontSize: '0.76rem', 
                     cursor: 'pointer', 
                     display: 'flex', 
                     alignItems: 'center', 
@@ -2505,15 +2503,102 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                   const docCount = activeDocuments.filter(d => d.shelfId === activeShelf.id).length;
                   setShelfToDelete({ id: activeShelf.id, name: activeShelf.name, count: docCount });
                 }} 
-                style={{ background: 'transparent', border: 'none', padding: '0', color: '#ef4444', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.85rem', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '0.2rem' }}
+                style={{ background: 'transparent', border: 'none', padding: '0', color: '#ef4444', fontWeight: 'bold', cursor: 'pointer', fontSize: '0.8rem', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '0.18rem' }}
                 title="מחק תיקייה זו"
               >
                 <span>🗑️</span>
-                <span>מחק תיקייה</span>
+                <span>מחק</span>
               </button>
             </div>
           </div>
-          <div style={{ paddingBottom: '0.5rem' }} />
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <h2 onClick={() => handleRenameShelf(activeShelf.id, activeShelf.name)} style={{ margin: 0, color: '#0f172a', fontSize: '1.08rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}>
+              {activeShelf.icon || '🗂️'} {activeShelf.name}
+              <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>✏️</span>
+            </h2>
+            {(() => {
+              const shelfPrivacy = getPrivacyInfo(activeShelf.allowedPartners);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setPrivacyTarget({
+                    type: 'shelf',
+                    id: activeShelf.id,
+                    name: activeShelf.name,
+                    allowedPartners: activeShelf.allowedPartners || []
+                  })}
+                  style={{
+                    background: shelfPrivacy.bg,
+                    border: `1px solid ${shelfPrivacy.border}`,
+                    color: shelfPrivacy.color,
+                    fontSize: '0.72rem',
+                    padding: '2px 8px',
+                    borderRadius: '12px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                  title={`הרשאות מדף ראשי: ${shelfPrivacy.text} (לחץ לעריכה)`}
+                >
+                  <span>{shelfPrivacy.icon}</span>
+                  <span>{shelfPrivacy.text}</span>
+                </button>
+              );
+            })()}
+          </div>
+
+          {/* Clean Apple Segmented Switch when Timeline is enabled in Space Settings (works in ALL spaces!) */}
+          {showTimeline && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '0.25rem',
+                padding: '0.2rem',
+                marginTop: '0.6rem',
+                borderRadius: '11px',
+                background: '#e2e8f0',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveTab('vault')}
+                style={{
+                  border: 'none',
+                  borderRadius: '9px',
+                  padding: '0.42rem 0.5rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  background: activeTab === 'vault' ? '#ffffff' : 'transparent',
+                  color: activeTab === 'vault' ? '#1e293b' : '#475569',
+                  boxShadow: activeTab === 'vault' ? '0 1px 4px rgba(15,23,42,0.1)' : 'none',
+                }}
+              >
+                📁 מסמכים
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('timeline')}
+                style={{
+                  border: 'none',
+                  borderRadius: '9px',
+                  padding: '0.42rem 0.5rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  background: activeTab === 'timeline' ? '#ffffff' : 'transparent',
+                  color: activeTab === 'timeline' ? '#4338ca' : '#475569',
+                  boxShadow: activeTab === 'timeline' ? '0 1px 4px rgba(15,23,42,0.1)' : 'none',
+                }}
+              >
+                🗓️ ציר זמן ({activeShelfEvents.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {editingShelfCoverId === activeShelf.id && (
@@ -2524,72 +2609,6 @@ const handleDeleteDocument = (docId: string, title?: string) => {
               setEditingShelfCoverId(null);
             }} 
           />
-        )}
-
-        {/* Timeline Discovery Banner (shown inside the shelf ONLY when timeline is disabled) */}
-        {!showTimeline && !isTimelineTipDismissed && (
-          <div style={{
-            position: 'relative',
-            margin: '0 1rem 1rem 1rem',
-            padding: '1.1rem 1.25rem',
-            borderRadius: '16px',
-            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(147, 51, 234, 0.08) 100%)',
-            border: '1.5px dashed #60a5fa',
-            boxShadow: '0 4px 15px rgba(59, 130, 246, 0.05)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.75rem'
-          }}>
-            <button 
-              onClick={() => setIsTimelineTipDismissed(true)}
-              style={{ position: 'absolute', top: '10px', left: '10px', background: 'transparent', border: 'none', fontSize: '1.1rem', cursor: 'pointer', color: '#64748b', padding: '4px' }}
-              title="סגור הודעה זו"
-            >
-              ✕
-            </button>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-              <span style={{ fontSize: '1.75rem', flexShrink: 0 }}>💡</span>
-              <div>
-                <h4 style={{ margin: '0 0 0.25rem 0', color: '#1e293b', fontSize: '1rem', fontWeight: '800' }}>
-                  הידעת? ניתן להפעיל במרחב זה את &apos;ציר זמן ותחנות&apos;
-                </h4>
-                <p style={{ margin: 0, color: '#475569', fontSize: '0.88rem', lineHeight: '1.5' }}>
-                  ציר הזמן מאפשר לסדר מסמכים ואירועים לפי תחנות כרונולוגיות (כמו סיפור המרחב). ניתן להפעיל אותו בכל שלב בהגדרות המרחב.
-                </p>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.25rem' }}>
-              <a 
-                href={`/space/${space.id}/settings?openFeature=vault`}
-                style={{ padding: '0.45rem 1.1rem', background: '#3b82f6', color: 'white', borderRadius: '50px', textDecoration: 'none', fontSize: '0.85rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-              >
-                <span>⚙️</span> להפעלת ציר הזמן
-              </a>
-              <button 
-                onClick={() => {
-                  if (typeof window !== 'undefined') {
-                    const snoozeUntil = Date.now() + 12 * 3600 * 1000; // 12 hours
-                    localStorage.setItem(timelineSnoozeKey, String(snoozeUntil));
-                  }
-                  setIsTimelineTipDismissed(true);
-                }}
-                style={{ padding: '0.45rem 1rem', background: 'white', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '50px', fontSize: '0.82rem', fontWeight: 'bold', cursor: 'pointer' }}
-              >
-                ⏰ הזכר לי בעוד 12 שעות
-              </button>
-              <button 
-                onClick={() => {
-                  if (typeof window !== 'undefined') {
-                    localStorage.setItem(timelineHideKey, '1');
-                  }
-                  setIsTimelineTipDismissed(true);
-                }}
-                style={{ padding: '0.45rem 0.9rem', background: 'transparent', color: '#64748b', border: 'none', fontSize: '0.82rem', cursor: 'pointer', textDecoration: 'underline' }}
-              >
-                הבנתי, אל תציג שוב
-              </button>
-            </div>
-          </div>
         )}
 
         {(activeTab === 'timeline' && showTimeline) ? (
