@@ -558,7 +558,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
         </div>
       )}
 
-      {/* Golden Keys 3/3 Treasure Vault Bar + Daily Brain Quest CTA */}
+      {/* Golden Keys 3/3 Treasure Vault Bar */}
       <div
         style={{
           display: 'flex',
@@ -568,98 +568,93 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
           background: 'rgba(15, 23, 42, 0.34)',
           border: `1px solid ${canOpenKeyVault ? 'rgba(250,204,21,0.75)' : 'rgba(255,255,255,0.16)'}`,
           borderRadius: '11px',
-          padding: '0.36rem 0.6rem',
+          padding: '0.38rem 0.65rem',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 800 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.74rem', fontWeight: 800 }}>
           <span>{[0, 1, 2].map((idx) => (idx < goldenKeys ? '🔑' : '🔒')).join(' ')}</span>
           <span style={{ color: '#e2e8f0' }}>
-            {canOpenKeyVault ? 'תיבת האוצר מוכנה!' : `מפתחות (${Math.min(3, goldenKeys)}/3)`}
+            {canOpenKeyVault ? 'תיבת האוצר מוכנה!' : `מפתחות לאוצר (${Math.min(3, goldenKeys)}/3)`}
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-          {canOpenKeyVault && onOpenChest && (
+        {canOpenKeyVault && onOpenChest && (
+          <button
+            type="button"
+            onClick={() => onOpenChest('key_vault')}
+            style={{
+              border: 'none',
+              background: 'linear-gradient(90deg, #f59e0b, #fde047)',
+              color: '#0f172a',
+              borderRadius: '999px',
+              padding: '0.26rem 0.7rem',
+              fontSize: '0.73rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              animation: 'chestPulseBtn 1.4s ease-in-out infinite',
+            }}
+          >
+            🧰 פתח אוצר!
+          </button>
+        )}
+      </div>
+
+      {/* Prominent Unmissable Daily Brain Quest + Study Track Bar (never squeezed off-screen!) */}
+      {onOpenStudy && layer.kidsStudyEnabled !== false && (() => {
+        const doneToday = progress?.lastStudyDate === todayIso;
+        const bossAvailable = progress?.lastBossWeekKey !== getStudyWeekKey();
+        const qCount = layer.kidsStudyQuestionCount === 5 ? 5 : 3;
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
             <button
               type="button"
-              onClick={() => onOpenChest('key_vault')}
+              onClick={() => onOpenStudy('daily')}
               style={{
-                border: 'none',
-                background: 'linear-gradient(90deg, #f59e0b, #fde047)',
-                color: '#0f172a',
-                borderRadius: '999px',
-                padding: '0.24rem 0.65rem',
-                fontSize: '0.72rem',
+                width: '100%',
+                border: doneToday ? '1px solid rgba(255,255,255,0.32)' : 'none',
+                background: doneToday
+                  ? 'rgba(255,255,255,0.15)'
+                  : 'linear-gradient(90deg, #10b981 0%, #06b6d4 100%)',
+                color: '#ffffff',
+                borderRadius: '13px',
+                padding: '0.56rem 0.85rem',
+                fontSize: '0.84rem',
                 fontWeight: 900,
                 cursor: 'pointer',
-                animation: 'chestPulseBtn 1.4s ease-in-out infinite',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.45rem',
+                boxShadow: doneToday ? 'none' : '0 4px 14px rgba(16,185,129,0.35)',
               }}
             >
-              🧰 פתח אוצר!
+              <span>🧠</span>
+              <span>
+                {doneToday
+                  ? 'אימון שאלות נוסף (צבור עוד ⭐ בונוס!)'
+                  : `אתגר השאלות היומי — ${qCount} שאלות (+${qCount * 5} ⭐)`}
+              </span>
             </button>
-          )}
-          {onOpenStudy && layer.kidsStudyEnabled !== false && (() => {
-            if (studySnoozedToday) {
-              return (
-                <button
-                  type="button"
-                  onClick={() => handleToggleSnoozeStudy(false)}
-                  title="הצג אתגרי לימוד"
-                  style={{
-                    border: '1px solid rgba(255,255,255,0.24)',
-                    background: 'rgba(255,255,255,0.1)',
-                    color: 'rgba(255,255,255,0.8)',
-                    borderRadius: '999px',
-                    padding: '0.22rem 0.55rem',
-                    fontSize: '0.68rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  🧠 הצג אתגרים
-                </button>
-              );
-            }
-            const doneToday = progress?.lastStudyDate === todayIso;
-            const bossAvailable = progress?.lastBossWeekKey !== getStudyWeekKey();
-            const qCount = layer.kidsStudyQuestionCount === 5 ? 5 : 3;
-            return (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onOpenStudy('daily')}
-                  style={{
-                    border: doneToday ? '1px solid rgba(255,255,255,0.28)' : 'none',
-                    background: doneToday
-                      ? 'rgba(255,255,255,0.14)'
-                      : 'linear-gradient(90deg, #10b981, #06b6d4)',
-                    color: '#ffffff',
-                    borderRadius: '999px',
-                    padding: '0.26rem 0.65rem',
-                    fontSize: '0.71rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {doneToday ? '🧠 אימון' : `🧠 יומי (+${qCount * 5} ⭐)`}
-                </button>
+            {(bossAvailable || onOpenCurriculum) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap' }}>
                 {bossAvailable && (
                   <button
                     type="button"
                     onClick={() => onOpenStudy('weekly_boss')}
                     style={{
+                      flex: 1,
+                      minWidth: '120px',
                       border: '1px solid rgba(250,204,21,0.7)',
                       background: 'linear-gradient(90deg, #7c3aed, #ec4899)',
                       color: '#ffffff',
-                      borderRadius: '999px',
-                      padding: '0.26rem 0.65rem',
-                      fontSize: '0.71rem',
+                      borderRadius: '11px',
+                      padding: '0.38rem 0.65rem',
+                      fontSize: '0.75rem',
                       fontWeight: 900,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    🏆 אתגר השבוע
+                    🏆 אתגר השבוע (+30 ⭐)
                   </button>
                 )}
                 {onOpenCurriculum && (
@@ -667,12 +662,14 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     type="button"
                     onClick={onOpenCurriculum}
                     style={{
-                      border: '1px solid rgba(255,255,255,0.3)',
-                      background: 'rgba(255,255,255,0.18)',
+                      flex: 1,
+                      minWidth: '120px',
+                      border: '1px solid rgba(255,255,255,0.32)',
+                      background: 'rgba(255,255,255,0.16)',
                       color: '#ffffff',
-                      borderRadius: '999px',
-                      padding: '0.26rem 0.65rem',
-                      fontSize: '0.71rem',
+                      borderRadius: '11px',
+                      padding: '0.38rem 0.65rem',
+                      fontSize: '0.75rem',
                       fontWeight: 900,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
@@ -681,32 +678,11 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     📚 מסלול למידה
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => handleToggleSnoozeStudy(true)}
-                  title="לא היום — הסתר כפתורי לימוד להיום"
-                  style={{
-                    border: 'none',
-                    background: 'rgba(255,255,255,0.12)',
-                    color: 'rgba(255,255,255,0.75)',
-                    borderRadius: '999px',
-                    width: '22px',
-                    height: '22px',
-                    fontSize: '0.66rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  ✕
-                </button>
-              </>
-            );
-          })()}
-        </div>
-      </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {!reached && (canOpenDailyChest || canOpenMidwayChest) ? (
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>

@@ -2537,6 +2537,23 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               .filter((l) => l.isKidsLayer && l.kidsRewardDeadline && selectedLayerIds.includes(`layer:${l.id}`))
               .map((l) => l.kidsRewardDeadline!)
             }
+            kidsStreakDates={(() => {
+              if (!user?.id) return [];
+              const dates = new Set<string>();
+              standaloneLayers
+                .filter((l) => l.isKidsLayer && selectedLayerIds.includes(`layer:${l.id}`))
+                .forEach((l) => {
+                  const prog = l.kidsProgressByUser?.[user.id];
+                  if (!prog) return;
+                  if (prog.lastActiveDate) dates.add(prog.lastActiveDate);
+                  if (Array.isArray(prog.xpHistory)) {
+                    prog.xpHistory.forEach((h) => {
+                      if (h?.date && Number(h.delta || 0) > 0) dates.add(h.date);
+                    });
+                  }
+                });
+              return Array.from(dates);
+            })()}
           />
         </div>
       )}

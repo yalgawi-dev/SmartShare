@@ -1411,24 +1411,6 @@ export function FinanceTransactions({
                   </span>
                 )}
               </button>
-
-              <button
-                type="button"
-                onClick={() => setViewMode((prev) => (prev === 'cards' ? 'table' : 'cards'))}
-                title={viewMode === 'table' ? 'עבור לתצוגת כרטיסים מורחבת' : 'עבור לתצוגה מרוכזת'}
-                style={{
-                  padding: '0.48rem 0.58rem',
-                  borderRadius: '11px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#334155',
-                  fontSize: '0.86rem',
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                }}
-              >
-                {viewMode === 'table' ? '🗂️' : '📄'}
-              </button>
             </div>
 
             {/* Active Filter Quick Chips (shown ONLY when a filter is active & panel is closed) */}
@@ -1668,9 +1650,9 @@ export function FinanceTransactions({
               const statusColor = isActuallyApproved ? '#10b981' : inv.status === 'pending' ? '#f59e0b' : '#ef4444';
               const statusLabel = isActuallyApproved ? 'מאושר' : inv.status === 'pending' ? 'ממתין לאישור' : 'במחלוקת';
               const payerShortLabel = (() => {
-                if (inv.payerSplitMode === 'all_by_shares') return '🏦 חשבון משותף';
+                if (inv.payerSplitMode === 'all_by_shares') return '🏦 משותף';
                 if (inv.payerSplitMode === 'custom_split' || (inv.payerSplits && Object.keys(inv.payerSplits).length > 1)) {
-                  return '⚖️ פיצול שותפים';
+                  return '⚖️ פיצול';
                 }
                 const matchedPayer = allUsers.find((u) => u.id === inv.payerId);
                 const rawName = matchedPayer?.name || inv.payerName || '';
@@ -1695,8 +1677,8 @@ export function FinanceTransactions({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: '0.75rem',
-                      padding: '0.8rem 0.9rem',
+                      gap: '0.65rem',
+                      padding: '0.68rem 0.85rem',
                       borderBottom: idx < finallyFiltered.length - 1 || isExpanded ? '1px solid #f1f5f9' : 'none',
                       background: isExpanded ? '#eef2ff' : '#ffffff',
                       cursor: 'pointer',

@@ -37,6 +37,7 @@ interface CalendarMonthGridProps {
   swapSecondDate?: string | null;
   layerMetaMap?: Record<string, { title: string; color: string; icon: string }>;
   kidsDeadlineDates?: string[];
+  kidsStreakDates?: string[];
 }
 
 export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
@@ -57,6 +58,7 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
   swapSecondDate = null,
   layerMetaMap = {},
   kidsDeadlineDates = [],
+  kidsStreakDates = [],
 }) => {
   const todayYMD = toYMD(new Date());
 
@@ -291,6 +293,9 @@ export const CalendarMonthGrid: React.FC<CalendarMonthGridProps> = ({
                 {resolutionDay?.activeSchoolBreak && <span style={{ fontSize: '0.58rem' }} title={resolutionDay.activeSchoolBreak.title}>🏖️</span>}
                 {birthdays.length > 0 && <span style={{ fontSize: '0.58rem' }} title="יום הולדת">🎂</span>}
                 {hasActivity && <span style={{ fontSize: '0.58rem' }} title="חוג">🏅</span>}
+                {kidsStreakDates.includes(cell.ymd) && (
+                  <span style={{ fontSize: '0.62rem' }} title="יום רצף פעיל!">🔥</span>
+                )}
                 {kidsDeadlineDates.includes(cell.ymd) && (
                   <span style={{ fontSize: '0.62rem' }} title="יום יעד לפרס!">🏆</span>
                 )}
