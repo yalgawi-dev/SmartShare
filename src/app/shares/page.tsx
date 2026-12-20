@@ -158,10 +158,17 @@ export default function CentralSharesHubPage() {
     return buildSummary(personalShareSpace);
   }, [personalShareSpace]);
 
-  // Project folder summaries (sorted by sharing activity first)
+  // Project folder summaries — ONLY spaces that actually have the FileShare feature enabled (or existing shared items)
   const spaceSummaries = useMemo<SpaceShareSummary[]>(() => {
     return projectSpaces
       .map(buildSummary)
+      .filter(
+        (s) =>
+          s.hasFileShareFeature ||
+          s.filesCount > 0 ||
+          s.foldersCount > 0 ||
+          s.incomingCount > 0
+      )
       .sort((a, b) => {
         const scoreA = a.activeLinksCount * 10 + a.filesCount + a.incomingCount * 5;
         const scoreB = b.activeLinksCount * 10 + b.filesCount + b.incomingCount * 5;
@@ -594,13 +601,13 @@ export default function CentralSharesHubPage() {
             </button>
           </div>
 
-          {/* Segmented Control (3 clear Apple-grade tabs) */}
+          {/* Segmented Control (3 clear Apple-grade tabs, guaranteed no horizontal clipping) */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1.15fr 1fr',
-              gap: '0.28rem',
-              padding: '0.24rem',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: '0.24rem',
+              padding: '0.22rem',
               marginTop: '0.65rem',
               borderRadius: '14px',
               background: '#e2e8f0',
@@ -610,13 +617,13 @@ export default function CentralSharesHubPage() {
               {
                 id: 'my_folders' as HubTab,
                 icon: '📁',
-                label: 'התיקיות שלי',
-                badge: projectSpaces.length + 1,
+                label: 'שלי',
+                badge: spaceSummaries.length + 1,
               },
               {
                 id: 'incoming' as HubTab,
                 icon: '📥',
-                label: 'התקבלו מאורחים',
+                label: 'התקבלו',
                 badge: incomingRows.length,
               },
               {
@@ -635,19 +642,21 @@ export default function CentralSharesHubPage() {
                   style={{
                     border: 'none',
                     borderRadius: '11px',
-                    padding: '0.5rem 0.25rem',
-                    fontSize: '0.76rem',
+                    padding: '0.48rem 0.2rem',
+                    fontSize: '0.74rem',
                     fontWeight: 900,
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '0.22rem',
+                    gap: '0.2rem',
                     background: isActive ? '#ffffff' : 'transparent',
                     color: isActive ? '#3730a3' : '#475569',
                     boxShadow: isActive ? '0 2px 8px rgba(15,23,42,0.08)' : 'none',
                     transition: 'all 0.15s',
                     whiteSpace: 'nowrap',
+                    minWidth: 0,
+                    overflow: 'hidden',
                   }}
                 >
                   <span>{t.icon}</span>
