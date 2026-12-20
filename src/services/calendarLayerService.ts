@@ -88,6 +88,37 @@ export interface KidsLayerProgress {
   completedCurriculumUnits?: string[];
   /** Capped log (last 50) of individual questions & answers so parents can see exact progress & weak spots */
   studyAttemptLog?: StudyAttemptRecord[];
+  /** Streak day milestones already rewarded (e.g. [3, 7, 14]) so each milestone awards its bonus once per streak cycle */
+  streakMilestonesClaimed?: number[];
+}
+
+export interface KidsXpRules {
+  task?: number;
+  homework?: number;
+  lesson?: number;
+}
+
+export const KIDS_STREAK_MILESTONES: ReadonlyArray<{ days: number; bonusXp: number; label: string }> = [
+  { days: 3, bonusXp: 15, label: 'רצף 3 ימים 🔥' },
+  { days: 7, bonusXp: 30, label: 'שבוע ברצף 🏆' },
+  { days: 14, bonusXp: 60, label: 'אלוף 14 ימים 👑' },
+];
+
+export function evaluateStreakMilestoneBonus(
+  nextStreak: number,
+  prevClaimed?: number[]
+): { bonusXp: number; milestoneLabel: string | null; nextClaimed: number[] } {
+  const claimed = Array.isArray(prevClaimed) ? prevClaimed.filter((d) => d <= nextStreak) : [];
+  for (const m of KIDS_STREAK_MILESTONES) {
+    if (nextStreak >= m.days && !claimed.includes(m.days)) {
+      return {
+        bonusXp: m.bonusXp,
+        milestoneLabel: m.label,
+        nextClaimed: [...claimed, m.days],
+      };
+    }
+  }
+  return { bonusXp: 0, milestoneLabel: null, nextClaimed: claimed };
 }
 
 export interface KidsMemberGoalOverride {
@@ -105,6 +136,8 @@ export interface StandaloneCalendarLayer {
   isKidsLayer?: boolean;
   kidsRewardGoalXp?: number;
   kidsRewardTitle?: string;
+  /** Optional parent-editable XP values per activity type (defaults: task=10, homework=20, lesson=30) */
+  kidsXpRules?: KidsXpRules;
   /** Optional target deadline YYYY-MM-DD marked with 🏆 on the calendar grid */
   kidsRewardDeadline?: string;
   /** Anti-cheat: require 1-tap parent approval before kid task completion awards XP (default true) */
@@ -321,6 +354,7 @@ export async function updateStandaloneCalendarLayer(
       | 'kidsRewardTitle'
       | 'kidsRewardDeadline'
       | 'kidsRequireParentApproval'
+      | 'kidsXpRules'
       | 'kidsFocusUnitId'
       | 'kidsFocusUnitIds'
       | 'kidsCustomVocab'
@@ -345,15 +379,22 @@ export async function updateStandaloneCalendarLayer(
  * - Homework / exam prep / practice = 20 XP
  * - Regular task = 10 XP
  */
-export function computeEventKidsXp(ev: Pick<CalendarEventItem, 'title' | 'kidsXpValue'>): number {
+export function computeEventKidsXp(
+  ev: Pick<CalendarEventItem, 'title' | 'kidsXpValue'>,
+  layer?: Pick<StandaloneCalendarLayer, 'kidsXpRules'> | null
+): number {
   if (typeof ev.kidsXpValue === 'number' && Number.isFinite(ev.kidsXpValue)) {
     if (ev.kidsXpValue <= 0) return 0; // Explicitly excluded from reward calculation!
     return Math.round(ev.kidsXpValue);
   }
+  const rules = layer?.kidsXpRules;
+  const lessonXp = Math.max(1, Math.round(Number(rules?.lesson) || 30));
+  const homeworkXp = Math.max(1, Math.round(Number(rules?.homework) || 20));
+  const taskXp = Math.max(1, Math.round(Number(rules?.task) || 10));
   const t = String(ev.title || '').toLowerCase();
-  if (/שיעור פרטי|חוג|אימון|פילאטיס|כדורגל|כדורסל|שחייה|פסנתר|גיטרה|מורה/.test(t)) return 30;
-  if (/שיעורי בית|מבחן|בחינה|תרגול|עבודה|מטלה|למידה/.test(t)) return 20;
-  return 10;
+  if (/שיעור פרטי|חוג|אימון|פילאטיס|כדורגל|כדורסל|שחייה|פסנתר|גיטרה|מורה/.test(t)) return lessonXp;
+  if (/שיעורי בית|מבחן|בחינה|תרגול|עבודה|מטלה|למידה/.test(t)) return homeworkXp;
+  return taskXp;
 }
 
 /**
@@ -405,9 +446,23 @@ export async function awardKidsLayerXp(
     nextStreak = 1;
   }
 
+  const streakReward = evaluateStreakMilestoneBonus(nextStreak, prev.streakMilestonesClaimed);
+  const totalNextXp = nextXp + streakReward.bonusXp;
+  const milestoneHistoryEntry: KidsXpHistoryEntry | null =
+    streakReward.bonusXp > 0 && streakReward.milestoneLabel
+      ? {
+          id: `streak_${nextStreak}_${Date.now()}`,
+          date: todayIso,
+          delta: streakReward.bonusXp,
+          source: 'bonus',
+          label: `🎁 בונוס ${streakReward.milestoneLabel}`,
+          createdAt: new Date().toISOString(),
+        }
+      : null;
+
   const nextProgress: KidsLayerProgress = {
     ...prev,
-    xp: nextXp,
+    xp: totalNextXp,
     streakDays: nextStreak,
     lastActiveDate: todayIso,
     completedCount: (prev.completedCount || 0) + 1,
@@ -415,6 +470,10 @@ export async function awardKidsLayerXp(
     challengesWon: prev.challengesWon || 0,
     activeDoubleXp: false,
     goldenKeys: deltaXp > 0 ? Math.min(9, (prev.goldenKeys || 0) + 1) : (prev.goldenKeys || 0),
+    streakMilestonesClaimed: streakReward.nextClaimed,
+    ...(milestoneHistoryEntry
+      ? { xpHistory: [milestoneHistoryEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      : {}),
   };
 
   await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
@@ -424,8 +483,8 @@ export async function awardKidsLayerXp(
 
   const override = layer.kidsOverridesByUser?.[userId];
   const goal = Number(override?.goalXp || layer.kidsRewardGoalXp || 200);
-  const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
-  return { nextXp, nextStreak, justReachedGoal, usedStreakFreeze, usedDoubleXp, effectiveDeltaXp };
+  const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && totalNextXp >= goal;
+  return { nextXp: totalNextXp, nextStreak, justReachedGoal, usedStreakFreeze, usedDoubleXp, effectiveDeltaXp: effectiveDeltaXp + streakReward.bonusXp };
 }
 
 export interface ChestRewardResult {
@@ -690,7 +749,14 @@ export async function completeKidsStudySession(
         : curSkill;
   const leveledUp = nextSkillLevel > curSkill;
 
-  const baseXp = isPractice ? 0 : isBoss ? (passedBoss ? 30 : correctCount * 4) : correctCount * 5;
+  // Never award 0 XP for genuine effort: even repeat same-day practice earns a small capped effort bonus!
+  const baseXp = isPractice
+    ? Math.min(10, correctCount * 2)
+    : isBoss
+      ? passedBoss
+        ? 30
+        : correctCount * 4
+      : correctCount * 5;
   const usedDoubleXp = Boolean(!isPractice && baseXp > 0 && prev.activeDoubleXp);
   const xpAwarded = usedDoubleXp ? baseXp * 2 : baseXp;
   const keysAwarded = isPractice ? 0 : isBoss ? (passedBoss ? 2 : 0) : totalCount > 0 && correctCount === totalCount ? 1 : 0;
@@ -703,25 +769,40 @@ export async function completeKidsStudySession(
         ? (prev.streakDays || 0) + 1
         : Math.max(1, prev.streakDays || 1);
 
+  const streakReward = evaluateStreakMilestoneBonus(nextStreak, prev.streakMilestonesClaimed);
+  const totalXpAwarded = xpAwarded + streakReward.bonusXp;
+
   const mergedPrompts = Array.from(
     new Set([...(Array.isArray(promptsSeen) ? promptsSeen : []), ...(Array.isArray(prev.recentStudyPrompts) ? prev.recentStudyPrompts : [])])
   ).slice(0, 24);
 
-  const studyHistoryEntry: KidsXpHistoryEntry | null =
-    xpAwarded > 0
-      ? {
-          id: `study_${Date.now()}`,
-          date: todayIso,
-          delta: xpAwarded,
-          source: 'study',
-          label: isBoss
-            ? `🏆 אתגר האלופים השבועי (${correctCount}/${totalCount})`
-            : `🧠 אתגר לימודי יומי (${correctCount}/${totalCount})`,
-          createdAt: new Date().toISOString(),
-        }
-      : null;
+  const newEntries: KidsXpHistoryEntry[] = [];
+  if (xpAwarded > 0) {
+    newEntries.push({
+      id: `study_${Date.now()}`,
+      date: todayIso,
+      delta: xpAwarded,
+      source: 'study',
+      label: isPractice
+        ? `🧠 אימון בונוס (${correctCount}/${totalCount})`
+        : isBoss
+          ? `🏆 אתגר האלופים השבועי (${correctCount}/${totalCount})`
+          : `🧠 אתגר לימודי יומי (${correctCount}/${totalCount})`,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  if (streakReward.bonusXp > 0 && streakReward.milestoneLabel) {
+    newEntries.push({
+      id: `streak_${nextStreak}_${Date.now() + 1}`,
+      date: todayIso,
+      delta: streakReward.bonusXp,
+      source: 'bonus',
+      label: `🎁 בונוס ${streakReward.milestoneLabel}`,
+      createdAt: new Date().toISOString(),
+    });
+  }
 
-  const nextXp = (prev.xp || 0) + xpAwarded;
+  const nextXp = (prev.xp || 0) + totalXpAwarded;
   const nextProgress: KidsLayerProgress = {
     ...prev,
     xp: nextXp,
@@ -730,13 +811,14 @@ export async function completeKidsStudySession(
     ...(isBoss ? { lastBossWeekKey: currentWeekKey } : { lastStudyDate: todayIso }),
     activeDoubleXp: usedDoubleXp ? false : prev.activeDoubleXp,
     goldenKeys: Math.min(9, (prev.goldenKeys || 0) + keysAwarded),
+    streakMilestonesClaimed: streakReward.nextClaimed,
     studySkillLevel: nextSkillLevel,
     studyTotalAnswered: (prev.studyTotalAnswered || 0) + totalCount,
     studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
     studyPerfectDays: (prev.studyPerfectDays || 0) + (earnedKey ? 1 : 0),
     recentStudyPrompts: mergedPrompts,
-    ...(studyHistoryEntry
-      ? { xpHistory: [studyHistoryEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+    ...(newEntries.length > 0
+      ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
       : {}),
     ...(Array.isArray(attempts) && attempts.length > 0
       ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 50) }
@@ -755,7 +837,7 @@ export async function completeKidsStudySession(
   const justReachedGoal = goal > 0 && (prev.xp || 0) < goal && nextXp >= goal;
 
   return {
-    xpAwarded,
+    xpAwarded: totalXpAwarded,
     usedDoubleXp,
     earnedKey,
     nextSkillLevel,
@@ -810,9 +892,10 @@ export async function completeCurriculumUnit(
   const completedList = Array.isArray(prev.completedCurriculumUnits) ? prev.completedCurriculumUnits : [];
   const alreadyMastered = completedList.includes(unitId);
   const unlockedChest = passed90 && !alreadyMastered;
-  const xpAwarded = unlockedChest ? 15 : 0;
+  // Always reward partial effort (e.g. 2/3 correct = +4..+6 XP); reserve the 🧰 Treasure Chest + 🔑 Key for 90%+!
+  const partialEffortXp = !unlockedChest && correctCount > 0 ? Math.min(10, Math.max(3, correctCount * 2)) : 0;
+  const baseUnitXp = unlockedChest ? 15 : partialEffortXp;
   const earnedKey = unlockedChest;
-  const nextXp = (prev.xp || 0) + xpAwarded;
 
   const nextStreak =
     prev.lastActiveDate === todayIso
@@ -821,16 +904,33 @@ export async function completeCurriculumUnit(
         ? (prev.streakDays || 0) + 1
         : Math.max(1, prev.streakDays || 1);
 
-  const historyEntry: KidsXpHistoryEntry | null = unlockedChest
-    ? {
-        id: `unit_${unitId}_${Date.now()}`,
-        date: todayIso,
-        delta: xpAwarded,
-        source: 'study',
-        label: `🧰 תיבת אוצר למידה: ${unitTitle} (${pct}%)`,
-        createdAt: new Date().toISOString(),
-      }
-    : null;
+  const streakReward = evaluateStreakMilestoneBonus(nextStreak, prev.streakMilestonesClaimed);
+  const xpAwarded = baseUnitXp + streakReward.bonusXp;
+  const nextXp = (prev.xp || 0) + xpAwarded;
+
+  const unitEntries: KidsXpHistoryEntry[] = [];
+  if (baseUnitXp > 0) {
+    unitEntries.push({
+      id: `unit_${unitId}_${Date.now()}`,
+      date: todayIso,
+      delta: baseUnitXp,
+      source: 'study',
+      label: unlockedChest
+        ? `🧰 תיבת אוצר למידה: ${unitTitle} (${pct}%)`
+        : `🧠 תרגול למידה: ${unitTitle} (${correctCount}/${totalCount})`,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  if (streakReward.bonusXp > 0 && streakReward.milestoneLabel) {
+    unitEntries.push({
+      id: `streak_${nextStreak}_${Date.now() + 1}`,
+      date: todayIso,
+      delta: streakReward.bonusXp,
+      source: 'bonus',
+      label: `🎁 בונוס ${streakReward.milestoneLabel}`,
+      createdAt: new Date().toISOString(),
+    });
+  }
 
   const nextProgress: KidsLayerProgress = {
     ...prev,
@@ -838,11 +938,12 @@ export async function completeCurriculumUnit(
     streakDays: nextStreak,
     lastActiveDate: todayIso,
     goldenKeys: earnedKey ? Math.min(9, (prev.goldenKeys || 0) + 1) : (prev.goldenKeys || 0),
+    streakMilestonesClaimed: streakReward.nextClaimed,
     studyTotalAnswered: (prev.studyTotalAnswered || 0) + totalCount,
     studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
     completedCurriculumUnits: passed90 && !alreadyMastered ? [...completedList, unitId] : completedList,
-    ...(historyEntry
-      ? { xpHistory: [historyEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+    ...(unitEntries.length > 0
+      ? { xpHistory: [...unitEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
       : {}),
     ...(Array.isArray(attempts) && attempts.length > 0
       ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 50) }

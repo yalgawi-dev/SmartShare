@@ -102,7 +102,7 @@ export const CalendarKidsParentApprovalBar: React.FC<CalendarKidsParentApprovalB
       {expanded && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', borderTop: '1px solid #fde68a', paddingTop: '0.45rem' }}>
           {pendingEvents.map((ev) => {
-            const xpVal = computeEventKidsXp(ev);
+            const xpVal = computeEventKidsXp(ev, layer);
             return (
               <div
                 key={ev.id}

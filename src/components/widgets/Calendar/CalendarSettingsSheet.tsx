@@ -32,6 +32,7 @@ interface CalendarSettingsSheetProps {
       kidsRewardTitle?: string;
       kidsRewardDeadline?: string;
       kidsRequireParentApproval?: boolean;
+      kidsXpRules?: { task?: number; homework?: number; lesson?: number };
       kidsStudyEnabled?: boolean;
       kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
       kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
@@ -102,6 +103,9 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [kidsRequireApproval, setKidsRequireApproval] = useState<boolean>(
     targetLayer?.kidsRequireParentApproval !== false
   );
+  const [kidsXpTask, setKidsXpTask] = useState<number>(Number(targetLayer?.kidsXpRules?.task) || 10);
+  const [kidsXpHomework, setKidsXpHomework] = useState<number>(Number(targetLayer?.kidsXpRules?.homework) || 20);
+  const [kidsXpLesson, setKidsXpLesson] = useState<number>(Number(targetLayer?.kidsXpRules?.lesson) || 30);
   const [kidsStudyEnabled, setKidsStudyEnabled] = useState<boolean>(
     targetLayer?.kidsStudyEnabled !== false
   );
@@ -128,6 +132,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
     kidsRewardTitle?: string;
     kidsRewardDeadline?: string;
     kidsRequireParentApproval?: boolean;
+    kidsXpRules?: { task?: number; homework?: number; lesson?: number };
     kidsStudyEnabled?: boolean;
     kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
     kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
@@ -142,6 +147,11 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
         kidsRewardTitle: (overrides?.kidsRewardTitle ?? kidsRewardText).trim() || 'פיצה משפחתית 🍕',
         kidsRewardDeadline: (overrides?.kidsRewardDeadline ?? kidsDeadline).trim(),
         kidsRequireParentApproval: overrides?.kidsRequireParentApproval ?? kidsRequireApproval,
+        kidsXpRules: overrides?.kidsXpRules ?? {
+          task: Math.max(1, Number(kidsXpTask) || 10),
+          homework: Math.max(1, Number(kidsXpHomework) || 20),
+          lesson: Math.max(1, Number(kidsXpLesson) || 30),
+        },
         kidsStudyEnabled: overrides?.kidsStudyEnabled ?? kidsStudyEnabled,
         kidsStudyGrade: overrides?.kidsStudyGrade ?? kidsStudyGrade,
         kidsStudySubject: overrides?.kidsStudySubject ?? kidsStudySubject,
@@ -828,159 +838,222 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                       </button>
                     </div>
 
-                    {/* 2. Target XP Goal (Presets + Free Custom Number, Auto-Save!) */}
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#4c1d95' }}>
-                      ⭐ יעד נקודות (משימה 10 • שיעורי בית 20 • שיעור פרטי 30):
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                      {[100, 200, 300, 500].map((val) => (
-                        <button
-                          key={val}
-                          type="button"
-                          onClick={() => {
-                            setKidsGoalXp(val);
-                            setKidsGoalDraft('');
-                            void persistKidsSettings({ kidsRewardGoalXp: val });
-                          }}
-                          style={{
-                            padding: '0.34rem 0.62rem',
-                            borderRadius: '999px',
-                            border: kidsGoalXp === val && !kidsGoalDraft ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
-                            background: kidsGoalXp === val && !kidsGoalDraft ? '#7c3aed' : '#ffffff',
-                            color: kidsGoalXp === val && !kidsGoalDraft ? '#ffffff' : '#334155',
-                            fontWeight: 800,
-                            fontSize: '0.73rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {val}
-                        </button>
-                      ))}
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={kidsGoalDraft}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
-                          setKidsGoalDraft(digits);
-                        }}
-                        onBlur={() => {
-                          const parsed = Number(kidsGoalDraft);
-                          if (parsed >= 20) {
-                            const clamped = Math.min(5000, parsed);
-                            setKidsGoalXp(clamped);
-                            setKidsGoalDraft([100, 200, 300, 500].includes(clamped) ? '' : String(clamped));
-                            void persistKidsSettings({ kidsRewardGoalXp: clamped });
-                          } else if (kidsGoalDraft === '') {
-                            // Keep current preset
-                          } else {
-                            setKidsGoalDraft('');
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            (e.target as HTMLInputElement).blur();
-                          }
-                        }}
-                        placeholder="אחר..."
-                        title="יעד נקודות מותאם אישית (הקלד מספר ולחץ מחוץ לשדה)"
-                        style={{
-                          width: '72px',
-                          padding: '0.32rem 0.45rem',
-                          borderRadius: '999px',
-                          border: kidsGoalDraft ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
-                          background: '#ffffff',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          textAlign: 'center',
-                          color: '#4c1d95',
-                        }}
-                      />
-                    </div>
+                    {/* 2. Editable XP per Activity + Target Goal Card (Clean Apple Settings Card!) */}
+                    <div
+                      style={{
+                        background: '#ffffff',
+                        borderRadius: '14px',
+                        border: '1px solid #e2e8f0',
+                        padding: '0.72rem 0.78rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.65rem',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
+                        ⭐ ניקוד לפעולות ויעד לפרס
+                      </div>
 
-                    {/* 3. Target Deadline Date (Marked with 🏆 on Calendar Grid!) */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#4c1d95' }}>
-                        📅 תאריך יעד לפרס (מסומן ב-🏆 בלוח):
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                      {/* Parent-Editable Activity XP Grid */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.4rem' }}>
                         {[
                           {
-                            label: '+7 ימים',
-                            calc: () => {
-                              const d = new Date();
-                              d.setDate(d.getDate() + 7);
-                              return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                            },
+                            label: 'משימה',
+                            val: kidsXpTask,
+                            setVal: setKidsXpTask,
+                            key: 'task' as const,
                           },
                           {
-                            label: 'סוף חודש',
-                            calc: () => {
-                              const now = new Date();
-                              const d = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-                              return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                            },
+                            label: 'שיעורי בית',
+                            val: kidsXpHomework,
+                            setVal: setKidsXpHomework,
+                            key: 'homework' as const,
                           },
-                        ].map((preset) => {
-                          const targetIso = preset.calc();
-                          const active = kidsDeadline === targetIso;
-                          return (
+                          {
+                            label: 'שיעור / חוג',
+                            val: kidsXpLesson,
+                            setVal: setKidsXpLesson,
+                            key: 'lesson' as const,
+                          },
+                        ].map((rule) => (
+                          <div
+                            key={rule.key}
+                            style={{
+                              background: '#f8fafc',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '11px',
+                              padding: '0.42rem 0.45rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              gap: '0.25rem',
+                            }}
+                          >
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#475569' }}>
+                              {rule.label}
+                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                              <input
+                                type="number"
+                                min={1}
+                                max={200}
+                                value={rule.val}
+                                onChange={(e) => {
+                                  const next = Math.max(1, Math.min(200, Number(e.target.value) || 1));
+                                  rule.setVal(next);
+                                }}
+                                onBlur={() => {
+                                  void persistKidsSettings({
+                                    kidsXpRules: {
+                                      task: Math.max(1, Number(kidsXpTask) || 10),
+                                      homework: Math.max(1, Number(kidsXpHomework) || 20),
+                                      lesson: Math.max(1, Number(kidsXpLesson) || 30),
+                                    },
+                                  });
+                                }}
+                                style={{
+                                  width: '48px',
+                                  padding: '0.24rem 0.3rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid #cbd5e1',
+                                  background: '#ffffff',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 900,
+                                  textAlign: 'center',
+                                  color: '#4f46e5',
+                                }}
+                              />
+                              <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 800 }}>⭐</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569' }}>
+                          יעד נקודות לזכייה בפרס:
+                        </span>
+                        <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                          {[100, 200, 300, 500].map((val) => (
                             <button
-                              key={preset.label}
+                              key={val}
                               type="button"
                               onClick={() => {
-                                setKidsDeadline(targetIso);
-                                void persistKidsSettings({ kidsRewardDeadline: targetIso });
+                                setKidsGoalXp(val);
+                                setKidsGoalDraft('');
+                                void persistKidsSettings({ kidsRewardGoalXp: val });
                               }}
                               style={{
-                                padding: '0.3rem 0.58rem',
+                                padding: '0.34rem 0.65rem',
                                 borderRadius: '999px',
-                                border: active ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
-                                background: active ? '#7c3aed' : '#ffffff',
-                                color: active ? '#ffffff' : '#5b21b6',
-                                fontSize: '0.71rem',
+                                border: kidsGoalXp === val && !kidsGoalDraft ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                background: kidsGoalXp === val && !kidsGoalDraft ? '#7c3aed' : '#ffffff',
+                                color: kidsGoalXp === val && !kidsGoalDraft ? '#ffffff' : '#334155',
                                 fontWeight: 800,
+                                fontSize: '0.73rem',
                                 cursor: 'pointer',
                               }}
                             >
-                              {preset.label}
+                              {val}
                             </button>
-                          );
-                        })}
+                          ))}
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={kidsGoalDraft}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
+                              setKidsGoalDraft(digits);
+                            }}
+                            onBlur={() => {
+                              const parsed = Number(kidsGoalDraft);
+                              if (parsed >= 20) {
+                                const clamped = Math.min(5000, parsed);
+                                setKidsGoalXp(clamped);
+                                setKidsGoalDraft([100, 200, 300, 500].includes(clamped) ? '' : String(clamped));
+                                void persistKidsSettings({ kidsRewardGoalXp: clamped });
+                              } else if (kidsGoalDraft !== '') {
+                                setKidsGoalDraft('');
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                (e.target as HTMLInputElement).blur();
+                              }
+                            }}
+                            placeholder="אחר..."
+                            title="יעד נקודות מותאם אישית"
+                            style={{
+                              width: '72px',
+                              padding: '0.32rem 0.45rem',
+                              borderRadius: '999px',
+                              border: kidsGoalDraft ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                              background: '#ffffff',
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              textAlign: 'center',
+                              color: '#4c1d95',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3. Reward & Target Deadline Card (Clean Apple Settings Card — Zero orphan ✕!) */}
+                    <div
+                      style={{
+                        background: '#ffffff',
+                        borderRadius: '14px',
+                        border: '1px solid #e2e8f0',
+                        padding: '0.72rem 0.78rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.55rem',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
+                        🏆 הפרס המוסכם ותאריך יעד
+                      </div>
+
+                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                         <input
-                          type="date"
-                          value={kidsDeadline}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            setKidsDeadline(v);
-                            void persistKidsSettings({ kidsRewardDeadline: v });
-                          }}
+                          id="kids-custom-reward-input"
+                          type="text"
+                          value={kidsRewardText}
+                          onChange={(e) => setKidsRewardText(e.target.value)}
+                          onBlur={() => void persistKidsSettings({ kidsRewardTitle: kidsRewardText })}
+                          placeholder="הקלד כל פרס (למשל: 👟 נעלי כדורגל / 🪂 V-Bucks)..."
                           style={{
-                            flex: 1,
-                            minWidth: '130px',
-                            padding: '0.32rem 0.5rem',
+                            width: '100%',
+                            padding: '0.52rem 0.72rem 0.52rem 2rem',
                             borderRadius: '10px',
-                            border: '1px solid #c4b5fd',
-                            background: '#ffffff',
-                            fontSize: '0.75rem',
-                            fontWeight: 700,
+                            border: '1.5px solid #cbd5e1',
+                            background: '#f8fafc',
+                            fontSize: '0.82rem',
+                            fontWeight: 800,
                             color: '#0f172a',
+                            boxSizing: 'border-box',
                           }}
                         />
-                        {kidsDeadline && (
+                        {kidsRewardText && (
                           <button
                             type="button"
                             onClick={() => {
-                              setKidsDeadline('');
-                              void persistKidsSettings({ kidsRewardDeadline: '' });
+                              setKidsRewardText('');
+                              document.getElementById('kids-custom-reward-input')?.focus();
                             }}
+                            title="נקה והקלד פרס אחר"
                             style={{
+                              position: 'absolute',
+                              left: '8px',
                               border: 'none',
-                              background: '#f1f5f9',
-                              color: '#64748b',
-                              borderRadius: '8px',
-                              padding: '0.28rem 0.45rem',
-                              fontSize: '0.7rem',
+                              background: '#e2e8f0',
+                              color: '#475569',
+                              borderRadius: '50%',
+                              width: '20px',
+                              height: '20px',
+                              fontSize: '0.68rem',
+                              fontWeight: 900,
                               cursor: 'pointer',
                             }}
                           >
@@ -988,108 +1061,133 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                           </button>
                         )}
                       </div>
-                    </div>
 
-                    {/* 4. Reward Presets (Gaming + Family) + Explicit Custom Reward Button & Input (Auto-Save!) */}
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#4c1d95' }}>
-                      🏆 הפרס המוסכם (הסכם משפחתי — נשמר אוטומטית):
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.28rem', flexWrap: 'wrap' }}>
-                      {[
-                        '🎮 כרטיס Roblox / Robux',
-                        '🪂 Fortnite / V-Bucks',
-                        '⚽ FC Points',
-                        '🕹️ שעה מסך בונוס',
-                        '🍕 פיצה / יציאה',
-                        '💸 דמי כיס בונוס',
-                      ].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => {
-                            setKidsRewardText(preset);
-                            void persistKidsSettings({ kidsRewardTitle: preset });
-                          }}
-                          style={{
-                            padding: '3px 8px',
-                            borderRadius: '999px',
-                            border: kidsRewardText === preset ? '1.5px solid #7c3aed' : '1px solid #c4b5fd',
-                            background: kidsRewardText === preset ? '#ede9fe' : '#ffffff',
-                            color: '#5b21b6',
-                            fontWeight: kidsRewardText === preset ? 900 : 700,
-                            fontSize: '0.69rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setKidsRewardText('');
-                          const el = document.getElementById('kids-custom-reward-input');
-                          el?.focus();
-                        }}
-                        style={{
-                          padding: '3px 9px',
-                          borderRadius: '999px',
-                          border: '1.5px dashed #7c3aed',
-                          background: '#faf5ff',
-                          color: '#6d28d9',
-                          fontWeight: 900,
-                          fontSize: '0.69rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        ✏️ פרס מותאם אישית +
-                      </button>
-                    </div>
-                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                      <input
-                        id="kids-custom-reward-input"
-                        type="text"
-                        value={kidsRewardText}
-                        onChange={(e) => setKidsRewardText(e.target.value)}
-                        onBlur={() => void persistKidsSettings({ kidsRewardTitle: kidsRewardText })}
-                        placeholder="✏️ הקלד כל פרס מותאם אישית (למשל: 👟 נעלי כדורגל / 🎬 ערב סרט)..."
-                        style={{
-                          width: '100%',
-                          padding: '0.52rem 0.72rem 0.52rem 2rem',
-                          borderRadius: '10px',
-                          border: '1.5px solid #c4b5fd',
-                          background: '#ffffff',
-                          fontSize: '0.8rem',
-                          fontWeight: 700,
-                          color: '#0f172a',
-                          boxSizing: 'border-box',
-                        }}
-                      />
-                      {kidsRewardText && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setKidsRewardText('');
-                            document.getElementById('kids-custom-reward-input')?.focus();
-                          }}
-                          title="נקה והקלד פרס אחר"
-                          style={{
-                            position: 'absolute',
-                            left: '8px',
-                            border: 'none',
-                            background: '#f1f5f9',
-                            color: '#64748b',
-                            borderRadius: '50%',
-                            width: '20px',
-                            height: '20px',
-                            fontSize: '0.68rem',
-                            fontWeight: 900,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          ✕
-                        </button>
-                      )}
+                      <div style={{ display: 'flex', gap: '0.28rem', flexWrap: 'wrap' }}>
+                        {[
+                          '🎮 Roblox / Robux',
+                          '🪂 Fortnite / V-Bucks',
+                          '⚽ FC Points',
+                          '🕹️ שעה מסך בונוס',
+                          '🍕 פיצה / יציאה',
+                          '💸 דמי כיס בונוס',
+                        ].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setKidsRewardText(preset);
+                              void persistKidsSettings({ kidsRewardTitle: preset });
+                            }}
+                            style={{
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              border: kidsRewardText === preset ? '1.5px solid #7c3aed' : '1px solid #e2e8f0',
+                              background: kidsRewardText === preset ? '#ede9fe' : '#f8fafc',
+                              color: kidsRewardText === preset ? '#5b21b6' : '#475569',
+                              fontWeight: kidsRewardText === preset ? 900 : 700,
+                              fontSize: '0.69rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569' }}>
+                            📅 תאריך יעד לפרס (מסומן ב־🏆 בלוח):
+                          </span>
+                          {kidsDeadline && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKidsDeadline('');
+                                void persistKidsSettings({ kidsRewardDeadline: '' });
+                              }}
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                color: '#dc2626',
+                                fontSize: '0.7rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                padding: 0,
+                              }}
+                            >
+                              נקה תאריך
+                            </button>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'nowrap' }}>
+                          {[
+                            {
+                              label: '+7 ימים',
+                              calc: () => {
+                                const d = new Date();
+                                d.setDate(d.getDate() + 7);
+                                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                              },
+                            },
+                            {
+                              label: 'סוף חודש',
+                              calc: () => {
+                                const now = new Date();
+                                const d = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+                                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                              },
+                            },
+                          ].map((preset) => {
+                            const targetIso = preset.calc();
+                            const active = kidsDeadline === targetIso;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => {
+                                  setKidsDeadline(targetIso);
+                                  void persistKidsSettings({ kidsRewardDeadline: targetIso });
+                                }}
+                                style={{
+                                  padding: '0.34rem 0.56rem',
+                                  borderRadius: '999px',
+                                  border: active ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                  background: active ? '#7c3aed' : '#ffffff',
+                                  color: active ? '#ffffff' : '#475569',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+                          <input
+                            type="date"
+                            value={kidsDeadline}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setKidsDeadline(v);
+                              void persistKidsSettings({ kidsRewardDeadline: v });
+                            }}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              padding: '0.32rem 0.45rem',
+                              borderRadius: '10px',
+                              border: '1px solid #cbd5e1',
+                              background: '#f8fafc',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              color: '#0f172a',
+                            }}
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {/* 5. Quick Parent Bonus XP Panel */}

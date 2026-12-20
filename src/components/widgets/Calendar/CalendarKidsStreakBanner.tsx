@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { KidsLayerProgress, KidsThemeId, StandaloneCalendarLayer } from '@/services/calendarLayerService';
+import {
+  KIDS_STREAK_MILESTONES,
+  type KidsLayerProgress,
+  type KidsThemeId,
+  type StandaloneCalendarLayer,
+} from '@/services/calendarLayerService';
 import type { CalendarEventItem } from '@/types/calendar';
 import { formatHebrewDate } from '@/utils/bookingSlots';
 import { isKidsSoundMuted, setKidsSoundMuted } from '@/utils/kidsSoundEngine';
@@ -88,6 +93,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onUpdateStyle,
 }) => {
   const [showCustomizer, setShowCustomizer] = useState(false);
+  const [activeBadgeHelp, setActiveBadgeHelp] = useState<'streak' | 'xp' | 'freeze' | null>(null);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => isKidsSoundMuted());
   const [studySnoozedToday, setStudySnoozedToday] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -216,21 +222,28 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
-          <span
+          <button
+            type="button"
+            onClick={() => setActiveBadgeHelp((cur) => (cur === 'streak' ? null : 'streak'))}
             style={{
-              background: 'rgba(255,255,255,0.16)',
+              border: activeBadgeHelp === 'streak' ? '1.5px solid #fb923c' : '1px solid rgba(255,255,255,0.22)',
+              background: activeBadgeHelp === 'streak' ? 'rgba(251,146,60,0.32)' : 'rgba(255,255,255,0.16)',
+              color: '#ffffff',
               padding: '3px 8px',
               borderRadius: '999px',
               fontSize: '0.71rem',
               fontWeight: 900,
+              cursor: 'pointer',
             }}
           >
             🔥 {streak > 0 ? `${streak} ימים` : 'חדש!'}
-          </span>
-          <span
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveBadgeHelp((cur) => (cur === 'xp' ? null : 'xp'))}
             style={{
               background: 'rgba(250, 204, 21, 0.22)',
-              border: '1px solid rgba(250, 204, 21, 0.5)',
+              border: activeBadgeHelp === 'xp' ? '1.5px solid #fde047' : '1px solid rgba(250, 204, 21, 0.5)',
               color: '#fef08a',
               padding: '3px 9px',
               borderRadius: '999px',
@@ -239,25 +252,33 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
               display: 'inline-flex',
               alignItems: 'center',
               gap: '3px',
+              cursor: 'pointer',
             }}
           >
             <span>⭐</span>
             <span dir="ltr">{xp} / {goalXp}</span>
-          </span>
+          </button>
           {freezes > 0 && (
-            <span
-              title="מגן רצף"
+            <button
+              type="button"
+              onClick={() => setActiveBadgeHelp((cur) => (cur === 'freeze' ? null : 'freeze'))}
               style={{
-                background: 'rgba(56, 189, 248, 0.22)',
+                background: activeBadgeHelp === 'freeze' ? 'rgba(56, 189, 248, 0.4)' : 'rgba(56, 189, 248, 0.22)',
+                border: activeBadgeHelp === 'freeze' ? '1.5px solid #7dd3fc' : '1px solid rgba(125,211,252,0.35)',
                 color: '#bae6fd',
-                padding: '3px 7px',
+                padding: '3px 8px',
                 borderRadius: '999px',
                 fontSize: '0.69rem',
-                fontWeight: 800,
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '3px',
               }}
             >
-              🧊 {freezes}
-            </span>
+              <span>🧊</span>
+              <span>מגן {freezes}</span>
+            </button>
           )}
           {onUpdateStyle && (
             <button
@@ -301,6 +322,94 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
           </button>
         </div>
       </div>
+
+      {/* Tap-to-Explain Kid-Friendly Badge Guide (works on Touch Mobile — zero mysterious icons!) */}
+      {activeBadgeHelp && (
+        <div
+          onClick={() => setActiveBadgeHelp(null)}
+          style={{
+            background: 'rgba(15, 23, 42, 0.68)',
+            border: '1px solid rgba(255,255,255,0.28)',
+            borderRadius: '13px',
+            padding: '0.58rem 0.78rem',
+            fontSize: '0.76rem',
+            lineHeight: 1.5,
+            color: '#f8fafc',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            cursor: 'pointer',
+          }}
+        >
+          <div>
+            {activeBadgeHelp === 'freeze' && (
+              <span>
+                <strong>🧊 מגן רצף (יש לך {freezes}):</strong> אם תשכח להיכנס יום אחד — המגן שומר על הרצף שלך שלא יתאפס! מקבלים מגן נוסף כל 7 ימים ברצף.
+              </span>
+            )}
+            {activeBadgeHelp === 'streak' && (() => {
+              const nextMs = KIDS_STREAK_MILESTONES.find((m) => m.days > streak);
+              return (
+                <span>
+                  <strong>🔥 רצף ימים ({streak}):</strong> בכל יום שאתה משלים משימה או אתגר, הרצף גדל!{' '}
+                  {nextMs
+                    ? `עוד ${nextMs.days - streak} ימים ליעד ${nextMs.days} ימים ← בונוס +${nextMs.bonusXp} ⭐!`
+                    : 'הגעת לשיא האלופים 👑!'}
+                </span>
+              );
+            })()}
+            {activeBadgeHelp === 'xp' && (
+              <span>
+                <strong>⭐ הנקודות שלך ({xp} מתוך {goalXp}):</strong> צוברים נקודות ממשימות, שיעורי בית ואתגרי שאלות. ב־{goalXp} ⭐ זוכים ב־{rewardTitle}!
+              </span>
+            )}
+          </div>
+          <span style={{ opacity: 0.75, fontWeight: 900, flexShrink: 0 }}>✕</span>
+        </div>
+      )}
+
+      {/* Clear Next Streak Milestone Reward Strip (Roblox / Duolingo style motivation!) */}
+      {(() => {
+        const nextMs = KIDS_STREAK_MILESTONES.find((m) => m.days > streak);
+        if (!nextMs) return null;
+        const daysNeeded = nextMs.days - streak;
+        return (
+          <div
+            style={{
+              background: 'rgba(255,255,255,0.1)',
+              border: '1px solid rgba(255,255,255,0.18)',
+              borderRadius: '11px',
+              padding: '0.35rem 0.65rem',
+              fontSize: '0.71rem',
+              fontWeight: 800,
+              color: '#fef9c3',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.4rem',
+            }}
+          >
+            <span>
+              🔥 עוד {daysNeeded === 1 ? 'יום אחד' : `${daysNeeded} ימים`} לרצף {nextMs.days} ימים
+            </span>
+            <span
+              style={{
+                background: 'rgba(250,204,21,0.24)',
+                border: '1px solid rgba(250,204,21,0.45)',
+                color: '#fef08a',
+                padding: '1px 7px',
+                borderRadius: '999px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              🎁 +{nextMs.bonusXp} ⭐ בונוס
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Inline Character & Neon Theme Customizer (IKEA Effect!) */}
       {showCustomizer && onUpdateStyle && (

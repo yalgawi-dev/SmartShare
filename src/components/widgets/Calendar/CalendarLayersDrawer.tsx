@@ -19,6 +19,7 @@ export interface CalendarLayerDescriptor {
   kidsRewardTitle?: string;
   kidsRewardDeadline?: string;
   kidsRequireParentApproval?: boolean;
+  kidsXpRules?: { task?: number; homework?: number; lesson?: number };
   kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;
   isOwner?: boolean;

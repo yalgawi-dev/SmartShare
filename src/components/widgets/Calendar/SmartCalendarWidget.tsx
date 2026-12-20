@@ -942,6 +942,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         kidsRewardTitle: lay.kidsRewardTitle,
         kidsRewardDeadline: lay.kidsRewardDeadline,
         kidsRequireParentApproval: lay.kidsRequireParentApproval,
+        kidsXpRules: lay.kidsXpRules,
         kidsStudyEnabled: lay.kidsStudyEnabled,
         kidsStudyGrade: lay.kidsStudyGrade,
         kidsStudySubject: lay.kidsStudySubject,
@@ -1836,7 +1837,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
       if (completed && user?.id && kidsLay) {
         const myName = resolveKidDisplayName(kidsLay);
-        const xpVal = computeEventKidsXp(ev);
+        const xpVal = computeEventKidsXp(ev, kidsLay);
         const needsParentApproval = kidsLay.kidsRequireParentApproval !== false;
 
         if (needsParentApproval) {
@@ -2404,7 +2405,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   onReject={(ev) => handleRejectKidTask(parentKidsLayer, ev)}
                   onApproveAll={async (evList) => {
                     for (const ev of evList) {
-                      await handleApproveKidTask(parentKidsLayer, ev, computeEventKidsXp(ev));
+                      await handleApproveKidTask(parentKidsLayer, ev, computeEventKidsXp(ev, parentKidsLayer));
                     }
                   }}
                 />
@@ -2477,7 +2478,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         const layerEvs = eventsByStandaloneLayerId[activeKidsLayer.id] || [];
         const pendingApprovalXp = layerEvs
           .filter((e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent' && e.kidsSubmittedBy === user.id)
-          .reduce((sum, e) => sum + computeEventKidsXp(e), 0);
+          .reduce((sum, e) => sum + computeEventKidsXp(e, activeKidsLayer), 0);
         const nextEv =
           layerEvs.find((e) => e && !e.deletedAt && !e.completed && e.date >= todayIsoStr) || null;
         const override = activeKidsLayer.kidsOverridesByUser?.[user.id];
