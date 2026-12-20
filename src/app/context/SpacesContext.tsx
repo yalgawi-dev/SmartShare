@@ -215,6 +215,8 @@ export interface DocumentFolder {
   parentId?: string | null;
   name: string;
   stationId?: string | null;
+  propertyId?: string | null;
+  propertyName?: string;
   allowedPartners?: string[];
   createdAt: string;
   deletedAt?: string;
@@ -226,6 +228,8 @@ export interface SpaceDocument {
   id: string;
   shelfId: string;
   folderId?: string | null;
+  propertyId?: string | null;
+  propertyName?: string;
   partitionName?: string;
   url: string;
   title: string;

@@ -36,6 +36,9 @@ import { useGlobalTransferClipboard } from '@/utils/globalTransferClipboard';
 import { prepareDocumentsForNativeShare } from '@/utils/batchShareUtils';
 import { useActionHistory } from '@/hooks/useActionHistory';
 import { UndoRedoBar } from '@/components/common/UndoRedoBar';
+import { subscribeSpaceContractLedgers, isLedgerActive } from '@/services/contractLedgerService';
+import { filterVisibleContractLedgers } from '@/utils/contractPrivacy';
+import type { ContractLedger } from '@/types/contractLedger';
 
 export interface DocumentsWidgetRef {
   addDocument: (url: string, type: 'document' | 'image' | 'pdf', allPages?: string[], targetEventId?: string, explicitShelfId?: string, bypassDuplicateCheck?: boolean, explicitFolderId?: string | null, initialFileName?: string) => Promise<string | undefined>;
@@ -133,16 +136,50 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
   const [shelfToPermanentDelete, setShelfToPermanentDelete] = useState<{ id: string, name: string } | null>(null);
   const [docToPermanentDelete, setDocToPermanentDelete] = useState<{ id: string, title: string } | null>(null);
 
-  // Timeline tip banner state
-  const timelineHideKey = `hide_timeline_tip_${space.id}`;
-  const timelineSnoozeKey = `timeline_snooze_${space.id}`;
-  const [isTimelineTipDismissed, setIsTimelineTipDismissed] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    if (localStorage.getItem(timelineHideKey) === '1') return true;
-    const snoozeUntil = localStorage.getItem(timelineSnoozeKey);
-    if (snoozeUntil && Number(snoozeUntil) > Date.now()) return true;
-    return false;
-  });
+  // Rental Space Per-Property Document Isolation (prevents mixing documents across houses!)
+  const isRentalSpace = (space as any)?.templateId === 'rental';
+  const [rentalLedgers, setRentalLedgers] = useState<ContractLedger[]>([]);
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>('all');
+  const propertyInitRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isRentalSpace || !space?.id) {
+      setRentalLedgers([]);
+      return;
+    }
+    return subscribeSpaceContractLedgers(space.id, setRentalLedgers);
+  }, [isRentalSpace, space?.id]);
+
+  const rentalProperties = useMemo(() => {
+    if (!isRentalSpace) return [];
+    const isCreator =
+      Boolean(user?.id && space?.creatorId === user.id) ||
+      user?.spaceKeys?.[space?.id]?.role === 'creator';
+    const visible = filterVisibleContractLedgers(rentalLedgers, user?.id, isCreator);
+    return visible.filter((l) => isLedgerActive(l));
+  }, [isRentalSpace, rentalLedgers, space?.id, space?.creatorId, user?.id, user?.spaceKeys]);
+
+  useEffect(() => {
+    if (!isRentalSpace) return;
+    if (rentalProperties.length > 0 && propertyInitRef.current !== space.id) {
+      propertyInitRef.current = space.id;
+      setSelectedPropertyId(rentalProperties[0].id);
+    } else if (
+      selectedPropertyId !== 'all' &&
+      rentalProperties.length > 0 &&
+      !rentalProperties.some((p) => p.id === selectedPropertyId)
+    ) {
+      setSelectedPropertyId(rentalProperties[0].id);
+    }
+  }, [isRentalSpace, rentalProperties, space.id, selectedPropertyId]);
+
+  const activeRentalProperty = useMemo(
+    () =>
+      selectedPropertyId !== 'all'
+        ? rentalProperties.find((p) => p.id === selectedPropertyId) || null
+        : null,
+    [rentalProperties, selectedPropertyId]
+  );
 
   const [docToDelete, setDocToDelete] = useState<{ id: string, title: string } | null>(null);
   const [batchDeleteConfirm, setBatchDeleteConfirm] = useState(false);
@@ -1064,7 +1101,10 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
               shelfId: targetShelf.id,
               parentId: currentFolderId || null,
               name: folderName.trim(),
-              allowedPartners: []
+              allowedPartners: [],
+              ...(activeRentalProperty
+                ? { propertyId: activeRentalProperty.id, propertyName: activeRentalProperty.title }
+                : {}),
             });
           }
         }
@@ -1105,7 +1145,7 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
       window.removeEventListener('smartshare:open_new_shelf_prompt', newShelfPromptHandler);
       window.removeEventListener('smartshare:vault_import', vaultImportHandler);
     };
-  }, [space.id, activeShelfId, shelves, currentFolderId, addDocumentFolder, addShelf]);
+  }, [space.id, activeShelfId, shelves, currentFolderId, addDocumentFolder, addShelf, activeRentalProperty]);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1672,7 +1712,10 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           storageTarget: effectiveTarget as 'cloud' | 'local' | 'gdrive',
           fileSize: detectedSize,
           dHash: computedDHash,
-          allowedPartners: []
+          allowedPartners: [],
+          ...(activeRentalProperty
+            ? { propertyId: activeRentalProperty.id, propertyName: activeRentalProperty.title }
+            : {}),
         };
 
         // Save to real database - atomically link if effectiveTargetEventId is present
@@ -1728,16 +1771,22 @@ const handleDeleteDocument = (docId: string, title?: string) => {
   const isManaged = Boolean(space.settings?.isManagedMode);
 
   const activeDocuments = useMemo(() => {
-    return documents.filter(d => !d.deletedAt && canAccessItem({
-      spaceRole: myRole,
-      userId: user?.id,
-      partnerToken: myPartnerToken,
-      creatorId: space.creatorId,
-      isManagedMode: isManaged,
-      ownerId: d.ownerId || (d as any).addedBy,
-      allowedPartners: d.allowedPartners
-    }));
-  }, [documents, myRole, user?.id, myPartnerToken, space.creatorId, isManaged]);
+    return documents.filter(d => {
+      if (d.deletedAt) return false;
+      if (isRentalSpace && selectedPropertyId !== 'all') {
+        if ((d as any).propertyId !== selectedPropertyId) return false;
+      }
+      return canAccessItem({
+        spaceRole: myRole,
+        userId: user?.id,
+        partnerToken: myPartnerToken,
+        creatorId: space.creatorId,
+        isManagedMode: isManaged,
+        ownerId: d.ownerId || (d as any).addedBy,
+        allowedPartners: d.allowedPartners
+      });
+    });
+  }, [documents, myRole, user?.id, myPartnerToken, space.creatorId, isManaged, isRentalSpace, selectedPropertyId]);
 
   const deletedDocuments = useMemo(() => {
     return documents.filter(d => !!d.deletedAt);
@@ -2419,6 +2468,100 @@ const handleDeleteDocument = (docId: string, title?: string) => {
     );
   }
 
+  // DRY Single Source of Truth: Apple-style Property Selector Bar for multi-property Rental spaces
+  const renderRentalPropertyBar = () => {
+    if (!isRentalSpace || rentalProperties.length === 0) return null;
+    return (
+      <div
+        dir="rtl"
+        style={{
+          margin: '0 0.75rem 0.75rem 0.75rem',
+          padding: '0.55rem 0.65rem',
+          borderRadius: '14px',
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          boxShadow: '0 2px 8px rgba(15,23,42,0.03)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.4rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+          <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#64748b' }}>
+            🏠 מסמכים משויכים לנכס:
+          </span>
+          {activeRentalProperty && (
+            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#0f766e', background: '#f0fdfa', border: '1px solid #99f6e4', padding: '1px 7px', borderRadius: '999px' }}>
+              כל העלאה תישמר ל־{activeRentalProperty.title}
+            </span>
+          )}
+        </div>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.38rem',
+            overflowX: 'auto',
+            paddingBottom: '2px',
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
+          {rentalProperties.map((prop) => {
+            const isSelected = selectedPropertyId === prop.id;
+            return (
+              <button
+                key={prop.id}
+                type="button"
+                onClick={() => {
+                  setSelectedPropertyId(prop.id);
+                  setCurrentFolderId(null);
+                }}
+                style={{
+                  border: isSelected ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
+                  background: isSelected ? 'linear-gradient(135deg, #0f766e, #115e59)' : '#f8fafc',
+                  color: isSelected ? '#ffffff' : '#334155',
+                  borderRadius: '999px',
+                  padding: '0.36rem 0.78rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  boxShadow: isSelected ? '0 3px 10px rgba(15,118,110,0.22)' : 'none',
+                }}
+              >
+                🏠 {prop.title}
+              </button>
+            );
+          })}
+          {rentalProperties.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPropertyId('all');
+                setCurrentFolderId(null);
+              }}
+              style={{
+                border: selectedPropertyId === 'all' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                background: selectedPropertyId === 'all' ? '#eef2ff' : '#f8fafc',
+                color: selectedPropertyId === 'all' ? '#3730a3' : '#475569',
+                borderRadius: '999px',
+                padding: '0.36rem 0.72rem',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              📋 כל הנכסים
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   if (activeShelfId) {
     const activeShelf = shelves.find(s => s.id === activeShelfId);
     if (!activeShelf) {
@@ -2428,12 +2571,19 @@ const handleDeleteDocument = (docId: string, title?: string) => {
     const shelfDocs = [...activeDocuments.filter(d => d.shelfId === activeShelfId), ...uploadingDocs.filter(d => d.shelfId === activeShelfId).map(d => ({ ...d, createdAt: new Date().toISOString(), addedBy: user?.id || '' }))].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) as any[];
     const allSpaceEvents = space.shelfEvents || [];
     const activeShelfEvents = allSpaceEvents.filter((e: any) => e.shelfId === activeShelfId);
-    const activeShelfFolders: DocumentFolder[] = (space.documentFolders || []).filter(f => !f.deletedAt && f.shelfId === activeShelf.id);
+    const activeShelfFolders: DocumentFolder[] = (space.documentFolders || []).filter(f => {
+      if (f.deletedAt || f.shelfId !== activeShelf.id) return false;
+      if (isRentalSpace && selectedPropertyId !== 'all') {
+        return (f as any).propertyId === selectedPropertyId;
+      }
+      return true;
+    });
     const currentActiveFolder = currentFolderId ? activeShelfFolders.find(f => f.id === currentFolderId) : null;
 
     return (
       <>
         <div style={{ padding: '0', paddingBottom: '6rem' }}>
+        {renderRentalPropertyBar()}
         <div
           style={{
             background: '#ffffff',
@@ -6023,6 +6173,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
 
   return (
     <div style={{ padding: '0', paddingBottom: '6rem' }}>
+      {renderRentalPropertyBar()}
       <div style={{ position: 'sticky', top: 0, zIndex: 50, background: 'rgba(248, 250, 252, 0.95)', backdropFilter: 'blur(10px)', padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '1rem' }}>
         <h2 style={{ margin: 0, color: '#1e293b', fontSize: '1.1rem', display: 'flex', flexDirection: 'column', lineHeight: '1', flexShrink: 0 }}>
           {(space as any)?.templateId === 'coparenting' || (space as any)?.templateId === 'rental' || (space as any)?.templateId === 'finance' ? 'תיקיות' : 'נושאים'}
