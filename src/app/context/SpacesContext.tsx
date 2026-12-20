@@ -2760,25 +2760,81 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
   // --- SUBCOLLECTION MUTATORS (MediaItems / Greetings) ---
 
 
+  // DRY Single Source of Truth: resolve all OTHER active registered user IDs in a Space (creator + active members, minus actor)
+  const getOtherActiveSpaceUserIds = (
+    space: Pick<Space, 'creatorId' | 'members'> | undefined,
+    actorUserId?: string
+  ): string[] => {
+    if (!space) return [];
+    const ids = new Set<string>();
+    if (space.creatorId && !String(space.creatorId).startsWith('guest_')) {
+      ids.add(space.creatorId);
+    }
+    (space.members || []).forEach((m) => {
+      if (
+        m?.userId &&
+        m.isActive !== false &&
+        m.status !== 'removed' &&
+        !String(m.userId).startsWith('guest_')
+      ) {
+        ids.add(m.userId);
+      }
+    });
+    if (actorUserId) ids.delete(actorUserId);
+    return Array.from(ids);
+  };
+
+  const notifyNewInvoicePush = (
+    spaceId: string,
+    invoiceId: string,
+    invoiceData: Omit<Invoice, 'id'>
+  ) => {
+    const space = spacesBase.find((s) => s.id === spaceId);
+    if (!space) return;
+    const otherUserIds = getOtherActiveSpaceUserIds(space, user?.id);
+    if (otherUserIds.length === 0) return;
+
+    const senderName = user?.realName || user?.nickname || 'שותף';
+    const supplierLabel = String((invoiceData as any).supplier || invoiceData.category || 'הוצאה חדשה').trim();
+    const amountLabel = Number(invoiceData.amount || 0).toLocaleString('he-IL');
+    const title = space.title;
+    const body = `${senderName} הוסיף הוצאה: ${supplierLabel} — ₪${amountLabel} (ממתין לאישורך)`;
+    void triggerPushNotification(otherUserIds, title, body, {
+      url: `/space/${spaceId}?tab=transactions`,
+      tag: `inv-${invoiceId}`,
+    });
+  };
+
   const approveAndRouteInvoice = async (spaceId: string, invoiceData: Omit<Invoice, 'id'>, inboxItemId: string): Promise<boolean> => {
-    return saveSpaceUpdate(spaceId, space => {
-      const newInvoice = { ...invoiceData, id: `inv-${Date.now()}` };
+    const newInvoiceId = `inv-${Date.now()}`;
+    const ok = await saveSpaceUpdate(spaceId, space => {
+      const activeShares = calculateCurrentSharesSnapshot(space);
+      const newInvoice = {
+        ...invoiceData,
+        sharesSnapshot: invoiceData.sharesSnapshot || activeShares,
+        id: newInvoiceId,
+      };
       return {
         ...space,
         invoices: [newInvoice, ...(space.invoices || [])],
         inboxItems: (space.inboxItems || []).filter(item => item.id !== inboxItemId),
-        updatedAt: '\u05e2\u05d5\u05d3\u05db\u05df \u05e2\u05db\u05e9\u05d9\u05d5'
+        updatedAt: new Date().toISOString()
       };
     });
+    if (ok) {
+      notifyNewInvoicePush(spaceId, newInvoiceId, invoiceData);
+    }
+    return ok;
   };
 
   const addInvoice = (spaceId: string, invoiceData: Omit<Invoice, 'id'>) => {
+    const newInvoiceId = `inv-${Date.now()}`;
     saveSpaceUpdate(spaceId, space => {
       const activeShares = calculateCurrentSharesSnapshot(space);
       const newInvoiceWithSnapshot = {
         ...invoiceData,
         sharesSnapshot: invoiceData.sharesSnapshot || activeShares,
-        id: `inv-${Date.now()}`
+        id: newInvoiceId
       };
       return {
         ...space,
@@ -2789,12 +2845,7 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
 
     const space = spacesBase.find(s => s.id === spaceId);
     const senderName = user?.realName || user?.nickname || 'שותף';
-    if (space && space.members) {
-      const title = space.title;
-      const body = `${senderName} הוסיף הוצאה חדשה: ${invoiceData.amount} ₪ (${invoiceData.category || 'כללי'})`;
-      const otherUserIds = space.members.filter(m => m.userId !== user?.id).map(m => m.userId);
-      triggerPushNotification(otherUserIds, title, body, { url: `/space/${spaceId}` });
-    }
+    notifyNewInvoicePush(spaceId, newInvoiceId, invoiceData);
 
     // ADR-018: Automatically log payment/expense into the Space's Smart Calendar with receipt link!
     if (space && Array.isArray(space.features) && space.features.includes('smart_calendar') && user?.id) {

@@ -76,6 +76,8 @@ export async function POST(request: Request) {
                   badge: iconUrl,
                   dir: 'rtl',
                   lang: 'he',
+                  vibrate: [240, 100, 240],
+                  requireInteraction: true,
                   ...(stringData.tag ? { tag: stringData.tag, renotify: true } : {}),
                 },
               },
