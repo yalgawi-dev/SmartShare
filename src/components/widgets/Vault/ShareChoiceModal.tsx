@@ -247,7 +247,34 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
                   </div>
                 </button>
 
-                {/* OPTION 2: Single-Page Fitted A4 PDF */}
+                {/* OPTION 2: Separate Open Images (WhatsApp Album) */}
+                <button
+                  type="button"
+                  onClick={() => handleShare('open_album')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.75rem',
+                    padding: '0.85rem 1rem',
+                    borderRadius: '16px',
+                    border: '1.5px solid #cbd5e1',
+                    background: '#f8fafc',
+                    cursor: 'pointer',
+                    textAlign: 'right'
+                  }}
+                >
+                  <div style={{ fontSize: '1.8rem' }}>🗂️</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 'bold', fontSize: '0.95rem', color: '#1e293b' }}>
+                      דפים נפרדים (תמונות פתוחות / אלבום)
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                      שיתוף כל דף כתמונה נפרדת ופתוחה בוואטסאפ (ללא חיבור למגילה)
+                    </div>
+                  </div>
+                </button>
+
+                {/* OPTION 3: Single-Page Continuous Scroll PDF */}
                 <button
                   type="button"
                   onClick={() => handleShare('pdf_scroll')}

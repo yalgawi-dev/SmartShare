@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { compressCanvas, mergeImagesCleanly, compressToBudget, toCleanDataUrl } from '../../utils/imageOptimizer';
 import { useCamera } from '../../hooks/useCamera';
 import { detectSafeDocumentPoints, applyPerspectiveAndFilters, Point } from '../../utils/opencvFilters';
-import { convertImagesToPdfBlob } from '@/utils/documentUtils';
+import { convertImagesToPdfBlob, convertImageToJpegBlob } from '@/utils/documentUtils';
 import SortableTray from './SortableTray';
 import type { TrayItem } from './SortableTray';
 import VersionBadge from '@/components/common/VersionBadge';
@@ -202,7 +202,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
   });
   const [timingCache, setTimingCache] = useState<Record<string, any>>({});
   const [exportOptions, setExportOptions] = useState<{ type: 'share' | 'save', urls: string[], routingType?: 'receipt' | 'document' | 'image' } | null>(null);
-  const [exportFormat, setExportFormat] = useState<'pdf' | 'scroll_pdf'>('pdf');
+  const [exportFormat, setExportFormat] = useState<'pdf' | 'separate_images' | 'scroll_pdf'>('pdf');
   const [exportNumbers, setExportNumbers] = useState<boolean>(false);
 
 
@@ -1055,9 +1055,9 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
     }
   };
 
-  const processMultiPage = async (urls: string[], format: 'pdf'|'scroll_pdf', includeNumbers: boolean): Promise<{ blob: Blob, format: 'pdf' }> => {
+  const processMultiPage = async (urls: string[], format: 'pdf' | 'separate_images' | 'scroll_pdf', includeNumbers: boolean): Promise<{ blob: Blob, format: 'pdf' }> => {
     const pdfBlob = await convertImagesToPdfBlob(urls, {
-      format: format === 'pdf' ? 'pages' : 'scroll',
+      format: format === 'scroll_pdf' ? 'scroll' : 'pages',
       includeNumbers
     });
     return { blob: pdfBlob, format: 'pdf' };
@@ -1070,26 +1070,63 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       const type = overrideType || exportOptions.type;
       const { urls } = exportOptions;
       if (type === 'share') {
-         const result = await processMultiPage(urls, exportFormat, exportNumbers);
-         const filename = 'scanned-document.pdf';
-         const mimeType = 'application/pdf';
-         
-         const file = new File([result.blob], filename, { type: mimeType });
-         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-           await navigator.share({ files: [file], title: 'מסמך סרוק מ-MySpace' });
+         if (exportFormat === 'separate_images' && urls.length > 1) {
+           // Share EACH scanned page as a separate crisp JPEG file (open WhatsApp album — NEVER merged into a scroll!)
+           const blobs = await Promise.all(urls.map((u) => convertImageToJpegBlob(u)));
+           const files = blobs.map((blob, idx) =>
+             new File([blob], `scanned-page-${idx + 1}.jpg`, { type: 'image/jpeg' })
+           );
+           if (navigator.canShare && navigator.canShare({ files })) {
+             await navigator.share({ files, title: `מסמך סרוק (${files.length} דפים נפרדים)` });
+           } else {
+             files.forEach((f) => {
+               const url = URL.createObjectURL(f);
+               const a = document.createElement('a');
+               a.href = url;
+               a.download = f.name;
+               document.body.appendChild(a);
+               a.click();
+               document.body.removeChild(a);
+               URL.revokeObjectURL(url);
+             });
+           }
          } else {
-           const url = URL.createObjectURL(result.blob);
-           const a = document.createElement('a');
-           a.href = url;
-           a.download = filename;
-           document.body.appendChild(a);
-           a.click();
-           document.body.removeChild(a);
-           URL.revokeObjectURL(url);
+           const result = await processMultiPage(urls, exportFormat, exportNumbers);
+           const filename = exportFormat === 'scroll_pdf' ? 'scanned-scroll.pdf' : 'scanned-document.pdf';
+           const mimeType = 'application/pdf';
+           
+           const file = new File([result.blob], filename, { type: mimeType });
+           if (navigator.canShare && navigator.canShare({ files: [file] })) {
+             await navigator.share({ files: [file], title: 'מסמך סרוק מ-MySpace' });
+           } else {
+             const url = URL.createObjectURL(result.blob);
+             const a = document.createElement('a');
+             a.href = url;
+             a.download = filename;
+             document.body.appendChild(a);
+             a.click();
+             document.body.removeChild(a);
+             URL.revokeObjectURL(url);
+           }
          }
       } else if (type === 'save') {
           if (standalone || !onComplete) {
-            // Standalone: download file directly to phone/PC
+            // Standalone: download file(s) directly to phone/PC
+            if (exportFormat === 'separate_images' && urls.length > 1) {
+              const blobs = await Promise.all(urls.map((u) => convertImageToJpegBlob(u)));
+              blobs.forEach((blob, idx) => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `myspace-page-${idx + 1}-${Date.now()}.jpg`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+              });
+              onClose();
+              return;
+            }
             const result = await processMultiPage(urls, exportFormat, exportNumbers);
             const filename = `myspace-document-${Date.now()}.pdf`;
 
@@ -1753,19 +1790,23 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
             
             {exportOptions.urls.length > 1 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}>
-                 <span style={{ fontSize: '1rem', color: '#94a3b8', fontWeight: 'bold' }}>פורמט יצוא</span>
+                 <span style={{ fontSize: '1rem', color: '#94a3b8', fontWeight: 'bold' }}>פורמט יצוא ({exportOptions.urls.length} דפים)</span>
                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer' }}>
                    <input type="radio" name="exportFmt" checked={exportFormat === 'pdf'} onChange={() => setExportFormat('pdf')} style={{ width: '20px', height: '20px', accentColor: '#3b82f6' }} />
-                   <span style={{ fontSize: '1rem' }}>מסמך רגיל (דפים נפרדים - מומלץ)</span>
+                   <span style={{ fontSize: '0.96rem' }}>📄 מסמך PDF (עמודי A4 נפרדים - מומלץ)</span>
+                 </label>
+                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer' }}>
+                   <input type="radio" name="exportFmt" checked={exportFormat === 'separate_images'} onChange={() => setExportFormat('separate_images')} style={{ width: '20px', height: '20px', accentColor: '#3b82f6' }} />
+                   <span style={{ fontSize: '0.96rem' }}>🖼️ דפים נפרדים (תמונות פתוחות / אלבום)</span>
                  </label>
                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer' }}>
                    <input type="radio" name="exportFmt" checked={exportFormat === 'scroll_pdf'} onChange={() => setExportFormat('scroll_pdf')} style={{ width: '20px', height: '20px', accentColor: '#3b82f6' }} />
-                   <span style={{ fontSize: '1rem' }}>מגילה (רצף אחד ארוך)</span>
+                   <span style={{ fontSize: '0.96rem' }}>📜 מגילה רציפה (רצף אחד ארוך)</span>
                  </label>
                </div>
             )}
 
-            {exportOptions.urls.length > 1 && (
+            {exportOptions.urls.length > 1 && exportFormat !== 'separate_images' && (
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}>
                 <input type="checkbox" checked={exportNumbers} onChange={e => setExportNumbers(e.target.checked)} style={{ width: '22px', height: '22px', accentColor: '#10b981' }} />
                 <span style={{ fontSize: '1rem' }}>מספור עמודים</span>

@@ -198,7 +198,43 @@ export async function convertImagesToPdfBlob(
     imageUrls.map(url => loadAndConvertImageToJpeg(url))
   );
 
-  // 2. Prepare pages: For 'pages' mode, slice any ultra-tall scrolls into A4 slices
+  // 2. Prepare pages
+  if (requestedFormat === 'scroll' && rawLoadedImages.length > 1) {
+    // True Continuous Scroll PDF: ONE single tall PDF page with all scanned pages stitched vertically (zero page breaks!)
+    const scaledHeights = rawLoadedImages.map((item) =>
+      Math.max(10, Math.round(A4_PT_WIDTH * (item.height / item.width)))
+    );
+    const totalScrollHeight = scaledHeights.reduce((sum, h) => sum + h, 0);
+    const pdf = new jsPDF({
+      orientation: 'p',
+      unit: 'pt',
+      format: [A4_PT_WIDTH, totalScrollHeight],
+    });
+    let cursorY = 0;
+    for (let i = 0; i < rawLoadedImages.length; i++) {
+      const item = rawLoadedImages[i];
+      const h = scaledHeights[i];
+      pdf.addImage(item.dataUrl, 'JPEG', 0, cursorY, A4_PT_WIDTH, h);
+      if (includeNumbers) {
+        const textCanvas = document.createElement('canvas');
+        textCanvas.width = 300;
+        textCanvas.height = 100;
+        const ctx = textCanvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = 'rgba(0,0,0,0.7)';
+          ctx.fillRect(0, 0, 300, 100);
+          ctx.fillStyle = '#FFD700';
+          ctx.font = 'bold 72px Arial';
+          ctx.fillText('עמוד ' + (i + 1), 40, 72);
+          const numImgUrl = textCanvas.toDataURL('image/png');
+          pdf.addImage(numImgUrl, 'PNG', 15, cursorY + 15, 75, 25);
+        }
+      }
+      cursorY += h;
+    }
+    return pdf.output('blob');
+  }
+
   let pagesToRender: Array<{ dataUrl: string; width: number; height: number }> = [];
   if (requestedFormat === 'pages') {
     for (const item of rawLoadedImages) {
@@ -212,12 +248,13 @@ export async function convertImagesToPdfBlob(
       }
     }
   } else {
-    // For 'scroll' (fit on single A4), take each image as a page
+    // Single-page scroll/receipt
     pagesToRender = rawLoadedImages;
   }
 
-  // 3. Build standard A4 PDF document
+  // 3. Build standard A4 PDF document (each page clearly separated on its own A4 sheet)
   let pdf: any = null;
+  const A4_MARGIN_PT = 14;
 
   for (let i = 0; i < pagesToRender.length; i++) {
     const item = pagesToRender[i];
@@ -232,23 +269,15 @@ export async function convertImagesToPdfBlob(
       pdf.addPage('a4', orientation);
     }
 
-    // CamScanner-compliant Page Placement:
-    // When a document aspect ratio is close to standard A4 (ratio between 1.22 and 1.58),
-    // stretch/fill the full A4 page directly (Full Bleed) without creating unwanted top/bottom white margins!
-    const imgRatio = isLandscape ? (item.width / item.height) : (item.height / item.width);
-    const standardA4Ratio = A4_PT_HEIGHT / A4_PT_WIDTH; // ~1.4143
-
     let renderW: number;
     let renderH: number;
     let posX: number;
     let posY: number;
 
     if (requestedFormat === 'scroll') {
-      // In scroll mode, if it's a tall receipt/scroll, adjust the PDF page to the exact aspect ratio of the image!
-      // This guarantees ZERO top/bottom letterboxing margins!
+      // Single tall receipt/scroll: match exact aspect ratio with zero letterboxing
       const targetPageH = Math.round(pageW * (item.height / item.width));
       if (Math.abs(targetPageH - pageH) > 20) {
-        // Custom aspect page for long scroll receipts
         pdf.deletePage(i + 1);
         pdf.addPage([pageW, targetPageH], orientation);
         renderW = pageW;
@@ -261,15 +290,11 @@ export async function convertImagesToPdfBlob(
         posX = 0;
         posY = 0;
       }
-    } else if (imgRatio >= 1.15 && imgRatio <= 1.65) {
-      // Standard document (A4 / Letter / Invoice): fill the entire A4 sheet cleanly (Full Bleed, CamScanner standard)
-      renderW = pageW;
-      renderH = pageH;
-      posX = 0;
-      posY = 0;
     } else {
-      // Non-standard formats (slender receipts, square notes): fit proportionally with clean centering
-      const scale = Math.min(pageW / item.width, pageH / item.height);
+      // Standard separate A4 pages: clean 14pt margin keeps every page visually distinct (never bleeds like a scroll!)
+      const availW = pageW - A4_MARGIN_PT * 2;
+      const availH = pageH - A4_MARGIN_PT * 2;
+      const scale = Math.min(availW / item.width, availH / item.height);
       renderW = Math.round(item.width * scale);
       renderH = Math.round(item.height * scale);
       posX = Math.round((pageW - renderW) / 2);
