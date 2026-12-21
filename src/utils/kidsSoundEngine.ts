@@ -1,73 +1,407 @@
 'use client';
 
 /**
- * Zero-KB Web Audio API Gaming Sound Engine for Kids Calendar & Battle Arena (Rule 6, 8, 13).
- * Synthesizes authentic Roblox / Brawl Stars style tactile sounds:
- * - iOS Safari / WebKit silent-buffer AudioContext unlock (fixes silent audio on iPhone!)
- * - Battle Start Horn & Sword Draw
- * - Hero Attack Slash + Impact Thump + Combo Crit Sparkle
- * - Boss Hit / Shield Crack Crunch
- * - Boss KO Explosion + Victory Fanfare
- * - Defeat Descend & Low-Time Tension Tick
- * - Chest Shake, Loot Reveal, Coin / XP Ding, UI Pop
+ * iOS-Proof Zero-KB Gaming Sound Engine for Kids Calendar & Battle Arena (Rule 6, 8, 13, 21).
+ *
+ * Why previous Web Audio API (`AudioContext`) was silent on iPhones:
+ * - On iOS Safari, `AudioContext` uses the `ambient` audio category, which is 100% MUTED whenever
+ *   the iPhone's physical Silent/Ring switch is on Silent (even at 100% media volume!).
+ * - HTML5 `<audio>` playing a pure binary PCM WAV `Blob` (`URL.createObjectURL`, zero Base64!)
+ *   uses iOS's `playback` Media channel — so sounds play LOUD AND CLEAR on every iPhone even
+ *   with the physical Silent switch enabled, AND stay unlocked across async `await` calls!
  */
 
 const MUTE_KEY = 'smartshare_kids_sound_muted_v1';
+const SAMPLE_RATE = 22050;
 
+type SoundId =
+  | 'ui_tap'
+  | 'battle_start'
+  | 'hero_attack'
+  | 'hero_attack_combo'
+  | 'boss_hit'
+  | 'boss_ko'
+  | 'battle_defeat'
+  | 'timer_tick'
+  | 'timer_tick_urgent'
+  | 'chest_shake'
+  | 'chest_reveal'
+  | 'chest_reveal_epic'
+  | 'xp_coin'
+  | 'xp_coin_2x'
+  | 'victory_fanfare';
+
+interface NoteSpec {
+  start: number;
+  dur: number;
+  freq: number;
+  endFreq?: number;
+  vol: number;
+  wave?: 'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise';
+}
+
+const wavUrlCache = new Map<SoundId, string>();
+let silentWavUrl: string | null = null;
+let audioPool: HTMLAudioElement[] = [];
+let poolCursor = 0;
+let audioUnlocked = false;
 let sharedCtx: AudioContext | null = null;
-let iosUnlocked = false;
 
-function getAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const Ctx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return null;
-  if (!sharedCtx) {
-    sharedCtx = new Ctx();
+function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)
+  );
+}
+
+/** Encodes Float32 PCM samples (-1..1) into a pure binary 16-bit mono WAV Blob URL (Zero Base64 — Rule 21) */
+function encodePcmToWavBlobUrl(samples: Float32Array, sampleRate = SAMPLE_RATE): string {
+  const numSamples = samples.length;
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // byte rate
+  view.setUint16(32, 2, true); // block align
+  view.setUint16(34, 16, true); // bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < numSamples; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    offset += 2;
   }
-  if (sharedCtx.state === 'suspended') {
-    void sharedCtx.resume().catch(() => {});
+
+  const blob = new Blob([buffer], { type: 'audio/wav' });
+  return URL.createObjectURL(blob);
+}
+
+/** Synthesizes a multi-note sound sequence into a Float32 PCM buffer */
+function synthesizeNotes(notes: NoteSpec[]): Float32Array {
+  const totalSec = Math.max(0.06, ...notes.map((n) => n.start + n.dur)) + 0.03;
+  const totalSamples = Math.ceil(totalSec * SAMPLE_RATE);
+  const out = new Float32Array(totalSamples);
+
+  for (const n of notes) {
+    const startIdx = Math.max(0, Math.floor(n.start * SAMPLE_RATE));
+    const len = Math.max(1, Math.floor(n.dur * SAMPLE_RATE));
+    const endIdx = Math.min(totalSamples, startIdx + len);
+    const attackSamples = Math.max(1, Math.floor(0.008 * SAMPLE_RATE));
+    const wave = n.wave || 'triangle';
+    let phase = 0;
+
+    for (let i = startIdx; i < endIdx; i++) {
+      const local = i - startIdx;
+      const tNorm = local / len;
+      const curFreq =
+        n.endFreq && n.endFreq !== n.freq
+          ? n.freq * Math.pow(n.endFreq / n.freq, tNorm)
+          : n.freq;
+
+      let env = 1;
+      if (local < attackSamples) {
+        env = local / attackSamples;
+      } else {
+        env = Math.pow(1 - tNorm, 1.45);
+      }
+
+      let sample = 0;
+      if (wave === 'noise') {
+        sample = Math.random() * 2 - 1;
+      } else {
+        phase += (2 * Math.PI * curFreq) / SAMPLE_RATE;
+        if (wave === 'sine') {
+          sample = Math.sin(phase);
+        } else if (wave === 'square') {
+          sample = Math.sin(phase) >= 0 ? 0.75 : -0.75;
+        } else if (wave === 'sawtooth') {
+          sample = 2 * ((phase / (2 * Math.PI)) % 1) - 1;
+        } else {
+          // triangle
+          sample = (2 / Math.PI) * Math.asin(Math.sin(phase));
+        }
+      }
+
+      out[i] += sample * n.vol * env;
+    }
   }
-  return sharedCtx;
+
+  // Soft limiter to prevent clipping while keeping sounds crisp and loud on phone speakers
+  for (let i = 0; i < totalSamples; i++) {
+    out[i] = Math.tanh(out[i] * 1.35);
+  }
+  return out;
+}
+
+function getSoundNotes(id: SoundId): NoteSpec[] {
+  switch (id) {
+    case 'ui_tap':
+      return [{ start: 0, dur: 0.06, freq: 560, endFreq: 820, vol: 0.32, wave: 'sine' }];
+    case 'battle_start':
+      return [
+        { start: 0, dur: 0.13, freq: 2200, vol: 0.2, wave: 'noise' },
+        { start: 0.04, dur: 0.14, freq: 329.63, vol: 0.34, wave: 'sawtooth' },
+        { start: 0.16, dur: 0.14, freq: 440, vol: 0.36, wave: 'sawtooth' },
+        { start: 0.28, dur: 0.38, freq: 659.25, vol: 0.45, wave: 'triangle' },
+        { start: 0.28, dur: 0.38, freq: 329.63, vol: 0.28, wave: 'sine' },
+      ];
+    case 'hero_attack':
+      return [
+        { start: 0, dur: 0.08, freq: 1800, vol: 0.22, wave: 'noise' },
+        { start: 0.03, dur: 0.15, freq: 210, endFreq: 58, vol: 0.5, wave: 'triangle' },
+        { start: 0.05, dur: 0.16, freq: 784, endFreq: 1046.5, vol: 0.4, wave: 'sine' },
+      ];
+    case 'hero_attack_combo':
+      return [
+        { start: 0, dur: 0.09, freq: 2200, vol: 0.24, wave: 'noise' },
+        { start: 0.03, dur: 0.15, freq: 240, endFreq: 64, vol: 0.52, wave: 'triangle' },
+        { start: 0.05, dur: 0.14, freq: 880, endFreq: 1174.66, vol: 0.42, wave: 'sine' },
+        { start: 0.12, dur: 0.18, freq: 1318.51, vol: 0.4, wave: 'triangle' },
+        { start: 0.19, dur: 0.24, freq: 1760, vol: 0.4, wave: 'sine' },
+      ];
+    case 'boss_hit':
+      return [
+        { start: 0, dur: 0.18, freq: 400, vol: 0.28, wave: 'noise' },
+        { start: 0, dur: 0.22, freq: 220, endFreq: 78, vol: 0.44, wave: 'sawtooth' },
+        { start: 0.12, dur: 0.24, freq: 155, endFreq: 66, vol: 0.36, wave: 'square' },
+      ];
+    case 'boss_ko':
+      return [
+        { start: 0, dur: 0.42, freq: 320, vol: 0.32, wave: 'noise' },
+        { start: 0, dur: 0.36, freq: 150, endFreq: 38, vol: 0.48, wave: 'sawtooth' },
+        { start: 0.16, dur: 0.28, freq: 523.25, vol: 0.36, wave: 'triangle' },
+        { start: 0.22, dur: 0.28, freq: 659.25, vol: 0.38, wave: 'triangle' },
+        { start: 0.28, dur: 0.3, freq: 783.99, vol: 0.4, wave: 'triangle' },
+        { start: 0.35, dur: 0.44, freq: 1046.5, vol: 0.44, wave: 'sine' },
+        { start: 0.42, dur: 0.42, freq: 1567.98, vol: 0.38, wave: 'sine' },
+      ];
+    case 'battle_defeat':
+      return [
+        { start: 0, dur: 0.18, freq: 392, endFreq: 370, vol: 0.36, wave: 'triangle' },
+        { start: 0.18, dur: 0.18, freq: 349.23, endFreq: 330, vol: 0.36, wave: 'triangle' },
+        { start: 0.36, dur: 0.2, freq: 311.13, endFreq: 293.66, vol: 0.36, wave: 'triangle' },
+        { start: 0.56, dur: 0.42, freq: 261.63, endFreq: 215, vol: 0.34, wave: 'sawtooth' },
+      ];
+    case 'timer_tick':
+      return [{ start: 0, dur: 0.05, freq: 740, vol: 0.24, wave: 'square' }];
+    case 'timer_tick_urgent':
+      return [{ start: 0, dur: 0.06, freq: 1040, vol: 0.32, wave: 'square' }];
+    case 'chest_shake':
+      return [0, 0.11, 0.21, 0.3, 0.38, 0.45, 0.51, 0.57, 0.62].map((t, idx) => ({
+        start: t,
+        dur: 0.075,
+        freq: 190 + idx * 38,
+        endFreq: (190 + idx * 38) * 1.18,
+        vol: 0.36,
+        wave: 'triangle' as const,
+      }));
+    case 'chest_reveal':
+      return [523.25, 659.25, 783.99, 1046.5].map((f, idx) => ({
+        start: idx * 0.065,
+        dur: 0.34,
+        freq: f,
+        vol: 0.4,
+        wave: 'sine' as const,
+      }));
+    case 'chest_reveal_epic':
+      return [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].map((f, idx) => ({
+        start: idx * 0.065,
+        dur: 0.42,
+        freq: f,
+        vol: 0.42,
+        wave: 'sine' as const,
+      }));
+    case 'xp_coin':
+      return [
+        { start: 0, dur: 0.11, freq: 987.77, vol: 0.38, wave: 'sine' },
+        { start: 0.08, dur: 0.24, freq: 1318.51, vol: 0.42, wave: 'sine' },
+      ];
+    case 'xp_coin_2x':
+      return [
+        { start: 0, dur: 0.11, freq: 987.77, vol: 0.38, wave: 'sine' },
+        { start: 0.08, dur: 0.22, freq: 1318.51, vol: 0.42, wave: 'sine' },
+        { start: 0.16, dur: 0.26, freq: 1567.98, vol: 0.42, wave: 'triangle' },
+        { start: 0.23, dur: 0.32, freq: 1975.53, vol: 0.4, wave: 'sine' },
+      ];
+    case 'victory_fanfare':
+      return [
+        { start: 0, dur: 0.14, freq: 523.25, vol: 0.38, wave: 'triangle' },
+        { start: 0.13, dur: 0.14, freq: 659.25, vol: 0.38, wave: 'triangle' },
+        { start: 0.26, dur: 0.14, freq: 783.99, vol: 0.4, wave: 'triangle' },
+        { start: 0.4, dur: 0.55, freq: 1046.5, vol: 0.44, wave: 'triangle' },
+        { start: 0.4, dur: 0.55, freq: 783.99, vol: 0.3, wave: 'sine' },
+        { start: 0.4, dur: 0.55, freq: 659.25, vol: 0.26, wave: 'sine' },
+      ];
+  }
+}
+
+function getWavUrl(id: SoundId): string {
+  const cached = wavUrlCache.get(id);
+  if (cached) return cached;
+  const pcm = synthesizeNotes(getSoundNotes(id));
+  const url = encodePcmToWavBlobUrl(pcm);
+  wavUrlCache.set(id, url);
+  return url;
+}
+
+function getSilentWavUrl(): string {
+  if (!silentWavUrl) {
+    silentWavUrl = encodePcmToWavBlobUrl(new Float32Array(256));
+  }
+  return silentWavUrl;
+}
+
+function ensureAudioPool(): HTMLAudioElement[] {
+  if (typeof window === 'undefined') return [];
+  if (audioPool.length === 0) {
+    for (let i = 0; i < 4; i++) {
+      const el = new Audio();
+      el.preload = 'auto';
+      (el as unknown as { playsInline?: boolean }).playsInline = true;
+      el.setAttribute('playsinline', 'true');
+      el.volume = 1.0;
+      audioPool.push(el);
+    }
+  }
+  return audioPool;
 }
 
 /**
- * Call synchronously inside any button click / touch handler on iOS Safari
- * so AudioContext stays unlocked even across async awaits.
+ * Unlocks BOTH iOS Media Playback channel (bypasses physical iPhone Silent Switch!)
+ * AND Web Audio API synchronously inside any user tap/pointerdown.
  */
 export function unlockKidsAudio(): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => {});
+  if (typeof window === 'undefined') return;
+
+  // 1. iOS 17+ official AudioSession API -> forces Media Playback category (ignores Silent Switch!)
+  try {
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession && navAny.audioSession.type !== 'playback') {
+      navAny.audioSession.type = 'playback';
+    }
+  } catch {
+    // ignore unsupported browsers
   }
-  if (!iosUnlocked) {
-    try {
-      const buf = ctx.createBuffer(1, 1, 22050);
+
+  // 2. Prime HTML5 <audio> pool synchronously on first gesture (works on ALL iOS & Android versions!)
+  if (!audioUnlocked) {
+    const pool = ensureAudioPool();
+    const silent = getSilentWavUrl();
+    const primer = pool[0];
+    if (primer) {
+      try {
+        primer.src = silent;
+        primer.volume = 0.01;
+        const p = primer.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            primer.pause();
+            primer.currentTime = 0;
+            primer.volume = 1.0;
+            audioUnlocked = true;
+          }).catch(() => {});
+        } else {
+          audioUnlocked = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // 3. Also unlock Web Audio API context for low-latency desktop / Android playback
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (Ctx) {
+      if (!sharedCtx) sharedCtx = new Ctx();
+      if (sharedCtx.state === 'suspended') {
+        void sharedCtx.resume().catch(() => {});
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function playSound(id: SoundId): void {
+  if (typeof window === 'undefined' || isKidsSoundMuted()) return;
+
+  // Always ensure iOS AudioSession is set to 'playback'
+  try {
+    const navAny = navigator as unknown as { audioSession?: { type: string } };
+    if (navAny.audioSession && navAny.audioSession.type !== 'playback') {
+      navAny.audioSession.type = 'playback';
+    }
+  } catch {
+    // ignore
+  }
+
+  // Primary universal engine: HTML5 <audio> with pure binary PCM WAV Blob!
+  // On iOS, always reuse the guaranteed-unlocked pool[0] element so Media Playback
+  // channel plays LOUD even with the physical Silent Switch ON and across async awaits!
+  try {
+    const pool = ensureAudioPool();
+    const el = isIosDevice() ? pool[0] : pool[poolCursor % pool.length];
+    if (!isIosDevice()) {
+      poolCursor = (poolCursor + 1) % pool.length;
+    }
+    el.pause();
+    el.src = getWavUrl(id);
+    el.volume = 1.0;
+    el.currentTime = 0;
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        playViaWebAudioFallback(id);
+      });
+    }
+  } catch {
+    playViaWebAudioFallback(id);
+  }
+}
+
+function playViaWebAudioFallback(id: SoundId): void {
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    if (!sharedCtx) sharedCtx = new Ctx();
+    const ctx = sharedCtx;
+    const run = () => {
+      const pcm = synthesizeNotes(getSoundNotes(id));
+      const buf = ctx.createBuffer(1, pcm.length, SAMPLE_RATE);
+      buf.copyToChannel(new Float32Array(pcm), 0);
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(ctx.destination);
       src.start(0);
-      iosUnlocked = true;
-    } catch {
-      // ignore unlock errors
+    };
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(run).catch(() => {});
+    } else {
+      run();
     }
-  }
-}
-
-/** Ensures AudioContext is resumed before scheduling notes (prevents dropped first sound on iOS) */
-function withReadyAudio(fn: (ctx: AudioContext) => void): void {
-  if (isKidsSoundMuted()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  if (ctx.state === 'suspended') {
-    ctx
-      .resume()
-      .then(() => fn(ctx))
-      .catch(() => {});
-  } else {
-    fn(ctx);
+  } catch {
+    // ignore
   }
 }
 
@@ -89,194 +423,46 @@ export function setKidsSoundMuted(muted: boolean): void {
   }
 }
 
-function playTone(
-  ctx: AudioContext,
-  freq: number,
-  startOffset: number,
-  duration: number,
-  type: OscillatorType = 'triangle',
-  volume = 0.16,
-  endFreq?: number
-) {
-  const now = ctx.currentTime + startOffset;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(Math.max(20, freq), now);
-  if (endFreq && endFreq !== freq) {
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
-  }
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(volume, now + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + duration + 0.025);
-}
-
-/** Synthesizes short filtered white-noise burst for sword swooshes, impacts & explosions */
-function playNoiseBurst(
-  ctx: AudioContext,
-  startOffset: number,
-  duration: number,
-  volume = 0.14,
-  filterFreq = 1200,
-  filterType: BiquadFilterType = 'bandpass'
-) {
-  const sampleRate = ctx.sampleRate || 44100;
-  const frameCount = Math.max(1, Math.floor(sampleRate * duration));
-  const buffer = ctx.createBuffer(1, frameCount, sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < frameCount; i++) {
-    data[i] = (Math.random() * 2 - 1) * (1 - i / frameCount);
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = filterType;
-  filter.frequency.setValueAtTime(filterFreq, ctx.currentTime + startOffset);
-
-  const gain = ctx.createGain();
-  const now = ctx.currentTime + startOffset;
-  gain.gain.setValueAtTime(volume, now);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-  src.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
-  src.start(now);
-  src.stop(now + duration + 0.02);
-}
-
-/** Subtle crisp Roblox-style UI tap pop */
 export function playUiTapSound(): void {
-  withReadyAudio((ctx) => {
-    playTone(ctx, 540, 0, 0.055, 'sine', 0.1, 760);
-  });
+  playSound('ui_tap');
 }
 
-/** Epic Battle Start Horn + Sword Draw Swoosh */
 export function playBattleStartSound(): void {
-  withReadyAudio((ctx) => {
-    // Metallic sword swoosh
-    playNoiseBurst(ctx, 0, 0.14, 0.14, 2400, 'highpass');
-    // Heroic 3-note battle horn
-    playTone(ctx, 329.63, 0.04, 0.13, 'sawtooth', 0.11); // E4
-    playTone(ctx, 440.0, 0.16, 0.13, 'sawtooth', 0.12); // A4
-    playTone(ctx, 659.25, 0.28, 0.34, 'triangle', 0.18); // E5
-    playTone(ctx, 329.63, 0.28, 0.34, 'sine', 0.12); // E4 bass
-  });
+  playSound('battle_start');
 }
 
-/** Punchy Hero Attack: Sword/Laser Slash + Impact Boom + Rising Combo Crit Sparkle! */
 export function playHeroAttackSound(combo = 1): void {
-  withReadyAudio((ctx) => {
-    const pitchBoost = 1 + Math.min(combo - 1, 5) * 0.08;
-    // Fast attack whoosh
-    playNoiseBurst(ctx, 0, 0.09, 0.15, 1900 * pitchBoost, 'bandpass');
-    // Impact punch bass drop
-    playTone(ctx, 185 * pitchBoost, 0.04, 0.14, 'triangle', 0.22, 58);
-    // Crisp hit confirm chime
-    playTone(ctx, 784 * pitchBoost, 0.06, 0.13, 'sine', 0.15, 1046 * pitchBoost);
-    // Combo Crit electric arpeggio on 2x+ streak
-    if (combo >= 2) {
-      playTone(ctx, 1174.66 * Math.min(pitchBoost, 1.3), 0.12, 0.18, 'triangle', 0.16);
-      playTone(ctx, 1567.98 * Math.min(pitchBoost, 1.3), 0.18, 0.22, 'sine', 0.16);
-    }
-  });
+  playSound(combo >= 2 ? 'hero_attack_combo' : 'hero_attack');
 }
 
-/** Dramatic Boss Hit / Shield Crack when answering wrong */
 export function playBossHitSound(): void {
-  withReadyAudio((ctx) => {
-    // Heavy crunch noise
-    playNoiseBurst(ctx, 0, 0.18, 0.18, 420, 'lowpass');
-    // Harsh descending buzz
-    playTone(ctx, 210, 0, 0.22, 'sawtooth', 0.14, 82);
-    playTone(ctx, 155, 0.12, 0.24, 'square', 0.1, 68);
-  });
+  playSound('boss_hit');
 }
 
-/** Multi-layered Boss KO Explosion + Sparkle Burst */
 export function playBossKoExplosionSound(): void {
-  withReadyAudio((ctx) => {
-    // Deep explosion rumble
-    playNoiseBurst(ctx, 0, 0.45, 0.24, 340, 'lowpass');
-    playTone(ctx, 140, 0, 0.38, 'sawtooth', 0.18, 36);
-    // Triumphant rising victory sparkles
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
-    notes.forEach((f, i) => {
-      playTone(ctx, f, 0.18 + i * 0.065, 0.34, 'triangle', 0.16);
-    });
-  });
+  playSound('boss_ko');
 }
 
-/** Classic descending game-over synth when time/hearts run out */
 export function playBattleDefeatSound(): void {
-  withReadyAudio((ctx) => {
-    playTone(ctx, 392.0, 0.0, 0.18, 'triangle', 0.14, 370);
-    playTone(ctx, 349.23, 0.18, 0.18, 'triangle', 0.14, 330);
-    playTone(ctx, 311.13, 0.36, 0.2, 'triangle', 0.14, 293.66);
-    playTone(ctx, 261.63, 0.56, 0.42, 'sawtooth', 0.11, 220);
-  });
+  playSound('battle_defeat');
 }
 
-/** Crisp tension tick during final 10 seconds */
 export function playTimerTickSound(urgent = false): void {
-  withReadyAudio((ctx) => {
-    playTone(ctx, urgent ? 980 : 720, 0, 0.045, 'square', urgent ? 0.09 : 0.06);
-  });
+  playSound(urgent ? 'timer_tick_urgent' : 'timer_tick');
 }
 
-/** Rhythmic chest-shake & rising drumroll tension (700ms) */
 export function playChestShakeSound(): void {
-  withReadyAudio((ctx) => {
-    const steps = [0, 0.11, 0.21, 0.30, 0.38, 0.45, 0.51, 0.57, 0.62];
-    steps.forEach((t, idx) => {
-      const baseFreq = 190 + idx * 38;
-      playTone(ctx, baseFreq, t, 0.075, 'triangle', 0.15, baseFreq * 1.18);
-    });
-  });
+  playSound('chest_shake');
 }
 
-/** Sparkling Roblox / Brawl Stars style chest reveal chime */
 export function playChestRevealSound(isEpic = false): void {
-  withReadyAudio((ctx) => {
-    const notes = isEpic
-      ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
-      : [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, idx) => {
-      playTone(ctx, freq, idx * 0.065, isEpic ? 0.42 : 0.32, 'sine', 0.17);
-      playTone(ctx, freq * 2, idx * 0.065 + 0.01, 0.22, 'triangle', 0.06);
-    });
-  });
+  playSound(isEpic ? 'chest_reveal_epic' : 'chest_reveal');
 }
 
-/** Crisp Coin / XP gain chime (double sparkle when 2x XP active!) */
 export function playXpCoinSound(isDoubleXp = false): void {
-  withReadyAudio((ctx) => {
-    playTone(ctx, 987.77, 0, 0.11, 'sine', 0.15); // B5
-    playTone(ctx, 1318.51, 0.08, 0.24, 'sine', 0.16); // E6
-    if (isDoubleXp) {
-      playTone(ctx, 1567.98, 0.16, 0.26, 'triangle', 0.16); // G6
-      playTone(ctx, 1975.53, 0.23, 0.32, 'sine', 0.15); // B6
-    }
-  });
+  playSound(isDoubleXp ? 'xp_coin_2x' : 'xp_coin');
 }
 
-/** Triumphant Victory Fanfare when reaching 100% goal! */
 export function playVictoryFanfareSound(): void {
-  withReadyAudio((ctx) => {
-    const seq: Array<[number, number, number]> = [
-      [523.25, 0.0, 0.14],   // C5
-      [659.25, 0.13, 0.14],  // E5
-      [783.99, 0.26, 0.14],  // G5
-      [1046.5, 0.40, 0.55],  // C6 (hold)
-      [783.99, 0.40, 0.55],  // G5 harmony
-      [659.25, 0.40, 0.55],  // E5 harmony
-    ];
-    seq.forEach(([f, start, dur]) => playTone(ctx, f, start, dur, 'triangle', 0.16));
-  });
+  playSound('victory_fanfare');
 }
