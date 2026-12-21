@@ -21,7 +21,20 @@ import {
   generateDailyStudySession,
   type KidsStudyQuestion,
 } from '@/utils/kidsStudyEngine';
-import { playVictoryFanfareSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
+import {
+  isKidsSoundMuted,
+  playBattleDefeatSound,
+  playBattleStartSound,
+  playBossHitSound,
+  playBossKoExplosionSound,
+  playHeroAttackSound,
+  playTimerTickSound,
+  playUiTapSound,
+  playVictoryFanfareSound,
+  playXpCoinSound,
+  setKidsSoundMuted,
+  unlockKidsAudio,
+} from '@/utils/kidsSoundEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 
@@ -59,6 +72,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   const [coins, setCoins] = useState<number>(Math.max(0, Number(progress?.arenaCoins || 0)));
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [busyHeroId, setBusyHeroId] = useState<string | null>(null);
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => isKidsSoundMuted());
 
   const hero = useMemo(() => getArenaHeroById(equippedHeroId), [equippedHeroId]);
 
@@ -90,6 +104,8 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   };
 
   const startBattle = () => {
+    unlockKidsAudio();
+    playBattleStartSound();
     setQuestions(buildQuestionPool());
     setQIdx(0);
     setBossHp(boss.maxHp);
@@ -112,6 +128,12 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     finalAnswered: number,
     finalMaxCombo: number
   ) => {
+    // Play immediate KO / Defeat SFX synchronously before async Firestore write (iOS Safari safe!)
+    if (won) {
+      playBossKoExplosionSound();
+    } else {
+      playBattleDefeatSound();
+    }
     setPhase('ended');
     setSavingResult(true);
     try {
@@ -139,12 +161,15 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     }
   };
 
-  // 60-second countdown timer while playing
+  // 60-second countdown timer while playing (with tension tick in last 10s!)
   useEffect(() => {
     if (phase !== 'playing' || tab !== 'battle') return;
     if (timeLeft <= 0) {
       void finishBattle(false, correctCount, answeredCount, maxCombo);
       return;
+    }
+    if (timeLeft <= 10) {
+      playTimerTickSound(timeLeft <= 5);
     }
     const timer = window.setTimeout(() => setTimeLeft((t) => Math.max(0, t - 1)), 1000);
     return () => window.clearTimeout(timer);
@@ -155,6 +180,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
 
   const handleAnswer = (optIdx: number) => {
     if (!currentQuestion || pickedOpt !== null || phase !== 'playing') return;
+    unlockKidsAudio();
     setPickedOpt(optIdx);
     const isRight = optIdx === currentQuestion.correctIndex;
     const nextAnswered = answeredCount + 1;
@@ -173,7 +199,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
       setBossHp(nextBossHp);
       setHitEffect('hero_attack');
       setDamagePopup(`${hero.attackVerb} -${dmg} HP!`);
-      playXpCoinSound(nextCombo >= 2);
+      playHeroAttackSound(nextCombo);
 
       window.setTimeout(() => {
         setHitEffect(null);
@@ -194,6 +220,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
       setHearts(nextHearts);
       setHitEffect('boss_hit');
       setDamagePopup(`💥 ${boss.name} פגע בך!`);
+      playBossHitSound();
 
       window.setTimeout(() => {
         setHitEffect(null);
@@ -265,6 +292,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
 
       <div
         onClick={(e) => e.stopPropagation()}
+        onPointerDown={unlockKidsAudio}
         style={{
           width: '100%',
           maxWidth: '460px',
@@ -294,6 +322,34 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundMuted;
+                setSoundMuted(next);
+                setKidsSoundMuted(next);
+                if (!next) {
+                  unlockKidsAudio();
+                  playUiTapSound();
+                }
+              }}
+              title={soundMuted ? 'הפעל אפקטי קול' : 'השתק אפקטי קול'}
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '999px',
+                border: soundMuted ? '1px solid rgba(248,113,113,0.5)' : '1px solid rgba(167,139,250,0.5)',
+                background: soundMuted ? 'rgba(239,68,68,0.22)' : 'rgba(255,255,255,0.14)',
+                color: '#ffffff',
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {soundMuted ? '🔇' : '🔊'}
+            </button>
             <span
               style={{
                 background: 'rgba(250, 204, 21, 0.2)',

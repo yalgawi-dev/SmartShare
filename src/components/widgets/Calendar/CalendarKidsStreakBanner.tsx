@@ -9,7 +9,7 @@ import {
 } from '@/services/calendarLayerService';
 import type { CalendarEventItem } from '@/types/calendar';
 import { formatHebrewDate } from '@/utils/bookingSlots';
-import { isKidsSoundMuted, setKidsSoundMuted } from '@/utils/kidsSoundEngine';
+import { isKidsSoundMuted, playUiTapSound, setKidsSoundMuted, unlockKidsAudio } from '@/utils/kidsSoundEngine';
 import { getStudyWeekKey } from '@/utils/kidsStudyEngine';
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 
@@ -193,25 +193,31 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
         }
       `}</style>
 
-      {/* Row 1: Identity Avatar + Level + Stats (Fixed LTR XP Counter!) */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+      {/* Row 1: Roblox / Brawl Stars Hero Header (Portrait + LV Badge + Single-Line Goal + Top-Left Audio/Theme Controls) */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0, flex: 1 }}>
           <button
             type="button"
-            onClick={() => (onOpenArena ? onOpenArena('shop') : setShowCustomizer((v) => !v))}
+            onClick={() => {
+              unlockKidsAudio();
+              playUiTapSound();
+              if (onOpenArena) onOpenArena('shop');
+              else setShowCustomizer((v) => !v);
+            }}
             title="הדמות שלי וחנות הסקינים"
             style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '13px',
+              position: 'relative',
+              width: '48px',
+              height: '48px',
+              borderRadius: '14px',
               border: `2px solid ${equippedHero.accentColor}`,
-              boxShadow: `0 0 12px ${equippedHero.glowColor}`,
-              background: 'rgba(15,23,42,0.5)',
+              boxShadow: `0 0 14px ${equippedHero.glowColor}`,
+              background: 'rgba(15,23,42,0.55)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              overflow: 'hidden',
+              overflow: 'visible',
               padding: 0,
               flexShrink: 0,
             }}
@@ -219,111 +225,72 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
             <img
               src={equippedHero.imageUrl}
               alt={equippedHero.name}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '12px' }}
             />
-          </button>
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#ffffff' }}>
-              רמה {level} • {rank}
+            <span
+              dir="ltr"
+              style={{
+                position: 'absolute',
+                bottom: '-5px',
+                left: '-5px',
+                background: 'linear-gradient(135deg, #facc15, #f97316)',
+                color: '#0f172a',
+                fontSize: '0.58rem',
+                fontWeight: 900,
+                padding: '1px 5px',
+                borderRadius: '6px',
+                border: '1.5px solid #1e1b4b',
+                lineHeight: 1.15,
+                boxShadow: '0 2px 6px rgba(0,0,0,0.4)',
+              }}
+            >
+              LV.{level}
             </span>
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'rgba(255,255,255,0.78)' }}>
+          </button>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: 1 }}>
+            <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#ffffff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {rank}
+            </span>
+            <span
+              style={{
+                fontSize: '0.73rem',
+                fontWeight: 800,
+                color: '#fde047',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+              title={rewardTitle}
+            >
               🏆 {rewardTitle}
             </span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setActiveBadgeHelp((cur) => (cur === 'streak' ? null : 'streak'))}
-            style={{
-              border: activeBadgeHelp === 'streak' ? '1.5px solid #fb923c' : '1px solid rgba(255,255,255,0.22)',
-              background: activeBadgeHelp === 'streak' ? 'rgba(251,146,60,0.32)' : 'rgba(255,255,255,0.16)',
-              color: '#ffffff',
-              padding: '3px 8px',
-              borderRadius: '999px',
-              fontSize: '0.71rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-            }}
-          >
-            🔥 {streak > 0 ? `${streak} ימים` : 'חדש!'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveBadgeHelp((cur) => (cur === 'xp' ? null : 'xp'))}
-            style={{
-              background: 'rgba(250, 204, 21, 0.22)',
-              border: activeBadgeHelp === 'xp' ? '1.5px solid #fde047' : '1px solid rgba(250, 204, 21, 0.5)',
-              color: '#fef08a',
-              padding: '3px 9px',
-              borderRadius: '999px',
-              fontSize: '0.72rem',
-              fontWeight: 900,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '3px',
-              cursor: 'pointer',
-            }}
-          >
-            <span>⭐</span>
-            <span dir="ltr">{xp} / {goalXp}</span>
-          </button>
-          {onOpenArena && (
-            <button
-              type="button"
-              onClick={() => onOpenArena('shop')}
-              title="מטבעות זירה — לקניית סקינים 3D"
-              style={{
-                background: 'rgba(250, 204, 21, 0.2)',
-                border: '1px solid rgba(250, 204, 21, 0.55)',
-                color: '#fef08a',
-                padding: '3px 8px',
-                borderRadius: '999px',
-                fontSize: '0.7rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              🪙 {arenaCoins}
-            </button>
-          )}
-          {freezes > 0 && (
-            <button
-              type="button"
-              onClick={() => setActiveBadgeHelp((cur) => (cur === 'freeze' ? null : 'freeze'))}
-              style={{
-                background: activeBadgeHelp === 'freeze' ? 'rgba(56, 189, 248, 0.4)' : 'rgba(56, 189, 248, 0.22)',
-                border: activeBadgeHelp === 'freeze' ? '1.5px solid #7dd3fc' : '1px solid rgba(125,211,252,0.35)',
-                color: '#bae6fd',
-                padding: '3px 8px',
-                borderRadius: '999px',
-                fontSize: '0.69rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '3px',
-              }}
-            >
-              <span>🧊</span>
-              <span>מגן {freezes}</span>
-            </button>
-          )}
+        {/* Clean Top-Left Utility Pills (Audio + Theme) — never orphaned on a second line! */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
           {onUpdateStyle && (
             <button
               type="button"
-              onClick={() => setShowCustomizer((v) => !v)}
+              onClick={() => {
+                unlockKidsAudio();
+                playUiTapSound();
+                setShowCustomizer((v) => !v);
+              }}
               title="עיצוב דמות וצבעים"
               style={{
+                width: '32px',
+                height: '32px',
                 border: '1px solid rgba(255,255,255,0.25)',
-                background: showCustomizer ? '#ffffff' : 'rgba(255,255,255,0.12)',
+                background: showCustomizer ? '#ffffff' : 'rgba(255,255,255,0.14)',
                 color: showCustomizer ? '#0f172a' : '#ffffff',
-                borderRadius: '999px',
-                padding: '2px 7px',
-                fontSize: '0.7rem',
-                fontWeight: 800,
+                borderRadius: '10px',
+                fontSize: '0.85rem',
                 cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
             >
               🎨
@@ -335,23 +302,203 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
               const next = !soundMuted;
               setSoundMuted(next);
               setKidsSoundMuted(next);
+              if (!next) {
+                unlockKidsAudio();
+                playUiTapSound();
+              }
             }}
             title={soundMuted ? 'הפעל צלילי משחק' : 'השתק צלילי משחק'}
             style={{
-              border: '1px solid rgba(255,255,255,0.25)',
-              background: soundMuted ? 'rgba(15,23,42,0.4)' : 'rgba(255,255,255,0.14)',
+              width: '32px',
+              height: '32px',
+              border: soundMuted ? '1px solid rgba(248,113,113,0.5)' : '1px solid rgba(255,255,255,0.25)',
+              background: soundMuted ? 'rgba(239,68,68,0.25)' : 'rgba(255,255,255,0.14)',
               color: '#ffffff',
-              borderRadius: '999px',
-              padding: '2px 7px',
-              fontSize: '0.7rem',
-              fontWeight: 800,
+              borderRadius: '10px',
+              fontSize: '0.85rem',
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
             {soundMuted ? '🔇' : '🔊'}
           </button>
         </div>
       </div>
+
+      {/* Row 1.5: Crisp Equal-Width Gaming HUD Stat Tiles (Zero awkward wrapping!) */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${2 + (onOpenArena ? 1 : 0) + (freezes > 0 ? 1 : 0)}, minmax(0, 1fr))`,
+          gap: '0.32rem',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveBadgeHelp((cur) => (cur === 'streak' ? null : 'streak'))}
+          style={{
+            border: activeBadgeHelp === 'streak' ? '1.5px solid #fb923c' : '1px solid rgba(255,255,255,0.18)',
+            background: activeBadgeHelp === 'streak' ? 'rgba(251,146,60,0.3)' : 'rgba(15,23,42,0.34)',
+            color: '#ffffff',
+            padding: '5px 4px',
+            borderRadius: '11px',
+            fontSize: '0.7rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '3px',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span>🔥</span>
+          <span>{streak > 0 ? `${streak} ימים` : 'חדש'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveBadgeHelp((cur) => (cur === 'xp' ? null : 'xp'))}
+          style={{
+            background: activeBadgeHelp === 'xp' ? 'rgba(250, 204, 21, 0.3)' : 'rgba(250, 204, 21, 0.16)',
+            border: activeBadgeHelp === 'xp' ? '1.5px solid #fde047' : '1px solid rgba(250, 204, 21, 0.4)',
+            color: '#fef08a',
+            padding: '5px 4px',
+            borderRadius: '11px',
+            fontSize: '0.7rem',
+            fontWeight: 900,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '3px',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span>⭐</span>
+          <span dir="ltr">{xp}/{goalXp}</span>
+        </button>
+
+        {onOpenArena && (
+          <button
+            type="button"
+            onClick={() => {
+              unlockKidsAudio();
+              playUiTapSound();
+              onOpenArena('shop');
+            }}
+            title="מטבעות זירה — לקניית סקינים 3D"
+            style={{
+              background: 'rgba(245, 158, 11, 0.2)',
+              border: '1px solid rgba(251, 191, 36, 0.5)',
+              color: '#fde68a',
+              padding: '5px 4px',
+              borderRadius: '11px',
+              fontSize: '0.7rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '3px',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span>💰</span>
+            <span dir="ltr">{arenaCoins}</span>
+          </button>
+        )}
+
+        {freezes > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveBadgeHelp((cur) => (cur === 'freeze' ? null : 'freeze'))}
+            style={{
+              background: activeBadgeHelp === 'freeze' ? 'rgba(56, 189, 248, 0.38)' : 'rgba(56, 189, 248, 0.18)',
+              border: activeBadgeHelp === 'freeze' ? '1.5px solid #7dd3fc' : '1px solid rgba(125,211,252,0.35)',
+              color: '#bae6fd',
+              padding: '5px 4px',
+              borderRadius: '11px',
+              fontSize: '0.69rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '3px',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span>🛡️</span>
+            <span>מגן {freezes}</span>
+          </button>
+        )}
+      </div>
+
+      {/* UNMISSABLE ROBLOX / BRAWL STARS 3D BOSS ARENA HERO CTA (ALWAYS VISIBLE whenever onOpenArena exists!) */}
+      {onOpenArena && (
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <button
+            type="button"
+            onClick={() => {
+              unlockKidsAudio();
+              playUiTapSound();
+              onOpenArena('battle');
+            }}
+            style={{
+              flex: 1.55,
+              border: '1.5px solid rgba(254, 240, 138, 0.78)',
+              borderBottom: '4px solid #991b1b',
+              background: 'linear-gradient(90deg, #f59e0b 0%, #ef4444 52%, #7c3aed 100%)',
+              color: '#ffffff',
+              borderRadius: '14px',
+              padding: '0.62rem 0.75rem',
+              fontSize: '0.86rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.4rem',
+              boxShadow: '0 6px 18px rgba(239, 68, 68, 0.42)',
+              textShadow: '0 1px 2px rgba(0,0,0,0.35)',
+            }}
+          >
+            <span style={{ fontSize: '1.05rem' }}>⚔️</span>
+            <span>כניסה לזירת הקרב!</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              unlockKidsAudio();
+              playUiTapSound();
+              onOpenArena('shop');
+            }}
+            style={{
+              flex: 0.72,
+              border: '1.5px solid rgba(250, 204, 21, 0.45)',
+              borderBottom: '4px solid #1e293b',
+              background: 'rgba(15,23,42,0.55)',
+              color: '#fef08a',
+              borderRadius: '14px',
+              padding: '0.62rem 0.5rem',
+              fontSize: '0.78rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.28rem',
+            }}
+          >
+            <span>🛍️</span>
+            <span>סקינים</span>
+          </button>
+        </div>
+      )}
 
       {/* Tap-to-Explain Kid-Friendly Badge Guide (works on Touch Mobile — zero mysterious icons!) */}
       {activeBadgeHelp && (
@@ -627,53 +774,6 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
           </button>
         )}
       </div>
-
-      {/* Prominent Unmissable 3D Boss Arena + Daily Brain Quest Bar */}
-      {onOpenArena && layer.kidsStudyEnabled !== false && (
-        <div style={{ display: 'flex', gap: '0.4rem' }}>
-          <button
-            type="button"
-            onClick={() => onOpenArena('battle')}
-            style={{
-              flex: 1.4,
-              border: '1.5px solid rgba(250, 204, 21, 0.7)',
-              background: 'linear-gradient(90deg, #f59e0b 0%, #ef4444 55%, #7c3aed 100%)',
-              color: '#ffffff',
-              borderRadius: '13px',
-              padding: '0.58rem 0.75rem',
-              fontSize: '0.84rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.38rem',
-              boxShadow: '0 4px 16px rgba(239, 68, 68, 0.35)',
-            }}
-          >
-            <span>⚔️</span>
-            <span>זירת האלופים (קרב בוס!)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenArena('shop')}
-            style={{
-              flex: 0.75,
-              border: '1px solid rgba(255,255,255,0.3)',
-              background: 'rgba(15,23,42,0.45)',
-              color: '#fef08a',
-              borderRadius: '13px',
-              padding: '0.58rem 0.55rem',
-              fontSize: '0.78rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            🛍️ סקינים
-          </button>
-        </div>
-      )}
 
       {/* Prominent Unmissable Daily Brain Quest + Study Track Bar (never squeezed off-screen!) */}
       {onOpenStudy && layer.kidsStudyEnabled !== false && (() => {
