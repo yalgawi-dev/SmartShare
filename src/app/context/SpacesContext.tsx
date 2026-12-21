@@ -2798,11 +2798,51 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
     const supplierLabel = String((invoiceData as any).supplier || invoiceData.category || 'הוצאה חדשה').trim();
     const amountLabel = Number(invoiceData.amount || 0).toLocaleString('he-IL');
     const title = space.title;
-    const body = `${senderName} הוסיף הוצאה: ${supplierLabel} — ₪${amountLabel} (ממתין לאישורך)`;
-    void triggerPushNotification(otherUserIds, title, body, {
+    const baseData = {
       url: `/space/${spaceId}?tab=transactions`,
       tag: `inv-${invoiceId}`,
-    });
+    };
+
+    const payerId = (invoiceData as any).payerId as string | undefined;
+    const splitMode = (invoiceData as any).payerSplitMode as string | undefined;
+    const approvedBy: string[] = Array.isArray((invoiceData as any).approvedBy)
+      ? (invoiceData as any).approvedBy
+      : [];
+    const isSingleOtherPayer = Boolean(
+      payerId &&
+      payerId !== user?.id &&
+      payerId !== 'me' &&
+      splitMode !== 'all_by_shares' &&
+      splitMode !== 'custom_split' &&
+      otherUserIds.includes(payerId)
+    );
+
+    // 1. If the actor logged an expense paid by another partner, notify THAT payer cleanly (no redundant approval request)
+    if (isSingleOtherPayer && payerId) {
+      const payerBody = `${senderName} הכניס הוצאה שאתה שילמת: ${supplierLabel} — ₪${amountLabel} (אושר אוטומטית)`;
+      void triggerPushNotification([payerId], title, payerBody, baseData);
+    }
+
+    const remainingUserIds = isSingleOtherPayer
+      ? otherUserIds.filter((uid) => uid !== payerId)
+      : otherUserIds;
+    if (remainingUserIds.length === 0) return;
+
+    const needsApprovalIds =
+      invoiceData.status === 'pending'
+        ? remainingUserIds.filter((uid) => !approvedBy.includes(uid))
+        : [];
+    const infoOnlyIds = remainingUserIds.filter((uid) => !needsApprovalIds.includes(uid));
+
+    if (needsApprovalIds.length > 0) {
+      const approvalBody = `${senderName} הוסיף הוצאה: ${supplierLabel} — ₪${amountLabel} (ממתין לאישורך)`;
+      void triggerPushNotification(needsApprovalIds, title, approvalBody, baseData);
+    }
+
+    if (infoOnlyIds.length > 0) {
+      const infoBody = `${senderName} הוסיף הוצאה: ${supplierLabel} — ₪${amountLabel}`;
+      void triggerPushNotification(infoOnlyIds, title, infoBody, baseData);
+    }
   };
 
   const approveAndRouteInvoice = async (spaceId: string, invoiceData: Omit<Invoice, 'id'>, inboxItemId: string): Promise<boolean> => {
