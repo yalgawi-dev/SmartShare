@@ -32,6 +32,7 @@ import {
   SPECIAL_PERIOD_META,
 } from '@/utils/calendarCustodyEngine';
 import { HebrewTimeSelect } from './HebrewTimeSelect';
+import { extractSmartTimeFromText } from '@/utils/smartTimeParser';
 import { getIsraeliHoliday } from '@/utils/israeliHolidays';
 import { formatReminderLabel } from '@/hooks/useCalendarEventReminders';
 import {
@@ -485,8 +486,16 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [authorFilter, setAuthorFilter] = useState<string>('all');
   const [personFilter, setPersonFilter] = useState<string>('all');
   const [quickText, setQuickText] = useState('');
+  const [quickTime, setQuickTime] = useState<string>('');
+  const [quickTimeDismissed, setQuickTimeDismissed] = useState(false);
+  const [showQuickTimePicker, setShowQuickTimePicker] = useState(false);
   const [quickSaving, setQuickSaving] = useState(false);
+  const [inlineTimeEditEventId, setInlineTimeEditEventId] = useState<string | null>(null);
+  const [inlineTimeDraft, setInlineTimeDraft] = useState<string>('12:00');
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
+
+  const parsedQuickTime = React.useMemo(() => extractSmartTimeFromText(quickText), [quickText]);
+  const effectiveQuickTime = quickTime || (!quickTimeDismissed ? parsedQuickTime.time || '' : '');
 
   const distinctAuthors = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -625,12 +634,16 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     if (e) e.preventDefault();
     const txt = quickText.trim();
     if (!txt || quickSaving) return;
+    const usedAutoTime = !quickTime && !quickTimeDismissed && Boolean(parsedQuickTime.time);
+    const finalTitle = usedAutoTime ? (parsedQuickTime.cleanedText || txt) : txt;
+    const finalTime = effectiveQuickTime || undefined;
     setQuickSaving(true);
     try {
       await onAddEvent(
         {
-          title: txt,
+          title: finalTitle,
           date: selectedDate,
+          ...(finalTime ? { time: finalTime } : {}),
           category: 'task',
           priority: 'normal',
           visibility,
@@ -641,6 +654,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         visibility === 'shared' ? (targetSpaceId || defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id) : undefined
       );
       setQuickText('');
+      setQuickTime('');
+      setQuickTimeDismissed(false);
+      setShowQuickTimePicker(false);
     } finally {
       setQuickSaving(false);
     }
@@ -2458,21 +2474,83 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     {(() => {
                       const isKidsEvForRow = kidsLayersInfo.some((kl) => ev.spaceId === `layer:${kl.id}`);
                       const xpPtsForRow = isKidsEvForRow || typeof ev.kidsXpValue === 'number' ? computeEventKidsXp(ev) : 0;
-                      const showMetaRow = Boolean(ev.customCategoryLabel || ev.time || hasConflict || xpPtsForRow > 0);
+                      const isEditingTimeHere = inlineTimeEditEventId === ev.id;
+                      const showMetaRow = Boolean(ev.customCategoryLabel || ev.time || hasConflict || xpPtsForRow > 0 || onUpdateEvent);
                       if (!showMetaRow) return null;
                       const awardedPts = typeof ev.kidsXpAwarded === 'number' && ev.kidsXpAwarded > 0 ? ev.kidsXpAwarded : xpPtsForRow;
                       return (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap', marginTop: '4px' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '4px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
                         {ev.customCategoryLabel && (
                           <span style={{ fontSize: '0.64rem', fontWeight: 800, background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '999px' }}>
                             {displayCatLabel}
                           </span>
                         )}
-                        {ev.time && (
-                          <span style={{ fontSize: '0.72rem', fontWeight: 900, color: hasConflict ? '#dc2626' : '#4338ca', background: hasConflict ? '#fee2e2' : '#eef2ff', padding: '1px 6px', borderRadius: '6px' }}>
-                            🕒 {ev.time}
-                          </span>
-                        )}
+                        {ev.time ? (
+                          onUpdateEvent ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isEditingTimeHere) {
+                                  setInlineTimeEditEventId(null);
+                                } else {
+                                  setInlineTimeDraft(ev.time || '12:00');
+                                  setInlineTimeEditEventId(ev.id);
+                                }
+                              }}
+                              title="לחץ לשינוי שעה מהיר"
+                              style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 900,
+                                color: hasConflict ? '#dc2626' : '#4338ca',
+                                background: hasConflict ? '#fee2e2' : '#eef2ff',
+                                border: isEditingTimeHere ? '1.5px solid #4f46e5' : '1px solid transparent',
+                                padding: '2px 7px',
+                                borderRadius: '7px',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                              }}
+                            >
+                              🕒 {ev.time}
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: '0.72rem', fontWeight: 900, color: hasConflict ? '#dc2626' : '#4338ca', background: hasConflict ? '#fee2e2' : '#eef2ff', padding: '1px 6px', borderRadius: '6px' }}>
+                              🕒 {ev.time}
+                            </span>
+                          )
+                        ) : onUpdateEvent ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isEditingTimeHere) {
+                                setInlineTimeEditEventId(null);
+                              } else {
+                                setInlineTimeDraft('12:00');
+                                setInlineTimeEditEventId(ev.id);
+                              }
+                            }}
+                            title="הוסף שעה בקליק אחד"
+                            style={{
+                              fontSize: '0.66rem',
+                              fontWeight: 800,
+                              color: isEditingTimeHere ? '#4338ca' : '#64748b',
+                              background: isEditingTimeHere ? '#eef2ff' : '#f8fafc',
+                              border: isEditingTimeHere ? '1.5px solid #4f46e5' : '1px dashed #cbd5e1',
+                              padding: '1px 7px',
+                              borderRadius: '7px',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                            }}
+                          >
+                            + 🕒 שעה
+                          </button>
+                        ) : null}
                         {ev.time && ev.reminderMinutesBefore !== null && (
                           <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', padding: '1px 6px', borderRadius: '999px' }}>
                             🔔 {formatReminderLabel(ev.reminderMinutesBefore)}
@@ -2502,6 +2580,87 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             ⚠️ התנגשות
                           </span>
                         )}
+                      </div>
+                      {isEditingTimeHere && onUpdateEvent && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            background: '#f8fafc',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '12px',
+                            padding: '0.5rem 0.6rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.45rem',
+                            maxWidth: '280px',
+                          }}
+                        >
+                          <HebrewTimeSelect
+                            value={inlineTimeDraft}
+                            onChange={setInlineTimeDraft}
+                            quickPresets={['08:00', '09:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00']}
+                            compact
+                          />
+                          <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                            {ev.time && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await onUpdateEvent(ev, { time: '' as any });
+                                  setInlineTimeEditEventId(null);
+                                }}
+                                style={{
+                                  padding: '0.28rem 0.55rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid #fecaca',
+                                  background: '#fef2f2',
+                                  color: '#dc2626',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                הסר שעה
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setInlineTimeEditEventId(null)}
+                              style={{
+                                padding: '0.28rem 0.55rem',
+                                borderRadius: '8px',
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#475569',
+                                fontSize: '0.72rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ביטול
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateEvent(ev, { time: inlineTimeDraft });
+                                setInlineTimeEditEventId(null);
+                              }}
+                              style={{
+                                padding: '0.28rem 0.7rem',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                                color: '#ffffff',
+                                fontSize: '0.72rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ✓ שמור שעה
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       </div>
                       );
                     })()}
@@ -3454,58 +3613,206 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
 
       {/* Always-Ready Sticky Bottom Quick-Add Bar in Full-Screen Day View (hidden on read-only synced layers!) */}
       {fullScreen && !showAddForm && !readOnlyLayerNotice && (
-        <form
-          onSubmit={handleQuickAddSubmit}
+        <div
           style={{
             position: 'sticky',
             bottom: 0,
             marginTop: 'auto',
             marginLeft: '-0.9rem',
             marginRight: '-0.9rem',
-            padding: '0.65rem 0.85rem calc(0.75rem + env(safe-area-inset-bottom, 0px))',
             background: '#ffffff',
             borderTop: '1px solid #e2e8f0',
             boxShadow: '0 -6px 20px rgba(15, 23, 42, 0.06)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.45rem',
+            zIndex: 20,
           }}
         >
-          <input
-            type="text"
-            value={quickText}
-            onChange={(e) => setQuickText(e.target.value)}
-            placeholder="כתוב משימה או הודעה מהירה ליום זה..."
+          {/* Apple-Style Inline Quick Time Picker Popover Tray (Zero need to open full Edit!) */}
+          {showQuickTimePicker && (
+            <div
+              style={{
+                padding: '0.6rem 0.85rem 0.55rem',
+                background: '#f8fafc',
+                borderBottom: '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
+                  🕒 בחר שעה למשימה
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  {effectiveQuickTime && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickTime('');
+                        setQuickTimeDismissed(true);
+                        setShowQuickTimePicker(false);
+                      }}
+                      style={{
+                        padding: '0.22rem 0.55rem',
+                        borderRadius: '8px',
+                        border: '1px solid #fecaca',
+                        background: '#fef2f2',
+                        color: '#dc2626',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ללא שעה
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!quickTime) {
+                        setQuickTime(effectiveQuickTime || '12:00');
+                        setQuickTimeDismissed(false);
+                      }
+                      setShowQuickTimePicker(false);
+                    }}
+                    style={{
+                      padding: '0.24rem 0.65rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                      color: '#ffffff',
+                      fontSize: '0.72rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ✓ אישור
+                  </button>
+                </div>
+              </div>
+              <HebrewTimeSelect
+                value={effectiveQuickTime || '12:00'}
+                onChange={(next) => {
+                  setQuickTime(next);
+                  setQuickTimeDismissed(false);
+                }}
+                quickPresets={['08:00', '09:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00']}
+                compact
+              />
+            </div>
+          )}
+
+          <form
+            onSubmit={handleQuickAddSubmit}
             style={{
-              flex: 1,
-              minWidth: 0,
-              padding: '0.62rem 0.85rem',
-              borderRadius: '999px',
-              border: '1.5px solid #cbd5e1',
-              background: '#f8fafc',
-              color: '#0f172a',
-              fontSize: '0.88rem',
-              outline: 'none',
-            }}
-          />
-          <button
-            type="submit"
-            disabled={!quickText.trim() || quickSaving}
-            style={{
-              padding: '0.6rem 0.95rem',
-              borderRadius: '999px',
-              border: 'none',
-              background: quickText.trim() ? 'linear-gradient(135deg, #4f46e5, #2563eb)' : '#e2e8f0',
-              color: quickText.trim() ? '#ffffff' : '#94a3b8',
-              fontSize: '0.82rem',
-              fontWeight: 900,
-              cursor: quickText.trim() ? 'pointer' : 'default',
-              flexShrink: 0,
+              padding: '0.6rem 0.75rem calc(0.72rem + env(safe-area-inset-bottom, 0px))',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
             }}
           >
-            {quickSaving ? '⏳' : 'שלח'}
-          </button>
-        </form>
+            {/* 1-Tap Clock Pill (Auto-lights up when typing e.g. "שעה 1315" or picking manually!) */}
+            <div style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => setShowQuickTimePicker((prev) => !prev)}
+                title={effectiveQuickTime ? `שעה נבחרה: ${effectiveQuickTime} (לחץ לשינוי)` : 'הוסף שעה למשימה'}
+                style={{
+                  padding: effectiveQuickTime ? '0.52rem 0.65rem' : '0.52rem 0.62rem',
+                  borderRadius: effectiveQuickTime ? '999px' : '999px',
+                  border: showQuickTimePicker
+                    ? '1.5px solid #4f46e5'
+                    : effectiveQuickTime
+                      ? '1.5px solid #6366f1'
+                      : '1.5px solid #cbd5e1',
+                  background: effectiveQuickTime ? '#eef2ff' : '#f8fafc',
+                  color: effectiveQuickTime ? '#4338ca' : '#475569',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <span>🕒</span>
+                {effectiveQuickTime && <span dir="ltr">{effectiveQuickTime}</span>}
+              </button>
+              {effectiveQuickTime && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickTime('');
+                    setQuickTimeDismissed(true);
+                  }}
+                  aria-label="הסר שעה"
+                  title="הסר שעה"
+                  style={{
+                    marginRight: '-10px',
+                    marginTop: '-22px',
+                    width: '18px',
+                    height: '18px',
+                    borderRadius: '999px',
+                    border: '1px solid #ffffff',
+                    background: '#64748b',
+                    color: '#ffffff',
+                    fontSize: '0.62rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 0,
+                    lineHeight: 1,
+                    zIndex: 2,
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <input
+              type="text"
+              value={quickText}
+              onChange={(e) => {
+                setQuickText(e.target.value);
+                if (quickTimeDismissed && !e.target.value.trim()) {
+                  setQuickTimeDismissed(false);
+                }
+              }}
+              placeholder="משימה מהירה (למשל: רופא 13:15)..."
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: '0.6rem 0.82rem',
+                borderRadius: '999px',
+                border: '1.5px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#0f172a',
+                fontSize: '0.86rem',
+                outline: 'none',
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!quickText.trim() || quickSaving}
+              style={{
+                padding: '0.58rem 0.9rem',
+                borderRadius: '999px',
+                border: 'none',
+                background: quickText.trim() ? 'linear-gradient(135deg, #4f46e5, #2563eb)' : '#e2e8f0',
+                color: quickText.trim() ? '#ffffff' : '#94a3b8',
+                fontSize: '0.82rem',
+                fontWeight: 900,
+                cursor: quickText.trim() ? 'pointer' : 'default',
+                flexShrink: 0,
+              }}
+            >
+              {quickSaving ? '⏳' : 'שלח'}
+            </button>
+          </form>
+        </div>
       )}
 
       {/* DEDICATED APPLE MOVE EVENT BOTTOM SHEET (Never inflates cards, never teleports on accidental tap!) */}

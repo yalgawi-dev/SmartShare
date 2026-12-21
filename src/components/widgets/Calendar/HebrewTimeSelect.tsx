@@ -25,9 +25,11 @@ export const HebrewTimeSelect: React.FC<HebrewTimeSelectProps> = ({
 }) => {
   const [rawH, rawM] = (value || '16:00').split(':');
   const hour = HOURS.includes(rawH) ? rawH : '16';
-  const minute = MINUTES.includes(rawM)
-    ? rawM
-    : String(Math.round((Number(rawM) || 0) / 5) * 5 % 60).padStart(2, '0');
+  const normalizedRawM = rawM && /^\d{2}$/.test(rawM) && Number(rawM) >= 0 && Number(rawM) <= 59 ? rawM : null;
+  const minuteOptions = normalizedRawM && !MINUTES.includes(normalizedRawM)
+    ? [...MINUTES, normalizedRawM].sort()
+    : MINUTES;
+  const minute = normalizedRawM || '00';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', width: '100%', minWidth: 0 }}>
@@ -87,7 +89,7 @@ export const HebrewTimeSelect: React.FC<HebrewTimeSelectProps> = ({
             textAlign: 'center',
           }}
         >
-          {MINUTES.map((m) => (
+          {minuteOptions.map((m) => (
             <option key={m} value={m}>
               {m}
             </option>
