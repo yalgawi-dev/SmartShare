@@ -1,11 +1,41 @@
 'use client';
 
+import { generateDynamicEnglishQuestion } from './kidsEnglishVocabBank';
+import { generateDynamicHebrewQuestion } from './kidsHebrewBank';
+
 /**
  * Zero-Token Adaptive Study Engine for Kids Calendar (Duolingo × Apple Calendar).
  * - Infinite procedural Math generator across Grades 1–12 with 100% arithmetic accuracy & 0 AI cost.
- * - Rich graded English & Hebrew banks across Grades 1–12.
- * - Adaptive skillLevel (1..5) within each grade band!
+ * - 500+ dynamic English Vocabulary & Procedural Grammar questions across Grades 1–12.
+ * - 250+ dynamic Hebrew Opposites, Synonyms, Idioms, Roots, Binyanim & Numbers across Grades 1–12.
+ * - Persistent 120-question Anti-Repeat Memory across sessions & Arena battles!
  */
+
+const RECENT_PROMPTS_STORAGE_KEY = 'smartshare_kids_recent_prompts_v1';
+const MAX_RECENT_HISTORY = 120;
+
+function loadRecentPromptHistory(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_PROMPTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentPrompts(prompts: string[]): void {
+  if (typeof window === 'undefined' || prompts.length === 0) return;
+  try {
+    const existing = loadRecentPromptHistory();
+    const merged = [...existing, ...prompts];
+    const trimmed = merged.slice(-MAX_RECENT_HISTORY);
+    window.localStorage.setItem(RECENT_PROMPTS_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export type KidsGradeBand = 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
 export type KidsStudySubject = 'math' | 'english' | 'hebrew' | 'mix';
@@ -123,7 +153,7 @@ export function generateMathQuestion(grade: KidsGradeBand, skillLevel = 2): Kids
   }
 
   if (grade === 'g5_6') {
-    const mode = randInt(0, 2);
+    const mode = randInt(0, 5);
     if (mode === 0) {
       const pctChoices = lvl <= 2 ? [10, 25, 50] : [10, 20, 25, 30, 50, 75];
       const pct = pctChoices[randInt(0, pctChoices.length - 1)];
@@ -152,12 +182,66 @@ export function generateMathQuestion(grade: KidsGradeBand, skillLevel = 2): Kids
         difficulty: lvl,
       };
     }
-    const a = randInt(2, 6);
-    const b = randInt(3, 9);
-    const c = randInt(2, 5);
-    const ans = a * (b + c);
+    if (mode === 2) {
+      const a = randInt(2, 6);
+      const b = randInt(3, 9);
+      const c = randInt(2, 5);
+      const ans = a * (b + c);
+      const { options, correctIndex } = buildNumericOptions(ans, 6);
+      return { id: uid, subject: 'math', prompt: `חשב:  ${a} × (${b} + ${c})`, options, correctIndex, explanation: `קודם סוגריים: ${b}+${c}=${b + c}, ואז ${a}×${b + c}=${ans}.`, difficulty: lvl };
+    }
+    if (mode === 3) {
+      // Fractions of a whole number (e.g., 3/4 of 32)
+      const denom = [3, 4, 5, 6, 8][randInt(0, 4)];
+      const numer = randInt(1, denom - 1);
+      const unit = randInt(3, 12);
+      const total = denom * unit;
+      const ans = numer * unit;
+      const { options, correctIndex } = buildNumericOptions(ans, 5);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `כמה הם ${numer}/${denom} מתוך ${total}?`,
+        options,
+        correctIndex,
+        explanation: `מחלקים ${total} ב-${denom} (= ${unit}) וכופלים ב-${numer} ← ${ans}.`,
+        difficulty: lvl,
+      };
+    }
+    if (mode === 4) {
+      // Average (mean) of 3 numbers
+      const avg = randInt(10, 45);
+      const d1 = randInt(2, 8);
+      const d2 = randInt(1, 6);
+      const n1 = avg - d1;
+      const n2 = avg + d2;
+      const n3 = avg + (d1 - d2);
+      const { options, correctIndex } = buildNumericOptions(avg, 5);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `מה הממוצע של המספרים: ${n1}, ${n2}, ${n3}?`,
+        options,
+        correctIndex,
+        explanation: `סכום המספרים הוא ${n1 + n2 + n3}. מחלקים ב-3 ומקבלים ממוצע ${avg}.`,
+        difficulty: lvl,
+      };
+    }
+    // Money / Speed Word Problem
+    const unitPrice = randInt(6, 18);
+    const qty = randInt(3, 7);
+    const paid = Math.ceil((unitPrice * qty + 5) / 10) * 10 + 10;
+    const ans = paid - unitPrice * qty;
     const { options, correctIndex } = buildNumericOptions(ans, 6);
-    return { id: uid, subject: 'math', prompt: `חשב:  ${a} × (${b} + ${c})`, options, correctIndex, explanation: `קודם סוגריים: ${b}+${c}=${b + c}, ואז ${a}×${b + c}=${ans}.`, difficulty: lvl };
+    return {
+      id: uid,
+      subject: 'math',
+      prompt: `קנית ${qty} פריטים ב-${unitPrice} ₪ כל אחד ושילמת ${paid} ₪. כמה עודף תקבל?`,
+      options,
+      correctIndex,
+      explanation: `העלות היא ${qty} × ${unitPrice} = ${qty * unitPrice} ₪, לכן העודף הוא ${paid} - ${qty * unitPrice} = ${ans} ₪.`,
+      difficulty: lvl,
+    };
   }
 
   if (grade === 'g7_9') {
@@ -450,27 +534,55 @@ function pickFromBank(
   subject: 'english' | 'hebrew',
   grade: KidsGradeBand,
   usedPrompts: Set<string>,
-  skillLevel = 2
+  skillLevel = 2,
+  recentHistory: Set<string> = new Set()
 ): KidsStudyQuestion {
-  // Blend Adaptive Grammar & Tenses (matched to kid's skillLevel 1..5!) with grade vocabulary/idioms!
   const lvl = Math.max(1, Math.min(5, Math.round(skillLevel)));
+  const combinedAvoid = new Set<string>([...usedPrompts, ...recentHistory]);
+
+  // 78% Massive Dynamic Vocabulary / Procedural Grammar / Roots / Idioms / Opposites / Numbers Engine (750+ unique questions!)
+  if (Math.random() < 0.78) {
+    const dynamicQ =
+      subject === 'english'
+        ? generateDynamicEnglishQuestion(grade, lvl, combinedAvoid)
+        : generateDynamicHebrewQuestion(grade, lvl, combinedAvoid);
+    if (!usedPrompts.has(dynamicQ.prompt)) {
+      usedPrompts.add(dynamicQ.prompt);
+      return dynamicQ;
+    }
+  }
+
+  // 22% Curated Adaptive Grammar & Tenses Bank (matched to skillLevel 1..5)
   let bank: StaticBankItem[];
   if (subject === 'english') {
     const grammarPool = [
       ...(ENGLISH_GRAMMAR_BY_LEVEL[lvl] || []),
       ...(lvl > 1 ? (ENGLISH_GRAMMAR_BY_LEVEL[lvl - 1] || []).slice(0, 2) : []),
+      ...ENGLISH_BANK[grade],
     ];
-    bank = Math.random() < 0.65 && grammarPool.length > 0 ? grammarPool : ENGLISH_BANK[grade];
+    bank = grammarPool;
   } else {
     const hebGrammarPool = [
       ...(HEBREW_GRAMMAR_BY_LEVEL[lvl] || []),
       ...(lvl > 1 ? (HEBREW_GRAMMAR_BY_LEVEL[lvl - 1] || []).slice(0, 2) : []),
+      ...HEBREW_BANK[grade],
     ];
-    bank = Math.random() < 0.68 && hebGrammarPool.length > 0 ? hebGrammarPool : HEBREW_BANK[grade];
+    bank = hebGrammarPool;
   }
-  const candidates = bank.filter((q) => !usedPrompts.has(q.prompt));
-  const pool = candidates.length > 0 ? candidates : bank;
-  const item = pool[randInt(0, pool.length - 1)];
+
+  const freshCandidates = bank.filter((q) => !combinedAvoid.has(q.prompt));
+  const sessionCandidates = freshCandidates.length > 0 ? freshCandidates : bank.filter((q) => !usedPrompts.has(q.prompt));
+  if (sessionCandidates.length === 0) {
+    // Exhausted static bank — fall back to dynamic generator!
+    const dynamicFallback =
+      subject === 'english'
+        ? generateDynamicEnglishQuestion(grade, lvl, usedPrompts)
+        : generateDynamicHebrewQuestion(grade, lvl, usedPrompts);
+    usedPrompts.add(dynamicFallback.prompt);
+    return dynamicFallback;
+  }
+
+  const item = sessionCandidates[randInt(0, sessionCandidates.length - 1)];
   usedPrompts.add(item.prompt);
 
   // Shuffle options while preserving correct answer index!
@@ -488,6 +600,39 @@ function pickFromBank(
 }
 
 /**
+ * Generates a fresh adaptive question batch of any size with persistent 120-question anti-repeat memory.
+ */
+export function generateAdaptiveQuestionBatch(
+  grade: KidsGradeBand = 'g5_6',
+  subject: KidsStudySubject = 'mix',
+  skillLevel = 2,
+  count = 5
+): KidsStudyQuestion[] {
+  const questions: KidsStudyQuestion[] = [];
+  const usedPrompts = new Set<string>();
+  const recentHistory = new Set<string>(loadRecentPromptHistory());
+  const mixCycle: Array<'math' | 'english' | 'hebrew'> = shuffle(['math', 'english', 'hebrew']);
+
+  for (let i = 0; i < count; i++) {
+    const chosen: 'math' | 'english' | 'hebrew' = subject === 'mix' ? mixCycle[i % mixCycle.length] : subject;
+    if (chosen === 'math') {
+      let q = generateMathQuestion(grade, skillLevel);
+      let guard = 0;
+      while ((usedPrompts.has(q.prompt) || recentHistory.has(q.prompt)) && guard < 12) {
+        q = generateMathQuestion(grade, skillLevel);
+        guard++;
+      }
+      usedPrompts.add(q.prompt);
+      questions.push(q);
+    } else {
+      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory));
+    }
+  }
+  recordRecentPrompts(questions.map((q) => q.prompt));
+  return questions;
+}
+
+/**
  * Generates a fresh adaptive Daily Study Session (3 or 5 questions, zero duplicates).
  */
 export function generateDailyStudySession(
@@ -496,26 +641,7 @@ export function generateDailyStudySession(
   skillLevel = 2,
   count: 3 | 5 = 3
 ): KidsStudyQuestion[] {
-  const questions: KidsStudyQuestion[] = [];
-  const usedPrompts = new Set<string>();
-  const mixCycle: Array<'math' | 'english' | 'hebrew'> = ['math', 'english', 'hebrew', 'math', 'english'];
-
-  for (let i = 0; i < count; i++) {
-    const chosen: 'math' | 'english' | 'hebrew' = subject === 'mix' ? mixCycle[i % mixCycle.length] : subject;
-    if (chosen === 'math') {
-      let q = generateMathQuestion(grade, skillLevel);
-      let guard = 0;
-      while (usedPrompts.has(q.prompt) && guard < 8) {
-        q = generateMathQuestion(grade, skillLevel);
-        guard++;
-      }
-      usedPrompts.add(q.prompt);
-      questions.push(q);
-    } else {
-      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel));
-    }
-  }
-  return questions;
+  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count);
 }
 
 /** Returns a stable weekly key like `2026-W51` (Sunday-based week in Israel) */

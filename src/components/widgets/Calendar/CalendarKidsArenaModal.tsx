@@ -18,7 +18,7 @@ import {
   getArenaHeroById,
 } from '@/utils/kidsArenaCatalog';
 import {
-  generateDailyStudySession,
+  generateAdaptiveQuestionBatch,
   type KidsStudyQuestion,
 } from '@/utils/kidsStudyEngine';
 import {
@@ -97,10 +97,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     const grade = layer.kidsStudyGrade || 'g5_6';
     const subject = layer.kidsStudySubject || 'mix';
     const skill = progress?.studySkillLevel || 2;
-    return [
-      ...generateDailyStudySession(grade, subject, skill, 5),
-      ...generateDailyStudySession(grade, subject, skill, 5),
-    ];
+    return generateAdaptiveQuestionBatch(grade, subject, skill, 12);
   };
 
   const startBattle = () => {
