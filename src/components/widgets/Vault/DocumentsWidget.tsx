@@ -966,7 +966,12 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
         const origFolder = (space.documentFolders || []).find((f: any) => f.id === origFolderId && !f.deletedAt);
         if (!origFolder) return;
         const newFolderName = isRoot ? `${origFolder.name} (עותק)` : origFolder.name;
-        const createdId = addDocumentFolder(space.id, resolvedDestShelfId, newFolderName, targetParentId || undefined);
+        const createdId = addDocumentFolder(space.id, {
+          shelfId: resolvedDestShelfId,
+          parentId: targetParentId || null,
+          name: newFolderName,
+          allowedPartners: Array.isArray(origFolder.allowedPartners) ? origFolder.allowedPartners : [],
+        });
         const newTargetId = typeof createdId === 'string' ? createdId : null;
 
         documents
@@ -1089,17 +1094,22 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
       if (!activeShelfId) return;
       const targetShelf = shelves.find(s => s.id === activeShelfId);
       if (!targetShelf) return;
+      const liveParentId = currentFolderIdRef.current ?? currentFolderId ?? null;
+      const parentFolder = liveParentId
+        ? (space.documentFolders || []).find((f: any) => !f.deletedAt && f.id === liveParentId)
+        : null;
+      const locationLabel = parentFolder?.name || targetShelf.name;
       setPromptInput('');
       setCustomPrompt({
         isOpen: true,
-        title: 'יצירת תיקייה חדשה',
+        title: locationLabel ? `יצירת תיקייה חדשה בתוך "${locationLabel}"` : 'יצירת תיקייה חדשה',
         placeholder: 'שם התיקייה...',
         defaultValue: '',
         onSave: (folderName: string) => {
           if (folderName.trim()) {
             addDocumentFolder(space.id, {
               shelfId: targetShelf.id,
-              parentId: currentFolderId || null,
+              parentId: liveParentId,
               name: folderName.trim(),
               allowedPartners: [],
               ...(activeRentalProperty
@@ -1121,19 +1131,30 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
         defaultValue: '',
         onSave: (name: string) => {
           if (name.trim()) {
-            const newId = `shelf_${Date.now()}`;
-            addShelf(space.id, {
-              id: newId,
+            const createdShelfId = addShelf(space.id, {
               name: name.trim(),
               icon: '🗂️',
-              createdAt: new Date().toISOString()
-            });
-            setActiveShelfId(newId);
+              allowedPartners: [],
+            } as any);
+            if (createdShelfId) {
+              setActiveShelfId(createdShelfId);
+            }
           }
         }
       });
     };
     window.addEventListener('smartshare:open_new_shelf_prompt', newShelfPromptHandler);
+
+    // Single Unified Context-Aware Creation Entrypoint for ALL Action Docks (Co-Parenting, Rental, Finance, Standard):
+    // Inside a shelf/folder -> creates subfolder at the exact current location; at Vault root -> creates top-level topic/shelf.
+    const smartAddFolderHandler = () => {
+      if (activeShelfId) {
+        folderHandler();
+      } else {
+        newShelfPromptHandler();
+      }
+    };
+    window.addEventListener('smartshare:vault_smart_add_folder', smartAddFolderHandler);
 
     const vaultImportHandler = () => {
       setShowVaultImportModal(true);
@@ -1143,9 +1164,10 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
     return () => {
       window.removeEventListener('smartshare:add_folder', folderHandler);
       window.removeEventListener('smartshare:open_new_shelf_prompt', newShelfPromptHandler);
+      window.removeEventListener('smartshare:vault_smart_add_folder', smartAddFolderHandler);
       window.removeEventListener('smartshare:vault_import', vaultImportHandler);
     };
-  }, [space.id, activeShelfId, shelves, currentFolderId, addDocumentFolder, addShelf, activeRentalProperty]);
+  }, [space.id, space.documentFolders, activeShelfId, shelves, currentFolderId, addDocumentFolder, addShelf, activeRentalProperty]);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1222,15 +1244,20 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
   }, [activeShelfId, activeTab, showTimeline]);
 
   React.useEffect(() => {
-    const allFolders: DocumentFolder[] = (space.documentFolders || []).filter(f => !f.deletedAt && f.shelfId === activeShelfId);
-    const activeFolder = currentFolderId ? allFolders.find(f => f.id === currentFolderId) : null;
-    window.dispatchEvent(new CustomEvent('smartshare:hierarchy_state', {
-      detail: {
-        shelfId: activeShelfId || null,
-        folderId: currentFolderId || null,
-        parentFolderId: activeFolder?.parentId || null
-      }
-    }));
+    const emitHierarchyState = () => {
+      const allFolders: DocumentFolder[] = (space.documentFolders || []).filter(f => !f.deletedAt && f.shelfId === activeShelfId);
+      const activeFolder = currentFolderId ? allFolders.find(f => f.id === currentFolderId) : null;
+      window.dispatchEvent(new CustomEvent('smartshare:hierarchy_state', {
+        detail: {
+          shelfId: activeShelfId || null,
+          folderId: currentFolderId || null,
+          parentFolderId: activeFolder?.parentId || null
+        }
+      }));
+    };
+    emitHierarchyState();
+    window.addEventListener('smartshare:request_hierarchy_state', emitHierarchyState);
+    return () => window.removeEventListener('smartshare:request_hierarchy_state', emitHierarchyState);
   }, [activeShelfId, currentFolderId, space.documentFolders]);
 
   React.useEffect(() => {
@@ -6187,23 +6214,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           <button
             type="button"
             onClick={() => {
-              setPromptInput('');
-              setCustomPrompt({
-                isOpen: true,
-                title: 'יצירת נושא (מדף) חדש',
-                placeholder: 'שם הנושא (לדוגמה: חוזים, תוכניות, קבלות)',
-                defaultValue: '',
-                onSave: (name) => {
-                  const newId = `shelf_${Date.now()}`;
-                  addShelf(space.id, {
-                    id: newId,
-                    name,
-                    icon: '🗂️',
-                    createdAt: new Date().toISOString()
-                  });
-                  setActiveShelfId(newId);
-                }
-              });
+              window.dispatchEvent(new CustomEvent('smartshare:open_new_shelf_prompt'));
             }}
             style={{
               display: 'flex',

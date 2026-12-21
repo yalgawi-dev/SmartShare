@@ -25,6 +25,9 @@ export function registerVaultEngineSkill(): void {
         },
         query: { type: 'string', description: 'מילת חיפוש למסמך או תיקייה (ל-search)', required: false },
         folderName: { type: 'string', description: 'שם התיקייה (ל-create_folder או list_folder)', required: false },
+        parentFolderName: { type: 'string', description: 'אופציונלי: שם תיקיית האב או המדף שבתוכו ליצור תת-תיקייה (למשל "הילי" או "מסמכי ילדים")', required: false },
+        parentFolderId: { type: 'string', description: 'אופציונלי: מזהה תיקיית האב', required: false },
+        shelfId: { type: 'string', description: 'אופציונלי: מזהה המדף (נושא)', required: false },
         spaceName: { type: 'string', description: 'אופציונלי: שם המרחב (למשל "גולדה 20")', required: false },
         spaceId: { type: 'string', description: 'אופציונלי: מזהה המרחב', required: false },
       },
@@ -52,15 +55,50 @@ export function registerVaultEngineSkill(): void {
         if (!ctx.spacesApi?.addDocumentFolder) {
           return { success: false, message: 'פעולת יצירת תיקייה אינה זמינה כרגע.' };
         }
-        ctx.spacesApi.addDocumentFolder(targetSpace.id, {
+        const activeFolders: any[] = Array.isArray(targetSpace.documentFolders)
+          ? targetSpace.documentFolders.filter((f: any) => !f.deletedAt)
+          : [];
+        const activeShelves: any[] = Array.isArray(targetSpace.shelves)
+          ? targetSpace.shelves.filter((s: any) => !s.deletedAt)
+          : [];
+
+        let parentFolder: any = null;
+        if (params.parentFolderId) {
+          parentFolder = activeFolders.find((f) => f.id === params.parentFolderId) || null;
+        }
+        const parentNeedle = String(params.parentFolderName || '').trim().toLowerCase();
+        if (!parentFolder && parentNeedle) {
+          parentFolder =
+            activeFolders.find((f) => String(f.name || '').trim().toLowerCase() === parentNeedle) ||
+            activeFolders.find((f) => String(f.name || '').toLowerCase().includes(parentNeedle)) ||
+            null;
+        }
+
+        let resolvedShelfId: string | undefined =
+          params.shelfId ||
+          parentFolder?.shelfId ||
+          (parentNeedle
+            ? activeShelves.find((s) => String(s.name || '').toLowerCase().includes(parentNeedle))?.id
+            : undefined) ||
+          activeShelves[0]?.id;
+
+        const createdFolderId = ctx.spacesApi.addDocumentFolder(targetSpace.id, {
           name: folderName,
-          visibility: 'open_all',
+          shelfId: resolvedShelfId,
+          parentId: parentFolder?.id || null,
+          allowedPartners: [], // Rule 20: Open to all (🌐) by default
         });
+
+        const urlParams = new URLSearchParams({ tab: 'documents' });
+        if (resolvedShelfId) urlParams.set('shelfId', resolvedShelfId);
+        if (createdFolderId) urlParams.set('folderId', createdFolderId);
+        const locationText = parentFolder?.name ? ` בתוך "${parentFolder.name}"` : '';
+
         return {
           success: true,
-          message: `📁 נוצרה התיקייה "${folderName}" (🌐 פתוחה לכל חברי המרחב) בתוך "${targetSpace.title}".`,
-          proofUrl: `/space/${targetSpace.id}?tab=vault`,
-          proofLabel: '📁 פתח כספת',
+          message: `📁 נוצרה התיקייה "${folderName}"${locationText} (🌐 פתוחה לכל חברי המרחב) במרחב "${targetSpace.title}".`,
+          proofUrl: `/space/${targetSpace.id}?${urlParams.toString()}`,
+          proofLabel: '📁 פתח תיקייה',
         };
       }
 

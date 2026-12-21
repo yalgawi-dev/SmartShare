@@ -345,15 +345,21 @@ export function ensureDefaultAgentActionsRegistered(): void {
       if (!folderName) {
         return { success: false, message: 'יש לציין שם לתיקייה החדשה.' };
       }
+      const parentFolder = params.parentFolderId
+        ? (space.documentFolders || []).find((f: any) => !f.deletedAt && f.id === params.parentFolderId)
+        : null;
       const defaultShelf = (space.shelves || []).find((s: any) => !s.deletedAt);
-      const shelfId = params.shelfId || defaultShelf?.id || undefined;
+      const shelfId = params.shelfId || parentFolder?.shelfId || defaultShelf?.id || undefined;
       const newFolderId = spacesApi.addDocumentFolder(space.id, {
         name: folderName,
         shelfId,
         parentId: params.parentFolderId || null,
         allowedPartners: [] // Rule 20: Open to all (🌐) by default
       });
-      const proofUrl = `/space/${space.id}?tab=documents${newFolderId ? `&folderId=${newFolderId}` : ''}`;
+      const proofParams = new URLSearchParams({ tab: 'documents' });
+      if (shelfId) proofParams.set('shelfId', shelfId);
+      if (newFolderId) proofParams.set('folderId', newFolderId);
+      const proofUrl = `/space/${space.id}?${proofParams.toString()}`;
       router.push(proofUrl);
       return {
         success: true,

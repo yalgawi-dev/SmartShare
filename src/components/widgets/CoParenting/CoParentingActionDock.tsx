@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { VaultDockActions } from '../Vault/VaultDockActions';
 
 interface CoParentingActionDockProps {
   activeTab: string;
@@ -71,32 +72,12 @@ export const CoParentingActionDock: React.FC<CoParentingActionDockProps> = ({
       )}
 
       {isDocs && (
-        <>
-          <button
-            type="button"
-            onClick={() => onOpenScanner('camera', 'document')}
-            style={primaryPillBtn}
-          >
-            <span>📷</span>
-            <span>סרוק מסמך</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenScanner('upload', 'document')}
-            style={secondaryPillBtn}
-          >
-            <span>📥</span>
-            <span>ייבוא</span>
-          </button>
-          <button
-            type="button"
-            onClick={onAddShelf}
-            style={secondaryPillBtn}
-          >
-            <span style={{ fontSize: '1.05rem', fontWeight: 900, lineHeight: 1 }}>+</span>
-            <span>תיקייה</span>
-          </button>
-        </>
+        <VaultDockActions
+          onOpenScanner={onOpenScanner}
+          onSmartAddFolder={onAddShelf}
+          primaryButtonStyle={primaryPillBtn}
+          secondaryButtonStyle={secondaryPillBtn}
+        />
       )}
 
       {isFinance && (

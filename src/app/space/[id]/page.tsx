@@ -1757,7 +1757,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
           }
           onAddShelf={() =>
             handleRestrictedAction(() => {
-              window.dispatchEvent(new CustomEvent('smartshare:open_new_shelf_prompt'));
+              window.dispatchEvent(new CustomEvent('smartshare:vault_smart_add_folder'));
             })
           }
         />
@@ -1779,7 +1779,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
           }
           onAddShelf={() =>
             handleRestrictedAction(() => {
-              window.dispatchEvent(new CustomEvent('smartshare:open_new_shelf_prompt'));
+              window.dispatchEvent(new CustomEvent('smartshare:vault_smart_add_folder'));
             })
           }
         />
@@ -1800,7 +1800,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
           }
           onAddShelf={() =>
             handleRestrictedAction(() => {
-              window.dispatchEvent(new CustomEvent('smartshare:open_new_shelf_prompt'));
+              window.dispatchEvent(new CustomEvent('smartshare:vault_smart_add_folder'));
             })
           }
         />
