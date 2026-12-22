@@ -1,5 +1,7 @@
 'use client';
 
+import { buildThemedEnglishCurriculumUnits } from './kidsEnglishThemedVocab';
+
 /**
  * Modular Apple Swift Playgrounds / Duolingo Curriculum Engine (Rule 6, 8, 13).
  * Each unit has:
@@ -789,6 +791,8 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
       },
     ],
   },
+  // ── 12 RICH THEMED ENGLISH VOCABULARY TOPICS (240+ WORDS — PARENT-PINNABLE!) ──
+  ...buildThemedEnglishCurriculumUnits(),
 ];
 
 export interface CustomVocabPair {

@@ -424,7 +424,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setShowAddForm(true);
   };
 
-  const isParentOnAnyKidsLayer = kidsLayersInfo.some((kl) => kl.isOwner);
+  const effectiveDestinationLayerId =
+    visibility === 'private'
+      ? 'personal'
+      : (editingEvent?.spaceId || targetSpaceId || defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id || '');
+  const isDestinationKidsLayer =
+    visibility !== 'private' &&
+    kidsLayersInfo.some((kl) => kl.isOwner && `layer:${kl.id}` === effectiveDestinationLayerId);
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     const effectiveTitle = title.trim() || (attachments.length > 0 ? attachments[0].name : '');
@@ -436,7 +442,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         date: selectedDate,
         time: hasTime ? time : '',
         reminderMinutesBefore: hasTime ? reminderMinutes : null,
-        ...(isParentOnAnyKidsLayer && typeof kidsXpValue === 'number' && kidsXpValue >= 0 ? { kidsXpValue } : {}),
+        ...(isDestinationKidsLayer && typeof kidsXpValue === 'number' && kidsXpValue >= 0 ? { kidsXpValue } : {}),
         category,
         priority,
         ...(selectedCustomCat
@@ -1431,7 +1437,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           </div>
 
           {/* 2B. APPLE iOS SEGMENTED CONTROL FOR KIDS REWARD XP (Shown ONLY to Parent/Owner!) */}
-          {isParentOnAnyKidsLayer && (
+          {isDestinationKidsLayer && (
             <div
               style={{
                 background: '#ffffff',

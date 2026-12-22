@@ -1,6 +1,7 @@
 'use client';
 
 import { generateDynamicEnglishQuestion } from './kidsEnglishVocabBank';
+import { generateThemedVocabQuestion } from './kidsEnglishThemedVocab';
 import { generateDynamicHebrewQuestion } from './kidsHebrewBank';
 
 /**
@@ -535,12 +536,27 @@ function pickFromBank(
   grade: KidsGradeBand,
   usedPrompts: Set<string>,
   skillLevel = 2,
-  recentHistory: Set<string> = new Set()
+  recentHistory: Set<string> = new Set(),
+  focusUnitIds?: string[]
 ): KidsStudyQuestion {
   const lvl = Math.max(1, Math.min(5, Math.round(skillLevel)));
   const combinedAvoid = new Set<string>([...usedPrompts, ...recentHistory]);
 
-  // 78% Massive Dynamic Vocabulary / Procedural Grammar / Roots / Idioms / Opposites / Numbers Engine (750+ unique questions!)
+  // If parent pinned specific themed English vocabulary topics (`en_vocab_*`), prioritize them (75%)!
+  const hasPinnedEnglishTopics =
+    subject === 'english' &&
+    Array.isArray(focusUnitIds) &&
+    focusUnitIds.some((id) => id.startsWith('en_vocab_'));
+
+  if (subject === 'english' && (hasPinnedEnglishTopics ? Math.random() < 0.75 : Math.random() < 0.42)) {
+    const themedQ = generateThemedVocabQuestion(combinedAvoid, hasPinnedEnglishTopics ? focusUnitIds : undefined, lvl);
+    if (themedQ && !usedPrompts.has(themedQ.prompt)) {
+      usedPrompts.add(themedQ.prompt);
+      return themedQ;
+    }
+  }
+
+  // 78% Massive Dynamic Vocabulary / Procedural Grammar / Roots / Idioms / Opposites / Numbers Engine (1000+ unique questions!)
   if (Math.random() < 0.78) {
     const dynamicQ =
       subject === 'english'
@@ -606,7 +622,8 @@ export function generateAdaptiveQuestionBatch(
   grade: KidsGradeBand = 'g5_6',
   subject: KidsStudySubject = 'mix',
   skillLevel = 2,
-  count = 5
+  count = 5,
+  focusUnitIds?: string[]
 ): KidsStudyQuestion[] {
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
@@ -625,7 +642,7 @@ export function generateAdaptiveQuestionBatch(
       usedPrompts.add(q.prompt);
       questions.push(q);
     } else {
-      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory));
+      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
     }
   }
   recordRecentPrompts(questions.map((q) => q.prompt));
@@ -639,9 +656,10 @@ export function generateDailyStudySession(
   grade: KidsGradeBand = 'g5_6',
   subject: KidsStudySubject = 'mix',
   skillLevel = 2,
-  count: 3 | 5 = 3
+  count: 3 | 5 = 3,
+  focusUnitIds?: string[]
 ): KidsStudyQuestion[] {
-  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count);
+  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count, focusUnitIds);
 }
 
 /** Returns a stable weekly key like `2026-W51` (Sunday-based week in Israel) */

@@ -22,6 +22,7 @@ interface CalendarKidsStudyModalProps {
   questionCount: 3 | 5;
   mode?: 'daily' | 'weekly_boss' | 'preview';
   recentPrompts?: string[];
+  focusUnitIds?: string[];
   isPracticeMode: boolean;
   onComplete?: (
     correctCount: number,
@@ -44,6 +45,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   questionCount,
   mode = 'daily',
   recentPrompts = [],
+  focusUnitIds,
   isPracticeMode,
   onComplete,
   onClose,
@@ -61,7 +63,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
     () =>
       mode === 'weekly_boss'
         ? generateWeeklyBossSession(grade, effectiveSubject, skillLevel, recentPrompts)
-        : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount),
+        : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount, focusUnitIds),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [grade, effectiveSubject, skillLevel, questionCount, mode, refreshNonce]
   );

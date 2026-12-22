@@ -1396,6 +1396,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     const destId = ev.visibility === 'private' ? null : (targetLayerId || activeHostId || sharedSpaceOptions[0]?.id || null);
     if ((ev.visibility === 'private' || !destId) && user?.id) {
       await createPersonalCalendarEvent(user.id, { ...enrichedEv, visibility: 'private' });
+      if (!selectedLayerIds.includes('personal')) {
+        updateSelectedLayers((prev) => (prev.includes('personal') ? prev : [...prev, 'personal']));
+      }
       showToast('🔒 נשמר ביומן האישי שלך בלבד!');
     } else if (destId && destId.startsWith('layer:')) {
       const layId = destId.replace(/^layer:/, '');
@@ -3405,6 +3408,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             questionCount={isBoss ? 5 : liveStudyLayer.kidsStudyQuestionCount === 5 ? 5 : 3}
             mode={kidsStudyState.mode}
             recentPrompts={prog?.recentStudyPrompts || []}
+            focusUnitIds={liveStudyLayer.kidsFocusUnitIds}
             isPracticeMode={!isBoss && prog?.lastStudyDate === todayIsoStr}
             onComplete={async (correctCount, totalCount, promptsSeen, attempts) => {
               const res = await completeKidsStudySession(
