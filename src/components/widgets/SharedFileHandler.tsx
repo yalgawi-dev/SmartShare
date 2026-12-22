@@ -846,7 +846,7 @@ export default function SharedFileHandler() {
               ? correspondingBlob.blob
               : await fetch(cleanUri).then(r => r.blob());
 
-            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|docx?|xlsx?|pptx?|csv|txt)$/i);
+            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt)$/i);
             const ext = extMatch ? extMatch[1].toLowerCase() : 'bin';
             const customBase = getCustomBaseName(currentIdx - 1);
             const cleanTitle = customBase || (rawFileName ? rawFileName.replace(/\.[^/.]+$/, '') : (isCad ? 'שרטוט הנדסי' : 'קובץ מסמך'));
@@ -1211,7 +1211,7 @@ export default function SharedFileHandler() {
               ? correspondingBlob.blob
               : await fetch(cleanUri).then(r => r.blob()).catch(() => null);
 
-            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|docx?|xlsx?|pptx?|csv|txt)$/i);
+            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt)$/i);
             const ext = extMatch ? extMatch[1].toLowerCase() : (isCad ? 'dwfx' : 'bin');
             calculatedSize = blobToUpload ? blobToUpload.size : 0;
             if (blobToUpload) {
@@ -1338,7 +1338,7 @@ export default function SharedFileHandler() {
 
           const customBaseFs = getCustomBaseName(currentIdx - 1);
           const fallbackName = customBaseFs || rawName || (isCad ? `שרטוט_${currentIdx}.dwfx` : isPdf ? `מסמך ששותף ${currentIdx}` : `תמונה ששותפה ${currentIdx}`);
-          const baseName = fallbackName.replace(/\.(dwg|dwfx|dwf|dxf|pdf|webp|jpg|jpeg|png)$/i, '');
+          const baseName = fallbackName.replace(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|pdf|webp|jpg|jpeg|png)$/i, '');
           const cadExtMatch = rawName.match(/\.(dwg|dwfx|dwf|dxf)$/i);
           const cadExt = cadExtMatch ? cadExtMatch[0].toLowerCase() : '.dwfx';
           const finalFileName = isCad
@@ -1652,7 +1652,7 @@ export default function SharedFileHandler() {
                 <input
                   type="file"
                   multiple
-                  accept="*/*,image/*,video/*,.mp4,.mov,.webm,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.dwf,.dwfx"
+                  accept="*/*,image/*,video/*,.mp4,.mov,.webm,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.zip,.rar,.7z,.dwg,.dxf,.dwf,.dwfx"
                   style={{ display: 'none' }}
                   onChange={async (e) => {
                     const fl = e.target.files;

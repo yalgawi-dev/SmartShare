@@ -1621,6 +1621,9 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           const lowerTitle = title.toLowerCase();
           const lowerFileName = (initialFileName || '').toLowerCase();
           if (lowerTitle.endsWith('.dwg') || lowerFileName.endsWith('.dwg')) ext = 'dwg';
+          else if (lowerTitle.endsWith('.zip') || lowerFileName.endsWith('.zip') || url.includes('.zip')) ext = 'zip';
+          else if (lowerTitle.endsWith('.rar') || lowerFileName.endsWith('.rar') || url.includes('.rar')) ext = 'rar';
+          else if (lowerTitle.endsWith('.7z') || lowerFileName.endsWith('.7z') || url.includes('.7z')) ext = '7z';
           else if (lowerTitle.endsWith('.dwfx') || lowerFileName.endsWith('.dwfx')) ext = 'dwfx';
           else if (lowerTitle.endsWith('.dwf') || lowerFileName.endsWith('.dwf')) ext = 'dwf';
           else if (lowerTitle.endsWith('.dxf') || lowerFileName.endsWith('.dxf')) ext = 'dxf';
