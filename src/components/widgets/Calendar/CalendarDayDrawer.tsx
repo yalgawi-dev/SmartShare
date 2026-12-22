@@ -521,7 +521,19 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [quickTime, setQuickTime] = useState<string>('');
   const [quickTimeDismissed, setQuickTimeDismissed] = useState(false);
   const [showQuickTimePicker, setShowQuickTimePicker] = useState(false);
+  const [quickAttachments, setQuickAttachments] = useState<CalendarEventAttachment[]>([]);
+  const [showQuickAttachTray, setShowQuickAttachTray] = useState(false);
+  const [snoozeEventId, setSnoozeEventId] = useState<string | null>(null);
   const [quickSaving, setQuickSaving] = useState(false);
+
+  const addDaysToYMD = (ymd: string, days: number): string => {
+    const dt = parseYMD(ymd);
+    dt.setDate(dt.getDate() + days);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
   const [inlineTimeEditEventId, setInlineTimeEditEventId] = useState<string | null>(null);
   const [inlineTimeDraft, setInlineTimeDraft] = useState<string>('12:00');
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
@@ -672,9 +684,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const handleQuickAddSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const txt = quickText.trim();
-    if (!txt || quickSaving) return;
+    if ((!txt && quickAttachments.length === 0) || quickSaving) return;
     const usedAutoTime = !quickTime && !quickTimeDismissed && Boolean(parsedQuickTime.time);
-    const finalTitle = usedAutoTime ? (parsedQuickTime.cleanedText || txt) : txt;
+    const finalTitle = txt
+      ? (usedAutoTime ? (parsedQuickTime.cleanedText || txt) : txt)
+      : (quickAttachments[0]?.name || 'קובץ מצורף');
     const finalTime = effectiveQuickTime || undefined;
     setQuickSaving(true);
     try {
@@ -683,6 +697,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           title: finalTitle,
           date: selectedDate,
           ...(finalTime ? { time: finalTime } : {}),
+          ...(quickAttachments.length > 0 ? { attachments: quickAttachments } : {}),
           category: 'task',
           priority: 'normal',
           visibility,
@@ -696,6 +711,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       setQuickTime('');
       setQuickTimeDismissed(false);
       setShowQuickTimePicker(false);
+      setQuickAttachments([]);
+      setShowQuickAttachTray(false);
     } finally {
       setQuickSaving(false);
     }
@@ -3253,7 +3270,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                     <span />
                   )}
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.26rem', flexWrap: 'nowrap' }}>
                     {!isPrivate && onSendUrgentAlert && (
                       <button
                         type="button"
@@ -3271,46 +3288,173 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           background: urgentAlertEventId === ev.id ? '#f59e0b' : '#fffbeb',
                           color: urgentAlertEventId === ev.id ? '#ffffff' : '#b45309',
                           borderRadius: '8px',
-                          padding: '0.26rem 0.56rem',
+                          padding: '0.26rem 0.48rem',
                           fontSize: '0.72rem',
                           fontWeight: 800,
                           cursor: 'pointer',
                         }}
                       >
-                        📢 התראה
+                        📢
+                      </button>
+                    )}
+                    {onUpdateEvent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachingEventId((prev) => (prev === ev.id ? null : ev.id));
+                          setSnoozeEventId(null);
+                          setExpandedActionsEventId(null);
+                        }}
+                        title="צרף קובץ / מסמך / צילום בקליק אחד"
+                        aria-label={`צרף קובץ ל-${ev.title}`}
+                        style={{
+                          border: attachingEventId === ev.id ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                          background: attachingEventId === ev.id ? '#eef2ff' : '#ffffff',
+                          color: attachingEventId === ev.id ? '#4338ca' : '#334155',
+                          borderRadius: '8px',
+                          padding: '0.26rem 0.48rem',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '2px',
+                        }}
+                      >
+                        <span>📎</span>
+                        {Array.isArray(ev.attachments) && ev.attachments.length > 0 && (
+                          <span style={{ fontSize: '0.66rem', fontWeight: 900 }}>{ev.attachments.length}</span>
+                        )}
+                      </button>
+                    )}
+                    {(onUpdateEvent || onMoveEvent) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSnoozeEventId((prev) => (prev === ev.id ? null : ev.id));
+                          setAttachingEventId(null);
+                          setExpandedActionsEventId(null);
+                        }}
+                        title="העבר משימה קדימה (מחר / מחרתיים / שבוע הבא)"
+                        aria-label={`העבר קדימה ${ev.title}`}
+                        style={{
+                          border: snoozeEventId === ev.id ? '1.5px solid #0284c7' : '1px solid #bae6fd',
+                          background: snoozeEventId === ev.id ? '#0284c7' : '#f0f9ff',
+                          color: snoozeEventId === ev.id ? '#ffffff' : '#0369a1',
+                          borderRadius: '8px',
+                          padding: '0.26rem 0.48rem',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ⏭️
                       </button>
                     )}
                     {onUpdateEvent && (
                       <button
                         type="button"
                         onClick={() => handleStartEditEvent(ev)}
+                        title="ערוך"
                         aria-label={`ערוך ${ev.title}`}
-                        style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.26rem 0.56rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                        style={{ border: 'none', background: '#eef2ff', color: '#4338ca', borderRadius: '8px', padding: '0.26rem 0.5rem', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
                       >
-                        ✏️ ערוך
+                        ✏️
                       </button>
                     )}
                     <button
                       type="button"
-                      onClick={() => setExpandedActionsEventId((prev) => (prev === ev.id ? null : ev.id))}
+                      onClick={() => {
+                        setExpandedActionsEventId((prev) => (prev === ev.id ? null : ev.id));
+                        setSnoozeEventId(null);
+                      }}
+                      title="פעולות נוספות (עדיפות / מחיקה)"
                       aria-label="פעולות נוספות"
                       style={{
                         border: '1px solid #e2e8f0',
                         background: expandedActionsEventId === ev.id ? '#0f172a' : '#f8fafc',
                         color: expandedActionsEventId === ev.id ? '#ffffff' : '#475569',
                         borderRadius: '8px',
-                        padding: '0.26rem 0.58rem',
+                        padding: '0.26rem 0.5rem',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {expandedActionsEventId === ev.id ? '✕' : '⋯'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Apple 1-Tap Quick Snooze / Move Forward Strip (מחר | מחרתיים | שבוע הבא | תאריך אחר) */}
+                {snoozeEventId === ev.id && (onUpdateEvent || onMoveEvent) && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.32rem',
+                      flexWrap: 'wrap',
+                      background: '#f0f9ff',
+                      border: '1px solid #bae6fd',
+                      borderRadius: '11px',
+                      padding: '0.42rem 0.55rem',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.71rem', fontWeight: 900, color: '#0369a1' }}>⏭️ העבר ל:</span>
+                    {[
+                      { label: 'מחר', days: 1 },
+                      { label: 'מחרתיים', days: 2 },
+                      { label: 'שבוע הבא', days: 7 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.days}
+                        type="button"
+                        onClick={async () => {
+                          const targetYmd = addDaysToYMD(ev.date || selectedDate, preset.days);
+                          setSnoozeEventId(null);
+                          if (onMoveEvent) {
+                            await onMoveEvent(ev, targetYmd);
+                          } else if (onUpdateEvent) {
+                            await onUpdateEvent(ev, { date: targetYmd });
+                          }
+                        }}
+                        style={{
+                          border: '1px solid #7dd3fc',
+                          background: '#ffffff',
+                          color: '#0369a1',
+                          borderRadius: '8px',
+                          padding: '0.24rem 0.58rem',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSnoozeEventId(null);
+                        handleOpenMovePanel(ev);
+                      }}
+                      style={{
+                        border: 'none',
+                        background: '#0284c7',
+                        color: '#ffffff',
+                        borderRadius: '8px',
+                        padding: '0.24rem 0.58rem',
                         fontSize: '0.72rem',
                         fontWeight: 800,
                         cursor: 'pointer',
                       }}
                     >
-                      {expandedActionsEventId === ev.id ? '✕ סגור' : '⋯ עוד'}
+                      📅 תאריך / יומן אחר...
                     </button>
                   </div>
-                </div>
+                )}
 
-                {/* Secondary Actions Tray (Revealed only on tap of ⋯ עוד) */}
+                {/* Secondary Actions Tray (Overflow: ONLY Priority & Delete — Apple minimal!) */}
                 {expandedActionsEventId === ev.id && (
                   <div
                     style={{
@@ -3324,30 +3468,6 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       padding: '0.4rem 0.5rem',
                     }}
                   >
-                    {onUpdateEvent && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAttachingEventId((prev) => (prev === ev.id ? null : ev.id));
-                          setExpandedActionsEventId(null);
-                        }}
-                        style={{ border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', borderRadius: '8px', padding: '0.26rem 0.55rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
-                      >
-                        📎 צרף קובץ
-                      </button>
-                    )}
-                    {onUpdateEvent && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleOpenMovePanel(ev);
-                          setExpandedActionsEventId(null);
-                        }}
-                        style={{ border: 'none', background: '#e0f2fe', color: '#0369a1', borderRadius: '8px', padding: '0.26rem 0.55rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
-                      >
-                        📅 העבר תאריך
-                      </button>
-                    )}
                     {onUpdateEvent && (
                       <button
                         type="button"
@@ -3974,24 +4094,69 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </div>
           )}
 
+          {/* Apple-Style Inline Quick Attachment Tray (Reuses CalendarEventAttachmentsComposer — DRY!) */}
+          {showQuickAttachTray && (
+            <div
+              style={{
+                padding: '0.6rem 0.85rem 0.55rem',
+                background: '#f8fafc',
+                borderBottom: '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
+                  📎 צרף קובץ, צילום או מסמך למשימה
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickAttachTray(false)}
+                  style={{
+                    padding: '0.22rem 0.6rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#e2e8f0',
+                    color: '#334155',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  סיום
+                </button>
+              </div>
+              <CalendarEventAttachmentsComposer
+                spaceId={targetSpaceId || defaultTargetSpaceId || spaceId || 'calendar'}
+                attachments={quickAttachments}
+                onChange={setQuickAttachments}
+                vaultDocuments={vaultDocuments}
+              />
+            </div>
+          )}
+
           <form
             onSubmit={handleQuickAddSubmit}
             style={{
-              padding: '0.6rem 0.75rem calc(0.72rem + env(safe-area-inset-bottom, 0px))',
+              padding: '0.6rem 0.7rem calc(0.72rem + env(safe-area-inset-bottom, 0px))',
               display: 'flex',
               alignItems: 'center',
-              gap: '0.4rem',
+              gap: '0.35rem',
             }}
           >
             {/* 1-Tap Clock Pill (Auto-lights up when typing e.g. "שעה 1315" or picking manually!) */}
             <div style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
               <button
                 type="button"
-                onClick={() => setShowQuickTimePicker((prev) => !prev)}
+                onClick={() => {
+                  setShowQuickTimePicker((prev) => !prev);
+                  setShowQuickAttachTray(false);
+                }}
                 title={effectiveQuickTime ? `שעה נבחרה: ${effectiveQuickTime} (לחץ לשינוי)` : 'הוסף שעה למשימה'}
                 style={{
-                  padding: effectiveQuickTime ? '0.52rem 0.65rem' : '0.52rem 0.62rem',
-                  borderRadius: effectiveQuickTime ? '999px' : '999px',
+                  padding: effectiveQuickTime ? '0.5rem 0.6rem' : '0.5rem 0.56rem',
+                  borderRadius: '999px',
                   border: showQuickTimePicker
                     ? '1.5px solid #4f46e5'
                     : effectiveQuickTime
@@ -3999,12 +4164,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       : '1.5px solid #cbd5e1',
                   background: effectiveQuickTime ? '#eef2ff' : '#f8fafc',
                   color: effectiveQuickTime ? '#4338ca' : '#475569',
-                  fontSize: '0.8rem',
+                  fontSize: '0.78rem',
                   fontWeight: 900,
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.25rem',
+                  gap: '0.22rem',
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -4045,6 +4210,35 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               )}
             </div>
 
+            {/* 1-Tap Attachment Button right on Quick-Add Bar! */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuickAttachTray((prev) => !prev);
+                setShowQuickTimePicker(false);
+              }}
+              title="צרף קובץ או מסמך למשימה מהירה"
+              aria-label="צרף קובץ למשימה מהירה"
+              style={{
+                padding: quickAttachments.length > 0 ? '0.5rem 0.6rem' : '0.5rem 0.56rem',
+                borderRadius: '999px',
+                border: showQuickAttachTray || quickAttachments.length > 0 ? '1.5px solid #4f46e5' : '1.5px solid #cbd5e1',
+                background: quickAttachments.length > 0 ? '#eef2ff' : '#f8fafc',
+                color: quickAttachments.length > 0 ? '#4338ca' : '#475569',
+                fontSize: '0.78rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.2rem',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span>📎</span>
+              {quickAttachments.length > 0 && <span>{quickAttachments.length}</span>}
+            </button>
+
             <input
               type="text"
               value={quickText}
@@ -4058,27 +4252,27 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               style={{
                 flex: 1,
                 minWidth: 0,
-                padding: '0.6rem 0.82rem',
+                padding: '0.58rem 0.8rem',
                 borderRadius: '999px',
                 border: '1.5px solid #cbd5e1',
                 background: '#f8fafc',
                 color: '#0f172a',
-                fontSize: '0.86rem',
+                fontSize: '0.85rem',
                 outline: 'none',
               }}
             />
             <button
               type="submit"
-              disabled={!quickText.trim() || quickSaving}
+              disabled={(!quickText.trim() && quickAttachments.length === 0) || quickSaving}
               style={{
-                padding: '0.58rem 0.9rem',
+                padding: '0.58rem 0.88rem',
                 borderRadius: '999px',
                 border: 'none',
-                background: quickText.trim() ? 'linear-gradient(135deg, #4f46e5, #2563eb)' : '#e2e8f0',
-                color: quickText.trim() ? '#ffffff' : '#94a3b8',
+                background: (quickText.trim() || quickAttachments.length > 0) ? 'linear-gradient(135deg, #4f46e5, #2563eb)' : '#e2e8f0',
+                color: (quickText.trim() || quickAttachments.length > 0) ? '#ffffff' : '#94a3b8',
                 fontSize: '0.82rem',
                 fontWeight: 900,
-                cursor: quickText.trim() ? 'pointer' : 'default',
+                cursor: (quickText.trim() || quickAttachments.length > 0) ? 'pointer' : 'default',
                 flexShrink: 0,
               }}
             >
