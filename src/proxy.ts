@@ -30,6 +30,7 @@ export function proxy(request: NextRequest) {
       }
       const res = NextResponse.next();
       res.headers.set('Vary', 'User-Agent');
+      res.headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
       return res;
     }
     return NextResponse.next();
