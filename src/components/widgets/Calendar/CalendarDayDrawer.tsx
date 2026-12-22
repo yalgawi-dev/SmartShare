@@ -42,6 +42,7 @@ import {
 } from './CalendarEventAttachmentsBar';
 import { CalendarPersonPicker, SelectedPersonValue } from './CalendarPersonPicker';
 import { CalendarTaskAssigneePicker, SharedAssigneeMember } from './CalendarTaskAssigneePicker';
+import { CalendarTaskTimePopover } from './CalendarTaskTimePopover';
 import { AlimonyCalendarActionCard } from '../CoParenting/AlimonyCalendarActionCard';
 import type { AlimonyPaymentRecord } from '@/types/calendar';
 import { computeEventKidsXp } from '@/services/calendarLayerService';
@@ -525,6 +526,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [personFilter, setPersonFilter] = useState<string>('all');
   const [quickText, setQuickText] = useState('');
   const [quickTime, setQuickTime] = useState<string>('');
+  const [quickEndTime, setQuickEndTime] = useState<string>('');
+  const [quickDueDate, setQuickDueDate] = useState<string>('');
+  const [quickDueTime, setQuickDueTime] = useState<string>('');
   const [quickTimeDismissed, setQuickTimeDismissed] = useState(false);
   const [showQuickTimePicker, setShowQuickTimePicker] = useState(false);
   const [quickAttachments, setQuickAttachments] = useState<CalendarEventAttachment[]>([]);
@@ -543,7 +547,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     return `${y}-${m}-${d}`;
   };
   const [inlineTimeEditEventId, setInlineTimeEditEventId] = useState<string | null>(null);
-  const [inlineTimeDraft, setInlineTimeDraft] = useState<string>('12:00');
+  const [inlineTimeEditTab, setInlineTimeEditTab] = useState<'time' | 'deadline'>('time');
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
 
   const parsedQuickTime = React.useMemo(() => extractSmartTimeFromText(quickText), [quickText]);
@@ -705,6 +709,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           title: finalTitle,
           date: selectedDate,
           ...(finalTime ? { time: finalTime } : {}),
+          ...(finalTime && quickEndTime ? { endTime: quickEndTime } : {}),
+          ...(quickDueDate ? { dueDate: quickDueDate } : {}),
+          ...(quickDueDate && quickDueTime ? { dueTime: quickDueTime } : {}),
           ...(quickAttachments.length > 0 ? { attachments: quickAttachments } : {}),
           ...(visibility !== 'private' && quickAssignee.userId
             ? {
@@ -724,6 +731,9 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       );
       setQuickText('');
       setQuickTime('');
+      setQuickEndTime('');
+      setQuickDueDate('');
+      setQuickDueTime('');
       setQuickTimeDismissed(false);
       setShowQuickTimePicker(false);
       setQuickAttachments([]);
@@ -2680,14 +2690,15 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (isEditingTimeHere) {
+                                if (isEditingTimeHere && inlineTimeEditTab === 'time') {
                                   setInlineTimeEditEventId(null);
                                 } else {
-                                  setInlineTimeDraft(ev.time || '12:00');
+                                  setInlineTimeEditTab('time');
+                                  setInlineAssignEventId(null);
                                   setInlineTimeEditEventId(ev.id);
                                 }
                               }}
-                              title="לחץ לשינוי שעה מהיר"
+                              title="לחץ לשינוי שעה, טווח או יעד לביצוע"
                               style={{
                                 fontSize: '0.72rem',
                                 fontWeight: 900,
@@ -2702,14 +2713,15 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                                 gap: '3px',
                               }}
                             >
-                              🕒 {ev.time}
+                              <span>🕒</span>
+                              <span dir="ltr">{ev.time}{ev.endTime ? `–${ev.endTime}` : ''}</span>
                             </button>
                           ) : (
                             <span style={{ fontSize: '0.72rem', fontWeight: 900, color: hasConflict ? '#dc2626' : '#4338ca', background: hasConflict ? '#fee2e2' : '#eef2ff', padding: '1px 6px', borderRadius: '6px' }}>
-                              🕒 {ev.time}
+                              🕒 <span dir="ltr">{ev.time}{ev.endTime ? `–${ev.endTime}` : ''}</span>
                             </span>
                           )
-                        ) : onUpdateEvent ? (
+                        ) : !ev.dueDate && onUpdateEvent ? (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -2717,13 +2729,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               if (isEditingTimeHere) {
                                 setInlineTimeEditEventId(null);
                               } else {
-                                setInlineTimeDraft('12:00');
+                                setInlineTimeEditTab('time');
                                 setInlineTimeEditEventId(ev.id);
                               }
                             }}
-                            title="הוסף שעה בקליק אחד"
+                            title="הגדר שעה, טווח או יעד לביצוע בקליק אחד"
                             style={{
-                              fontSize: '0.66rem',
+                              fontSize: '0.67rem',
                               fontWeight: 800,
                               color: isEditingTimeHere ? '#4338ca' : '#64748b',
                               background: isEditingTimeHere ? '#eef2ff' : '#f8fafc',
@@ -2736,7 +2748,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               gap: '3px',
                             }}
                           >
-                            + 🕒 שעה
+                            + 🕒 שעה / יעד
                           </button>
                         ) : null}
                         {ev.time && ev.reminderMinutesBefore !== null && (
@@ -2749,7 +2761,36 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           const todayStr = new Date().toISOString().slice(0, 10);
                           const isOverdue = !ev.completed && ev.dueDate < todayStr;
                           const isDueToday = !ev.completed && ev.dueDate === todayStr;
-                          return (
+                          return onUpdateEvent ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isEditingTimeHere && inlineTimeEditTab === 'deadline') {
+                                  setInlineTimeEditEventId(null);
+                                } else {
+                                  setInlineTimeEditTab('deadline');
+                                  setInlineAssignEventId(null);
+                                  setInlineTimeEditEventId(ev.id);
+                                }
+                              }}
+                              title="לחץ לעריכת יעד לביצוע או הוספת שעה"
+                              style={{
+                                fontSize: '0.67rem',
+                                fontWeight: 900,
+                                color: isOverdue ? '#b91c1c' : isDueToday ? '#b45309' : '#0369a1',
+                                background: isOverdue ? '#fee2e2' : isDueToday ? '#fef3c7' : '#e0f2fe',
+                                border: isEditingTimeHere && inlineTimeEditTab === 'deadline'
+                                  ? '1.5px solid #d97706'
+                                  : `1px solid ${isOverdue ? '#fca5a5' : isDueToday ? '#fcd34d' : '#bae6fd'}`,
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ⏳ עד {dd}/{dm}{ev.dueTime ? ` ${ev.dueTime}` : ''}
+                            </button>
+                          ) : (
                             <span
                               style={{
                                 fontSize: '0.66rem',
@@ -2825,6 +2866,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                setInlineTimeEditEventId(null);
                                 setInlineAssignEventId((cur) => (cur === ev.id ? null : ev.id));
                               }}
                               title="בחר מי אחראי לביצוע המשימה (אני / שותף / כולם)"
@@ -2872,83 +2914,28 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         )}
                       </div>
                       {isEditingTimeHere && onUpdateEvent && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          style={{
-                            background: '#f8fafc',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '12px',
-                            padding: '0.5rem 0.6rem',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '0.45rem',
-                            maxWidth: '280px',
-                          }}
-                        >
-                          <HebrewTimeSelect
-                            value={inlineTimeDraft}
-                            onChange={setInlineTimeDraft}
-                            quickPresets={['08:00', '09:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00']}
-                            compact
+                        <div style={{ maxWidth: '320px' }}>
+                          <CalendarTaskTimePopover
+                            baseDate={ev.date || selectedDate}
+                            initialTab={inlineTimeEditTab}
+                            value={{
+                              time: ev.time || '',
+                              endTime: ev.endTime || '',
+                              dueDate: ev.dueDate || '',
+                              dueTime: ev.dueTime || '',
+                            }}
+                            confirmLabel="✓ שמור"
+                            onCancel={() => setInlineTimeEditEventId(null)}
+                            onConfirm={async (next) => {
+                              await onUpdateEvent(ev, {
+                                time: (next.time || '') as any,
+                                endTime: (next.endTime || '') as any,
+                                dueDate: (next.dueDate || '') as any,
+                                dueTime: (next.dueTime || '') as any,
+                              });
+                              setInlineTimeEditEventId(null);
+                            }}
                           />
-                          <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
-                            {ev.time && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await onUpdateEvent(ev, { time: '' as any });
-                                  setInlineTimeEditEventId(null);
-                                }}
-                                style={{
-                                  padding: '0.28rem 0.55rem',
-                                  borderRadius: '8px',
-                                  border: '1px solid #fecaca',
-                                  background: '#fef2f2',
-                                  color: '#dc2626',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                הסר שעה
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setInlineTimeEditEventId(null)}
-                              style={{
-                                padding: '0.28rem 0.55rem',
-                                borderRadius: '8px',
-                                border: '1px solid #cbd5e1',
-                                background: '#ffffff',
-                                color: '#475569',
-                                fontSize: '0.72rem',
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              ביטול
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await onUpdateEvent(ev, { time: inlineTimeDraft });
-                                setInlineTimeEditEventId(null);
-                              }}
-                              style={{
-                                padding: '0.28rem 0.7rem',
-                                borderRadius: '8px',
-                                border: 'none',
-                                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                                color: '#ffffff',
-                                fontSize: '0.72rem',
-                                fontWeight: 900,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              ✓ שמור שעה
-                            </button>
-                          </div>
                         </div>
                       )}
                       {inlineAssignEventId === ev.id && onUpdateEvent && enableTaskAssignee && sharedMembers.length > 0 && (
@@ -4037,77 +4024,33 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             zIndex: 20,
           }}
         >
-          {/* Apple-Style Inline Quick Time Picker Popover Tray (Zero need to open full Edit!) */}
+          {/* Apple-Style Unified Quick Time / Window / Deadline Popover Tray (Single Source of Truth!) */}
           {showQuickTimePicker && (
             <div
               style={{
-                padding: '0.6rem 0.85rem 0.55rem',
-                background: '#f8fafc',
+                padding: '0.55rem 0.75rem',
+                background: '#f1f5f9',
                 borderBottom: '1px solid #e2e8f0',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.45rem',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
-                  🕒 בחר שעה למשימה
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  {effectiveQuickTime && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickTime('');
-                        setQuickTimeDismissed(true);
-                        setShowQuickTimePicker(false);
-                      }}
-                      style={{
-                        padding: '0.22rem 0.55rem',
-                        borderRadius: '8px',
-                        border: '1px solid #fecaca',
-                        background: '#fef2f2',
-                        color: '#dc2626',
-                        fontSize: '0.72rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ללא שעה
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!quickTime) {
-                        setQuickTime(effectiveQuickTime || '12:00');
-                        setQuickTimeDismissed(false);
-                      }
-                      setShowQuickTimePicker(false);
-                    }}
-                    style={{
-                      padding: '0.24rem 0.65rem',
-                      borderRadius: '8px',
-                      border: 'none',
-                      background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                      color: '#ffffff',
-                      fontSize: '0.72rem',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ✓ אישור
-                  </button>
-                </div>
-              </div>
-              <HebrewTimeSelect
-                value={effectiveQuickTime || '12:00'}
-                onChange={(next) => {
-                  setQuickTime(next);
-                  setQuickTimeDismissed(false);
+              <CalendarTaskTimePopover
+                baseDate={selectedDate}
+                value={{
+                  time: effectiveQuickTime || '',
+                  endTime: quickEndTime,
+                  dueDate: quickDueDate,
+                  dueTime: quickDueTime,
                 }}
-                quickPresets={['08:00', '09:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00']}
-                compact
+                confirmLabel="✓ אישור"
+                onCancel={() => setShowQuickTimePicker(false)}
+                onConfirm={(next) => {
+                  setQuickTime(next.time || '');
+                  setQuickEndTime(next.endTime || '');
+                  setQuickDueDate(next.dueDate || '');
+                  setQuickDueTime(next.dueTime || '');
+                  setQuickTimeDismissed(!next.time);
+                  setShowQuickTimePicker(false);
+                }}
               />
             </div>
           )}
@@ -4185,71 +4128,88 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               gap: '0.32rem',
             }}
           >
-            {/* 1-Tap Clock Pill (Auto-lights up when typing e.g. "שעה 1315" or picking manually!) */}
-            <div style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowQuickTimePicker((prev) => !prev);
-                  setShowQuickAttachTray(false);
-                  setShowQuickAssigneeTray(false);
-                }}
-                title={effectiveQuickTime ? `שעה נבחרה: ${effectiveQuickTime} (לחץ לשינוי)` : 'הוסף שעה למשימה'}
-                style={{
-                  padding: effectiveQuickTime ? '0.5rem 0.6rem' : '0.5rem 0.56rem',
-                  borderRadius: '999px',
-                  border: showQuickTimePicker
-                    ? '1.5px solid #4f46e5'
-                    : effectiveQuickTime
-                      ? '1.5px solid #6366f1'
-                      : '1.5px solid #cbd5e1',
-                  background: effectiveQuickTime ? '#eef2ff' : '#f8fafc',
-                  color: effectiveQuickTime ? '#4338ca' : '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.22rem',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                <span>🕒</span>
-                {effectiveQuickTime && <span dir="ltr">{effectiveQuickTime}</span>}
-              </button>
-              {effectiveQuickTime && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuickTime('');
-                    setQuickTimeDismissed(true);
-                  }}
-                  aria-label="הסר שעה"
-                  title="הסר שעה"
-                  style={{
-                    marginRight: '-10px',
-                    marginTop: '-22px',
-                    width: '18px',
-                    height: '18px',
-                    borderRadius: '999px',
-                    border: '1px solid #ffffff',
-                    background: '#64748b',
-                    color: '#ffffff',
-                    fontSize: '0.62rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: 0,
-                    lineHeight: 1,
-                    zIndex: 2,
-                  }}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
+            {/* 1-Tap Unified Schedule / Deadline Pill (Lights up clearly when time, range, or deadline is set!) */}
+            {(() => {
+              const hasQuickSchedule = Boolean(effectiveQuickTime || quickDueDate);
+              const shortDue = quickDueDate ? quickDueDate.split('-').slice(1).reverse().join('/') : '';
+              return (
+                <div style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickTimePicker((prev) => !prev);
+                      setShowQuickAttachTray(false);
+                      setShowQuickAssigneeTray(false);
+                    }}
+                    title={hasQuickSchedule ? 'לחץ לעריכת שעה, טווח או יעד לביצוע' : 'הגדר שעה, טווח או יעד לביצוע'}
+                    style={{
+                      padding: hasQuickSchedule ? '0.5rem 0.6rem' : '0.5rem 0.56rem',
+                      borderRadius: '999px',
+                      border: showQuickTimePicker
+                        ? '1.5px solid #4f46e5'
+                        : hasQuickSchedule
+                          ? `1.5px solid ${effectiveQuickTime ? '#6366f1' : '#d97706'}`
+                          : '1.5px solid #cbd5e1',
+                      background: effectiveQuickTime ? '#eef2ff' : quickDueDate ? '#fef3c7' : '#f8fafc',
+                      color: effectiveQuickTime ? '#4338ca' : quickDueDate ? '#92400e' : '#475569',
+                      fontSize: '0.74rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.22rem',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <span>{effectiveQuickTime ? '🕒' : quickDueDate ? '⏳' : '🕒'}</span>
+                    {effectiveQuickTime && (
+                      <span dir="ltr">
+                        {effectiveQuickTime}
+                        {quickEndTime ? `–${quickEndTime}` : ''}
+                      </span>
+                    )}
+                    {quickDueDate && (
+                      <span>{effectiveQuickTime ? '• ⏳' : `עד ${shortDue}`}</span>
+                    )}
+                  </button>
+                  {hasQuickSchedule && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickTime('');
+                        setQuickEndTime('');
+                        setQuickDueDate('');
+                        setQuickDueTime('');
+                        setQuickTimeDismissed(true);
+                      }}
+                      aria-label="הסר שעה ויעד"
+                      title="הסר שעה ויעד"
+                      style={{
+                        marginRight: '-10px',
+                        marginTop: '-22px',
+                        width: '18px',
+                        height: '18px',
+                        borderRadius: '999px',
+                        border: '1px solid #ffffff',
+                        background: '#64748b',
+                        color: '#ffffff',
+                        fontSize: '0.62rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 0,
+                        lineHeight: 1,
+                        zIndex: 2,
+                      }}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* 1-Tap Attachment Button right on Quick-Add Bar! */}
             <button
