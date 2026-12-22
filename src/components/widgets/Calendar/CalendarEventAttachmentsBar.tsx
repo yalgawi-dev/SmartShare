@@ -576,26 +576,27 @@ export const CalendarEventAttachmentsViewer: React.FC<{
               href={att.url}
               target="_blank"
               rel="noopener noreferrer"
+              title={att.name || 'פתח תמונה'}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.45rem',
+                justifyContent: 'center',
+                width: '68px',
+                height: '68px',
                 background: '#f8fafc',
-                border: '1px solid #cbd5e1',
-                borderRadius: '10px',
-                padding: '0.3rem 0.5rem',
+                border: '1.5px solid #cbd5e1',
+                borderRadius: '12px',
+                overflow: 'hidden',
                 textDecoration: 'none',
-                color: '#0f172a',
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.08)',
+                flexShrink: 0,
               }}
             >
               <img
                 src={att.url}
-                alt={att.name}
-                style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }}
+                alt={att.name || 'תמונה מצורפת'}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
-              <span style={{ fontSize: '0.74rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                🖼️ {att.name}
-              </span>
             </a>
           );
         }
