@@ -1,6 +1,7 @@
 'use client';
 
 import type { KidsGradeBand, KidsStudyQuestion } from './kidsStudyEngine';
+import { EXTENDED_CORE_VOCAB } from './kidsEnglishExtendedVocab';
 
 interface VocabEntry {
   en: string;
@@ -141,9 +142,25 @@ function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+export function getMergedVocabForGrade(grade: KidsGradeBand): VocabEntry[] {
+  const base = VOCAB_BY_GRADE[grade] || VOCAB_BY_GRADE.g5_6;
+  const extra = EXTENDED_CORE_VOCAB[grade] || [];
+  if (extra.length === 0) return base;
+  const seen = new Set<string>(base.map((w) => w.en.toLowerCase()));
+  const merged = [...base];
+  for (const item of extra) {
+    const key = item.en.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
 /**
  * Generates a fresh, non-repeating English Vocabulary OR Procedural Grammar question
- * (500+ unique combinations across Grades 1–12, zero AI tokens!).
+ * (1,400+ unique combinations across Grades 1–12, zero AI tokens!).
  */
 export function generateDynamicEnglishQuestion(
   grade: KidsGradeBand,
@@ -151,7 +168,7 @@ export function generateDynamicEnglishQuestion(
   avoidPrompts: Set<string>
 ): KidsStudyQuestion {
   const lvl = Math.max(1, Math.min(5, Math.round(skillLevel)));
-  const vocabList = VOCAB_BY_GRADE[grade] || VOCAB_BY_GRADE.g5_6;
+  const vocabList = getMergedVocabForGrade(grade);
 
   // 55% Vocabulary (both EN->HE & HE->EN), 45% Procedural Grammar Sentences!
   const tryVocab = Math.random() < 0.55;

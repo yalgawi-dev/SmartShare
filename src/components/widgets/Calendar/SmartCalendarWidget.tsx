@@ -3409,6 +3409,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             mode={kidsStudyState.mode}
             recentPrompts={prog?.recentStudyPrompts || []}
             focusUnitIds={liveStudyLayer.kidsFocusUnitIds}
+            weakWords={prog?.weakWords}
             isPracticeMode={!isBoss && prog?.lastStudyDate === todayIsoStr}
             onComplete={async (correctCount, totalCount, promptsSeen, attempts) => {
               const res = await completeKidsStudySession(

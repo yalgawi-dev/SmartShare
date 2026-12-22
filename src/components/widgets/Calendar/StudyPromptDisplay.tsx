@@ -11,6 +11,21 @@ interface StudyPromptDisplayProps {
  * Separates Hebrew instructions (RTL) from quoted English sentences or Math expressions (strictly LTR)
  * so punctuation, quotes, blanks (___), and equations NEVER flip or break across lines!
  */
+const speakEnglish = (text: string) => {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    const clean = text.replace(/___+/g, 'blank').trim();
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = 'en-US';
+    utter.rate = 0.88;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // ignore unsupported speechSynthesis environments
+  }
+};
+
 export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }) => {
   // 1. Check for a quoted English sentence inside `"..."`
   const quoteMatch = prompt.match(/^(.*?)\s*"([^"]+)"\s*(.*)$/);
@@ -60,6 +75,31 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }
               )
             )}
           </div>
+          {!quoted.includes('___') && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                speakEnglish(quoted);
+              }}
+              style={{
+                border: '1px solid #bfdbfe',
+                background: '#eff6ff',
+                color: '#1d4ed8',
+                borderRadius: '999px',
+                padding: '3px 10px',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <span>🔊</span>
+              <span>השמע באנגלית</span>
+            </button>
+          )}
           {after && (
             <div dir="rtl" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b' }}>
               {after}

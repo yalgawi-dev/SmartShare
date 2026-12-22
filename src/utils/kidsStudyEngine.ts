@@ -1,7 +1,7 @@
 'use client';
 
 import { generateDynamicEnglishQuestion } from './kidsEnglishVocabBank';
-import { generateThemedVocabQuestion } from './kidsEnglishThemedVocab';
+import { generateThemedVocabQuestion, generateWeakWordReinforcementQuestion } from './kidsEnglishThemedVocab';
 import { generateDynamicHebrewQuestion } from './kidsHebrewBank';
 
 /**
@@ -615,20 +615,52 @@ function pickFromBank(
   };
 }
 
+const GRAMMAR_STOP_WORDS = new Set([
+  'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  'do', 'does', 'did', 'don\'t', 'doesn\'t', 'didn\'t',
+  'have', 'has', 'had', 'haven\'t', 'hasn\'t', 'isn\'t', 'aren\'t',
+  'will', 'would', 'would have', 'will have', 'for', 'since', 'during', 'from',
+  'a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'by',
+]);
+
 /**
- * Generates a fresh adaptive question batch of any size with persistent 120-question anti-repeat memory.
+ * Single Source of Truth: extracts the target English vocabulary word from a study/arena question
+ * for Spaced Repetition (`weakWords` / `masteredWords`). Returns null for grammar fill-in-the-blank items.
+ */
+export function extractEnglishVocabWord(prompt: string, correctOption?: string): string | null {
+  if (!prompt || prompt.includes('___')) return null;
+  const quoted = prompt.match(/["״]([^"״]{2,30})["״]/);
+  if (quoted && /^[A-Za-z][A-Za-z\s'-]{1,28}$/.test(quoted[1].trim())) {
+    const w = quoted[1].trim();
+    if (!GRAMMAR_STOP_WORDS.has(w.toLowerCase())) return w;
+  }
+  if (correctOption && /^[A-Za-z][A-Za-z\s'-]{1,28}$/.test(correctOption.trim())) {
+    const w = correctOption.trim();
+    if (!GRAMMAR_STOP_WORDS.has(w.toLowerCase())) return w;
+  }
+  return null;
+}
+
+/**
+ * Generates a fresh adaptive question batch of any size with persistent 120-question anti-repeat memory
+ * plus Duolingo-style Spaced Repetition for previously missed English words (`weakWords`).
  */
 export function generateAdaptiveQuestionBatch(
   grade: KidsGradeBand = 'g5_6',
   subject: KidsStudySubject = 'mix',
   skillLevel = 2,
   count = 5,
-  focusUnitIds?: string[]
+  focusUnitIds?: string[],
+  weakWords?: string[]
 ): KidsStudyQuestion[] {
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
   const recentHistory = new Set<string>(loadRecentPromptHistory());
   const mixCycle: Array<'math' | 'english' | 'hebrew'> = shuffle(['math', 'english', 'hebrew']);
+  const maxWeakInject = Array.isArray(weakWords) && weakWords.length > 0
+    ? Math.min(weakWords.length, count >= 8 ? 3 : 2)
+    : 0;
+  let weakInjected = 0;
 
   for (let i = 0; i < count; i++) {
     const chosen: 'math' | 'english' | 'hebrew' = subject === 'mix' ? mixCycle[i % mixCycle.length] : subject;
@@ -641,6 +673,15 @@ export function generateAdaptiveQuestionBatch(
       }
       usedPrompts.add(q.prompt);
       questions.push(q);
+    } else if (chosen === 'english' && weakInjected < maxWeakInject && weakWords) {
+      const reviewQ = generateWeakWordReinforcementQuestion(weakWords, usedPrompts, skillLevel);
+      if (reviewQ) {
+        usedPrompts.add(reviewQ.prompt);
+        questions.push(reviewQ);
+        weakInjected++;
+        continue;
+      }
+      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
     } else {
       questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
     }
@@ -657,9 +698,10 @@ export function generateDailyStudySession(
   subject: KidsStudySubject = 'mix',
   skillLevel = 2,
   count: 3 | 5 = 3,
-  focusUnitIds?: string[]
+  focusUnitIds?: string[],
+  weakWords?: string[]
 ): KidsStudyQuestion[] {
-  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count, focusUnitIds);
+  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count, focusUnitIds, weakWords);
 }
 
 /** Returns a stable weekly key like `2026-W51` (Sunday-based week in Israel) */

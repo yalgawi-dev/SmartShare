@@ -2,6 +2,7 @@
 
 import type { CurriculumQuestion, CurriculumUnit } from './kidsStudyCurriculum';
 import type { KidsStudyQuestion } from './kidsStudyEngine';
+import { EXTRA_ENGLISH_VOCAB_TOPICS, EXTENDED_CORE_VOCAB } from './kidsEnglishExtendedVocab';
 
 export interface ThemedVocabWord {
   en: string;
@@ -202,7 +203,70 @@ export const ENGLISH_VOCAB_TOPICS: EnglishVocabTopic[] = [
       { en: 'Detective', he: 'בלש' }, { en: 'Volunteer', he: 'מתנדב' },
     ],
   },
+  ...EXTRA_ENGLISH_VOCAB_TOPICS,
 ];
+
+/**
+ * Finds a missed English word across all 16 themed topics + extended core banks
+ * and generates a targeted Duolingo-style reinforcement question (`🔁 חיזוק`).
+ */
+export function generateWeakWordReinforcementQuestion(
+  weakWords: string[],
+  avoidPrompts: Set<string>,
+  difficulty = 2
+): KidsStudyQuestion | null {
+  if (!Array.isArray(weakWords) || weakWords.length === 0) return null;
+  const allEntries: ThemedVocabWord[] = [];
+  const seen = new Set<string>();
+  for (const t of ENGLISH_VOCAB_TOPICS) {
+    for (const w of t.words) {
+      const k = w.en.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        allEntries.push(w);
+      }
+    }
+  }
+  for (const list of Object.values(EXTENDED_CORE_VOCAB)) {
+    for (const w of list) {
+      const k = w.en.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        allEntries.push(w);
+      }
+    }
+  }
+
+  for (const raw of shuffleArr(weakWords)) {
+    const needle = String(raw || '').trim().toLowerCase();
+    if (!needle) continue;
+    const found = allEntries.find((e) => e.en.toLowerCase() === needle);
+    if (!found) continue;
+
+    const enToHe = Math.random() < 0.6;
+    const prompt = enToHe
+      ? `🔁 חיזוק: מה הפירוש של "${found.en}"?`
+      : `🔁 חיזוק: איך אומרים "${found.he}" באנגלית?`;
+    if (avoidPrompts.has(prompt)) continue;
+
+    const distractors = shuffleArr(allEntries.filter((w) => w.en !== found.en && w.he !== found.he))
+      .slice(0, 3)
+      .map((w) => (enToHe ? w.he : w.en));
+    const answer = enToHe ? found.he : found.en;
+    const mixed = shuffleArr([answer, ...distractors]);
+
+    return {
+      id: `eng_weak_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      subject: 'english',
+      prompt,
+      options: mixed,
+      correctIndex: mixed.indexOf(answer),
+      explanation: `🔁 חיזוק מילה: ${found.en} = ${found.he}.`,
+      difficulty,
+    };
+  }
+  return null;
+}
 
 function shuffleArr<T>(arr: T[]): T[] {
   const copy = [...arr];

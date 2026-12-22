@@ -272,6 +272,94 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
         </div>
       </div>
 
+      {/* CARD 1B: ENGLISH VOCABULARY MASTERY & SPACED REPETITION */}
+      {((Array.isArray(progress.masteredWords) && progress.masteredWords.length > 0) ||
+        (Array.isArray(progress.weakWords) && progress.weakWords.length > 0)) && (
+        <div
+          style={{
+            background: '#ffffff',
+            borderRadius: '18px',
+            padding: '0.95rem 1rem',
+            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#1c1c1e' }}>
+              🇬🇧 שליטה באוצר מילים באנגלית
+            </span>
+            <span
+              style={{
+                background: '#dcfce7',
+                color: '#15803d',
+                borderRadius: '999px',
+                padding: '2px 9px',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+              }}
+            >
+              ✅ {Array.isArray(progress.masteredWords) ? progress.masteredWords.length : 0} מילים נשלטו
+            </span>
+          </div>
+
+          {Array.isArray(progress.weakWords) && progress.weakWords.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#b45309' }}>
+                🔁 מילים לחיזוק (חוזרות אוטומטית בזירה ובאתגר היומי):
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
+                {progress.weakWords.slice(0, 14).map((w) => (
+                  <span
+                    key={w}
+                    dir="ltr"
+                    style={{
+                      background: '#fef3c7',
+                      border: '1px solid #fde68a',
+                      color: '#92400e',
+                      borderRadius: '999px',
+                      padding: '2px 9px',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                    }}
+                  >
+                    {w}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {Array.isArray(progress.masteredWords) && progress.masteredWords.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803d' }}>
+                🌟 מילים אחרונות שנלמדו בהצלחה:
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                {progress.masteredWords.slice(-12).reverse().map((w) => (
+                  <span
+                    key={w}
+                    dir="ltr"
+                    style={{
+                      background: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      color: '#166534',
+                      borderRadius: '999px',
+                      padding: '2px 9px',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                    }}
+                  >
+                    {w}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* CARD 2: CALENDAR ENGAGEMENT & REAL DWELL TIME */}
       <div
         style={{

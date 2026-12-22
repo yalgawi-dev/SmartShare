@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   KidsArenaBattleResult,
@@ -18,6 +18,7 @@ import {
   getArenaHeroById,
 } from '@/utils/kidsArenaCatalog';
 import {
+  extractEnglishVocabWord,
   generateAdaptiveQuestionBatch,
   type KidsStudyQuestion,
 } from '@/utils/kidsStudyEngine';
@@ -92,17 +93,21 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   const [damagePopup, setDamagePopup] = useState<string | null>(null);
   const [battleResult, setBattleResult] = useState<KidsArenaBattleResult | null>(null);
   const [savingResult, setSavingResult] = useState(false);
+  const correctWordsRef = useRef<string[]>([]);
+  const wrongWordsRef = useRef<string[]>([]);
 
   const buildQuestionPool = () => {
     const grade = layer.kidsStudyGrade || 'g5_6';
     const subject = layer.kidsStudySubject || 'mix';
     const skill = progress?.studySkillLevel || 2;
-    return generateAdaptiveQuestionBatch(grade, subject, skill, 12, layer.kidsFocusUnitIds);
+    return generateAdaptiveQuestionBatch(grade, subject, skill, 12, layer.kidsFocusUnitIds, progress?.weakWords);
   };
 
   const startBattle = () => {
     unlockKidsAudio();
     playBattleStartSound();
+    correctWordsRef.current = [];
+    wrongWordsRef.current = [];
     setQuestions(buildQuestionPool());
     setQIdx(0);
     setBossHp(boss.maxHp);
@@ -142,6 +147,8 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
         maxCombo: finalMaxCombo,
         winCoins: boss.winCoins,
         winXp: boss.winXp,
+        correctWords: correctWordsRef.current,
+        wrongWords: wrongWordsRef.current,
       });
       setCoins(res.nextCoins);
       setBattleResult(res);
@@ -180,6 +187,16 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     unlockKidsAudio();
     setPickedOpt(optIdx);
     const isRight = optIdx === currentQuestion.correctIndex;
+    if (currentQuestion.subject === 'english') {
+      const vocabWord = extractEnglishVocabWord(
+        currentQuestion.prompt,
+        currentQuestion.options[currentQuestion.correctIndex]
+      );
+      if (vocabWord) {
+        if (isRight) correctWordsRef.current.push(vocabWord);
+        else wrongWordsRef.current.push(vocabWord);
+      }
+    }
     const nextAnswered = answeredCount + 1;
     setAnsweredCount(nextAnswered);
 

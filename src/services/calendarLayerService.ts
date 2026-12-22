@@ -15,7 +15,51 @@ import { db } from '@/lib/firebase';
 import type { CalendarEventItem } from '@/types/calendar';
 import type { CalendarDateRange } from './calendarService';
 import type { KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
-import { getStudyWeekKey } from '@/utils/kidsStudyEngine';
+import { getStudyWeekKey, extractEnglishVocabWord } from '@/utils/kidsStudyEngine';
+
+/**
+ * Single Source of Truth for Spaced Repetition vocabulary mastery updates:
+ * - Correctly answered English words are added to `masteredWords` (cap 500) and removed from `weakWords`.
+ * - Missed English words are placed at the front of `weakWords` (cap 40) so they return automatically.
+ */
+function mergeWordMastery(
+  prevMastered: string[] | undefined,
+  prevWeak: string[] | undefined,
+  correctWords: string[] | undefined,
+  wrongWords: string[] | undefined
+): { masteredWords: string[]; weakWords: string[] } {
+  const masteredMap = new Map<string, string>();
+  (Array.isArray(prevMastered) ? prevMastered : []).forEach((w) => {
+    const clean = String(w || '').trim();
+    if (clean) masteredMap.set(clean.toLowerCase(), clean);
+  });
+
+  const weakMap = new Map<string, string>();
+  // Put newly missed words FIRST so they surface soonest in the next battle/session
+  (Array.isArray(wrongWords) ? wrongWords : []).forEach((w) => {
+    const clean = String(w || '').trim();
+    if (clean) weakMap.set(clean.toLowerCase(), clean);
+  });
+  (Array.isArray(prevWeak) ? prevWeak : []).forEach((w) => {
+    const clean = String(w || '').trim();
+    if (clean && !weakMap.has(clean.toLowerCase())) {
+      weakMap.set(clean.toLowerCase(), clean);
+    }
+  });
+
+  (Array.isArray(correctWords) ? correctWords : []).forEach((w) => {
+    const clean = String(w || '').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    masteredMap.set(key, clean);
+    weakMap.delete(key);
+  });
+
+  return {
+    masteredWords: Array.from(masteredMap.values()).slice(-500),
+    weakWords: Array.from(weakMap.values()).slice(0, 40),
+  };
+}
 
 export interface CalendarLayerMember {
   id: string;
@@ -75,6 +119,9 @@ export interface KidsLayerProgress {
   /** Daily Brain Quest (Study Challenge) adaptive mastery fields */
   lastStudyDate?: string; // YYYY-MM-DD (anti-cheat: 1 XP-granting quest/day)
   studySkillLevel?: number; // 1..5 adaptive difficulty inside grade band
+  /** Duolingo-style word-level mastery tracking (updated from Arena & Daily Study!) */
+  masteredWords?: string[];
+  weakWords?: string[];
   studyTotalAnswered?: number;
   studyTotalCorrect?: number;
   studyPerfectDays?: number;
@@ -813,6 +860,17 @@ export async function completeKidsStudySession(
     });
   }
 
+  const sessionCorrectWords: string[] = [];
+  const sessionWrongWords: string[] = [];
+  (Array.isArray(attempts) ? attempts : []).forEach((a) => {
+    if (a.subject !== 'english') return;
+    const word = extractEnglishVocabWord(a.prompt, a.correctOption);
+    if (!word) return;
+    if (a.isCorrect) sessionCorrectWords.push(word);
+    else sessionWrongWords.push(word);
+  });
+  const wordMastery = mergeWordMastery(prev.masteredWords, prev.weakWords, sessionCorrectWords, sessionWrongWords);
+
   const nextXp = (prev.xp || 0) + totalXpAwarded;
   const nextProgress: KidsLayerProgress = {
     ...prev,
@@ -828,6 +886,8 @@ export async function completeKidsStudySession(
     studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
     studyPerfectDays: (prev.studyPerfectDays || 0) + (earnedKey ? 1 : 0),
     recentStudyPrompts: mergedPrompts,
+    masteredWords: wordMastery.masteredWords,
+    weakWords: wordMastery.weakWords,
     ...(newEntries.length > 0
       ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
       : {}),
@@ -1161,6 +1221,8 @@ export async function completeKidsArenaBattle(
     maxCombo: number;
     winCoins: number;
     winXp: number;
+    correctWords?: string[];
+    wrongWords?: string[];
   }
 ): Promise<KidsArenaBattleResult> {
   const now = new Date();
@@ -1229,6 +1291,16 @@ export async function completeKidsArenaBattle(
     });
   }
 
+  const arenaAccuracy = params.totalAnswered > 0 ? params.correctCount / params.totalAnswered : 0;
+  const curSkill = Math.max(1, Math.min(5, Number(prev.studySkillLevel || 2)));
+  const nextSkillLevel =
+    params.won && arenaAccuracy >= 0.85
+      ? Math.min(5, curSkill + 1)
+      : arenaAccuracy <= 0.35 && params.totalAnswered >= 3
+        ? Math.max(1, curSkill - 1)
+        : curSkill;
+  const wordMastery = mergeWordMastery(prev.masteredWords, prev.weakWords, params.correctWords, params.wrongWords);
+
   const nextProgress: KidsLayerProgress = {
     ...prev,
     xp: nextXp,
@@ -1239,8 +1311,11 @@ export async function completeKidsArenaBattle(
     arenaWins: (prev.arenaWins || 0) + (params.won ? 1 : 0),
     ownedHeroIds: Array.isArray(prev.ownedHeroIds) && prev.ownedHeroIds.length > 0 ? prev.ownedHeroIds : ['hero-ninja'],
     equippedHeroId: prev.equippedHeroId || 'hero-ninja',
+    studySkillLevel: nextSkillLevel,
     studyTotalAnswered: (prev.studyTotalAnswered || 0) + params.totalAnswered,
     studyTotalCorrect: (prev.studyTotalCorrect || 0) + params.correctCount,
+    masteredWords: wordMastery.masteredWords,
+    weakWords: wordMastery.weakWords,
     ...(newEntries.length > 0
       ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
       : {}),
