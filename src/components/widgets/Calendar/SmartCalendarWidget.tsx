@@ -2288,9 +2288,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   // Compute active shared members & assignee flag (STRICTLY for shared calendars/layers — NEVER personal!)
   const { activeSharedMembers, isTaskAssigneeEnabled } = useMemo(() => {
     if (onlyPersonalSelected) {
-      return { activeSharedMembers: [] as Array<{ userId: string; name: string; avatarUrl?: string }>, isTaskAssigneeEnabled: false };
+      return { activeSharedMembers: [] as Array<{ userId: string; name: string; avatarUrl?: string; phone?: string }>, isTaskAssigneeEnabled: false };
     }
-    const memberMap = new Map<string, { userId: string; name: string; avatarUrl?: string }>();
+    const memberMap = new Map<string, { userId: string; name: string; avatarUrl?: string; phone?: string }>();
     let anyLayerAllowsAssignee = false;
 
     const targetLayerId = resolvedDefaultTargetSpaceId || activeHostId || '';
@@ -2304,7 +2304,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       }
       (activeStandalone.members || []).forEach((m) => {
         if (m?.id) {
-          memberMap.set(m.id, { userId: m.id, name: m.name || 'שותף', avatarUrl: (m as any).avatarUrl });
+          memberMap.set(m.id, { userId: m.id, name: m.name || 'שותף', avatarUrl: (m as any).avatarUrl, phone: m.phone });
         }
       });
     } else if (activeHostSpace) {
@@ -2323,6 +2323,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             userId: String(uid),
             name: m.name || m.realName || 'שותף',
             avatarUrl: m.avatarUrl,
+            phone: m.phone || m.phoneNumber,
           });
         }
       });

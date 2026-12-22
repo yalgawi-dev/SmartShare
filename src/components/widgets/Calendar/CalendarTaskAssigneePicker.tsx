@@ -6,6 +6,7 @@ export interface SharedAssigneeMember {
   userId: string;
   name: string;
   avatarUrl?: string;
+  phone?: string;
 }
 
 interface CalendarTaskAssigneePickerProps {

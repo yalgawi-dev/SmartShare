@@ -3097,9 +3097,57 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 {ev.urgentAlert?.highlight && !ev.completed && ev.kidsCompletionStatus !== 'approved' && (() => {
                   const acks = Array.isArray(ev.urgentAlert.ackedBy) ? ev.urgentAlert.ackedBy : [];
                   const delivered = ev.urgentAlert.pushDeliveredCount;
-                  const waText = encodeURIComponent(
-                    `🚨 עדכון חשוב לגבי "${ev.title}": ${ev.urgentAlert.highlight}\nאשמח לאישור שראית 🙏`
-                  );
+                  const findPhoneByName = (rawName?: string): string | undefined => {
+                    const needle = String(rawName || '').trim().toLowerCase();
+                    if (!needle) return undefined;
+                    const first = needle.split(' ')[0];
+                    const matchChild = config.children.find(
+                      (c) => c.phone && (c.name.trim().toLowerCase() === needle || c.name.trim().toLowerCase().startsWith(first))
+                    );
+                    if (matchChild?.phone) return matchChild.phone;
+                    const matchContact = (knownContacts || []).find(
+                      (kc) => kc.phone && (kc.name.trim().toLowerCase() === needle || kc.name.trim().toLowerCase().startsWith(first))
+                    );
+                    if (matchContact?.phone) return matchContact.phone;
+                    const matchMember = (sharedMembers || []).find(
+                      (m) => m.phone && (m.name.trim().toLowerCase() === needle || m.name.trim().toLowerCase().startsWith(first))
+                    );
+                    return matchMember?.phone;
+                  };
+
+                  let targetPhone: string | undefined;
+                  let targetLabelName: string | undefined;
+                  // 1. Direct assignee on the task
+                  if (ev.assigneeUserId && ev.assigneeUserId !== currentUserId && ev.assigneeUserId !== 'all') {
+                    const m = (sharedMembers || []).find((x) => x.userId === ev.assigneeUserId);
+                    targetLabelName = m?.name || ev.assigneeName;
+                    targetPhone = m?.phone || findPhoneByName(targetLabelName);
+                  }
+                  // 2. Tagged child on the task (e.g., Itai)
+                  if (!targetPhone && Array.isArray(ev.childIds) && ev.childIds.length > 0) {
+                    const ch = config.children.find((c) => c.id === ev.childIds[0]);
+                    if (ch) {
+                      targetLabelName = targetLabelName || ch.name;
+                      targetPhone = ch.phone || findPhoneByName(ch.name);
+                    }
+                  }
+                  // 3. Tagged person on the task
+                  if (!targetPhone && ev.taggedPersonName) {
+                    targetLabelName = targetLabelName || ev.taggedPersonName;
+                    targetPhone = findPhoneByName(ev.taggedPersonName);
+                  }
+                  // 4. Single partner on this shared/kids calendar layer
+                  if (!targetPhone) {
+                    const otherPartners = (sharedMembers || []).filter((m) => m.userId !== currentUserId);
+                    if (otherPartners.length === 1) {
+                      targetLabelName = targetLabelName || otherPartners[0].name;
+                      targetPhone = otherPartners[0].phone || findPhoneByName(otherPartners[0].name);
+                    }
+                  }
+
+                  const waMsg = `🚨 עדכון חשוב לגבי "${ev.title}": ${ev.urgentAlert.highlight}\nאשמח לאישור שראית 🙏\n📅 https://myspace-calendar.vercel.app`;
+                  const waHref = buildWhatsAppLink(targetPhone, waMsg);
+                  const shortTarget = targetPhone && targetLabelName ? targetLabelName.split(' ')[0] : '';
                   return (
                     <div
                       style={{
@@ -3130,9 +3178,10 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
                         {acks.length === 0 && (
                           <a
-                            href={`https://wa.me/?text=${waText}`}
+                            href={waHref}
                             target="_blank"
                             rel="noopener noreferrer"
+                            title={shortTarget ? `שלח ישירות בוואטסאפ ל-${shortTarget}` : 'שלח בוואטסאפ'}
                             style={{
                               border: '1px solid #86efac',
                               background: '#ffffff',
@@ -3144,7 +3193,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               textDecoration: 'none',
                             }}
                           >
-                            💬 וואטסאפ
+                            {shortTarget ? `💬 וואטסאפ ל${shortTarget}` : '💬 וואטסאפ'}
                           </a>
                         )}
                         {onUpdateEvent && (
