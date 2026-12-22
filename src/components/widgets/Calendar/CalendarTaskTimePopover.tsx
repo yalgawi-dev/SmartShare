@@ -130,7 +130,7 @@ export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = (
         time: time || undefined,
         endTime: time && endTime ? endTime : undefined,
         dueDate: dueDate || undefined,
-        dueTime: dueDate && dueTime ? dueTime : undefined,
+        dueTime: undefined,
       });
     } finally {
       setBusy(false);
@@ -159,7 +159,7 @@ export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = (
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 100080,
+        zIndex: 1000050,
         background: 'rgba(15, 23, 42, 0.48)',
         backdropFilter: 'blur(4px)',
         display: 'flex',
@@ -592,7 +592,7 @@ export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = (
               </div>
             </div>
 
-            {/* Card B: Clean Apple Grouped Rows for Custom Date & Optional Hour (NEVER blank dropdowns!) */}
+            {/* Card B: Clean Apple Row for Custom Date ONLY (no confusing second hour!) */}
             <div
               style={{
                 background: '#ffffff',
@@ -601,23 +601,21 @@ export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = (
                 boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
               }}
             >
-              {/* Custom Date Row */}
               <div
                 style={{
                   position: 'relative',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '0.72rem 0.85rem',
-                  borderBottom: '1px solid #f1f5f9',
+                  padding: '0.78rem 0.85rem',
                 }}
               >
                 <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1c1c1e' }}>
-                  📅 תאריך יעד
+                  📅 תאריך יעד אחר
                 </span>
                 <span
                   style={{
-                    fontSize: '0.8rem',
+                    fontSize: '0.82rem',
                     fontWeight: 900,
                     color: dueDate ? '#b45309' : '#007AFF',
                   }}
@@ -629,49 +627,6 @@ export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = (
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   aria-label="תאריך יעד"
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    opacity: 0,
-                    width: '100%',
-                    height: '100%',
-                    cursor: 'pointer',
-                  }}
-                />
-              </div>
-
-              {/* Optional Deadline Hour Row */}
-              <div
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.72rem 0.85rem',
-                }}
-              >
-                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1c1c1e' }}>
-                  ⏰ עד שעה (אופציונלי)
-                </span>
-                <span
-                  dir="ltr"
-                  style={{
-                    fontSize: '0.82rem',
-                    fontWeight: 900,
-                    color: dueTime ? '#b45309' : '#8e8e93',
-                  }}
-                >
-                  {dueTime || 'כל היום ▾'}
-                </span>
-                <input
-                  type="time"
-                  value={dueTime}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val && !dueDate) setDueDate(baseDate || todayYmd);
-                    setDueTime(val);
-                  }}
-                  aria-label="עד שעה"
                   style={{
                     position: 'absolute',
                     inset: 0,

@@ -2751,11 +2751,6 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             + 🕒 שעה / יעד
                           </button>
                         ) : null}
-                        {ev.time && ev.reminderMinutesBefore !== null && (
-                          <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', padding: '1px 6px', borderRadius: '999px' }}>
-                            🔔 {formatReminderLabel(ev.reminderMinutesBefore)}
-                          </span>
-                        )}
                         {ev.dueDate && (() => {
                           const [, dm, dd] = ev.dueDate.split('-');
                           const todayStr = new Date().toISOString().slice(0, 10);
