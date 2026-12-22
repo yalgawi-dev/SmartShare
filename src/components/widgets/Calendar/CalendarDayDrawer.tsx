@@ -41,6 +41,7 @@ import {
   VaultDocOption,
 } from './CalendarEventAttachmentsBar';
 import { CalendarPersonPicker, SelectedPersonValue } from './CalendarPersonPicker';
+import { CalendarTaskAssigneePicker, SharedAssigneeMember } from './CalendarTaskAssigneePicker';
 import { AlimonyCalendarActionCard } from '../CoParenting/AlimonyCalendarActionCard';
 import type { AlimonyPaymentRecord } from '@/types/calendar';
 import { computeEventKidsXp } from '@/services/calendarLayerService';
@@ -91,6 +92,10 @@ interface CalendarDayDrawerProps {
   onAddBagItem?: (label: string) => Promise<void>;
   onRemoveBagItem?: (bagId: string) => Promise<void>;
   spaceId?: string;
+  /** Shared calendar/layer members available for task execution assignment ("אחראי לביצוע") */
+  sharedMembers?: SharedAssigneeMember[];
+  /** Controls whether task assignee UI is shown (ONLY on shared calendars, never personal!) */
+  enableTaskAssignee?: boolean;
   /** Active Kids/Teens layers metadata (for Golden 🏆 Deadline Banner + Custom XP picker per task/lesson!) */
   kidsLayersInfo?: KidsLayerDayBannerInfo[];
   onParentApproveKidsEvent?: (ev: CalendarEventItem, xpVal: number) => Promise<void>;
@@ -168,6 +173,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onAddBagItem,
   onRemoveBagItem,
   spaceId,
+  sharedMembers = [],
+  enableTaskAssignee = false,
   kidsLayersInfo = [],
   onParentApproveKidsEvent,
   onParentRejectKidsEvent,
@@ -237,6 +244,14 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [location, setLocation] = useState('');
   const [locatingGps, setLocatingGps] = useState(false);
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
+  const [assigneeUserId, setAssigneeUserId] = useState<string>('');
+  const [assigneeName, setAssigneeName] = useState<string>('');
+  const [assigneeAvatar, setAssigneeAvatar] = useState<string>('');
+  const [hasDueDate, setHasDueDate] = useState<boolean>(false);
+  const [dueDate, setDueDate] = useState<string>('');
+  const [dueTime, setDueTime] = useState<string>('');
+  const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine'>('all');
+  const [inlineAssignEventId, setInlineAssignEventId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [requireConfirmation, setRequireConfirmation] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -396,6 +411,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     setAttachments(Array.isArray(ev.attachments) ? ev.attachments : []);
     setLocation(ev.location || '');
     setDriverParent(ev.driverParent || '');
+    setAssigneeUserId(ev.assigneeUserId || '');
+    setAssigneeName(ev.assigneeName || '');
+    setAssigneeAvatar(ev.assigneeAvatar || '');
+    setHasDueDate(Boolean(ev.dueDate));
+    setDueDate(ev.dueDate || selectedDate);
+    setDueTime(ev.dueTime || '');
     setNotes(ev.notes || '');
     setRequireConfirmation(Boolean(ev.requireConfirmation));
     // Apple HIG: Always keep "More Options" collapsed by default (active items shown as summary badges on header!)
@@ -430,6 +451,11 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         taggedPersonId: taggedPerson?.id || undefined,
         taggedPersonName: taggedPerson?.name || undefined,
         taggedPersonAvatar: taggedPerson?.avatarUrl || undefined,
+        assigneeUserId: visibility === 'private' ? undefined : (assigneeUserId || undefined),
+        assigneeName: visibility === 'private' ? undefined : (assigneeUserId ? (assigneeName || undefined) : undefined),
+        assigneeAvatar: visibility === 'private' ? undefined : (assigneeUserId ? (assigneeAvatar || undefined) : undefined),
+        dueDate: hasDueDate && dueDate ? dueDate : undefined,
+        dueTime: hasDueDate && dueDate && dueTime ? dueTime : undefined,
         location: location.trim() || undefined,
         driverParent: visibility === 'private' ? undefined : (driverParent || undefined),
         notes: notes.trim() || undefined,
@@ -455,6 +481,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       setChildScope('all');
       setAssignedParentScope('');
       setTaggedPerson(null);
+      setAssigneeUserId('');
+      setAssigneeName('');
+      setAssigneeAvatar('');
+      setHasDueDate(false);
+      setDueDate('');
+      setDueTime('');
       setAttachments([]);
       setHasTime(false);
       setLocation('');
@@ -545,16 +577,23 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     return Array.from(map.values());
   }, [dayEvents, config.children, config.parents, currentUserId, currentUserAvatarUrl]);
 
+  const myAssignedCount = React.useMemo(() => {
+    return dayEvents.filter(
+      (ev) => !ev.completed && (ev.assigneeUserId === currentUserId || ev.assigneeUserId === 'all')
+    ).length;
+  }, [dayEvents, currentUserId]);
+
   const filteredDayEvents = React.useMemo(() => {
     return dayEvents.filter((ev) => {
       if (authorFilter !== 'all' && (ev.createdBy || resolveAuthorName(ev)) !== authorFilter) return false;
+      if (assigneeFilter === 'mine' && ev.assigneeUserId !== currentUserId && ev.assigneeUserId !== 'all') return false;
       if (personFilter !== 'all') {
         const tag = resolveEventPersonTag(ev);
         if (!tag || tag.key !== personFilter) return false;
       }
       return true;
     });
-  }, [dayEvents, authorFilter, personFilter]);
+  }, [dayEvents, authorFilter, assigneeFilter, personFilter, currentUserId]);
 
   const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
   const eventCardRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
@@ -1748,6 +1787,99 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             onCreatePerson={onCreateUserPerson}
           />
 
+          {/* 3.25 SHARED CALENDAR TASK ASSIGNEE ("👤 אחראי לביצוע" — ONLY on shared calendars when enabled, NEVER personal!) */}
+          {enableTaskAssignee && sharedMembers.length > 0 && visibility !== 'private' && (
+            <CalendarTaskAssigneePicker
+              members={sharedMembers}
+              currentUserId={currentUserId}
+              selectedUserId={assigneeUserId}
+              onChange={(next) => {
+                setAssigneeUserId(next.userId);
+                setAssigneeName(next.name || '');
+                setAssigneeAvatar(next.avatarUrl || '');
+              }}
+            />
+          )}
+
+          {/* 3.28 OPTIONAL DEADLINE ("⏳ עד מתי לסיים?") — 100% optional, zero clutter if not used! */}
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '14px',
+              padding: '0.5rem 0.72rem',
+              border: hasDueDate ? '1.5px solid #f59e0b' : '1px solid #e2e8f0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.45rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
+                ⏳ עד מתי לסיים? <span style={{ fontWeight: 600, color: '#64748b', fontSize: '0.68rem' }}>(אופציונלי)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasDueDate) {
+                    setHasDueDate(false);
+                    setDueDate('');
+                    setDueTime('');
+                  } else {
+                    setHasDueDate(true);
+                    setDueDate(dueDate || selectedDate);
+                  }
+                }}
+                style={{
+                  border: 'none',
+                  borderRadius: '999px',
+                  padding: '3px 10px',
+                  background: hasDueDate ? '#fef3c7' : '#f1f5f9',
+                  color: hasDueDate ? '#b45309' : '#475569',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {hasDueDate ? '✕ ללא תאריך יעד' : '+ הגדר יעד'}
+              </button>
+            </div>
+            {hasDueDate && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.45rem', alignItems: 'center' }}>
+                <input
+                  type="date"
+                  value={dueDate || selectedDate}
+                  min={selectedDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.42rem 0.55rem',
+                    borderRadius: '10px',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#0f172a',
+                    fontSize: '0.8rem',
+                    fontWeight: 800,
+                  }}
+                />
+                <input
+                  type="time"
+                  value={dueTime}
+                  onChange={(e) => setDueTime(e.target.value)}
+                  title="שעת יעד (אופציונלי)"
+                  style={{
+                    padding: '0.42rem 0.5rem',
+                    borderRadius: '10px',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#0f172a',
+                    fontSize: '0.8rem',
+                    fontWeight: 800,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
           {/* 3.5 APPLE PROGRESSIVE DISCLOSURE: Collapsed by default with live summary badges + real iOS Switch! */}
           <div
             style={{
@@ -1991,6 +2123,28 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>
               📋 משימות, פגישות והודעות ({filteredDayEvents.length})
             </div>
+            {enableTaskAssignee && myAssignedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setAssigneeFilter((cur) => (cur === 'mine' ? 'all' : 'mine'))}
+                style={{
+                  border: assigneeFilter === 'mine' ? '1.5px solid #4f46e5' : '1px solid #c7d2fe',
+                  background: assigneeFilter === 'mine' ? '#4f46e5' : '#eef2ff',
+                  color: assigneeFilter === 'mine' ? '#ffffff' : '#4338ca',
+                  borderRadius: '999px',
+                  padding: '2px 9px',
+                  fontSize: '0.69rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px',
+                }}
+              >
+                <span>👤</span>
+                <span>באחריותי ({myAssignedCount})</span>
+              </button>
+            )}
             {distinctTaggedPeople.length >= 1 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap', width: '100%' }}>
                 <button
@@ -2556,6 +2710,107 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             🔔 {formatReminderLabel(ev.reminderMinutesBefore)}
                           </span>
                         )}
+                        {ev.dueDate && (() => {
+                          const [, dm, dd] = ev.dueDate.split('-');
+                          const todayStr = new Date().toISOString().slice(0, 10);
+                          const isOverdue = !ev.completed && ev.dueDate < todayStr;
+                          const isDueToday = !ev.completed && ev.dueDate === todayStr;
+                          return (
+                            <span
+                              style={{
+                                fontSize: '0.66rem',
+                                fontWeight: 900,
+                                color: isOverdue ? '#b91c1c' : isDueToday ? '#b45309' : '#0369a1',
+                                background: isOverdue ? '#fee2e2' : isDueToday ? '#fef3c7' : '#e0f2fe',
+                                border: `1px solid ${isOverdue ? '#fca5a5' : isDueToday ? '#fcd34d' : '#bae6fd'}`,
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                              }}
+                            >
+                              ⏳ עד {dd}/{dm}{ev.dueTime ? ` ${ev.dueTime}` : ''}
+                            </span>
+                          );
+                        })()}
+                        {ev.rolledOverFromDate && (() => {
+                          const [, rm, rd] = ev.rolledOverFromDate.split('-');
+                          return (
+                            <span
+                              style={{
+                                fontSize: '0.64rem',
+                                fontWeight: 800,
+                                color: '#6d28d9',
+                                background: '#f5f3ff',
+                                border: '1px solid #ddd6fe',
+                                padding: '1px 6px',
+                                borderRadius: '999px',
+                              }}
+                            >
+                              ↪️ הועבר מ-{rd}/{rm}
+                            </span>
+                          );
+                        })()}
+                        {ev.assigneeName && ev.visibility !== 'private' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!onUpdateEvent || !enableTaskAssignee || sharedMembers.length === 0) return;
+                              setInlineAssignEventId((cur) => (cur === ev.id ? null : ev.id));
+                            }}
+                            title={onUpdateEvent && enableTaskAssignee ? 'לחץ להחלפת אחראי' : undefined}
+                            style={{
+                              fontSize: '0.67rem',
+                              fontWeight: 900,
+                              color: ev.assigneeUserId === currentUserId ? '#1e40af' : '#065f46',
+                              background: ev.assigneeUserId === currentUserId ? '#dbeafe' : '#d1fae5',
+                              border: `1px solid ${ev.assigneeUserId === currentUserId ? '#93c5fd' : '#6ee7b7'}`,
+                              padding: '1px 7px',
+                              borderRadius: '999px',
+                              cursor: onUpdateEvent && enableTaskAssignee && sharedMembers.length > 0 ? 'pointer' : 'default',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                            }}
+                          >
+                            <span>👤</span>
+                            <span>באחריות: {ev.assigneeUserId === currentUserId ? 'אני' : ev.assigneeName.split(' ')[0]}</span>
+                          </button>
+                        )}
+                        {!ev.assigneeUserId &&
+                          ev.category === 'task' &&
+                          !ev.completed &&
+                          enableTaskAssignee &&
+                          sharedMembers.length > 0 &&
+                          ev.visibility !== 'private' &&
+                          onUpdateEvent && (
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                await onUpdateEvent(ev, {
+                                  assigneeUserId: currentUserId,
+                                  assigneeName: currentUserName || 'אני',
+                                  assigneeAvatar: currentUserAvatarUrl || undefined,
+                                });
+                              }}
+                              style={{
+                                fontSize: '0.66rem',
+                                fontWeight: 900,
+                                color: '#4338ca',
+                                background: '#eef2ff',
+                                border: '1px solid #c7d2fe',
+                                padding: '1px 8px',
+                                borderRadius: '999px',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                              }}
+                            >
+                              <span>🙋</span>
+                              <span>אני לוקח</span>
+                            </button>
+                          )}
                         {xpPtsForRow > 0 && (
                           <span
                             style={{
@@ -2659,6 +2914,24 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               ✓ שמור שעה
                             </button>
                           </div>
+                        </div>
+                      )}
+                      {inlineAssignEventId === ev.id && onUpdateEvent && enableTaskAssignee && sharedMembers.length > 0 && (
+                        <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: '310px' }}>
+                          <CalendarTaskAssigneePicker
+                            members={sharedMembers}
+                            currentUserId={currentUserId}
+                            selectedUserId={ev.assigneeUserId || ''}
+                            compact
+                            onChange={async (next) => {
+                              await onUpdateEvent(ev, {
+                                assigneeUserId: next.userId || ('' as any),
+                                assigneeName: next.userId ? (next.name || '') : ('' as any),
+                                assigneeAvatar: next.userId ? (next.avatarUrl || '') : ('' as any),
+                              });
+                              setInlineAssignEventId(null);
+                            }}
+                          />
                         </div>
                       )}
                       </div>

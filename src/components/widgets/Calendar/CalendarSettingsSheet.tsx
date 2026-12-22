@@ -19,6 +19,9 @@ interface CalendarSettingsSheetProps {
   /** User's chosen default startup view for `/calendar` ('last' | 'all' | 'personal' | layerId) */
   defaultOpenMode?: string;
   onChangeDefaultOpenMode?: (mode: string) => void;
+  /** Opt-in auto-rollover of incomplete personal tasks to the next day (default false) */
+  personalAutoRollover?: boolean;
+  onTogglePersonalAutoRollover?: (next: boolean) => void;
   onSelectSettingsLayer: (layerId: string | null) => void;
   onUpdateStandaloneLayer?: (
     standaloneLayerId: string,
@@ -27,6 +30,8 @@ interface CalendarSettingsSheetProps {
       icon?: string;
       color?: string;
       mode?: 'parenting' | 'general';
+      enableTaskAssignee?: boolean;
+      autoRolloverIncompleteTasks?: boolean;
       isKidsLayer?: boolean;
       kidsRewardGoalXp?: number;
       kidsRewardTitle?: string;
@@ -64,6 +69,8 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   pendingSwapsCount,
   defaultOpenMode = 'last',
   onChangeDefaultOpenMode,
+  personalAutoRollover = false,
+  onTogglePersonalAutoRollover,
   onSelectSettingsLayer,
   onUpdateStandaloneLayer,
   onAwardKidsBonus,
@@ -448,6 +455,141 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
             />
           </button>
         </div>
+
+        {/* Opt-In Toggle: Auto-Rollover Incomplete Tasks to Next Day (strictly tasks — never moves meetings/appointments!) */}
+        {(() => {
+          const isLayerRollover = Boolean(targetLayer && isStandaloneOwner && onUpdateStandaloneLayer);
+          const rolloverOn = isLayerRollover
+            ? Boolean(targetLayer?.autoRolloverIncompleteTasks)
+            : Boolean(personalAutoRollover);
+          const canToggle = isLayerRollover || Boolean(onTogglePersonalAutoRollover);
+          if (!canToggle) return null;
+          return (
+            <div
+              style={{
+                padding: '0.7rem 0.85rem',
+                borderRadius: '14px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.6rem',
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0f172a' }}>
+                  🔄 העברת משימות שלא הסתיימו ליום הבא
+                </div>
+                <div style={{ fontSize: '0.68rem', color: '#64748b', lineHeight: 1.35, marginTop: '2px' }}>
+                  {isLayerRollover
+                    ? 'משימות פתוחות מהעבר בשכבה זו יעברו אוטומטית להיום (פגישות ותורים נשארים בתאריך המקורי).'
+                    : 'משימות אישיות שלא סומנו כהושלמו יעברו אוטומטית להיום (פגישות ותורים לא זזים).'}
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={rolloverOn}
+                onClick={async () => {
+                  if (isLayerRollover && targetLayer?.standaloneLayerId && onUpdateStandaloneLayer) {
+                    await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
+                      autoRolloverIncompleteTasks: !rolloverOn,
+                    });
+                  } else if (onTogglePersonalAutoRollover) {
+                    onTogglePersonalAutoRollover(!rolloverOn);
+                  }
+                }}
+                style={{
+                  width: '44px',
+                  height: '26px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: rolloverOn ? '#4f46e5' : '#cbd5e1',
+                  position: 'relative',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  transition: 'background 0.2s ease',
+                }}
+              >
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '3px',
+                    right: rolloverOn ? '3px' : '21px',
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    background: '#ffffff',
+                    boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
+                    transition: 'right 0.2s ease',
+                  }}
+                />
+              </button>
+            </div>
+          );
+        })()}
+
+        {/* Shared Calendar Task Assignee Toggle (ONLY shown for shared standalone layers — NEVER personal!) */}
+        {targetLayer && isStandaloneOwner && onUpdateStandaloneLayer && (
+          <div
+            style={{
+              padding: '0.7rem 0.85rem',
+              borderRadius: '14px',
+              background: '#eef2ff',
+              border: '1px solid #c7d2fe',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem',
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#1e1b4b' }}>
+                👤 שיוך אחראי לביצוע משימות
+              </div>
+              <div style={{ fontSize: '0.68rem', color: '#4338ca', lineHeight: 1.35, marginTop: '2px' }}>
+                אפשר בחירת אחראי מתוך שותפי היומן, כפתור &quot;🙋 אני לוקח&quot;, פילטר &quot;באחריותי&quot; והתראת Push בשיוך והשלמה.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={targetLayer.enableTaskAssignee !== false}
+              onClick={async () => {
+                if (!targetLayer.standaloneLayerId) return;
+                await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
+                  enableTaskAssignee: targetLayer.enableTaskAssignee === false ? true : false,
+                });
+              }}
+              style={{
+                width: '44px',
+                height: '26px',
+                borderRadius: '999px',
+                border: 'none',
+                background: targetLayer.enableTaskAssignee !== false ? '#4f46e5' : '#cbd5e1',
+                position: 'relative',
+                cursor: 'pointer',
+                flexShrink: 0,
+                transition: 'background 0.2s ease',
+              }}
+            >
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '3px',
+                  right: targetLayer.enableTaskAssignee !== false ? '3px' : '21px',
+                  width: '20px',
+                  height: '20px',
+                  borderRadius: '50%',
+                  background: '#ffffff',
+                  boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
+                  transition: 'right 0.2s ease',
+                }}
+              />
+            </button>
+          </div>
+        )}
 
         {/* Separate Toggle: Enable/Mute Dana Voice Readout inside Calendar Popups */}
         <div

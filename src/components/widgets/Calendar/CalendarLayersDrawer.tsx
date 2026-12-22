@@ -14,6 +14,8 @@ export interface CalendarLayerDescriptor {
   isCurrentSpace?: boolean;
   standaloneLayerId?: string;
   mode?: 'parenting' | 'general';
+  enableTaskAssignee?: boolean;
+  autoRolloverIncompleteTasks?: boolean;
   isKidsLayer?: boolean;
   kidsRewardGoalXp?: number;
   kidsRewardTitle?: string;

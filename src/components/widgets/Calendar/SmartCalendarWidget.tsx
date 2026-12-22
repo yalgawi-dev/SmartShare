@@ -938,6 +938,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         isStandalone: true,
         standaloneLayerId: lay.id,
         mode: lay.mode,
+        enableTaskAssignee: lay.enableTaskAssignee,
+        autoRolloverIncompleteTasks: lay.autoRolloverIncompleteTasks,
         isKidsLayer: Boolean(lay.isKidsLayer),
         kidsRewardGoalXp: lay.kidsRewardGoalXp,
         kidsRewardTitle: lay.kidsRewardTitle,
@@ -1420,10 +1422,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         });
         if (targetIds.size > 0) {
           const timePart = enrichedEv.time ? ` בשעה ${enrichedEv.time}` : '';
+          const duePart = enrichedEv.dueDate
+            ? ` • ⏳ עד ${enrichedEv.dueDate.split('-').reverse().slice(0, 2).join('/')}${enrichedEv.dueTime ? ` ${enrichedEv.dueTime}` : ''}`
+            : '';
+          const isAssignedToPartner =
+            Boolean(enrichedEv.assigneeUserId && enrichedEv.assigneeUserId !== 'all' && enrichedEv.assigneeUserId !== user?.id);
+          const pushTitle = isAssignedToPartner
+            ? `👤 הוקצתה לך משימה: ${enrichedEv.title}`
+            : `📅 אירוע חדש ביומן: ${enrichedEv.title}`;
           void triggerPushNotification(
-            Array.from(targetIds),
-            `📅 אירוע חדש ביומן: ${enrichedEv.title}`,
-            `${authorName} הוסיף/ה ל-${enrichedEv.date}${timePart}${enrichedEv.location ? ` • 📍 ${enrichedEv.location}` : ''}.`,
+            isAssignedToPartner && enrichedEv.assigneeUserId ? [enrichedEv.assigneeUserId] : Array.from(targetIds),
+            pushTitle,
+            `${authorName} הוסיף/ה ל-${enrichedEv.date}${timePart}${duePart}${enrichedEv.location ? ` • 📍 ${enrichedEv.location}` : ''}.`,
             { tag: `cal_new_event_${destId}`, icon: '/icons/calendar-192x192.png' }
           );
         }
@@ -1626,6 +1636,74 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     }
   };
 
+  const [personalAutoRollover, setPersonalAutoRollover] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('smartshare_calendar_auto_rollover_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handleTogglePersonalAutoRollover = (next: boolean) => {
+    setPersonalAutoRollover(next);
+    try {
+      window.localStorage.setItem('smartshare_calendar_auto_rollover_v1', next ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+    showToast(
+      next
+        ? '🔄 העברה אוטומטית של משימות שלא הסתיימו ליום הבא הופעלה!'
+        : '⏸️ העברה אוטומטית של משימות כובתה.'
+    );
+  };
+
+  // Opt-In Auto-Rollover Engine: strictly rolls over incomplete `category === 'task'` items from past dates to today!
+  const rolledOverIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!user?.id || !events || events.length === 0) return;
+    const todayStr = toYMD(new Date());
+    const enabledLayerIds = new Set(
+      standaloneLayers.filter((l) => Boolean(l.autoRolloverIncompleteTasks)).map((l) => `layer:${l.id}`)
+    );
+
+    const toRollover = events.filter((ev) => {
+      if (!ev?.id || ev.deletedAt || ev.completed || ev.syncedBooking) return false;
+      if (ev.category !== 'task') return false; // NEVER move doctor appointments, meetings, school or activities!
+      if (!ev.date || ev.date >= todayStr) return false;
+      if (rolledOverIdsRef.current.has(ev.id)) return false;
+
+      if (ev.visibility === 'private') {
+        return personalAutoRollover;
+      }
+      if (ev.spaceId && enabledLayerIds.has(ev.spaceId)) {
+        return true;
+      }
+      return false;
+    });
+
+    if (toRollover.length === 0) return;
+    toRollover.forEach((ev) => rolledOverIdsRef.current.add(ev.id));
+
+    void (async () => {
+      for (const ev of toRollover) {
+        try {
+          const patch = {
+            date: todayStr,
+            rolledOverFromDate: ev.rolledOverFromDate || ev.date,
+          };
+          if (ev.spaceId && ev.spaceId.startsWith('layer:')) {
+            await updateLayerCalendarEvent(ev.spaceId.replace(/^layer:/, ''), ev.id, patch);
+          } else {
+            await updateCalendarEvent(activeHostSpace?.id || '', user.id, ev, patch);
+          }
+        } catch (err) {
+          console.error('[SmartCalendar] auto-rollover failed for task:', ev.id, err);
+        }
+      }
+    })();
+  }, [events, personalAutoRollover, standaloneLayers, user?.id, activeHostSpace?.id]);
+
   const handleUpdateCalendarEvent = async (
     ev: CalendarEventItem,
     patch: Partial<Omit<CalendarEventItem, 'id' | 'createdAt'>>
@@ -1635,10 +1713,33 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     } else {
       await updateCalendarEvent(activeHostSpace?.id || '', user?.id || 'me', ev, patch);
     }
+    // Targeted Push notification when assigning a task to a partner!
+    if (
+      patch.assigneeUserId &&
+      patch.assigneeUserId !== 'all' &&
+      patch.assigneeUserId !== ev.assigneeUserId &&
+      patch.assigneeUserId !== user?.id
+    ) {
+      const dueStr = (patch.dueDate || ev.dueDate)
+        ? ` (עד ${(patch.dueDate || ev.dueDate)!.split('-').reverse().slice(0, 2).join('/')})`
+        : '';
+      void triggerPushNotification(
+        [patch.assigneeUserId],
+        `👤 הוקצתה לך משימה`,
+        `${user?.realName || user?.nickname || 'שותף'} שייך אליך: ${patch.title || ev.title}${dueStr}`,
+        { url: '/calendar', tag: `task_assign_${ev.id}`, icon: '/icons/calendar-192x192.png' }
+      );
+    }
     if (patch.date && patch.date !== ev.date) {
       const targetDt = parseYMD(patch.date);
       const niceDate = `${targetDt.getDate()} ב${HEBREW_MONTHS[targetDt.getMonth()]}`;
       showToast(`📅 ההודעה הועברה בהצלחה ל-${niceDate}!`);
+    } else if (patch.assigneeUserId && patch.assigneeUserId !== ev.assigneeUserId) {
+      showToast(
+        patch.assigneeUserId === user?.id
+          ? '🙋 המשימה עברה לאחריותך!'
+          : `👤 המשימה שויכה ל-${patch.assigneeName || 'שותף'}!`
+      );
     } else {
       showToast('✅ הפרטים עודכנו ונשמרו ביומן!');
     }
@@ -1910,6 +2011,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     } else {
       await toggleCalendarEventCompleted(activeHostSpace?.id || '', user?.id || 'me', ev, completed);
     }
+    // Targeted Push to creator when an assigned partner marks a shared task completed!
+    if (completed && ev.assigneeUserId && ev.createdBy && ev.createdBy !== user?.id && ev.visibility !== 'private') {
+      void triggerPushNotification(
+        [ev.createdBy],
+        `✅ המשימה הושלמה`,
+        `${user?.realName || user?.nickname || 'שותף'} סיים/ה את המשימה: "${ev.title}"`,
+        { url: '/calendar', tag: `task_done_${ev.id}`, icon: '/icons/calendar-192x192.png' }
+      );
+    }
   };
 
   const handleApproveKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem, xpVal: number) => {
@@ -2171,6 +2281,65 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const resolvedDefaultTargetSpaceId = activeNonOwnerKidsLayer
     ? `layer:${activeNonOwnerKidsLayer.id}`
     : activeHostId || '';
+
+  // Compute active shared members & assignee flag (STRICTLY for shared calendars/layers — NEVER personal!)
+  const { activeSharedMembers, isTaskAssigneeEnabled } = useMemo(() => {
+    if (onlyPersonalSelected) {
+      return { activeSharedMembers: [] as Array<{ userId: string; name: string; avatarUrl?: string }>, isTaskAssigneeEnabled: false };
+    }
+    const memberMap = new Map<string, { userId: string; name: string; avatarUrl?: string }>();
+    let anyLayerAllowsAssignee = false;
+
+    const targetLayerId = resolvedDefaultTargetSpaceId || activeHostId || '';
+    const activeStandalone = targetLayerId.startsWith('layer:')
+      ? standaloneLayers.find((l) => `layer:${l.id}` === targetLayerId)
+      : standaloneLayers.find((l) => selectedLayerIds.includes(`layer:${l.id}`));
+
+    if (activeStandalone) {
+      if (activeStandalone.enableTaskAssignee !== false) {
+        anyLayerAllowsAssignee = true;
+      }
+      (activeStandalone.members || []).forEach((m) => {
+        if (m?.id) {
+          memberMap.set(m.id, { userId: m.id, name: m.name || 'שותף', avatarUrl: (m as any).avatarUrl });
+        }
+      });
+    } else if (activeHostSpace) {
+      anyLayerAllowsAssignee = true;
+      if (activeHostSpace.creatorId) {
+        memberMap.set(activeHostSpace.creatorId, {
+          userId: activeHostSpace.creatorId,
+          name: (activeHostSpace as any).creatorName || (activeHostSpace.creatorId === user?.id ? (user?.realName || user?.nickname || 'אני') : 'מנהל'),
+          avatarUrl: activeHostSpace.creatorId === user?.id ? user?.avatarUrl : undefined,
+        });
+      }
+      (activeHostSpace.members || []).forEach((m: any) => {
+        const uid = m?.userId || m?.id;
+        if (uid && m.isActive !== false && m.status !== 'removed') {
+          memberMap.set(String(uid), {
+            userId: String(uid),
+            name: m.name || m.realName || 'שותף',
+            avatarUrl: m.avatarUrl,
+          });
+        }
+      });
+    }
+
+    if (user?.id && memberMap.size > 0 && !memberMap.has(user.id)) {
+      memberMap.set(user.id, {
+        userId: user.id,
+        name: user.realName || user.nickname || 'אני',
+        avatarUrl: user.avatarUrl,
+      });
+    }
+
+    const list = Array.from(memberMap.values());
+    const hasOtherPartner = list.some((m) => m.userId !== user?.id);
+    return {
+      activeSharedMembers: hasOtherPartner ? list : [],
+      isTaskAssigneeEnabled: Boolean(anyLayerAllowsAssignee && hasOtherPartner),
+    };
+  }, [onlyPersonalSelected, resolvedDefaultTargetSpaceId, activeHostId, standaloneLayers, selectedLayerIds, activeHostSpace, user?.id, user?.realName, user?.nickname, user?.avatarUrl]);
 
   return (
     <div
@@ -2612,6 +2781,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             moveLayerOptions={moveLayerOptions}
             defaultTargetSpaceId={resolvedDefaultTargetSpaceId}
             layerMetaMap={layerMetaMap}
+            sharedMembers={activeSharedMembers}
+            enableTaskAssignee={isTaskAssigneeEnabled}
             onAddEvent={handleAddCalendarEvent}
             onUpdateEvent={handleUpdateCalendarEvent}
             onMoveEvent={handleMoveCalendarEvent}
@@ -2673,6 +2844,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             moveLayerOptions={moveLayerOptions}
               defaultTargetSpaceId={resolvedDefaultTargetSpaceId}
             layerMetaMap={layerMetaMap}
+              sharedMembers={activeSharedMembers}
+              enableTaskAssignee={isTaskAssigneeEnabled}
               onAddEvent={handleAddCalendarEvent}
               onUpdateEvent={handleUpdateCalendarEvent}
             onMoveEvent={handleMoveCalendarEvent}
@@ -2823,6 +2996,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             moveLayerOptions={moveLayerOptions}
                 defaultTargetSpaceId={resolvedDefaultTargetSpaceId}
                 layerMetaMap={layerMetaMap}
+                sharedMembers={activeSharedMembers}
+                enableTaskAssignee={isTaskAssigneeEnabled}
                 onAddEvent={handleAddCalendarEvent}
                 onUpdateEvent={handleUpdateCalendarEvent}
             onMoveEvent={handleMoveCalendarEvent}
@@ -2928,6 +3103,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           pendingSwapsCount={pendingSwapsCount}
           defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
           onChangeDefaultOpenMode={!space?.id ? handleChangeDefaultOpenMode : undefined}
+          personalAutoRollover={personalAutoRollover}
+          onTogglePersonalAutoRollover={handleTogglePersonalAutoRollover}
           onSelectSettingsLayer={(layerId) => setSettingsLayerId(layerId)}
           onUpdateStandaloneLayer={handleUpdateStandaloneLayer}
           onAwardKidsBonus={handleAwardKidsBonus}

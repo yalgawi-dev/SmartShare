@@ -137,6 +137,10 @@ export interface StandaloneCalendarLayer {
   icon: string;
   color: string;
   mode: 'parenting' | 'general';
+  /** Enables assigning shared calendar tasks to a specific partner ("אחראי לביצוע") — default true on shared layers */
+  enableTaskAssignee?: boolean;
+  /** Opt-in: auto-rollover incomplete tasks from past dates to today (default false; never moves appointments/meetings!) */
+  autoRolloverIncompleteTasks?: boolean;
   /** Enables Teen/Kids gamification (XP, daily streak, reward progress) ONLY for non-owner kids in this layer */
   isKidsLayer?: boolean;
   kidsRewardGoalXp?: number;
@@ -354,6 +358,8 @@ export async function updateStandaloneCalendarLayer(
       | 'icon'
       | 'color'
       | 'mode'
+      | 'enableTaskAssignee'
+      | 'autoRolloverIncompleteTasks'
       | 'isKidsLayer'
       | 'kidsRewardGoalXp'
       | 'kidsRewardTitle'

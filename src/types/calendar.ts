@@ -290,6 +290,15 @@ export interface CalendarEventItem {
   taggedPersonId?: string;
   taggedPersonName?: string;
   taggedPersonAvatar?: string;
+  /** Shared calendar task execution assignee ('all' or specific partner userId — distinct from taggedPerson!) */
+  assigneeUserId?: string;
+  assigneeName?: string;
+  assigneeAvatar?: string;
+  /** Optional target deadline ("עד מתי לסיים") — completely omitted if user didn't set one */
+  dueDate?: string;   // YYYY-MM-DD
+  dueTime?: string;   // HH:mm
+  /** Set when an incomplete task was auto-rolled over from an earlier date */
+  rolledOverFromDate?: string; // YYYY-MM-DD
   location?: string;
   driverParent?: ParentRole | 'both';
   pickupParent?: ParentRole | 'both';
