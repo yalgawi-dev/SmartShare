@@ -2848,7 +2848,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             }}
                           >
                             <span>👤</span>
-                            <span>{ev.assigneeUserId === currentUserId ? 'באחריותי' : `אחראי: ${ev.assigneeName.split(' ')[0]}`}</span>
+                            <span>{ev.assigneeUserId === currentUserId ? 'באחריותי' : ev.assigneeName.split(' ')[0]}</span>
                             {onUpdateEvent && enableTaskAssignee && sharedMembers.length > 0 && (
                               <span style={{ fontSize: '0.58rem', opacity: 0.75 }}>▾</span>
                             )}
@@ -2914,29 +2914,28 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         )}
                       </div>
                       {isEditingTimeHere && onUpdateEvent && (
-                        <div style={{ maxWidth: '320px' }}>
-                          <CalendarTaskTimePopover
-                            baseDate={ev.date || selectedDate}
-                            initialTab={inlineTimeEditTab}
-                            value={{
-                              time: ev.time || '',
-                              endTime: ev.endTime || '',
-                              dueDate: ev.dueDate || '',
-                              dueTime: ev.dueTime || '',
-                            }}
-                            confirmLabel="✓ שמור"
-                            onCancel={() => setInlineTimeEditEventId(null)}
-                            onConfirm={async (next) => {
-                              await onUpdateEvent(ev, {
-                                time: (next.time || '') as any,
-                                endTime: (next.endTime || '') as any,
-                                dueDate: (next.dueDate || '') as any,
-                                dueTime: (next.dueTime || '') as any,
-                              });
-                              setInlineTimeEditEventId(null);
-                            }}
-                          />
-                        </div>
+                        <CalendarTaskTimePopover
+                          baseDate={ev.date || selectedDate}
+                          initialTab={inlineTimeEditTab}
+                          eventTitle={ev.title}
+                          value={{
+                            time: ev.time || '',
+                            endTime: ev.endTime || '',
+                            dueDate: ev.dueDate || '',
+                            dueTime: ev.dueTime || '',
+                          }}
+                          confirmLabel="✓ שמור"
+                          onCancel={() => setInlineTimeEditEventId(null)}
+                          onConfirm={async (next) => {
+                            await onUpdateEvent(ev, {
+                              time: (next.time || '') as any,
+                              endTime: (next.endTime || '') as any,
+                              dueDate: (next.dueDate || '') as any,
+                              dueTime: (next.dueTime || '') as any,
+                            });
+                            setInlineTimeEditEventId(null);
+                          }}
+                        />
                       )}
                       {inlineAssignEventId === ev.id && onUpdateEvent && enableTaskAssignee && sharedMembers.length > 0 && (
                         <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: '310px' }}>
@@ -4024,35 +4023,28 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             zIndex: 20,
           }}
         >
-          {/* Apple-Style Unified Quick Time / Window / Deadline Popover Tray (Single Source of Truth!) */}
+          {/* Apple-Style Unified Bottom Sheet for Quick-Add Time / Window / Deadline (Single Source of Truth!) */}
           {showQuickTimePicker && (
-            <div
-              style={{
-                padding: '0.55rem 0.75rem',
-                background: '#f1f5f9',
-                borderBottom: '1px solid #e2e8f0',
+            <CalendarTaskTimePopover
+              baseDate={selectedDate}
+              eventTitle={quickText.trim() || 'משימה חדשה'}
+              value={{
+                time: effectiveQuickTime || '',
+                endTime: quickEndTime,
+                dueDate: quickDueDate,
+                dueTime: quickDueTime,
               }}
-            >
-              <CalendarTaskTimePopover
-                baseDate={selectedDate}
-                value={{
-                  time: effectiveQuickTime || '',
-                  endTime: quickEndTime,
-                  dueDate: quickDueDate,
-                  dueTime: quickDueTime,
-                }}
-                confirmLabel="✓ אישור"
-                onCancel={() => setShowQuickTimePicker(false)}
-                onConfirm={(next) => {
-                  setQuickTime(next.time || '');
-                  setQuickEndTime(next.endTime || '');
-                  setQuickDueDate(next.dueDate || '');
-                  setQuickDueTime(next.dueTime || '');
-                  setQuickTimeDismissed(!next.time);
-                  setShowQuickTimePicker(false);
-                }}
-              />
-            </div>
+              confirmLabel="✓ אישור"
+              onCancel={() => setShowQuickTimePicker(false)}
+              onConfirm={(next) => {
+                setQuickTime(next.time || '');
+                setQuickEndTime(next.endTime || '');
+                setQuickDueDate(next.dueDate || '');
+                setQuickDueTime(next.dueTime || '');
+                setQuickTimeDismissed(!next.time);
+                setShowQuickTimePicker(false);
+              }}
+            />
           )}
 
           {/* Apple-Style Inline Quick Attachment Tray (Reuses CalendarEventAttachmentsComposer — DRY!) */}

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { HebrewTimeSelect } from './HebrewTimeSelect';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 
 export interface TaskTimeScheduleValue {
   time?: string;
@@ -16,9 +18,27 @@ interface CalendarTaskTimePopoverProps {
   value: TaskTimeScheduleValue;
   initialTab?: 'time' | 'deadline';
   confirmLabel?: string;
+  /** Optional title of the task/event shown subtly in the sheet header */
+  eventTitle?: string;
   onConfirm: (next: TaskTimeScheduleValue) => void | Promise<void>;
   onCancel: () => void;
 }
+
+const HEB_WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+const HEB_MONTHS = [
+  'בינואר',
+  'בפברואר',
+  'במרץ',
+  'באפריל',
+  'במאי',
+  'ביוני',
+  'ביולי',
+  'באוגוסט',
+  'בספטמבר',
+  'באוקטובר',
+  'בנובמבר',
+  'בדצמבר',
+];
 
 function addMinutesToHHMM(hhmm: string, deltaMin: number): string {
   const [hStr, mStr] = (hhmm || '12:00').split(':');
@@ -47,7 +67,7 @@ function getNextThursdayYMD(baseYmd: string): string {
     parts.length === 3 && !parts.some(Number.isNaN)
       ? new Date(parts[0], parts[1] - 1, parts[2])
       : new Date();
-  const day = dt.getDay(); // 0=Sun .. 4=Thu
+  const day = dt.getDay();
   const diff = day <= 4 ? 4 - day : 4 + (7 - day);
   dt.setDate(dt.getDate() + (diff === 0 ? 7 : diff));
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -59,19 +79,31 @@ function formatShortHebDate(ymd?: string): string {
   return `${d}/${m}`;
 }
 
+function formatFullHebDate(ymd?: string): string {
+  if (!ymd || !ymd.includes('-')) return '';
+  const parts = ymd.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return ymd;
+  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+  return `יום ${HEB_WEEKDAYS[dt.getDay()]}, ${dt.getDate()} ${HEB_MONTHS[dt.getMonth()]}`;
+}
+
 /**
- * Single Source of Truth — Apple Reminders × Calendar Unified Time, Range & Deadline Picker.
- * Reused identically on Task Cards (1-tap edit) AND Quick-Add Bottom Bar (Rule 2, 4, 6, 13).
- * Completely independent of Task Assignee ("מתי / עד מתי" is separate from "מי אחראי").
+ * Single Source of Truth — Apple iOS Bottom Sheet for Task Time, Range & Deadline.
+ * - Renders via Portal as a spacious full-width iOS Bottom Sheet (never cramped inside a card!).
+ * - Zero duplicate clear buttons; zero empty native browser date/time dropdowns.
+ * - Completely independent of Task Assignee ("מתי / עד מתי" vs "מי אחראי").
  */
 export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = ({
   baseDate,
   value,
   initialTab,
   confirmLabel = '✓ שמור',
+  eventTitle,
   onConfirm,
   onCancel,
 }) => {
+  useHardwareBack(true, onCancel, 'calendar_task_time_sheet');
+
   const [activeTab, setActiveTab] = useState<'time' | 'deadline'>(
     initialTab || (value.dueDate && !value.time ? 'deadline' : 'time')
   );
@@ -105,23 +137,11 @@ export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = (
     }
   };
 
-  const handleClearAll = async () => {
+  const handleClearAll = () => {
     setTime('');
     setEndTime('');
     setDueDate('');
     setDueTime('');
-    if (busy) return;
-    setBusy(true);
-    try {
-      await onConfirm({
-        time: undefined,
-        endTime: undefined,
-        dueDate: undefined,
-        dueTime: undefined,
-      });
-    } finally {
-      setBusy(false);
-    }
   };
 
   const applyDuration = (minutes: number) => {
@@ -130,429 +150,564 @@ export const CalendarTaskTimePopover: React.FC<CalendarTaskTimePopoverProps> = (
     setEndTime(addMinutesToHHMM(start, minutes));
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       dir="rtl"
-      onClick={(e) => e.stopPropagation()}
+      onClick={onCancel}
       style={{
-        background: '#ffffff',
-        border: '1px solid #cbd5e1',
-        borderRadius: '16px',
-        padding: '0.65rem 0.75rem',
-        boxShadow: '0 8px 24px rgba(15, 23, 42, 0.1)',
+        position: 'fixed',
+        inset: 0,
+        zIndex: 100080,
+        background: 'rgba(15, 23, 42, 0.48)',
+        backdropFilter: 'blur(4px)',
         display: 'flex',
-        flexDirection: 'column',
-        gap: '0.55rem',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
       }}
     >
-      {/* Apple iOS Segmented Control: Time & Window vs Deadline */}
       <div
+        onClick={(e) => e.stopPropagation()}
         style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          background: '#E5E5EA',
-          padding: '2.5px',
-          borderRadius: '10px',
-          gap: '2px',
+          width: '100%',
+          maxWidth: '480px',
+          maxHeight: '88dvh',
+          overflowY: 'auto',
+          background: '#F2F2F7',
+          borderRadius: '24px 24px 0 0',
+          padding: '0.55rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))',
+          boxShadow: '0 -16px 48px rgba(15, 23, 42, 0.22)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.75rem',
         }}
       >
-        <button
-          type="button"
-          onClick={() => setActiveTab('time')}
-          style={{
-            border: 'none',
-            background: activeTab === 'time' ? '#ffffff' : 'transparent',
-            color: activeTab === 'time' ? '#1c1c1e' : '#64748b',
-            borderRadius: '8px',
-            padding: '0.32rem 0.45rem',
-            fontSize: '0.74rem',
-            fontWeight: activeTab === 'time' ? 900 : 700,
-            cursor: 'pointer',
-            boxShadow: activeTab === 'time' ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '4px',
-          }}
-        >
-          <span>🕒</span>
-          <span>שעה וטווח</span>
-          {time && (
-            <span
-              style={{
-                width: '6px',
-                height: '6px',
-                borderRadius: '999px',
-                background: '#4f46e5',
-              }}
-            />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('deadline')}
-          style={{
-            border: 'none',
-            background: activeTab === 'deadline' ? '#ffffff' : 'transparent',
-            color: activeTab === 'deadline' ? '#1c1c1e' : '#64748b',
-            borderRadius: '8px',
-            padding: '0.32rem 0.45rem',
-            fontSize: '0.74rem',
-            fontWeight: activeTab === 'deadline' ? 900 : 700,
-            cursor: 'pointer',
-            boxShadow: activeTab === 'deadline' ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '4px',
-          }}
-        >
-          <span>⏳</span>
-          <span>יעד לביצוע</span>
-          {dueDate && (
-            <span
-              style={{
-                width: '6px',
-                height: '6px',
-                borderRadius: '999px',
-                background: '#d97706',
-              }}
-            />
-          )}
-        </button>
-      </div>
-
-      {/* Live Summary Strip */}
-      {hasAny && (
+        {/* iOS Drag Handle */}
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.35rem',
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
-            borderRadius: '10px',
-            padding: '0.28rem 0.5rem',
-            fontSize: '0.7rem',
-            fontWeight: 800,
-            color: '#334155',
-            flexWrap: 'wrap',
+            width: '38px',
+            height: '4.5px',
+            borderRadius: '999px',
+            background: '#cbd5e1',
+            margin: '0 auto 2px',
+          }}
+        />
+
+        {/* Sheet Header: Clean Title + Single Clear Button + Close */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#1c1c1e' }}>
+              🕒 זמן ויעד לביצוע
+            </div>
+            {eventTitle && (
+              <div
+                style={{
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  color: '#64748b',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  maxWidth: '250px',
+                }}
+              >
+                {eventTitle}
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+            {hasAny && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                style={{
+                  border: 'none',
+                  background: 'rgba(239, 68, 68, 0.1)',
+                  color: '#dc2626',
+                  borderRadius: '999px',
+                  padding: '0.28rem 0.65rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                נקה הכל
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="סגור"
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '999px',
+                border: 'none',
+                background: '#E5E5EA',
+                color: '#3c3c43',
+                fontSize: '0.88rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* Apple iOS Segmented Control */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            background: '#E5E5EA',
+            padding: '3px',
+            borderRadius: '12px',
+            gap: '3px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-            {time && (
-              <span style={{ color: '#4338ca' }}>
-                🕒 <span dir="ltr">{time}{endTime ? `–${endTime}` : ''}</span>
-              </span>
-            )}
-            {dueDate && (
-              <span style={{ color: '#b45309' }}>
-                ⏳ עד {formatShortHebDate(dueDate)}{dueTime ? ` ${dueTime}` : ''}
-              </span>
-            )}
-          </div>
           <button
             type="button"
-            onClick={() => {
-              setTime('');
-              setEndTime('');
-              setDueDate('');
-              setDueTime('');
-            }}
+            onClick={() => setActiveTab('time')}
             style={{
               border: 'none',
-              background: 'transparent',
-              color: '#dc2626',
-              fontSize: '0.68rem',
-              fontWeight: 800,
+              background: activeTab === 'time' ? '#ffffff' : 'transparent',
+              color: activeTab === 'time' ? '#1c1c1e' : '#64748b',
+              borderRadius: '9px',
+              padding: '0.46rem 0.5rem',
+              fontSize: '0.82rem',
+              fontWeight: activeTab === 'time' ? 900 : 700,
               cursor: 'pointer',
-              padding: 0,
+              boxShadow: activeTab === 'time' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '5px',
             }}
           >
-            נקה
-          </button>
-        </div>
-      )}
-
-      {/* TAB 1: START TIME & OPTIONAL END TIME (WINDOW) */}
-      {activeTab === 'time' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569' }}>
-              שעת התחלה (אופציונלי):
-            </span>
+            <span>🕒</span>
+            <span>שעה וטווח</span>
             {time && (
-              <button
-                type="button"
-                onClick={() => {
-                  setTime('');
-                  setEndTime('');
-                }}
+              <span
                 style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#ef4444',
                   fontSize: '0.68rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  padding: 0,
+                  fontWeight: 900,
+                  color: '#4f46e5',
+                  background: '#eef2ff',
+                  padding: '1px 6px',
+                  borderRadius: '999px',
+                }}
+                dir="ltr"
+              >
+                {time}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('deadline')}
+            style={{
+              border: 'none',
+              background: activeTab === 'deadline' ? '#ffffff' : 'transparent',
+              color: activeTab === 'deadline' ? '#1c1c1e' : '#64748b',
+              borderRadius: '9px',
+              padding: '0.46rem 0.5rem',
+              fontSize: '0.82rem',
+              fontWeight: activeTab === 'deadline' ? 900 : 700,
+              cursor: 'pointer',
+              boxShadow: activeTab === 'deadline' ? '0 1px 4px rgba(0,0,0,0.12)' : 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '5px',
+            }}
+          >
+            <span>⏳</span>
+            <span>יעד לביצוע</span>
+            {dueDate && (
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 900,
+                  color: '#b45309',
+                  background: '#fef3c7',
+                  padding: '1px 6px',
+                  borderRadius: '999px',
                 }}
               >
-                הסר שעה
-              </button>
-            )}
-          </div>
-          <HebrewTimeSelect
-            value={time || '12:00'}
-            onChange={(next) => {
-              setTime(next);
-              if (endTime && endTime <= next) {
-                setEndTime(addMinutesToHHMM(next, 60));
-              }
-            }}
-            quickPresets={['08:00', '09:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00']}
-            compact
-          />
-
-          {/* Quick Duration / End-Time Row */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '2px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b' }}>
-                ⏱️ טווח / שעת סיום (אופציונלי):
+                {formatShortHebDate(dueDate)}
               </span>
-              {endTime && (
-                <button
-                  type="button"
-                  onClick={() => setEndTime('')}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#64748b',
-                    fontSize: '0.66rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  ללא סיום
-                </button>
-              )}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-              {[
-                { label: '+30 דק׳', min: 30 },
-                { label: '+1 שעה', min: 60 },
-                { label: '+2 שעות', min: 120 },
-              ].map((preset) => {
-                const targetEnd = time ? addMinutesToHHMM(time, preset.min) : '';
-                const active = Boolean(time && endTime && endTime === targetEnd);
-                return (
+            )}
+          </button>
+        </div>
+
+        {/* ═══════════ TAB 1: TIME & RANGE ═══════════ */}
+        {activeTab === 'time' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {/* Card A: Start Time */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                padding: '0.8rem 0.85rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.55rem',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1c1c1e' }}>
+                  שעת התחלה
+                </span>
+                {time ? (
                   <button
-                    key={preset.min}
                     type="button"
-                    onClick={() => applyDuration(preset.min)}
+                    onClick={() => {
+                      setTime('');
+                      setEndTime('');
+                    }}
                     style={{
-                      padding: '0.24rem 0.52rem',
-                      borderRadius: '999px',
-                      border: active ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
-                      background: active ? '#eef2ff' : '#f8fafc',
-                      color: active ? '#4338ca' : '#334155',
-                      fontSize: '0.69rem',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#ef4444',
+                      fontSize: '0.74rem',
                       fontWeight: 800,
                       cursor: 'pointer',
+                      padding: 0,
                     }}
                   >
-                    {preset.label}
+                    ללא שעה
                   </button>
-                );
-              })}
-              <input
-                type="time"
-                value={endTime}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val && !time) setTime('12:00');
-                  setEndTime(val);
+                ) : (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#8e8e93' }}>אופציונלי</span>
+                )}
+              </div>
+              <HebrewTimeSelect
+                value={time || '12:00'}
+                onChange={(next) => {
+                  setTime(next);
+                  if (endTime && endTime <= next) {
+                    setEndTime(addMinutesToHHMM(next, 60));
+                  }
                 }}
-                aria-label="שעת סיום"
-                style={{
-                  padding: '0.2rem 0.42rem',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '0.72rem',
-                  fontWeight: 800,
-                  color: '#0f172a',
-                  background: '#ffffff',
-                }}
+                quickPresets={['08:00', '09:00', '10:00', '12:00', '14:00', '16:00', '18:00', '19:00', '20:00']}
               />
             </div>
-          </div>
-        </div>
-      ) : (
-        /* TAB 2: DEADLINE ("עד מתי לבצע") */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569' }}>
-              עד איזה תאריך לסיים את המשימה?
-            </span>
-            {dueDate && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDueDate('');
-                  setDueTime('');
-                }}
+
+            {/* Card B: Duration / End Time */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                padding: '0.8rem 0.85rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.55rem',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1c1c1e' }}>
+                  ⏱️ משך / שעת סיום
+                </span>
+                {endTime ? (
+                  <button
+                    type="button"
+                    onClick={() => setEndTime('')}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#64748b',
+                      fontSize: '0.74rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    הסר סיום
+                  </button>
+                ) : (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#8e8e93' }}>אופציונלי</span>
+                )}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.38rem' }}>
+                {[
+                  { label: '+30 דק׳', min: 30 },
+                  { label: '+45 דק׳', min: 45 },
+                  { label: '+1 שעה', min: 60 },
+                  { label: '+2 שעות', min: 120 },
+                ].map((preset) => {
+                  const targetEnd = time ? addMinutesToHHMM(time, preset.min) : '';
+                  const active = Boolean(time && endTime && endTime === targetEnd);
+                  return (
+                    <button
+                      key={preset.min}
+                      type="button"
+                      onClick={() => applyDuration(preset.min)}
+                      style={{
+                        padding: '0.44rem 0.3rem',
+                        borderRadius: '11px',
+                        border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                        background: active ? '#eef2ff' : '#f8fafc',
+                        color: active ? '#4338ca' : '#334155',
+                        fontSize: '0.74rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Clean Apple Row for Custom End Time (zero blank browser box!) */}
+              <div
                 style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#ef4444',
-                  fontSize: '0.68rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  padding: 0,
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  background: '#f8fafc',
+                  border: endTime ? '1.5px solid #c7d2fe' : '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  padding: '0.52rem 0.75rem',
                 }}
               >
-                הסר יעד
-              </button>
-            )}
-          </div>
-
-          {/* 1-Tap Apple Deadline Presets */}
-          <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
-            {[
-              { label: 'היום', ymd: baseDate || todayYmd },
-              { label: 'מחר', ymd: tomorrowYmd },
-              { label: '+3 ימים', ymd: plus3Ymd },
-              { label: 'סוף השבוע (ה׳)', ymd: endOfWeekYmd },
-            ].map((p) => {
-              const active = dueDate === p.ymd;
-              return (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => setDueDate(p.ymd)}
+                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>
+                  עד שעה מדויקת
+                </span>
+                <span
+                  dir="ltr"
                   style={{
-                    padding: '0.26rem 0.58rem',
-                    borderRadius: '999px',
-                    border: active ? '1.5px solid #d97706' : '1px solid #cbd5e1',
-                    background: active ? '#fef3c7' : '#f8fafc',
-                    color: active ? '#92400e' : '#334155',
-                    fontSize: '0.7rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
+                    fontSize: '0.82rem',
+                    fontWeight: 900,
+                    color: endTime ? '#4338ca' : '#94a3b8',
                   }}
                 >
-                  {p.label}
-                </button>
-              );
-            })}
+                  {endTime ? `${time || '12:00'}–${endTime}` : 'בחר שעה ▾'}
+                </span>
+                <input
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val && !time) setTime('12:00');
+                    setEndTime(val);
+                  }}
+                  aria-label="שעת סיום"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    opacity: 0,
+                    width: '100%',
+                    height: '100%',
+                    cursor: 'pointer',
+                  }}
+                />
+              </div>
+            </div>
           </div>
-
-          {/* Custom Date & Optional Deadline Hour */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.66rem', fontWeight: 800, color: '#64748b' }}>
-              <span>תאריך יעד:</span>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                style={{
-                  padding: '0.32rem 0.45rem',
-                  borderRadius: '9px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '0.75rem',
-                  fontWeight: 800,
-                  color: '#0f172a',
-                  background: '#ffffff',
-                }}
-              />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.66rem', fontWeight: 800, color: '#64748b' }}>
-              <span>עד שעה (אופציונלי):</span>
-              <input
-                type="time"
-                value={dueTime}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val && !dueDate) setDueDate(baseDate || todayYmd);
-                  setDueTime(val);
-                }}
-                style={{
-                  padding: '0.32rem 0.45rem',
-                  borderRadius: '9px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '0.75rem',
-                  fontWeight: 800,
-                  color: '#0f172a',
-                  background: '#ffffff',
-                }}
-              />
-            </label>
-          </div>
-        </div>
-      )}
-
-      {/* Action Footer */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem', paddingTop: '2px' }}>
-        {(value.time || value.endTime || value.dueDate) ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleClearAll()}
-            style={{
-              padding: '0.3rem 0.58rem',
-              borderRadius: '9px',
-              border: '1px solid #fecaca',
-              background: '#fef2f2',
-              color: '#dc2626',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            הסר הכל
-          </button>
         ) : (
-          <span />
+          /* ═══════════ TAB 2: DEADLINE ("יעד לביצוע") ═══════════ */
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {/* Card A: 2x2 Apple Quick Deadline Presets */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                padding: '0.8rem 0.85rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.55rem',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1c1c1e' }}>
+                  עד מתי לסיים?
+                </span>
+                {dueDate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDueDate('');
+                      setDueTime('');
+                    }}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#ef4444',
+                      fontSize: '0.74rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    הסר יעד
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                {[
+                  { label: 'היום', icon: '📌', ymd: baseDate || todayYmd },
+                  { label: 'מחר', icon: '☀️', ymd: tomorrowYmd },
+                  { label: 'בעוד 3 ימים', icon: '📆', ymd: plus3Ymd },
+                  { label: 'סוף השבוע (ה׳)', icon: '🏁', ymd: endOfWeekYmd },
+                ].map((p) => {
+                  const active = dueDate === p.ymd;
+                  return (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => setDueDate(p.ymd)}
+                      style={{
+                        padding: '0.55rem 0.65rem',
+                        borderRadius: '13px',
+                        border: active ? '1.5px solid #d97706' : '1px solid #e2e8f0',
+                        background: active ? '#fffbeb' : '#f8fafc',
+                        color: active ? '#92400e' : '#1e293b',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.35rem',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.78rem', fontWeight: 900 }}>
+                        {p.icon} {p.label}
+                      </span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: active ? '#b45309' : '#64748b' }}>
+                        {formatShortHebDate(p.ymd)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Card B: Clean Apple Grouped Rows for Custom Date & Optional Hour (NEVER blank dropdowns!) */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '16px',
+                overflow: 'hidden',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              {/* Custom Date Row */}
+              <div
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '0.72rem 0.85rem',
+                  borderBottom: '1px solid #f1f5f9',
+                }}
+              >
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1c1c1e' }}>
+                  📅 תאריך יעד
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.8rem',
+                    fontWeight: 900,
+                    color: dueDate ? '#b45309' : '#007AFF',
+                  }}
+                >
+                  {dueDate ? formatFullHebDate(dueDate) : 'בחר תאריך ▾'}
+                </span>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  aria-label="תאריך יעד"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    opacity: 0,
+                    width: '100%',
+                    height: '100%',
+                    cursor: 'pointer',
+                  }}
+                />
+              </div>
+
+              {/* Optional Deadline Hour Row */}
+              <div
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '0.72rem 0.85rem',
+                }}
+              >
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1c1c1e' }}>
+                  ⏰ עד שעה (אופציונלי)
+                </span>
+                <span
+                  dir="ltr"
+                  style={{
+                    fontSize: '0.82rem',
+                    fontWeight: 900,
+                    color: dueTime ? '#b45309' : '#8e8e93',
+                  }}
+                >
+                  {dueTime || 'כל היום ▾'}
+                </span>
+                <input
+                  type="time"
+                  value={dueTime}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val && !dueDate) setDueDate(baseDate || todayYmd);
+                    setDueTime(val);
+                  }}
+                  aria-label="עד שעה"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    opacity: 0,
+                    width: '100%',
+                    height: '100%',
+                    cursor: 'pointer',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
         )}
-        <div style={{ display: 'flex', gap: '0.35rem' }}>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            style={{
-              padding: '0.3rem 0.62rem',
-              borderRadius: '9px',
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#475569',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            ביטול
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleSave()}
-            style={{
-              padding: '0.32rem 0.8rem',
-              borderRadius: '9px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-              color: '#ffffff',
-              fontSize: '0.74rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-            }}
-          >
-            {busy ? 'שומר...' : confirmLabel}
-          </button>
-        </div>
+
+        {/* Single Bold Apple Primary Save Button */}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleSave()}
+          style={{
+            width: '100%',
+            border: 'none',
+            borderRadius: '14px',
+            padding: '0.82rem',
+            background: 'linear-gradient(135deg, #007AFF, #4f46e5)',
+            color: '#ffffff',
+            fontSize: '0.94rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            boxShadow: '0 6px 18px rgba(79, 70, 229, 0.28)',
+          }}
+        >
+          {busy ? 'שומר...' : confirmLabel}
+        </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
