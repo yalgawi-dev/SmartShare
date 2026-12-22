@@ -1,4 +1,5 @@
 export type ArenaRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type ArenaPowerUpId = 'shield' | 'freeze' | 'rage';
 
 export interface ArenaHeroDef {
   id: string;
@@ -11,17 +12,29 @@ export interface ArenaHeroDef {
   accentColor: string;
   glowColor: string;
   attackVerb: string;
+  superVerb: string;
 }
 
 export interface ArenaBossDef {
   id: string;
   name: string;
   subtitle: string;
+  difficultyLabel: string;
   maxHp: number;
   imageUrl: string;
   accentColor: string;
   winCoins: number;
   winXp: number;
+}
+
+export interface ArenaPowerUpDef {
+  id: ArenaPowerUpId;
+  name: string;
+  icon: string;
+  description: string;
+  shortEffect: string;
+  costCoins: number;
+  accentColor: string;
 }
 
 export const ARENA_RARITY_STYLES: Record<
@@ -66,6 +79,7 @@ export const ARENA_HEROES: ArenaHeroDef[] = [
     accentColor: '#38bdf8',
     glowColor: 'rgba(56, 189, 248, 0.45)',
     attackVerb: 'מכת ברק ⚡',
+    superVerb: 'סופת ברקים עליונה ⚡⚡',
   },
   {
     id: 'hero-robo',
@@ -78,6 +92,7 @@ export const ARENA_HEROES: ArenaHeroDef[] = [
     accentColor: '#22d3ee',
     glowColor: 'rgba(34, 211, 238, 0.5)',
     attackVerb: 'קרן לייזר 💠',
+    superVerb: 'תותח מגה־לייזר 💠💥',
   },
   {
     id: 'hero-astro',
@@ -90,6 +105,20 @@ export const ARENA_HEROES: ArenaHeroDef[] = [
     accentColor: '#a855f7',
     glowColor: 'rgba(168, 85, 247, 0.5)',
     attackVerb: 'כוכב שביט ☄️',
+    superVerb: 'מטר מטאורים ☄️✨',
+  },
+  {
+    id: 'hero-phoenix',
+    name: 'פיניקס האש',
+    title: 'כנפי הלהבה',
+    rarity: 'rare',
+    rarityLabel: 'נדיר',
+    costCoins: 100,
+    imageUrl: '/kids-arena/hero-phoenix.jpg',
+    accentColor: '#fb923c',
+    glowColor: 'rgba(251, 146, 60, 0.55)',
+    attackVerb: 'כנף אש 🦅',
+    superVerb: 'פיצוץ עוף החול 🦅🔥',
   },
   {
     id: 'hero-dragon',
@@ -102,6 +131,33 @@ export const ARENA_HEROES: ArenaHeroDef[] = [
     accentColor: '#f97316',
     glowColor: 'rgba(249, 115, 22, 0.55)',
     attackVerb: 'להבת דרקון 🔥',
+    superVerb: 'נשימת לבה אדירה 🐉🔥',
+  },
+  {
+    id: 'hero-shadow',
+    name: 'שאדו הנינג׳ה',
+    title: 'אדון הצללים',
+    rarity: 'epic',
+    rarityLabel: 'אפי',
+    costCoins: 160,
+    imageUrl: '/kids-arena/hero-shadow.jpg',
+    accentColor: '#e879f9',
+    glowColor: 'rgba(232, 121, 249, 0.55)',
+    attackVerb: 'להב צללים 🌑',
+    superVerb: 'חיתוך ממד הצל 🌑⚔️',
+  },
+  {
+    id: 'hero-titan',
+    name: 'טיטאן הברזל',
+    title: 'מגן הרעם',
+    rarity: 'epic',
+    rarityLabel: 'אפי',
+    costCoins: 190,
+    imageUrl: '/kids-arena/hero-titan.jpg',
+    accentColor: '#34d399',
+    glowColor: 'rgba(52, 211, 153, 0.55)',
+    attackVerb: 'פטיש רעם 🔨',
+    superVerb: 'רעידת אדמה טיטאנית 🔨⚡',
   },
   {
     id: 'hero-king',
@@ -114,6 +170,33 @@ export const ARENA_HEROES: ArenaHeroDef[] = [
     accentColor: '#facc15',
     glowColor: 'rgba(250, 204, 21, 0.6)',
     attackVerb: 'מכת כוכב על 👑',
+    superVerb: 'חרב האלופים הזהובה 👑⚔️',
+  },
+  {
+    id: 'hero-wizard',
+    name: 'מרלין הקוסם',
+    title: 'אדון הכשפים',
+    rarity: 'legendary',
+    rarityLabel: 'אגדי 👑',
+    costCoins: 300,
+    imageUrl: '/kids-arena/hero-wizard.jpg',
+    accentColor: '#c084fc',
+    glowColor: 'rgba(192, 132, 252, 0.65)',
+    attackVerb: 'כדור קסם 🔮',
+    superVerb: 'סופת קריסטל עתיקה 🔮✨',
+  },
+  {
+    id: 'hero-galaxy',
+    name: 'שומר הגלקסיה',
+    title: 'כוח הסופרנובה',
+    rarity: 'legendary',
+    rarityLabel: 'אגדי 👑',
+    costCoins: 380,
+    imageUrl: '/kids-arena/hero-galaxy.jpg',
+    accentColor: '#fde047',
+    glowColor: 'rgba(253, 224, 71, 0.7)',
+    attackVerb: 'קרן כוכבים 🌌',
+    superVerb: 'פיצוץ סופרנובה קוסמי 🌌💥',
   },
 ];
 
@@ -122,6 +205,7 @@ export const ARENA_BOSSES: ArenaBossDef[] = [
     id: 'boss-glitch',
     name: 'ד״ר גליץ׳',
     subtitle: 'מפלצת הקוד הסגולה',
+    difficultyLabel: '⭐ מתחיל',
     maxHp: 100,
     imageUrl: '/kids-arena/boss-glitch.jpg',
     accentColor: '#c084fc',
@@ -132,11 +216,75 @@ export const ARENA_BOSSES: ArenaBossDef[] = [
     id: 'boss-frost',
     name: 'ענק הקרח',
     subtitle: 'שליט הקיפאון',
+    difficultyLabel: '⭐⭐ מאתגר',
     maxHp: 100,
     imageUrl: '/kids-arena/boss-frost.jpg',
     accentColor: '#38bdf8',
     winCoins: 45,
     winXp: 15,
+  },
+  {
+    id: 'boss-lava',
+    name: 'מלך הלבה',
+    subtitle: 'ענק הר הגעש',
+    difficultyLabel: '🔥🔥 חזק',
+    maxHp: 120,
+    imageUrl: '/kids-arena/boss-lava.jpg',
+    accentColor: '#f97316',
+    winCoins: 55,
+    winXp: 18,
+  },
+  {
+    id: 'boss-shadow',
+    name: 'שד הצללים',
+    subtitle: 'אדון החשיכה',
+    difficultyLabel: '🌑 אפל',
+    maxHp: 140,
+    imageUrl: '/kids-arena/boss-shadow.jpg',
+    accentColor: '#a855f7',
+    winCoins: 65,
+    winXp: 20,
+  },
+  {
+    id: 'boss-mech',
+    name: 'מגה־רובוט X',
+    subtitle: 'בוס העל הסופי',
+    difficultyLabel: '👑 בוס על',
+    maxHp: 160,
+    imageUrl: '/kids-arena/boss-mech.jpg',
+    accentColor: '#ef4444',
+    winCoins: 80,
+    winXp: 25,
+  },
+];
+
+export const ARENA_POWERUPS: ArenaPowerUpDef[] = [
+  {
+    id: 'shield',
+    name: 'מגן ברזל',
+    icon: '🛡️',
+    description: 'חוסם טעות אחת בקרב בלי לאבד לב!',
+    shortEffect: 'מגן פעיל 🛡️',
+    costCoins: 15,
+    accentColor: '#38bdf8',
+  },
+  {
+    id: 'freeze',
+    name: 'הקפאת זמן',
+    icon: '⏱️',
+    description: 'מוסיף +20 שניות לשעון הקרב!',
+    shortEffect: '+20 שניות ⏱️',
+    costCoins: 20,
+    accentColor: '#22d3ee',
+  },
+  {
+    id: 'rage',
+    name: 'שיקוי זעם',
+    icon: '🔥',
+    description: 'מכפיל ×2 את הנזק ב-2 התשובות הנכונות הבאות!',
+    shortEffect: '×2 נזק 🔥',
+    costCoins: 25,
+    accentColor: '#f97316',
   },
 ];
 

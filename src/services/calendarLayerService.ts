@@ -142,6 +142,12 @@ export interface KidsLayerProgress {
   ownedHeroIds?: string[];
   equippedHeroId?: string;
   arenaWins?: number;
+  /** Consumable Arena Power-Ups inventory (bought with Arena Coins, used inside Boss Battles!) */
+  arenaPowerUps?: {
+    shield?: number;
+    freeze?: number;
+    rage?: number;
+  };
 }
 
 export interface KidsXpRules {
@@ -1383,4 +1389,105 @@ export async function purchaseOrEquipKidsHero(
   }
 
   return { ok: true, nextCoins };
+}
+
+/**
+ * Purchases a consumable Arena Power-Up (`shield` | `freeze` | `rage`) using Arena Coins (🪙).
+ * Never touches Parent Reward XP (⭐).
+ */
+export async function purchaseKidsArenaPowerUp(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  powerUpId: 'shield' | 'freeze' | 'rage',
+  costCoins: number
+): Promise<{
+  ok: boolean;
+  reason?: 'not_enough_coins';
+  nextCoins: number;
+  nextPowerUps: { shield: number; freeze: number; rage: number };
+}> {
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    arenaCoins: 0,
+    ownedHeroIds: ['hero-ninja'],
+    equippedHeroId: 'hero-ninja',
+  };
+
+  const currentCoins = Math.max(0, Number(prev.arenaCoins || 0));
+  const curInv = {
+    shield: Math.max(0, Number(prev.arenaPowerUps?.shield || 0)),
+    freeze: Math.max(0, Number(prev.arenaPowerUps?.freeze || 0)),
+    rage: Math.max(0, Number(prev.arenaPowerUps?.rage || 0)),
+  };
+
+  if (currentCoins < costCoins) {
+    return { ok: false, reason: 'not_enough_coins', nextCoins: currentCoins, nextPowerUps: curInv };
+  }
+
+  const nextCoins = currentCoins - costCoins;
+  const nextPowerUps = {
+    ...curInv,
+    [powerUpId]: Math.min(9, curInv[powerUpId] + 1),
+  };
+
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    arenaCoins: nextCoins,
+    arenaPowerUps: nextPowerUps,
+  };
+
+  if (layer?.id && userId) {
+    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+
+  return { ok: true, nextCoins, nextPowerUps };
+}
+
+/**
+ * Consumes 1 unit of an Arena Power-Up during a live Boss Battle.
+ */
+export async function consumeKidsArenaPowerUp(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  powerUpId: 'shield' | 'freeze' | 'rage'
+): Promise<{ ok: boolean; nextPowerUps: { shield: number; freeze: number; rage: number } }> {
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+  };
+  const curInv = {
+    shield: Math.max(0, Number(prev.arenaPowerUps?.shield || 0)),
+    freeze: Math.max(0, Number(prev.arenaPowerUps?.freeze || 0)),
+    rage: Math.max(0, Number(prev.arenaPowerUps?.rage || 0)),
+  };
+  if (curInv[powerUpId] <= 0) {
+    return { ok: false, nextPowerUps: curInv };
+  }
+  const nextPowerUps = {
+    ...curInv,
+    [powerUpId]: curInv[powerUpId] - 1,
+  };
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    arenaPowerUps: nextPowerUps,
+  };
+  if (layer?.id && userId) {
+    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+  return { ok: true, nextPowerUps };
 }

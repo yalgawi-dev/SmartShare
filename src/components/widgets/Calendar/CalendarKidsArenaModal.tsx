@@ -9,13 +9,17 @@ import type {
 } from '@/services/calendarLayerService';
 import {
   completeKidsArenaBattle,
+  consumeKidsArenaPowerUp,
+  purchaseKidsArenaPowerUp,
   purchaseOrEquipKidsHero,
 } from '@/services/calendarLayerService';
 import {
   ARENA_BOSSES,
   ARENA_HEROES,
+  ARENA_POWERUPS,
   ARENA_RARITY_STYLES,
   getArenaHeroById,
+  type ArenaPowerUpId,
 } from '@/utils/kidsArenaCatalog';
 import {
   extractEnglishVocabWord,
@@ -71,8 +75,14 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     Array.from(new Set(['hero-ninja', ...(Array.isArray(progress?.ownedHeroIds) ? progress.ownedHeroIds : [])]))
   );
   const [coins, setCoins] = useState<number>(Math.max(0, Number(progress?.arenaCoins || 0)));
+  const [powerUps, setPowerUps] = useState<{ shield: number; freeze: number; rage: number }>(() => ({
+    shield: Math.max(0, Number(progress?.arenaPowerUps?.shield || 0)),
+    freeze: Math.max(0, Number(progress?.arenaPowerUps?.freeze || 0)),
+    rage: Math.max(0, Number(progress?.arenaPowerUps?.rage || 0)),
+  }));
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [busyHeroId, setBusyHeroId] = useState<string | null>(null);
+  const [busyPowerUpId, setBusyPowerUpId] = useState<ArenaPowerUpId | null>(null);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => isKidsSoundMuted());
 
   const hero = useMemo(() => getArenaHeroById(equippedHeroId), [equippedHeroId]);
@@ -86,6 +96,9 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   const [timeLeft, setTimeLeft] = useState(BATTLE_DURATION_SEC);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
+  const [superCharge, setSuperCharge] = useState(0);
+  const [shieldActive, setShieldActive] = useState(false);
+  const [rageHitsLeft, setRageHitsLeft] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [answeredCount, setAnsweredCount] = useState(0);
   const [pickedOpt, setPickedOpt] = useState<number | null>(null);
@@ -115,6 +128,9 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     setTimeLeft(BATTLE_DURATION_SEC);
     setCombo(0);
     setMaxCombo(0);
+    setSuperCharge(0);
+    setShieldActive(false);
+    setRageHitsLeft(0);
     setCorrectCount(0);
     setAnsweredCount(0);
     setPickedOpt(null);
@@ -204,16 +220,20 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
       const nextCombo = combo + 1;
       const nextMaxCombo = Math.max(maxCombo, nextCombo);
       const nextCorrect = correctCount + 1;
-      const dmg = BASE_DAMAGE + (nextCombo >= 3 ? 10 : nextCombo === 2 ? 5 : 0);
+      const baseDmg = BASE_DAMAGE + (nextCombo >= 3 ? 10 : nextCombo === 2 ? 5 : 0);
+      const isRaging = rageHitsLeft > 0;
+      const dmg = isRaging ? baseDmg * 2 : baseDmg;
       const nextBossHp = Math.max(0, bossHp - dmg);
 
       setCombo(nextCombo);
       setMaxCombo(nextMaxCombo);
       setCorrectCount(nextCorrect);
+      setSuperCharge((prev) => Math.min(100, prev + 34));
+      if (isRaging) setRageHitsLeft((r) => Math.max(0, r - 1));
       setBossHp(nextBossHp);
       setHitEffect('hero_attack');
-      setDamagePopup(`${hero.attackVerb} -${dmg} HP!`);
-      playHeroAttackSound(nextCombo);
+      setDamagePopup(`${hero.attackVerb}${isRaging ? ' ×2 🔥' : ''} -${dmg} HP!`);
+      playHeroAttackSound(nextCombo + (isRaging ? 2 : 0));
 
       window.setTimeout(() => {
         setHitEffect(null);
@@ -228,6 +248,23 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
           setQIdx((i) => i + 1);
         }
       }, 650);
+    } else if (shieldActive) {
+      // Iron Shield Power-Up blocks the hit without losing a heart!
+      setShieldActive(false);
+      setCombo(0);
+      setHitEffect('hero_attack');
+      setDamagePopup('🛡️ מגן ברזל חסם את הפגיעה!');
+      playXpCoinSound(false);
+
+      window.setTimeout(() => {
+        setHitEffect(null);
+        setDamagePopup(null);
+        setPickedOpt(null);
+        if (qIdx + 1 >= questions.length) {
+          setQuestions((prev) => [...prev, ...buildQuestionPool()]);
+        }
+        setQIdx((i) => i + 1);
+      }, 950);
     } else {
       const nextHearts = Math.max(0, hearts - 1);
       setCombo(0);
@@ -249,6 +286,76 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
           setQIdx((i) => i + 1);
         }
       }, 1150);
+    }
+  };
+
+  const handleUnleashSuper = () => {
+    if (phase !== 'playing' || superCharge < 100 || pickedOpt !== null) return;
+    unlockKidsAudio();
+    const superDmg = 65;
+    const nextBossHp = Math.max(0, bossHp - superDmg);
+    setSuperCharge(0);
+    setBossHp(nextBossHp);
+    setHitEffect('hero_attack');
+    setDamagePopup(`⚡ ${hero.superVerb} -${superDmg} HP!`);
+    playBossKoExplosionSound();
+
+    window.setTimeout(() => {
+      setHitEffect(null);
+      setDamagePopup(null);
+      if (nextBossHp <= 0) {
+        void finishBattle(true, correctCount, answeredCount, maxCombo);
+      }
+    }, 750);
+  };
+
+  const handleUsePowerUp = async (id: ArenaPowerUpId) => {
+    if (phase !== 'playing' || powerUps[id] <= 0 || busyPowerUpId) return;
+    if (id === 'shield' && shieldActive) return;
+    if (id === 'rage' && rageHitsLeft > 0) return;
+    unlockKidsAudio();
+    setBusyPowerUpId(id);
+    try {
+      const res = await consumeKidsArenaPowerUp(layer, userId, id);
+      if (!res.ok) return;
+      setPowerUps(res.nextPowerUps);
+      playXpCoinSound(true);
+      if (id === 'shield') {
+        setShieldActive(true);
+        setDamagePopup('🛡️ מגן ברזל הופעל!');
+      } else if (id === 'freeze') {
+        setTimeLeft((t) => t + 20);
+        setDamagePopup('⏱️ +20 שניות נוספו!');
+      } else if (id === 'rage') {
+        setRageHitsLeft(2);
+        setDamagePopup('🔥 שיקוי זעם: ×2 נזק!');
+      }
+      window.setTimeout(() => setDamagePopup(null), 900);
+    } catch (err) {
+      console.error('[KidsArena] usePowerUp error:', err);
+    } finally {
+      setBusyPowerUpId(null);
+    }
+  };
+
+  const handleBuyPowerUp = async (id: ArenaPowerUpId, cost: number, name: string) => {
+    if (busyPowerUpId) return;
+    setShopNotice(null);
+    setBusyPowerUpId(id);
+    try {
+      const res = await purchaseKidsArenaPowerUp(layer, userId, id, cost);
+      if (!res.ok) {
+        setShopNotice(`חסרים לך עוד ${cost - coins} 🪙 — נצח עוד קרב בוס בזירה!`);
+      } else {
+        setCoins(res.nextCoins);
+        setPowerUps(res.nextPowerUps);
+        playXpCoinSound(true);
+        setShopNotice(`🎉 קנית ${name}! תוכל להפעיל אותו בתוך קרב הבוס!`);
+      }
+    } catch (err) {
+      console.error('[KidsArena] buyPowerUp error:', err);
+    } finally {
+      setBusyPowerUpId(null);
     }
   };
 
@@ -302,6 +409,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
         @keyframes arenaShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-7px) rotate(-2deg); } 75% { transform: translateX(7px) rotate(2deg); } }
         @keyframes arenaLunge { 0% { transform: translateX(0) scale(1); } 45% { transform: translateX(-14px) scale(1.08); } 100% { transform: translateX(0) scale(1); } }
         @keyframes arenaPop { 0% { opacity: 0; transform: translateY(8px) scale(0.85); } 25% { opacity: 1; transform: translateY(-4px) scale(1.05); } 100% { opacity: 0; transform: translateY(-18px) scale(0.95); } }
+        @keyframes superPulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 14px rgba(250,204,21,0.65); } 50% { transform: scale(1.03); box-shadow: 0 0 26px rgba(250,204,21,0.95); } }
       `}</style>
 
       <div
@@ -547,6 +655,9 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
                   />
                 </div>
                 <div style={{ fontSize: '0.74rem', fontWeight: 900, textAlign: 'center' }}>{boss.name}</div>
+                <div style={{ fontSize: '0.62rem', fontWeight: 800, color: '#cbd5e1' }}>
+                  {boss.difficultyLabel} • {bossHp}/{boss.maxHp} HP
+                </div>
                 {/* Boss HP Bar */}
                 <div style={{ width: '88px', height: '8px', borderRadius: '999px', background: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>
                   <div
@@ -652,7 +763,106 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
               </div>
             )}
 
-            {/* PHASE 2: ACTIVE QUESTION COMBAT */}
+            {/* PHASE 2: SUPER METER + POWER-UPS HUD + ACTIVE QUESTION COMBAT */}
+            {phase === 'playing' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {/* Brawl Stars Style SUPER READY! Bar */}
+                {superCharge >= 100 ? (
+                  <button
+                    type="button"
+                    onClick={handleUnleashSuper}
+                    style={{
+                      width: '100%',
+                      border: '2px solid #fef08a',
+                      borderRadius: '14px',
+                      padding: '0.58rem 0.8rem',
+                      background: 'linear-gradient(90deg, #f59e0b, #facc15, #f97316)',
+                      color: '#0f172a',
+                      fontSize: '0.88rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      animation: 'superPulse 1.1s ease-in-out infinite',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.4rem',
+                    }}
+                  >
+                    <span>⚡</span>
+                    <span>SUPER READY! שחרר {hero.superVerb} (-65 HP!)</span>
+                  </button>
+                ) : (
+                  <div
+                    style={{
+                      background: 'rgba(15, 23, 42, 0.55)',
+                      border: '1px solid rgba(255,255,255,0.14)',
+                      borderRadius: '12px',
+                      padding: '0.35rem 0.6rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#fde047', whiteSpace: 'nowrap' }}>
+                      ⚡ מד־על {superCharge}%
+                    </span>
+                    <div style={{ flex: 1, height: '7px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${superCharge}%`,
+                          height: '100%',
+                          background: 'linear-gradient(90deg, #f59e0b, #fde047)',
+                          transition: 'width 0.3s ease',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Consumable Power-Ups Battle Strip (Only shown if kid owns at least 1 or has active buff!) */}
+                {(powerUps.shield > 0 || powerUps.freeze > 0 || powerUps.rage > 0 || shieldActive || rageHitsLeft > 0) && (
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                    {ARENA_POWERUPS.map((pu) => {
+                      const qty = powerUps[pu.id];
+                      const isActive =
+                        (pu.id === 'shield' && shieldActive) || (pu.id === 'rage' && rageHitsLeft > 0);
+                      if (qty <= 0 && !isActive) return null;
+                      return (
+                        <button
+                          key={pu.id}
+                          type="button"
+                          disabled={isActive || qty <= 0 || busyPowerUpId !== null}
+                          onClick={() => void handleUsePowerUp(pu.id)}
+                          style={{
+                            border: `1.5px solid ${isActive ? '#4ade80' : pu.accentColor}`,
+                            background: isActive ? 'rgba(34,197,94,0.28)' : 'rgba(15,23,42,0.72)',
+                            color: '#ffffff',
+                            borderRadius: '999px',
+                            padding: '0.26rem 0.65rem',
+                            fontSize: '0.72rem',
+                            fontWeight: 900,
+                            cursor: isActive ? 'default' : 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.28rem',
+                          }}
+                        >
+                          <span>{pu.icon}</span>
+                          <span>
+                            {isActive
+                              ? pu.id === 'rage'
+                                ? `×2 נזק (${rageHitsLeft})`
+                                : pu.shortEffect
+                              : `${pu.name} (×${qty})`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {phase === 'playing' && currentQuestion && (
               <div
                 style={{
@@ -831,6 +1041,75 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
                 {shopNotice}
               </div>
             )}
+
+            {/* Consumable Battle Power-Ups Shelf */}
+            <div
+              style={{
+                background: 'rgba(15, 23, 42, 0.58)',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                borderRadius: '16px',
+                padding: '0.65rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+              }}
+            >
+              <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#bae6fd' }}>
+                ⚡ כוחות־על לקרב (Power-Ups)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.42rem' }}>
+                {ARENA_POWERUPS.map((pu) => {
+                  const qty = powerUps[pu.id];
+                  const canAfford = coins >= pu.costCoins;
+                  return (
+                    <div
+                      key={pu.id}
+                      style={{
+                        background: 'rgba(30, 41, 59, 0.85)',
+                        border: `1px solid ${pu.accentColor}`,
+                        borderRadius: '12px',
+                        padding: '0.45rem 0.35rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <div style={{ fontSize: '1.25rem', lineHeight: 1 }}>{pu.icon}</div>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 900 }}>{pu.name}</div>
+                      <div style={{ fontSize: '0.6rem', color: '#cbd5e1', lineHeight: 1.25 }}>
+                        {pu.description}
+                      </div>
+                      <div style={{ fontSize: '0.64rem', fontWeight: 900, color: '#fde047' }}>
+                        במלאי: {qty}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyPowerUpId === pu.id || !canAfford}
+                        onClick={() => void handleBuyPowerUp(pu.id, pu.costCoins, pu.name)}
+                        style={{
+                          width: '100%',
+                          marginTop: 'auto',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '0.32rem',
+                          fontSize: '0.68rem',
+                          fontWeight: 900,
+                          cursor: canAfford ? 'pointer' : 'default',
+                          background: canAfford
+                            ? 'linear-gradient(90deg, #f59e0b, #eab308)'
+                            : 'rgba(148,163,184,0.22)',
+                          color: canAfford ? '#0f172a' : '#94a3b8',
+                        }}
+                      >
+                        {pu.costCoins} 🪙
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.58rem' }}>
               {ARENA_HEROES.map((item) => {
