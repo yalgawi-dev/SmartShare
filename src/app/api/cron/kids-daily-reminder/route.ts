@@ -112,7 +112,7 @@ export async function GET(request: Request) {
               title: reminder.title,
               body: reminder.body,
               icon: iconUrl,
-              badge: iconUrl,
+              badge: 'https://smart-share-tvwn-delta.vercel.app/icons/calendar-badge-96x96.png',
               dir: 'rtl',
               lang: 'he',
               vibrate: [240, 100, 240],

@@ -35,7 +35,7 @@ async function sendTokensPush(
             title: params.title,
             body: params.body,
             icon: iconUrl,
-            badge: iconUrl,
+            badge: 'https://smart-share-tvwn-delta.vercel.app/icons/calendar-badge-96x96.png',
             dir: 'rtl',
             lang: 'he',
             tag: params.tag,

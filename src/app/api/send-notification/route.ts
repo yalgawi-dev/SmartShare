@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     }
 
     const iconUrl = toAbsoluteHttpsUrl(data?.icon || '/myspace_logo.png');
+    const badgeUrl = toAbsoluteHttpsUrl(data?.badge || '/icons/calendar-badge-96x96.png');
     const targetLink = toAbsoluteHttpsUrl(data?.url || '/');
 
     // FCM data payload requires all values to be strings
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
                 title: String(title),
                 body: String(body),
                 icon: iconUrl,
-                badge: iconUrl,
+                badge: badgeUrl,
                 dir: 'rtl',
                 lang: 'he',
                 vibrate: [240, 100, 240],

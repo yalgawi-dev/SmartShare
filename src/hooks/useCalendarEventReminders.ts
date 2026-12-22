@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarEventItem } from '@/types/calendar';
 import { showSystemNotification, triggerPushNotification } from '@/utils/notifications';
 
-const FIRED_REMINDERS_KEY = 'smartshare_fired_cal_reminders_v1';
+const PUSH_SENT_KEY = 'smartshare_cal_rem_push_sent_v2';
+const DISMISSED_KEY = 'smartshare_cal_rem_dismissed_v2';
 
 export interface ActiveCalendarReminder {
   eventId: string;
+  firedKey?: string;
   title: string;
   time: string;
   date: string;
@@ -19,10 +21,10 @@ export interface ActiveCalendarReminder {
   minutesBefore: number;
 }
 
-function loadFiredMap(): Record<string, number> {
+function loadStampMap(storageKey: string): Record<string, number> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = localStorage.getItem(FIRED_REMINDERS_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -31,17 +33,19 @@ function loadFiredMap(): Record<string, number> {
   }
 }
 
-function markReminderFired(key: string) {
-  if (typeof window === 'undefined') return;
+function markStamp(storageKey: string, key: string) {
+  if (typeof window === 'undefined' || !key) return;
   try {
-    const map = loadFiredMap();
+    const map = loadStampMap(storageKey);
     const now = Date.now();
     Object.keys(map).forEach((k) => {
       if (now - map[k] > 7 * 24 * 60 * 60 * 1000) delete map[k];
     });
     map[key] = now;
-    localStorage.setItem(FIRED_REMINDERS_KEY, JSON.stringify(map));
-  } catch {}
+    localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function formatReminderLabel(minutes?: number | null): string {
@@ -56,10 +60,10 @@ export function formatReminderLabel(minutes?: number | null): string {
 
 /**
  * DRY Active Calendar Reminder Engine:
- * Checks upcoming timed events every 20s and triggers BOTH:
- * 1. Full-screen Apple StandBy-style Alarm Clock Overlay (`CalendarAlarmOverlay`)
- * 2. Real Device Push Notification via `triggerPushNotification` (FCM / Web Push)
- * Also supports Snooze (5/10 min) and 1-tap Preview/Test Alarm!
+ * - Tracks `pushSent` SEPARATELY from `dismissed` so if a reminder triggers while the app is closed/minimized,
+ *   the big StandBy `CalendarAlarmOverlay` STILL pops up immediately the moment the user opens the app or taps the notification!
+ * - Deep-links OS notifications directly to `/calendar?alarmEventId=<id>` (never drops back to `/` home page!).
+ * - Uses transparent monochrome `/icons/calendar-badge-96x96.png` for Android notification shade badge (zero white square!).
  */
 export function useCalendarEventReminders(params: {
   events: CalendarEventItem[];
@@ -73,7 +77,10 @@ export function useCalendarEventReminders(params: {
 }) {
   const { events, currentUserId, spaceTitle, resolveMeta } = params;
   const [activeReminder, setActiveReminder] = useState<ActiveCalendarReminder | null>(null);
+  const activeReminderRef = useRef<ActiveCalendarReminder | null>(null);
+  activeReminderRef.current = activeReminder;
   const snoozeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snoozedUntilMapRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     return () => {
@@ -81,23 +88,33 @@ export function useCalendarEventReminders(params: {
     };
   }, []);
 
+  const buildAlarmUrl = (eventId: string): string => {
+    if (typeof window === 'undefined') return `/calendar?alarmEventId=${encodeURIComponent(eventId)}`;
+    return `${window.location.origin}/calendar?alarmEventId=${encodeURIComponent(eventId)}`;
+  };
+
   const firePush = (rem: ActiveCalendarReminder) => {
     const diffMin = Math.max(0, Math.round((rem.eventTimestampMs - Date.now()) / 60_000));
     const whenTxt = diffMin <= 1 ? 'עכשיו!' : `בעוד ${diffMin} דק׳`;
     const title = `⏰ תזכורת יומן (${rem.time}): ${rem.title}`;
     const body = `${whenTxt}${rem.personName ? ` • ${rem.personName}` : ''}${rem.location ? ` • 📍 ${rem.location}` : ''}${spaceTitle ? ` (${spaceTitle})` : ''}`;
+    const alarmUrl = buildAlarmUrl(rem.eventId);
 
-    // 1. Immediate local ServiceWorker notification with real Calendar icon -> guaranteed in Android Notification Shade!
+    // 1. Immediate local ServiceWorker notification with transparent monochrome badge + deep-link URL!
     void showSystemNotification(title, body, {
       tag: `cal_rem_${rem.eventId}`,
+      url: alarmUrl,
       icon: '/icons/calendar-192x192.png',
+      badge: '/icons/calendar-badge-96x96.png',
     });
 
-    // 2. Server-side FCM Push -> delivers to all registered devices of this user with Calendar icon!
+    // 2. Server-side FCM Push -> delivers to all registered devices with deep-link URL & transparent monochrome badge!
     if (currentUserId) {
       void triggerPushNotification([currentUserId], title, body, {
         tag: `cal_rem_${rem.eventId}`,
+        url: alarmUrl,
         icon: '/icons/calendar-192x192.png',
+        badge: '/icons/calendar-badge-96x96.png',
       });
     }
   };
@@ -105,9 +122,50 @@ export function useCalendarEventReminders(params: {
   useEffect(() => {
     if (!events || events.length === 0) return;
 
+    const buildReminderFromEvent = (ev: CalendarEventItem, eventMs: number, minutesBefore: number, firedKey: string): ActiveCalendarReminder => {
+      const meta = resolveMeta ? resolveMeta(ev) : {};
+      return {
+        eventId: ev.id,
+        firedKey,
+        title: ev.title,
+        time: ev.time || '00:00',
+        date: ev.date,
+        eventTimestampMs: eventMs,
+        location: ev.location,
+        driverName: meta.driverName,
+        personName: meta.personName || ev.taggedPersonName,
+        personAvatar: meta.personAvatar || ev.taggedPersonAvatar,
+        minutesBefore,
+      };
+    };
+
+    // Priority 0: Handle direct notification tap deep-link (`?alarmEventId=...`) immediately!
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const deepLinkEventId = urlParams.get('alarmEventId');
+      if (deepLinkEventId) {
+        const matched = events.find((e) => e.id === deepLinkEventId && !(e as any).deletedAt);
+        if (matched && matched.date && matched.time && /^\d{1,2}:\d{2}$/.test(matched.time)) {
+          const minutesBefore = matched.reminderMinutesBefore ?? 30;
+          const [y, m, d] = matched.date.split('-').map(Number);
+          const [hh, mm] = matched.time.split(':').map(Number);
+          const eventMs = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0).getTime();
+          const firedKey = `${matched.id}_${matched.date}_${matched.time}_${minutesBefore}`;
+          if (!isNaN(eventMs)) {
+            setActiveReminder(buildReminderFromEvent(matched, eventMs, minutesBefore, firedKey));
+          }
+          urlParams.delete('alarmEventId');
+          const cleanSearch = urlParams.toString();
+          const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      }
+    }
+
     const checkReminders = () => {
       const now = Date.now();
-      const fired = loadFiredMap();
+      const pushSent = loadStampMap(PUSH_SENT_KEY);
+      const dismissed = loadStampMap(DISMISSED_KEY);
 
       for (const ev of events) {
         if ((ev as any).deletedAt || ev.completed) continue;
@@ -123,36 +181,59 @@ export function useCalendarEventReminders(params: {
         const triggerMs = eventMs - minutesBefore * 60_000;
         const firedKey = `${ev.id}_${ev.date}_${ev.time}_${minutesBefore}`;
 
-        if (now >= triggerMs && now <= eventMs + 15 * 60_000 && !fired[firedKey]) {
-          markReminderFired(firedKey);
-          const meta = resolveMeta ? resolveMeta(ev) : {};
-          const rem: ActiveCalendarReminder = {
-            eventId: ev.id,
-            title: ev.title,
-            time: ev.time,
-            date: ev.date,
-            eventTimestampMs: eventMs,
-            location: ev.location,
-            driverName: meta.driverName,
-            personName: meta.personName || ev.taggedPersonName,
-            personAvatar: meta.personAvatar || ev.taggedPersonAvatar,
-            minutesBefore,
-          };
-          setActiveReminder(rem);
-          firePush(rem);
+        if (now >= triggerMs && now <= eventMs + 15 * 60_000) {
+          if (dismissed[firedKey]) continue;
+          const snoozedUntil = snoozedUntilMapRef.current[firedKey] || 0;
+          if (snoozedUntil > now) continue;
+
+          const rem = buildReminderFromEvent(ev, eventMs, minutesBefore, firedKey);
+
+          // 1. Send OS notification shade push ONCE per reminder
+          if (!pushSent[firedKey]) {
+            markStamp(PUSH_SENT_KEY, firedKey);
+            firePush(rem);
+          }
+
+          // 2. ALWAYS surface the full-screen StandBy Alarm Overlay until explicitly dismissed by user!
+          if (!activeReminderRef.current || activeReminderRef.current.eventId !== rem.eventId) {
+            setActiveReminder(rem);
+          }
           break;
         }
       }
     };
 
     checkReminders();
-    const interval = window.setInterval(checkReminders, 20_000);
-    return () => window.clearInterval(interval);
+    const interval = window.setInterval(checkReminders, 15_000);
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        checkReminders();
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+    };
   }, [events, currentUserId, spaceTitle]);
 
+  const dismissReminder = () => {
+    const cur = activeReminderRef.current;
+    if (cur?.firedKey) {
+      markStamp(DISMISSED_KEY, cur.firedKey);
+    }
+    setActiveReminder(null);
+  };
+
   const snoozeReminder = (minutes: number) => {
-    if (!activeReminder) return;
-    const saved = activeReminder;
+    const saved = activeReminderRef.current;
+    if (!saved) return;
+    if (saved.firedKey) {
+      snoozedUntilMapRef.current[saved.firedKey] = Date.now() + minutes * 60_000;
+    }
     setActiveReminder(null);
     if (snoozeTimerRef.current) clearTimeout(snoozeTimerRef.current);
     snoozeTimerRef.current = setTimeout(() => {
@@ -168,7 +249,7 @@ export function useCalendarEventReminders(params: {
 
   return {
     activeReminder,
-    dismissReminder: () => setActiveReminder(null),
+    dismissReminder,
     snoozeReminder,
     triggerPreviewAlarm,
   };

@@ -523,6 +523,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [showQuickTimePicker, setShowQuickTimePicker] = useState(false);
   const [quickAttachments, setQuickAttachments] = useState<CalendarEventAttachment[]>([]);
   const [showQuickAttachTray, setShowQuickAttachTray] = useState(false);
+  const [quickAssignee, setQuickAssignee] = useState<{ userId: string; name?: string; avatarUrl?: string }>({ userId: '' });
+  const [showQuickAssigneeTray, setShowQuickAssigneeTray] = useState(false);
   const [snoozeEventId, setSnoozeEventId] = useState<string | null>(null);
   const [quickSaving, setQuickSaving] = useState(false);
 
@@ -698,6 +700,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           date: selectedDate,
           ...(finalTime ? { time: finalTime } : {}),
           ...(quickAttachments.length > 0 ? { attachments: quickAttachments } : {}),
+          ...(visibility !== 'private' && quickAssignee.userId
+            ? {
+                assigneeUserId: quickAssignee.userId,
+                assigneeName: quickAssignee.name || undefined,
+                assigneeAvatar: quickAssignee.avatarUrl || undefined,
+              }
+            : {}),
           category: 'task',
           priority: 'normal',
           visibility,
@@ -713,6 +722,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       setShowQuickTimePicker(false);
       setQuickAttachments([]);
       setShowQuickAttachTray(false);
+      setQuickAssignee({ userId: '' });
+      setShowQuickAssigneeTray(false);
     } finally {
       setQuickSaving(false);
     }
@@ -2774,14 +2785,14 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               if (!onUpdateEvent || !enableTaskAssignee || sharedMembers.length === 0) return;
                               setInlineAssignEventId((cur) => (cur === ev.id ? null : ev.id));
                             }}
-                            title={onUpdateEvent && enableTaskAssignee ? 'לחץ להחלפת אחראי' : undefined}
+                            title={onUpdateEvent && enableTaskAssignee ? 'לחץ לבחירת / החלפת אחראי' : undefined}
                             style={{
                               fontSize: '0.67rem',
                               fontWeight: 900,
                               color: ev.assigneeUserId === currentUserId ? '#1e40af' : '#065f46',
                               background: ev.assigneeUserId === currentUserId ? '#dbeafe' : '#d1fae5',
                               border: `1px solid ${ev.assigneeUserId === currentUserId ? '#93c5fd' : '#6ee7b7'}`,
-                              padding: '1px 7px',
+                              padding: '1px 8px',
                               borderRadius: '999px',
                               cursor: onUpdateEvent && enableTaskAssignee && sharedMembers.length > 0 ? 'pointer' : 'default',
                               display: 'inline-flex',
@@ -2790,31 +2801,32 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             }}
                           >
                             <span>👤</span>
-                            <span>באחריות: {ev.assigneeUserId === currentUserId ? 'אני' : ev.assigneeName.split(' ')[0]}</span>
+                            <span>{ev.assigneeUserId === currentUserId ? 'באחריותי' : `אחראי: ${ev.assigneeName.split(' ')[0]}`}</span>
+                            {onUpdateEvent && enableTaskAssignee && sharedMembers.length > 0 && (
+                              <span style={{ fontSize: '0.58rem', opacity: 0.75 }}>▾</span>
+                            )}
                           </button>
                         )}
                         {!ev.assigneeUserId &&
                           ev.category === 'task' &&
                           !ev.completed &&
+                          ev.kidsCompletionStatus !== 'approved' &&
                           enableTaskAssignee &&
                           sharedMembers.length > 0 &&
                           ev.visibility !== 'private' &&
                           onUpdateEvent && (
                             <button
                               type="button"
-                              onClick={async (e) => {
+                              onClick={(e) => {
                                 e.stopPropagation();
-                                await onUpdateEvent(ev, {
-                                  assigneeUserId: currentUserId,
-                                  assigneeName: currentUserName || 'אני',
-                                  assigneeAvatar: currentUserAvatarUrl || undefined,
-                                });
+                                setInlineAssignEventId((cur) => (cur === ev.id ? null : ev.id));
                               }}
+                              title="בחר מי אחראי לביצוע המשימה (אני / שותף / כולם)"
                               style={{
-                                fontSize: '0.66rem',
+                                fontSize: '0.67rem',
                                 fontWeight: 900,
-                                color: '#4338ca',
-                                background: '#eef2ff',
+                                color: inlineAssignEventId === ev.id ? '#ffffff' : '#4338ca',
+                                background: inlineAssignEventId === ev.id ? '#4f46e5' : '#eef2ff',
                                 border: '1px solid #c7d2fe',
                                 padding: '1px 8px',
                                 borderRadius: '999px',
@@ -2824,8 +2836,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                                 gap: '3px',
                               }}
                             >
-                              <span>🙋</span>
-                              <span>אני לוקח</span>
+                              <span>👤</span>
+                              <span>שייך אחראי ▾</span>
                             </button>
                           )}
                         {xpPtsForRow > 0 && (
@@ -4136,13 +4148,35 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </div>
           )}
 
+          {/* Apple-Style Inline Quick Assignee Tray (ONLY on shared calendars with enableTaskAssignee ON!) */}
+          {showQuickAssigneeTray && enableTaskAssignee && sharedMembers.length > 0 && visibility !== 'private' && (
+            <div
+              style={{
+                padding: '0.55rem 0.75rem',
+                background: '#f8fafc',
+                borderBottom: '1px solid #e2e8f0',
+              }}
+            >
+              <CalendarTaskAssigneePicker
+                members={sharedMembers}
+                currentUserId={currentUserId}
+                selectedUserId={quickAssignee.userId}
+                compact
+                onChange={(next) => {
+                  setQuickAssignee(next);
+                  setShowQuickAssigneeTray(false);
+                }}
+              />
+            </div>
+          )}
+
           <form
             onSubmit={handleQuickAddSubmit}
             style={{
               padding: '0.6rem 0.7rem calc(0.72rem + env(safe-area-inset-bottom, 0px))',
               display: 'flex',
               alignItems: 'center',
-              gap: '0.35rem',
+              gap: '0.32rem',
             }}
           >
             {/* 1-Tap Clock Pill (Auto-lights up when typing e.g. "שעה 1315" or picking manually!) */}
@@ -4152,6 +4186,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 onClick={() => {
                   setShowQuickTimePicker((prev) => !prev);
                   setShowQuickAttachTray(false);
+                  setShowQuickAssigneeTray(false);
                 }}
                 title={effectiveQuickTime ? `שעה נבחרה: ${effectiveQuickTime} (לחץ לשינוי)` : 'הוסף שעה למשימה'}
                 style={{
@@ -4216,11 +4251,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               onClick={() => {
                 setShowQuickAttachTray((prev) => !prev);
                 setShowQuickTimePicker(false);
+                setShowQuickAssigneeTray(false);
               }}
               title="צרף קובץ או מסמך למשימה מהירה"
               aria-label="צרף קובץ למשימה מהירה"
               style={{
-                padding: quickAttachments.length > 0 ? '0.5rem 0.6rem' : '0.5rem 0.56rem',
+                padding: quickAttachments.length > 0 ? '0.5rem 0.56rem' : '0.5rem 0.52rem',
                 borderRadius: '999px',
                 border: showQuickAttachTray || quickAttachments.length > 0 ? '1.5px solid #4f46e5' : '1.5px solid #cbd5e1',
                 background: quickAttachments.length > 0 ? '#eef2ff' : '#f8fafc',
@@ -4230,7 +4266,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.2rem',
+                gap: '0.18rem',
                 flexShrink: 0,
                 whiteSpace: 'nowrap',
               }}
@@ -4238,6 +4274,44 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               <span>📎</span>
               {quickAttachments.length > 0 && <span>{quickAttachments.length}</span>}
             </button>
+
+            {/* 1-Tap Assignee Pill on Quick-Add Bar (ONLY in shared calendars when enabled!) */}
+            {enableTaskAssignee && sharedMembers.length > 0 && visibility !== 'private' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickAssigneeTray((prev) => !prev);
+                  setShowQuickTimePicker(false);
+                  setShowQuickAttachTray(false);
+                }}
+                title={quickAssignee.userId ? `אחראי: ${quickAssignee.name || 'אני'} (לחץ לשינוי)` : 'שייך אחראי למשימה'}
+                aria-label="שייך אחראי למשימה"
+                style={{
+                  padding: quickAssignee.userId ? '0.5rem 0.58rem' : '0.5rem 0.52rem',
+                  borderRadius: '999px',
+                  border: showQuickAssigneeTray || quickAssignee.userId ? '1.5px solid #4f46e5' : '1.5px solid #cbd5e1',
+                  background: quickAssignee.userId ? '#eef2ff' : '#f8fafc',
+                  color: quickAssignee.userId ? '#4338ca' : '#475569',
+                  fontSize: '0.76rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.2rem',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <span>👤</span>
+                {quickAssignee.userId && (
+                  <span>
+                    {quickAssignee.userId === currentUserId
+                      ? 'אני'
+                      : (quickAssignee.name || '').split(' ')[0]}
+                  </span>
+                )}
+              </button>
+            )}
 
             <input
               type="text"
@@ -4248,7 +4322,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   setQuickTimeDismissed(false);
                 }
               }}
-              placeholder="משימה מהירה (למשל: רופא 13:15)..."
+              placeholder="משימה מהירה..."
               style={{
                 flex: 1,
                 minWidth: 0,

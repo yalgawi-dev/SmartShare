@@ -128,16 +128,18 @@ import { playNotificationChime } from './soundEffects';
 export const showSystemNotification = async (
   title: string,
   body: string,
-  options?: { tag?: string; url?: string; icon?: string }
+  options?: { tag?: string; url?: string; icon?: string; badge?: string }
 ): Promise<boolean> => {
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
 
   const resolvedIcon = options?.icon || '/myspace_logo.png';
+  // Android requires a transparent monochrome silhouette for `badge` (opaque icons render as a solid white square!)
+  const resolvedBadge = options?.badge || '/icons/calendar-badge-96x96.png';
   const notifOptions: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
     body,
     icon: resolvedIcon,
-    badge: resolvedIcon,
+    badge: resolvedBadge,
     vibrate: [240, 100, 240],
     requireInteraction: true,
     data: { url: options?.url || window.location.href },

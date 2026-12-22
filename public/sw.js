@@ -177,3 +177,28 @@ self.addEventListener('message', async (event) => {
     }
   }
 });
+
+// Handle OS notification clicks (Calendar reminders, task assignments, urgent alerts) cleanly!
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl =
+    (event.notification && event.notification.data && event.notification.data.url) ||
+    '/calendar';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ('focus' in client) {
+          return client.focus().then(() => {
+            if ('navigate' in client && targetUrl && client.url !== targetUrl) {
+              return client.navigate(targetUrl).catch(() => {});
+            }
+          });
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
+});
