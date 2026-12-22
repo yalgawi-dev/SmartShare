@@ -2814,8 +2814,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           </button>
                         )}
                         {!ev.assigneeUserId &&
-                          ev.category === 'task' &&
                           !ev.completed &&
+                          !ev.syncedBooking &&
                           ev.kidsCompletionStatus !== 'approved' &&
                           enableTaskAssignee &&
                           sharedMembers.length > 0 &&
