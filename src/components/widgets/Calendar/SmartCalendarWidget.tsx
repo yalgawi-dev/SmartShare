@@ -3411,6 +3411,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             recentPrompts={prog?.recentStudyPrompts || []}
             focusUnitIds={liveStudyLayer.kidsFocusUnitIds}
             weakWords={prog?.weakWords}
+            customVocab={liveStudyLayer.kidsCustomVocab}
             isPracticeMode={!isBoss && prog?.lastStudyDate === todayIsoStr}
             onComplete={async (correctCount, totalCount, promptsSeen, attempts) => {
               const res = await completeKidsStudySession(
@@ -3469,6 +3470,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             focusUnitId={liveCurLayer.kidsFocusUnitId}
             focusUnitIds={liveCurLayer.kidsFocusUnitIds}
             completedUnitIds={prog?.completedCurriculumUnits || []}
+            gradeBand={liveCurLayer.kidsStudyGrade || 'g5_6'}
+            contributorUserId={user?.id}
             customVocab={liveCurLayer.kidsCustomVocab || []}
             onSetFocusUnits={
               isParentOwner

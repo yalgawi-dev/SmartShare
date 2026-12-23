@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import {
@@ -12,6 +12,7 @@ import {
   STUDY_SUBJECT_META,
 } from '@/utils/kidsStudyEngine';
 import type { StudyAttemptRecord, StudySessionResult } from '@/services/calendarLayerService';
+import { fetchCommunityVocabForGrade } from '@/services/kidsCommunityVocabService';
 import { playVictoryFanfareSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 
@@ -24,6 +25,7 @@ interface CalendarKidsStudyModalProps {
   recentPrompts?: string[];
   focusUnitIds?: string[];
   weakWords?: string[];
+  customVocab?: Array<{ en: string; he: string }>;
   isPracticeMode: boolean;
   onComplete?: (
     correctCount: number,
@@ -48,6 +50,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   recentPrompts = [],
   focusUnitIds,
   weakWords,
+  customVocab,
   isPracticeMode,
   onComplete,
   onClose,
@@ -61,11 +64,16 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
 
   const effectiveSubject = isPracticeMode || mode === 'preview' ? activeSubject : subject;
 
+  const [communityVocab, setCommunityVocab] = useState<Array<{ en: string; he: string }>>([]);
+  useEffect(() => {
+    void fetchCommunityVocabForGrade(grade).then(setCommunityVocab);
+  }, [grade]);
+
   const questions = useMemo(
     () =>
       mode === 'weekly_boss'
         ? generateWeeklyBossSession(grade, effectiveSubject, skillLevel, recentPrompts)
-        : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount, focusUnitIds, weakWords),
+        : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount, focusUnitIds, weakWords, customVocab, communityVocab),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [grade, effectiveSubject, skillLevel, questionCount, mode, refreshNonce]
   );

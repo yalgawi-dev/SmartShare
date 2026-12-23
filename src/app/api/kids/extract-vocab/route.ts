@@ -1,0 +1,117 @@
+import { NextResponse } from 'next/server';
+
+export const maxDuration = 30;
+
+export interface ExtractedVocabPair {
+  en: string;
+  he: string;
+}
+
+/**
+ * AI English Exam / Dictation Vocabulary Extractor (Gemini Vision — Native Binary FormData, Rule 21).
+ * Accepts an uploaded photo (JPEG/PNG/WebP/HEIC) or PDF of a school English word list / dictation sheet,
+ * extracts all unique English words + kid-friendly Hebrew translations, and deduplicates case-insensitively.
+ */
+export async function POST(request: Request) {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({ error: 'חסר מפתח GEMINI_API_KEY בשרת.' }, { status: 500 });
+    }
+
+    const formData = await request.formData();
+    const file = formData.get('file');
+    const gradeLabel = String(formData.get('gradeLabel') || 'כיתות ה׳–ו׳').trim();
+
+    if (!(file instanceof File) || file.size === 0) {
+      return NextResponse.json({ error: 'לא נבחר קובץ תמונה או PDF.' }, { status: 400 });
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      return NextResponse.json({ error: 'הקובץ גדול מדי (מקסימום 15MB).' }, { status: 400 });
+    }
+
+    const mimeType =
+      file.type && (file.type.startsWith('image/') || file.type === 'application/pdf')
+        ? file.type
+        : file.name.toLowerCase().endsWith('.pdf')
+          ? 'application/pdf'
+          : 'image/jpeg';
+
+    const bytes = await file.arrayBuffer();
+    const inlineDataBase64 = Buffer.from(bytes).toString('base64');
+
+    const prompt = `You are an expert Israeli elementary/middle-school English teacher helping a parent prepare their child (${gradeLabel}) for an English vocabulary dictation test.
+Analyze the attached image or PDF of a vocabulary list, worksheet, or notebook page.
+Extract EVERY English vocabulary word or short phrase (1 to 4 words max) intended for study.
+Rules:
+1. Return STRICT JSON ONLY (no markdown fences, no commentary) in the exact format:
+{"words":[{"en":"Word","he":"תרגום בעברית"}]}
+2. Capitalize the first letter of each English word cleanly (e.g., "Environment", "Ice cream").
+3. If the sheet already includes a Hebrew translation next to the word, use that clean Hebrew translation. If the sheet only has English words (no Hebrew), provide a clear, accurate, kid-friendly Hebrew translation (1-3 words).
+4. Ignore headers, teacher names, dates, page numbers, instructions, and full long sentences.
+5. Never include duplicate English words (case-insensitive). Maximum 60 words.
+6. If no English study words are found, return {"words":[]}.`;
+
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+    const res = await fetch(geminiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType,
+                  data: inlineDataBase64,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.15,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.error('[extract-vocab] Gemini error:', res.status, errText.slice(0, 300));
+      return NextResponse.json({ error: 'שגיאה בפענוח הדף ב-AI. נסה צילום חד יותר.' }, { status: 502 });
+    }
+
+    const payload = await res.json();
+    const rawText: string =
+      payload?.candidates?.[0]?.content?.parts
+        ?.map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+        .join('\n') || '';
+
+    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+    const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : { words: [] };
+    const rawWords = Array.isArray(parsed?.words) ? parsed.words : [];
+
+    // Strict case-insensitive deduplication & sanitization
+    const dedupMap = new Map<string, ExtractedVocabPair>();
+    for (const item of rawWords) {
+      const enRaw = String(item?.en || '').replace(/[^\w\s'-]/g, ' ').replace(/\s+/g, ' ').trim();
+      const heRaw = String(item?.he || '').replace(/\s+/g, ' ').trim();
+      if (!enRaw || !heRaw || !/[A-Za-z]{2,}/.test(enRaw)) continue;
+      const key = enRaw.toLowerCase();
+      if (dedupMap.has(key)) continue;
+      const prettyEn = enRaw.charAt(0).toUpperCase() + enRaw.slice(1);
+      dedupMap.set(key, { en: prettyEn, he: heRaw });
+      if (dedupMap.size >= 60) break;
+    }
+
+    return NextResponse.json({
+      words: Array.from(dedupMap.values()),
+    });
+  } catch (err) {
+    console.error('[extract-vocab] fatal error:', err);
+    return NextResponse.json({ error: 'שגיאה בעיבוד הקובץ. נסה שוב.' }, { status: 500 });
+  }
+}

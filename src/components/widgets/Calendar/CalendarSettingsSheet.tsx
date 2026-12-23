@@ -1614,6 +1614,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                               focusUnitId={targetLayer.kidsFocusUnitId}
                               focusUnitIds={targetLayer.kidsFocusUnitIds}
                               completedUnitIds={[]}
+                              gradeBand={targetLayer.kidsStudyGrade || 'g5_6'}
                               customVocab={targetLayer.kidsCustomVocab || []}
                               onSaveCustomVocab={async (pairs) => {
                                 if (!onUpdateStandaloneLayer || !targetLayer.standaloneLayerId) return;

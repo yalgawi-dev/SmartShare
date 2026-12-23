@@ -12,6 +12,11 @@ import {
   CustomVocabPair,
 } from '@/utils/kidsStudyCurriculum';
 import type { CurriculumUnitCompletionResult, StudyAttemptRecord } from '@/services/calendarLayerService';
+import {
+  contributeWordsToCommunityBank,
+  deduplicateVocabPairs,
+} from '@/services/kidsCommunityVocabService';
+import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
 import { playChestRevealSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 
@@ -20,6 +25,8 @@ interface CalendarKidsCurriculumModalProps {
   focusUnitId?: string;
   focusUnitIds?: string[];
   completedUnitIds: string[];
+  gradeBand?: KidsGradeBand;
+  contributorUserId?: string;
   customVocab?: CustomVocabPair[];
   onSaveCustomVocab?: (pairs: CustomVocabPair[]) => Promise<void>;
   onSetFocusUnit?: (unitId: string) => Promise<void>;
@@ -46,6 +53,8 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   focusUnitId,
   focusUnitIds,
   completedUnitIds,
+  gradeBand = 'g5_6',
+  contributorUserId,
   customVocab = [],
   onSaveCustomVocab,
   onSetFocusUnit,
@@ -60,6 +69,11 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   const [newVocabEn, setNewVocabEn] = useState('');
   const [newVocabHe, setNewVocabHe] = useState('');
   const [savingVocab, setSavingVocab] = useState(false);
+  const [scanningVocab, setScanningVocab] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [pendingExtractedWords, setPendingExtractedWords] = useState<CustomVocabPair[]>([]);
+  const vocabFileInputRef = useRef<HTMLInputElement>(null);
 
   // Quiz state
   const [qIdx, setQIdx] = useState(0);
@@ -120,12 +134,84 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
     const en = newVocabEn.trim();
     const he = newVocabHe.trim();
     if (!en || !he || !onSaveCustomVocab) return;
+    const { merged, added, skippedDuplicates } = deduplicateVocabPairs(customVocab, [{ en, he }]);
+    if (skippedDuplicates > 0 && added.length === 0) {
+      setScanNotice(`המילה "${en}" כבר קיימת ברשימה (נמנעה כפילות).`);
+      return;
+    }
     setSavingVocab(true);
+    setScanNotice(null);
     try {
-      const next = [...customVocab, { en, he }];
-      await onSaveCustomVocab(next);
+      await onSaveCustomVocab(merged);
+      void contributeWordsToCommunityBank(gradeBand, added, contributorUserId);
       setNewVocabEn('');
       setNewVocabHe('');
+    } finally {
+      setSavingVocab(false);
+    }
+  };
+
+  const handleScanVocabFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setScanningVocab(true);
+    setScanError(null);
+    setScanNotice(null);
+    setPendingExtractedWords([]);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('gradeLabel', GRADE_BAND_META[gradeBand]?.label || 'כיתות ה׳–ו׳');
+      const res = await fetch('/api/kids/extract-vocab', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setScanError(data?.error || 'שגיאה בסריקת דף המילים.');
+        return;
+      }
+      const extracted: CustomVocabPair[] = Array.isArray(data?.words) ? data.words : [];
+      if (extracted.length === 0) {
+        setScanError('לא זוהו מילים באנגלית בקובץ. נסה צילום חד וברור יותר.');
+        return;
+      }
+      const { added, skippedDuplicates } = deduplicateVocabPairs(customVocab, extracted);
+      if (added.length === 0) {
+        setScanNotice(`כל ${skippedDuplicates} המילים בדף כבר קיימות ברשימה — אפס כפילויות!`);
+        return;
+      }
+      setPendingExtractedWords(added);
+      if (skippedDuplicates > 0) {
+        setScanNotice(`זוהו ${added.length} מילים חדשות (${skippedDuplicates} כפילויות סוננו אוטומטית).`);
+      }
+    } catch {
+      setScanError('שגיאת תקשורת בסריקת הדף. נסה שוב.');
+    } finally {
+      setScanningVocab(false);
+    }
+  };
+
+  const handleConfirmPendingWords = async () => {
+    if (!onSaveCustomVocab || pendingExtractedWords.length === 0) return;
+    setSavingVocab(true);
+    setScanError(null);
+    try {
+      const { merged, added } = deduplicateVocabPairs(customVocab, pendingExtractedWords);
+      await onSaveCustomVocab(merged);
+      // Auto-pin the custom dictation unit so it appears first for the child!
+      if (!activeFocusIds.includes('custom_parent_vocab')) {
+        if (onSetFocusUnits) {
+          await onSetFocusUnits(['custom_parent_vocab', ...activeFocusIds]);
+        } else if (onSetFocusUnit) {
+          await onSetFocusUnit('custom_parent_vocab');
+        }
+      }
+      // Grow the grade-classified global community vocabulary bank (zero duplicates!)
+      void contributeWordsToCommunityBank(gradeBand, added, contributorUserId);
+      setPendingExtractedWords([]);
+      setScanNotice(`✅ נוספו ${added.length} מילים חדשות למבחן ונשמרו גם לבנק הכיתתי (${GRADE_BAND_META[gradeBand]?.short || ''})!`);
     } finally {
       setSavingVocab(false);
     }
@@ -378,9 +464,136 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
                 </button>
                 {showVocabEditor && (
                   <div style={{ borderTop: '0.5px solid #E5E5EA', padding: '0.75rem 0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                    <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#64748b' }}>
-                      הזן לפחות 4 מילים (באנגלית + פירוש בעברית) — וייפתח אוטומטית אצל הילד משחק שינון + תיבת אוצר על המילים האלו!
+                    <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#64748b', lineHeight: 1.4 }}>
+                      צלם דף הכתבה (תמונה או PDF) — ה-AI יחלץ את כל המילים באנגלית, יתרגם אוטומטית בלי כפילויות וייצר לילד אימון בזירה ובאתגר היומי!
                     </div>
+
+                    {/* 1-Tap AI Exam Sheet Scanner (Image / PDF — Native Binary FormData!) */}
+                    <input
+                      ref={vocabFileInputRef}
+                      type="file"
+                      accept="image/*,application/pdf,.pdf"
+                      onChange={handleScanVocabFile}
+                      style={{ display: 'none' }}
+                    />
+                    <button
+                      type="button"
+                      disabled={scanningVocab || savingVocab}
+                      onClick={() => vocabFileInputRef.current?.click()}
+                      style={{
+                        width: '100%',
+                        border: 'none',
+                        borderRadius: '12px',
+                        padding: '0.65rem 0.85rem',
+                        background: scanningVocab
+                          ? '#94a3b8'
+                          : 'linear-gradient(135deg, #4f46e5, #007AFF)',
+                        color: '#ffffff',
+                        fontSize: '0.82rem',
+                        fontWeight: 900,
+                        cursor: scanningVocab ? 'wait' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.45rem',
+                        boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)',
+                      }}
+                    >
+                      <span>{scanningVocab ? '🤖' : '📸'}</span>
+                      <span>
+                        {scanningVocab
+                          ? 'AI סורק מילים מהדף ומתרגם לעברית...'
+                          : 'סרוק דף מילים למבחן (תמונה / PDF עם AI)'}
+                      </span>
+                    </button>
+
+                    {scanError && (
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#dc2626', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '0.45rem 0.65rem' }}>
+                        ⚠️ {scanError}
+                      </div>
+                    )}
+                    {scanNotice && (
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#15803d', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '0.45rem 0.65rem' }}>
+                        {scanNotice}
+                      </div>
+                    )}
+
+                    {/* AI Extracted Words Review Card (Tap × to remove any unwanted word, then 1-tap Save!) */}
+                    {pendingExtractedWords.length > 0 && (
+                      <div style={{ background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: '12px', padding: '0.65rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#1e3a8a' }}>
+                          ✨ נמצאו {pendingExtractedWords.length} מילים חדשות למבחן (לחץ ✕ להסרה לפני שמירה):
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem', maxHeight: '150px', overflowY: 'auto' }}>
+                          {pendingExtractedWords.map((w, idx) => (
+                            <span
+                              key={`${w.en}_${idx}`}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                background: '#ffffff',
+                                border: '1px solid #bfdbfe',
+                                borderRadius: '999px',
+                                padding: '2px 8px',
+                                fontSize: '0.73rem',
+                                fontWeight: 800,
+                                color: '#1e293b',
+                              }}
+                            >
+                              <span dir="ltr" style={{ color: '#1d4ed8' }}>{w.en}</span>
+                              <span>= {w.he}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingExtractedWords((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 900, cursor: 'pointer', padding: 0, fontSize: '0.74rem' }}
+                              >
+                                ✕
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                          <button
+                            type="button"
+                            disabled={savingVocab}
+                            onClick={() => void handleConfirmPendingWords()}
+                            style={{
+                              flex: 1,
+                              border: 'none',
+                              borderRadius: '10px',
+                              padding: '0.5rem 0.75rem',
+                              background: 'linear-gradient(135deg, #16a34a, #059669)',
+                              color: '#ffffff',
+                              fontSize: '0.78rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {savingVocab ? 'שומר...' : `✓ שמור והפעל ${pendingExtractedWords.length} מילים למבחן`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingExtractedWords([])}
+                            style={{
+                              border: '1px solid #cbd5e1',
+                              borderRadius: '10px',
+                              padding: '0.5rem 0.7rem',
+                              background: '#ffffff',
+                              color: '#475569',
+                              fontSize: '0.76rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ביטול
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: 'flex', gap: '0.35rem' }}>
                       <input
                         type="text"

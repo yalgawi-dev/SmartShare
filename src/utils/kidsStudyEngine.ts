@@ -641,9 +641,50 @@ export function extractEnglishVocabWord(prompt: string, correctOption?: string):
   return null;
 }
 
+function generateCustomVocabQuestion(
+  pairs: Array<{ en: string; he: string }>,
+  avoidPrompts: Set<string>,
+  difficulty: number,
+  prefixLabel: string
+): KidsStudyQuestion | null {
+  const clean = (pairs || []).filter((p) => p?.en?.trim() && p?.he?.trim());
+  if (clean.length < 4) return null;
+  const shuffled = shuffle(clean);
+  for (const target of shuffled) {
+    const askEnToHe = Math.random() < 0.55;
+    const prompt = askEnToHe
+      ? `${prefixLabel} מה הפירוש של המילה "${target.en}"?`
+      : `${prefixLabel} איך אומרים "${target.he}" באנגלית?`;
+    if (avoidPrompts.has(prompt)) continue;
+
+    const distractors = shuffle(
+      clean.filter((c) => c.en.toLowerCase() !== target.en.toLowerCase() && c.he !== target.he)
+    ).slice(0, 3);
+    if (distractors.length < 3) continue;
+
+    const rawOptions = askEnToHe
+      ? [target.he, ...distractors.map((d) => d.he)]
+      : [target.en, ...distractors.map((d) => d.en)];
+    const indexed = rawOptions.map((text, idx) => ({ text, isCorrect: idx === 0 }));
+    const mixed = shuffle(indexed);
+
+    return {
+      id: `custom_en_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      subject: 'english',
+      prompt,
+      options: mixed.map((m) => m.text),
+      correctIndex: mixed.findIndex((m) => m.isCorrect),
+      explanation: `${target.en} = ${target.he}.`,
+      difficulty,
+    };
+  }
+  return null;
+}
+
 /**
  * Generates a fresh adaptive question batch of any size with persistent 120-question anti-repeat memory
- * plus Duolingo-style Spaced Repetition for previously missed English words (`weakWords`).
+ * plus Duolingo-style Spaced Repetition for previously missed English words (`weakWords`),
+ * Parent Exam Custom Vocab (`customVocab`), and Grade-Matched Community Vocab (`communityVocab`).
  */
 export function generateAdaptiveQuestionBatch(
   grade: KidsGradeBand = 'g5_6',
@@ -651,7 +692,9 @@ export function generateAdaptiveQuestionBatch(
   skillLevel = 2,
   count = 5,
   focusUnitIds?: string[],
-  weakWords?: string[]
+  weakWords?: string[],
+  customVocab?: Array<{ en: string; he: string }>,
+  communityVocab?: Array<{ en: string; he: string }>
 ): KidsStudyQuestion[] {
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
@@ -682,6 +725,22 @@ export function generateAdaptiveQuestionBatch(
         continue;
       }
       questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
+    } else if (chosen === 'english' && Array.isArray(customVocab) && customVocab.length >= 4 && Math.random() < 0.65) {
+      const examQ = generateCustomVocabQuestion(customVocab, usedPrompts, skillLevel, '🎯 מבחן:');
+      if (examQ) {
+        usedPrompts.add(examQ.prompt);
+        questions.push(examQ);
+        continue;
+      }
+      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
+    } else if (chosen === 'english' && Array.isArray(communityVocab) && communityVocab.length >= 4 && Math.random() < 0.25) {
+      const commQ = generateCustomVocabQuestion(communityVocab, new Set([...usedPrompts, ...recentHistory]), skillLevel, '');
+      if (commQ) {
+        usedPrompts.add(commQ.prompt);
+        questions.push(commQ);
+        continue;
+      }
+      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
     } else {
       questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
     }
@@ -699,9 +758,11 @@ export function generateDailyStudySession(
   skillLevel = 2,
   count: 3 | 5 = 3,
   focusUnitIds?: string[],
-  weakWords?: string[]
+  weakWords?: string[],
+  customVocab?: Array<{ en: string; he: string }>,
+  communityVocab?: Array<{ en: string; he: string }>
 ): KidsStudyQuestion[] {
-  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count, focusUnitIds, weakWords);
+  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count, focusUnitIds, weakWords, customVocab, communityVocab);
 }
 
 /** Returns a stable weekly key like `2026-W51` (Sunday-based week in Israel) */

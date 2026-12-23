@@ -27,6 +27,7 @@ import {
   generateAdaptiveQuestionBatch,
   type KidsStudyQuestion,
 } from '@/utils/kidsStudyEngine';
+import { fetchCommunityVocabForGrade } from '@/services/kidsCommunityVocabService';
 import {
   isKidsSoundMuted,
   playBattleDefeatSound,
@@ -110,12 +111,29 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   const correctWordsRef = useRef<string[]>([]);
   const wrongWordsRef = useRef<string[]>([]);
   const attemptsRef = useRef<StudyAttemptRecord[]>([]);
+  const communityVocabRef = useRef<Array<{ en: string; he: string }>>([]);
+
+  useEffect(() => {
+    const grade = layer.kidsStudyGrade || 'g5_6';
+    void fetchCommunityVocabForGrade(grade).then((words) => {
+      communityVocabRef.current = words;
+    });
+  }, [layer.kidsStudyGrade]);
 
   const buildQuestionPool = () => {
     const grade = layer.kidsStudyGrade || 'g5_6';
     const subject = layer.kidsStudySubject || 'mix';
     const skill = progress?.studySkillLevel || 2;
-    return generateAdaptiveQuestionBatch(grade, subject, skill, 12, layer.kidsFocusUnitIds, progress?.weakWords);
+    return generateAdaptiveQuestionBatch(
+      grade,
+      subject,
+      skill,
+      12,
+      layer.kidsFocusUnitIds,
+      progress?.weakWords,
+      layer.kidsCustomVocab,
+      communityVocabRef.current
+    );
   };
 
   const startBattle = () => {
