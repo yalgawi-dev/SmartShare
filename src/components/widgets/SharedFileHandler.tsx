@@ -2535,7 +2535,14 @@ export default function SharedFileHandler() {
                           }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                               <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#1d4ed8' }}>
-                                ✨ יצירת תיקייה חדשה בתוך הנושא:
+                                {(() => {
+                                  const parentFolderObj = selectedFolderId
+                                    ? availableFolders.find((f: any) => f.id === selectedFolderId)
+                                    : null;
+                                  return parentFolderObj
+                                    ? `✨ יצירת תת-תיקייה בתוך "${parentFolderObj.name}":`
+                                    : `✨ יצירת תיקייה חדשה בתוך "${currentShelfName}":`;
+                                })()}
                               </span>
                               <button
                                 type="button"
@@ -2568,7 +2575,7 @@ export default function SharedFileHandler() {
                                       const createdId = addDocumentFolder(selectedSpaceId, {
                                         name: newFolderName.trim(),
                                         shelfId: selectedShelfId,
-                                        parentId: undefined,
+                                        parentId: selectedFolderId || undefined,
                                         allowedPartners: []
                                       });
                                       if (createdId) setSelectedFolderId(createdId);
@@ -2596,7 +2603,7 @@ export default function SharedFileHandler() {
                                     const createdId = addDocumentFolder(selectedSpaceId, {
                                       name: newFolderName.trim(),
                                       shelfId: selectedShelfId,
-                                      parentId: undefined,
+                                      parentId: selectedFolderId || undefined,
                                       allowedPartners: []
                                     });
                                     if (createdId) setSelectedFolderId(createdId);
@@ -2659,10 +2666,19 @@ export default function SharedFileHandler() {
                               >
                                 <option value="">📂 ישירות בתוך &quot;{currentShelfName}&quot; (ללא תיקייה פנימית)</option>
                                 {availableFolders.map((f: any) => {
-                                  const parentF = f.parentId ? availableFolders.find((p: any) => p.id === f.parentId) : null;
+                                  const chain: string[] = [f.name];
+                                  let curParentId = f.parentId;
+                                  let guard = 0;
+                                  while (curParentId && guard < 6) {
+                                    const p = availableFolders.find((x: any) => x.id === curParentId);
+                                    if (!p) break;
+                                    chain.unshift(p.name);
+                                    curParentId = p.parentId;
+                                    guard++;
+                                  }
                                   return (
                                     <option key={f.id} value={f.id}>
-                                      📁 {parentF ? parentF.name + ' > ' : ''}{f.name}
+                                      📁 {chain.join(' > ')}
                                     </option>
                                   );
                                 })}
