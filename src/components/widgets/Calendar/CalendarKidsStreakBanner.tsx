@@ -25,6 +25,8 @@ interface CalendarKidsStreakBannerProps {
   onOpenStudy?: (mode: 'daily' | 'weekly_boss') => void;
   onOpenCurriculum?: () => void;
   onOpenArena?: (initialTab: 'battle' | 'shop') => void;
+  onOpenWordMatch?: () => void;
+  onOpenVocabBank?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
 
@@ -93,6 +95,8 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenStudy,
   onOpenCurriculum,
   onOpenArena,
+  onOpenWordMatch,
+  onOpenVocabBank,
   onUpdateStyle,
 }) => {
   const [showCustomizer, setShowCustomizer] = useState(false);
@@ -466,9 +470,41 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
               textShadow: '0 1px 2px rgba(0,0,0,0.35)',
             }}
           >
-            <span style={{ fontSize: '1.05rem' }}>⚔️</span>
+            <span>⚔️</span>
             <span>כניסה לזירת הקרב!</span>
           </button>
+          {onOpenWordMatch && (
+            <button
+              type="button"
+              onClick={() => {
+                unlockKidsAudio();
+                playUiTapSound();
+                onOpenWordMatch();
+              }}
+              style={{
+                flex: 1.15,
+                border: '1.5px solid rgba(253, 186, 116, 0.85)',
+                borderBottom: '4px solid #9a3412',
+                background: 'linear-gradient(135deg, #f97316 0%, #dc2626 100%)',
+                color: '#ffffff',
+                borderRadius: '14px',
+                padding: '0.62rem 0.55rem',
+                fontSize: '0.8rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.3rem',
+                boxShadow: '0 6px 16px rgba(234, 88, 12, 0.38)',
+                textShadow: '0 1px 2px rgba(0,0,0,0.35)',
+              }}
+            >
+              <span>🐉</span>
+              <span>חיבור מילים</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -853,6 +889,27 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     }}
                   >
                     📚 מסלול למידה
+                  </button>
+                )}
+                {onOpenVocabBank && (
+                  <button
+                    type="button"
+                    onClick={onOpenVocabBank}
+                    style={{
+                      flex: 1,
+                      minWidth: '120px',
+                      border: '1px solid rgba(253, 224, 71, 0.55)',
+                      background: 'rgba(250, 204, 21, 0.2)',
+                      color: '#fef08a',
+                      borderRadius: '11px',
+                      padding: '0.38rem 0.65rem',
+                      fontSize: '0.75rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    📖 מאגר מילים ({(layer.kidsCustomVocab || []).length})
                   </button>
                 )}
               </div>

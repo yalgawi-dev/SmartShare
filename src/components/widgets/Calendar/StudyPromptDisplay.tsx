@@ -14,7 +14,7 @@ let sharedTtsAudio: HTMLAudioElement | null = null;
  * (bypasses iPhone hardware mute switch & iOS Safari broken speechSynthesis!),
  * with graceful speechSynthesis fallback if offline.
  */
-const speakEnglish = (text: string, onDone?: () => void) => {
+export const speakEnglish = (text: string, onDone?: () => void) => {
   if (typeof window === 'undefined') {
     onDone?.();
     return;

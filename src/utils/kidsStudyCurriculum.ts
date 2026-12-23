@@ -61,35 +61,35 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         prompt: 'השלם: "I ___ ready for the game!"',
         options: ['am', 'is', 'are', 'be'],
         correctIndex: 0,
-        hint: 'בדוק מי הנושא: עם הגוף I (אני) יש פועל To Be מיוחד ששייך רק לו.',
+        hint: 'כלל To Be (הווה): [[I]] → am | He / She / It → is | You / We / They → are. במשפט הזה הנושא הוא [[I]]!',
         explanation: 'בפועל To Be בהווה, עם I משתמשים ב-am (I am).',
       },
       {
         prompt: 'השלם: "Dan ___ a very good football player."',
         options: ['am', 'is', 'are', 'have'],
         correctIndex: 1,
-        hint: 'Dan הוא ילד אחד (כמו He). איזו צורה של To Be מתאימה ליחיד?',
+        hint: 'כלל To Be (הווה): I → am | [[He]] / She / It → is | You / We / They → are. דן הוא ילד אחד = [[He]]!',
         explanation: 'Dan = He (יחיד), לכן משתמשים ב-is.',
       },
       {
         prompt: 'השלם: "My friends ___ at the park right now."',
         options: ['am', 'is', 'are', 'was'],
         correctIndex: 2,
-        hint: 'שים לב ל-s במילה friends — מדובר ברבים (כמו They).',
+        hint: 'כלל To Be (הווה): I → am | He / She / It → is | You / We / [[They]] → are. המילה friends ברבים = [[They]]!',
         explanation: 'My friends = They (רבים), לכן משתמשים ב-are.',
       },
       {
         prompt: 'שאלה: "___ the dog hungry?"',
         options: ['Am', 'Are', 'Is', 'Do'],
         correctIndex: 2,
-        hint: 'The dog הוא בעל חיים אחד (כמו It). איזה פועל עזר של To Be פותח שאלה ליחיד?',
+        hint: 'כלל To Be (הווה): I → am | He / She / [[It]] → is | You / We / They → are. The dog (בעל חיים אחד) = [[It]]!',
         explanation: 'The dog = It (יחיד), לכן שואלים ב-Is (Is the dog...?).',
       },
       {
         prompt: 'שלילה: "We ___ tired today."',
         options: ['isn\'t', 'aren\'t', 'am not', 'doesn\'t'],
         correctIndex: 1,
-        hint: 'We = אנחנו (רבים). מהי צורת השלילה של פועל To Be לרבים?',
+        hint: 'כלל שלילה ב-To Be: I → am not | He / She / It → isn\'t | You / [[We]] / They → aren\'t. הנושא כאן הוא [[We]]!',
         explanation: 'עם We משתמשים ב-are, והשלילה היא aren\'t (are not).',
       },
     ],
@@ -115,35 +115,35 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         prompt: 'השלם: "She ___ a new phone."',
         options: ['have', 'has', 'is', 'are'],
         correctIndex: 1,
-        hint: 'הנושא הוא She (יחיד). זכור את הכלל: איזו מילה נגמרת ב-s ומתאימה ל-He/She/It?',
+        hint: 'כלל Have / Has: I / You / We / They → have | He / [[She]] / It → has. במשפט הזה הנושא הוא [[She]]!',
         explanation: 'לציון שייכות ("יש לה") עם He / She / It משתמשים ב-has.',
       },
       {
         prompt: 'השלם: "We ___ a big test next week."',
         options: ['has', 'have', 'is', 'am'],
         correctIndex: 1,
-        hint: 'We זה רבים (אנחנו). איזו צורה שייכת ל-I / You / We / They?',
+        hint: 'כלל Have / Has: I / You / [[We]] / They → have | He / She / It → has. הנושא כאן הוא [[We]]!',
         explanation: 'עם We משתמשים ב-have (We have).',
       },
       {
         prompt: 'השלם: "My brother ___ football practice at 17:00."',
         options: ['have', 'has', 'are', 'am'],
         correctIndex: 1,
-        hint: 'החלף בראש את "My brother" בכינוי גוף — זה He (יחיד)!',
+        hint: 'כלל Have / Has: I / You / We / They → have | [[He]] / She / It → has. My brother (אח אחד) = [[He]]!',
         explanation: 'My brother = He, לכן משתמשים ב-has.',
       },
       {
         prompt: 'השלם: "I ___ two sisters."',
         options: ['has', 'have', 'is', 'are'],
         correctIndex: 1,
-        hint: 'למרות ש-I זה יחיד, הוא תמיד הולך עם קבוצת I / You / We / They!',
+        hint: 'כלל Have / Has: [[I]] / You / We / They → have | He / She / It → has. למרות ש-[[I]] יחיד, הוא תמיד הולך עם have!',
         explanation: 'לציון שייכות ("יש לי") עם I משתמשים ב-have (I have).',
       },
       {
         prompt: 'השלם: "Tom and Noa ___ a great idea!"',
         options: ['has', 'have', 'is', 'was'],
         correctIndex: 1,
-        hint: 'תום ונועה הם שני אנשים יחד (= They, רבים)!',
+        hint: 'כלל Have / Has: I / You / We / [[They]] → have | He / She / It → has. תום ונועה הם שניים יחד = [[They]]!',
         explanation: 'Tom and Noa = They (רבים), לכן משתמשים ב-have.',
       },
     ],
@@ -169,35 +169,35 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         prompt: 'השלם: "Itai ___ football every Tuesday."',
         options: ['play', 'plays', 'playing', 'is play'],
         correctIndex: 1,
-        hint: 'every Tuesday = הרגל קבוע (Present Simple). עם He מוסיפים אות אחת לסוף הפועל!',
+        hint: 'כלל Present Simple (הרגל קבוע — [[every Tuesday]]): עם [[He]] / She / It מוסיפים [[-s]] לפועל | עם I / You / We / They משאירים רגיל. איתי = [[He]]!',
         explanation: 'עם He/She/It ב-Present Simple מוסיפים s → plays.',
       },
       {
         prompt: 'שאלה: "___ she live in Israel?"',
         options: ['Do', 'Does', 'Is', 'Has'],
         correctIndex: 1,
-        hint: 'זוהי שאלה על פועל רגיל (live) עם הגוף she. איזה פועל עזר מתאים ל-He/She/It?',
+        hint: 'כלל שאלה ב-Present Simple: I / You / We / They → Do | He / [[She]] / It → Does. הנושא כאן הוא [[she]]!',
         explanation: 'בשאלת Present Simple עם she פותחים ב-Does.',
       },
       {
         prompt: 'שלילה: "He ___ eat broccoli."',
         options: ['don\'t', 'doesn\'t', 'isn\'t', 'hasn\'t'],
         correctIndex: 1,
-        hint: 'שלילה של פועל רגיל (eat) עם He — איזה פועל עזר שייך ל-He/She/It?',
+        hint: 'כלל שלילה ב-Present Simple: I / You / We / They → don\'t | [[He]] / She / It → doesn\'t. הנושא כאן הוא [[He]]!',
         explanation: 'עם He השלילה ב-Present Simple היא doesn\'t + פועל בסיס.',
       },
       {
         prompt: 'השלם: "She doesn\'t ___ to school by bus."',
         options: ['goes', 'go', 'going', 'went'],
         correctIndex: 1,
-        hint: 'זהירות ממלכודת! כשכבר יש doesn\'t במשפט, ה-s כבר עליו — מה קורה לפועל שאחריו?',
+        hint: 'חוק הזהב של [[doesn\'t / does]]: ברגע ש-[[doesn\'t]] כבר לקח את ה-s, הפועל שאחריו חייב לחזור לצורת מקור [[V1]] (בלי s ובלי es)!',
         explanation: 'אחרי doesn\'t הפועל תמיד חוזר לצורת הבסיס בלי s → go!',
       },
       {
         prompt: 'השלם: "We usually ___ homework after lunch."',
         options: ['does', 'do', 'doing', 'is doing'],
         correctIndex: 1,
-        hint: 'usually = הרגל קבוע. עם We האם מוסיפים s לפועל או משאירים אותו בסיסי?',
+        hint: 'כלל Present Simple ([[usually]]): עם I / You / [[We]] / They הפועל נשאר רגיל בלי s | רק עם He / She / It מוסיפים s!',
         explanation: 'עם I/You/We/They הפועל נשאר בצורת הבסיס → do.',
       },
     ],
@@ -223,35 +223,35 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         prompt: 'השלם: "Look! It ___ outside right now."',
         options: ['rains', 'rain', 'is raining', 'raining'],
         correctIndex: 2,
-        hint: 'Look! ו-right now אומרים שזה קורה ממש עכשיו! זכור: To Be + V-ing.',
+        hint: 'כלל Present Progressive ([[Look! / right now]] = קורה ממש עכשיו): תמיד [[To Be + V-ing]]! ועם He / She / [[It]] → [[is]] + V-ing.',
         explanation: 'הווה ממושך עם It דורש is + V-ing → is raining.',
       },
       {
         prompt: 'השלם: "They ___ playing a game at the moment."',
         options: ['is', 'am', 'are', 'do'],
         correctIndex: 2,
-        hint: 'לפני playing חייב לבוא פועל To Be שמתאים ל-They (רבים).',
+        hint: 'כלל Present Progressive: I → am | He / She / It → is | You / We / [[They]] → are (תמיד לפני V-ing). הנושא כאן הוא [[They]]!',
         explanation: 'עם They משתמשים ב-are + V-ing (are playing).',
       },
       {
         prompt: 'השלם: "Listen! The teacher ___."',
         options: ['talks', 'is talking', 'talking', 'talk'],
         correctIndex: 1,
-        hint: 'Listen! = קורה עכשיו. The teacher הוא יחיד — אל תשכח את פועל ה-To Be!',
+        hint: 'כלל Present Progressive ([[Listen!]] = קורה עכשיו): חייבים [[To Be + V-ing]]! The teacher = יחיד ([[He / She]]) → [[is]] + V-ing.',
         explanation: 'The teacher (יחיד) + קורה עכשיו → is talking.',
       },
       {
         prompt: 'השלם: "I ___ studying English now."',
         options: ['is', 'are', 'am', 'have'],
         correctIndex: 2,
-        hint: 'איזה פועל To Be מתאים לגוף I לפני studying?',
+        hint: 'כלל Present Progressive: [[I]] → am | He / She / It → is | You / We / They → are (לפני V-ing). הנושא כאן הוא [[I]]!',
         explanation: 'עם I תמיד משתמשים ב-am → I am studying.',
       },
       {
         prompt: 'שאלה: "___ you watching this movie right now?"',
         options: ['Do', 'Does', 'Are', 'Is'],
         correctIndex: 2,
-        hint: 'יש במשפט watching + right now (הווה ממושך). איזה פועל To Be פותח שאלה עם you?',
+        hint: 'כלל שאלה ב-Present Progressive ([[watching + right now]]): פותחים ב-To Be! I → Am | He/She/It → Is | [[You]] / We / They → Are.',
         explanation: 'בשאלת Present Progressive עם you מתחילים ב-Are.',
       },
     ],
@@ -277,35 +277,35 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         prompt: 'השלם: "Yesterday I ___ to the mall."',
         options: ['go', 'went', 'going', 'will go'],
         correctIndex: 1,
-        hint: 'Yesterday = אתמול (זמן עבר). מהי צורת העבר יוצאת הדופן של go?',
+        hint: 'כלל Past Simple ([[Yesterday]] = אתמול): במשפט חיובי בעבר עוברים ל-[[V2]] (צורת עבר). הפועל go הוא יוצא דופן בעבר!',
         explanation: 'צורת העבר (V2) של go היא went.',
       },
       {
         prompt: 'שלילה בעבר: "He didn\'t ___ his keys."',
         options: ['found', 'finds', 'find', 'finding'],
         correctIndex: 2,
-        hint: 'זכור את חוק הזהב: אחרי didn\'t הפועל תמיד חוזר לצורת הבסיס (V1)!',
+        hint: 'חוק הזהב בעבר: ברגע שיש [[didn\'t]] או [[Did]] במשפט, הפועל שאחריו תמיד חוזר לצורת המקור [[V1]] (לא צורת עבר ולא s)!',
         explanation: 'אחרי didn\'t הפועל חוזר לבסיס → find.',
       },
       {
         prompt: 'השלם: "Tomorrow we ___ visit grandma."',
         options: ['will', 'did', 'were', 'has'],
         correctIndex: 0,
-        hint: 'Tomorrow = מחר (זמן עתיד). איזו מילת עזר מציינת עתיד לפני פועל בסיס?',
+        hint: 'כלל Future Simple ([[Tomorrow]] = מחר): לעתיד משתמשים ב-[[will]] + פועל מקור (V1) לכל הגופים (I/He/She/We/They)!',
         explanation: 'לעתיד פשוט משתמשים ב-will + V1 (will visit).',
       },
       {
         prompt: 'שאלה בעבר: "___ you watch the game last night?"',
         options: ['Do', 'Does', 'Did', 'Will'],
         correctIndex: 2,
-        hint: 'last night = אתמול בלילה (עבר). איזו מילת עזר פותחת שאלה בעבר?',
+        hint: 'כלל שאלה בעבר ([[last night]] = אתמול בלילה): לכל הגופים (I/You/He/She/We/They) פותחים שאלה בעבר ב-[[Did]] + פועל מקור!',
         explanation: 'שאלה בעבר עם פועל רגיל מתחילה ב-Did.',
       },
       {
         prompt: 'השלם: "Last week she ___ a new notebook."',
         options: ['buy', 'buys', 'bought', 'buying'],
         correctIndex: 2,
-        hint: 'Last week = שבוע שעבר (עבר). מהי צורת העבר יוצאת הדופן של buy?',
+        hint: 'כלל Past Simple ([[Last week]] = שבוע שעבר): במשפט חיובי בעבר עוברים ל-[[V2]] (צורת עבר). הפועל buy יוצא דופן בעבר!',
         explanation: 'צורת העבר של buy היא bought.',
       },
     ],
@@ -798,20 +798,28 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
 export interface CustomVocabPair {
   en: string;
   he: string;
+  examDate?: string;
+  examTitle?: string;
 }
 
 /**
- * Dynamically builds a full interactive Curriculum Unit (Mini-Lesson + 5-question multiple-choice quiz!)
+ * Dynamically builds a full interactive Curriculum Unit (Complete Mini-Lesson + shuffled multi-question quiz!)
  * from the parent's custom English vocabulary list (e.g. school dictation words!).
+ * Shows ALL words without silent truncation and shuffles across the full list!
  */
 export function buildCustomVocabUnit(pairs: CustomVocabPair[]): CurriculumUnit | null {
   const clean = (pairs || [])
-    .map((p) => ({ en: String(p.en || '').trim(), he: String(p.he || '').trim() }))
+    .map((p) => ({
+      en: String(p.en || '').trim(),
+      he: String(p.he || '').trim(),
+      examDate: p.examDate,
+    }))
     .filter((p) => p.en && p.he);
   if (clean.length < 4) return null;
 
-  const picked = clean.slice(0, 8);
-  const quizItems = picked.slice(0, Math.min(5, picked.length));
+  // Shuffle ALL words so every single word (including #11-#14+) gets quizzed!
+  const shuffledAll = [...clean].sort(() => Math.random() - 0.5);
+  const quizItems = shuffledAll.slice(0, Math.min(8, shuffledAll.length));
 
   const questions: CurriculumQuestion[] = quizItems.map((target) => {
     const distractors = clean
@@ -822,11 +830,12 @@ export function buildCustomVocabUnit(pairs: CustomVocabPair[]): CurriculumUnit |
     const rawOpts = [target.he, ...distractors];
     while (rawOpts.length < 4) rawOpts.push('אחר');
     const shuffled = rawOpts.sort(() => Math.random() - 0.5) as [string, string, string, string];
+    const firstHe = target.he.charAt(0);
     return {
       prompt: `מה הפירוש של "${target.en}"?`,
       options: shuffled,
       correctIndex: shuffled.indexOf(target.he),
-      hint: `זוהי אחת המילים שההורה הכניס לך לתרגול! התבונן טוב באותיות הראשונות של "${target.en}".`,
+      hint: `לחץ על 🔊 כדי לשמוע את [[${target.en}]] • הפירוש בעברית מתחיל באות [[${firstHe}]]! נסה לפסול 2 תשובות לא קשורות.`,
       explanation: `${target.en} = ${target.he}.`,
     };
   });
@@ -836,9 +845,9 @@ export function buildCustomVocabUnit(pairs: CustomVocabPair[]): CurriculumUnit |
     category: 'english',
     icon: '✍️',
     title: `אוצר המילים שלי (${clean.length} מילים מההורה)`,
-    subtitle: 'רשימת המילים האישית לחיזוק והכתבה באנגלית',
-    summaryBullets: clean.slice(0, 10).map((p) => `${p.en}  =  ${p.he}`),
-    examples: ['עבור על המילים למעלה ב-30 שניות, ואז נסה להשיג 90%+ כדי לפתוח תיבת אוצר!'],
+    subtitle: 'כל מילות ההכתבה שהוזנו — ללא חיתוך, עם הגייה ותרגול מלא',
+    summaryBullets: clean.map((p) => `${p.en}  =  ${p.he}`),
+    examples: ['עבור על כל המילים למעלה, ואז לחץ להתחיל את התרגול או משחק חיבור המילים!'],
     questions,
   };
 }

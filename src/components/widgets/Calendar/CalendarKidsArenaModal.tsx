@@ -43,6 +43,7 @@ import {
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
+import { SmartRuleHintBox } from './SmartRuleHintBox';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 
 interface CalendarKidsArenaModalProps {
@@ -104,7 +105,12 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   const [correctCount, setCorrectCount] = useState(0);
   const [answeredCount, setAnsweredCount] = useState(0);
   const [pickedOpt, setPickedOpt] = useState<number | null>(null);
+  const [showHint, setShowHint] = useState(false);
   const [hitEffect, setHitEffect] = useState<'hero_attack' | 'boss_hit' | null>(null);
+
+  useEffect(() => {
+    setShowHint(false);
+  }, [qIdx, phase]);
   const [damagePopup, setDamagePopup] = useState<string | null>(null);
   const [battleResult, setBattleResult] = useState<KidsArenaBattleResult | null>(null);
   const [savingResult, setSavingResult] = useState(false);
@@ -132,7 +138,8 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
       layer.kidsFocusUnitIds,
       progress?.weakWords,
       layer.kidsCustomVocab,
-      communityVocabRef.current
+      communityVocabRef.current,
+      progress?.masteredWords
     );
   };
 
@@ -924,6 +931,14 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
                       : '📖 עברית'}
                 </div>
                 <StudyPromptDisplay prompt={currentQuestion.prompt} />
+                {currentQuestion.hint && (
+                  <SmartRuleHintBox
+                    hint={currentQuestion.hint}
+                    isOpen={showHint}
+                    onToggle={() => setShowHint((v) => !v)}
+                    theme="light"
+                  />
+                )}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.48rem' }}>
                   {currentQuestion.options.map((opt, idx) => {

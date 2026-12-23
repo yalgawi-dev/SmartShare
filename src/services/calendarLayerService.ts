@@ -15,6 +15,7 @@ import { db } from '@/lib/firebase';
 import type { CalendarEventItem } from '@/types/calendar';
 import type { CalendarDateRange } from './calendarService';
 import type { KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
+import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 import { getStudyWeekKey, extractEnglishVocabWord } from '@/utils/kidsStudyEngine';
 
 /**
@@ -213,8 +214,8 @@ export interface StandaloneCalendarLayer {
   kidsFocusUnitId?: string;
   /** Optional parent-pinned multiple focus unit IDs from CURRICULUM_UNITS (shown first with "⭐ מומלץ") */
   kidsFocusUnitIds?: string[];
-  /** Optional parent-entered English vocabulary list (e.g. for school dictation) */
-  kidsCustomVocab?: Array<{ en: string; he: string }>;
+  /** Optional parent-entered English vocabulary list (supports examDate, examTitle, examEventId & cumulative archive!) */
+  kidsCustomVocab?: KidsCustomVocabItem[];
   /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
   kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;

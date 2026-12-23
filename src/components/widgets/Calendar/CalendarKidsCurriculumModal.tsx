@@ -18,7 +18,12 @@ import {
 } from '@/services/kidsCommunityVocabService';
 import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
 import { playChestRevealSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
+import {
+  CUSTOM_PARENT_VOCAB_UNIT_ID,
+  normalizeFocusUnitIds,
+} from '@/utils/kidsExamPriorityEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
+import { renderHighlightedHintText } from './SmartRuleHintBox';
 
 interface CalendarKidsCurriculumModalProps {
   isParent: boolean;
@@ -29,6 +34,7 @@ interface CalendarKidsCurriculumModalProps {
   contributorUserId?: string;
   customVocab?: CustomVocabPair[];
   onSaveCustomVocab?: (pairs: CustomVocabPair[]) => Promise<void>;
+  onOpenVocabBank?: () => void;
   onSetFocusUnit?: (unitId: string) => Promise<void>;
   onSetFocusUnits?: (unitIds: string[]) => Promise<void>;
   onCompleteUnit?: (
@@ -57,6 +63,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   contributorUserId,
   customVocab = [],
   onSaveCustomVocab,
+  onOpenVocabBank,
   onSetFocusUnit,
   onSetFocusUnits,
   onCompleteUnit,
@@ -98,8 +105,8 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   useHardwareBack(true, handleBack, 'kids_curriculum_modal');
 
   const activeFocusIds = useMemo(() => {
-    if (Array.isArray(focusUnitIds)) return focusUnitIds.filter(Boolean);
-    return focusUnitId ? [focusUnitId] : [];
+    if (Array.isArray(focusUnitIds)) return normalizeFocusUnitIds(focusUnitIds);
+    return focusUnitId ? normalizeFocusUnitIds([focusUnitId]) : [];
   }, [focusUnitIds, focusUnitId]);
 
   const orderedUnits = useMemo(() => {
@@ -201,11 +208,11 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
       const { merged, added } = deduplicateVocabPairs(customVocab, pendingExtractedWords);
       await onSaveCustomVocab(merged);
       // Auto-pin the custom dictation unit so it appears first for the child!
-      if (!activeFocusIds.includes('custom_parent_vocab')) {
+      if (!activeFocusIds.includes(CUSTOM_PARENT_VOCAB_UNIT_ID)) {
         if (onSetFocusUnits) {
-          await onSetFocusUnits(['custom_parent_vocab', ...activeFocusIds]);
+          await onSetFocusUnits([CUSTOM_PARENT_VOCAB_UNIT_ID, ...activeFocusIds]);
         } else if (onSetFocusUnit) {
-          await onSetFocusUnit('custom_parent_vocab');
+          await onSetFocusUnit(CUSTOM_PARENT_VOCAB_UNIT_ID);
         }
       }
       // Grow the grade-classified global community vocabulary bank (zero duplicates!)
@@ -441,27 +448,49 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
 
             {/* Parent Custom English Vocabulary Builder (Turns school dictation words into an interactive game!) */}
             {isParent && onSaveCustomVocab && (
-              <div style={{ background: '#ffffff', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowVocabEditor((v) => !v)}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '0.72rem 0.9rem',
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#1e3a8a',
-                    fontSize: '0.8rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span>✍️ אוצר מילים באנגלית מההורה (להכתבה • {customVocab.length} מילים)</span>
-                  <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{showVocabEditor ? '▲' : '▼'}</span>
-                </button>
+              <div style={{ flexShrink: 0, background: '#ffffff', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.06)', border: '1px solid #dbeafe' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.68rem 0.9rem', gap: '0.4rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowVocabEditor((v) => !v)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: 0,
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#1e3a8a',
+                      fontSize: '0.8rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      textAlign: 'right',
+                    }}
+                  >
+                    <span>✍️ אוצר מילים באנגלית מההורה ({customVocab.length} מילים)</span>
+                    <span style={{ fontSize: '0.72rem', color: '#64748b', marginInlineStart: '0.4rem' }}>{showVocabEditor ? '▲' : '▼'}</span>
+                  </button>
+                  {onOpenVocabBank && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenVocabBank()}
+                      style={{
+                        border: '1px solid #93c5fd',
+                        background: '#eff6ff',
+                        color: '#1d4ed8',
+                        borderRadius: '999px',
+                        padding: '3px 9px',
+                        fontSize: '0.7rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      📖 מאגר מלא
+                    </button>
+                  )}
+                </div>
                 {showVocabEditor && (
                   <div style={{ borderTop: '0.5px solid #E5E5EA', padding: '0.75rem 0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                     <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#64748b', lineHeight: 1.4 }}>
@@ -942,17 +971,18 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
             {showHint && (
               <div
                 style={{
-                  background: '#fffbeb',
-                  border: '1px solid #fde68a',
+                  background: 'linear-gradient(135deg, #fffbeb, #eff6ff)',
+                  border: '1.5px solid #fde68a',
                   borderRadius: '13px',
                   padding: '0.62rem 0.8rem',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  color: '#92400e',
-                  lineHeight: 1.45,
+                  fontSize: '0.79rem',
+                  fontWeight: 700,
+                  color: '#1e293b',
+                  lineHeight: 1.65,
                 }}
               >
-                💡 <strong>טיפ עזר:</strong> {currentQ.hint}
+                <strong style={{ color: '#b45309' }}>💡 הכלל להבנה: </strong>
+                {renderHighlightedHintText(currentQ.hint, 'light')}
               </div>
             )}
 

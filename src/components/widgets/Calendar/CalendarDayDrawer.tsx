@@ -106,6 +106,7 @@ interface CalendarDayDrawerProps {
     ev: CalendarEventItem,
     fileUrl: string
   ) => Promise<{ ok: boolean; message: string; words?: Array<{ en: string; he: string }> }>;
+  onOpenKidsVocabBank?: (layerId: string, ev?: CalendarEventItem) => void;
   onOpenKidsCurriculum?: (layerId: string) => void;
   onUpdateAlimonyRecord?: (
     ym: string,
@@ -186,6 +187,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   onParentApproveKidsEvent,
   onParentRejectKidsEvent,
   onExtractKidsExamVocabFromAttachment,
+  onOpenKidsVocabBank,
   onOpenKidsCurriculum,
   onUpdateAlimonyRecord,
   onSendUrgentAlert,
@@ -3020,72 +3022,117 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       return (
                         <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                            <button
-                              type="button"
-                              disabled={isExtracting}
-                              onClick={async (e) => {
-                                e.stopPropagation();
-                                if (isExtracting) return;
-                                setExtractingVocabEventId(ev.id);
-                                try {
-                                  const res = await onExtractKidsExamVocabFromAttachment(ev, scanTarget.url);
-                                  setExtractVocabResultByEventId((prev) => ({ ...prev, [ev.id]: res }));
-                                } catch {
-                                  setExtractVocabResultByEventId((prev) => ({
-                                    ...prev,
-                                    [ev.id]: { ok: false, message: 'שגיאה בחילוץ המילים מהקובץ' },
-                                  }));
-                                } finally {
-                                  setExtractingVocabEventId(null);
-                                }
-                              }}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.35rem',
-                                padding: '5px 11px',
-                                borderRadius: '10px',
-                                border: '1px solid #c4b5fd',
-                                background: isExtracting
-                                  ? '#ede9fe'
-                                  : 'linear-gradient(135deg, #f5f3ff, #e0f2fe)',
-                                color: '#4c1d95',
-                                fontSize: '0.73rem',
-                                fontWeight: 800,
-                                cursor: isExtracting ? 'wait' : 'pointer',
-                                boxShadow: '0 2px 6px rgba(109,40,217,0.12)',
-                              }}
-                            >
-                              <span>{isExtracting ? '⏳' : '🤖'}</span>
-                              <span>
-                                {isExtracting
-                                  ? 'מחלץ מילים למבחן באנגלית (AI)...'
-                                  : 'חלץ מילים למבחן באנגלית מהקובץ (AI)'}
-                              </span>
-                            </button>
-                            {onOpenKidsCurriculum && savedVocabCount > 0 && (
+                            {savedVocabCount > 0 && (onOpenKidsVocabBank || onOpenKidsCurriculum) ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (onOpenKidsVocabBank) {
+                                      onOpenKidsVocabBank(ownedKidsLayer.id, ev);
+                                    } else if (onOpenKidsCurriculum) {
+                                      onOpenKidsCurriculum(ownedKidsLayer.id);
+                                    }
+                                  }}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem',
+                                    padding: '6px 12px',
+                                    borderRadius: '11px',
+                                    border: '1px solid #86efac',
+                                    background: 'linear-gradient(135deg, #ecfdf5, #dcfce7)',
+                                    color: '#065f46',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 900,
+                                    cursor: 'pointer',
+                                    boxShadow: '0 2px 6px rgba(22, 163, 74, 0.14)',
+                                  }}
+                                >
+                                  <span>📖</span>
+                                  <span>{savedVocabCount} מילים למבחן — בדוק וערוך</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isExtracting}
+                                  title="סרוק שוב תמונה זו עם AI"
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    if (isExtracting) return;
+                                    setExtractingVocabEventId(ev.id);
+                                    try {
+                                      const res = await onExtractKidsExamVocabFromAttachment(ev, scanTarget.url);
+                                      setExtractVocabResultByEventId((prev) => ({ ...prev, [ev.id]: res }));
+                                    } catch {
+                                      setExtractVocabResultByEventId((prev) => ({
+                                        ...prev,
+                                        [ev.id]: { ok: false, message: 'שגיאה בחילוץ המילים מהקובץ' },
+                                      }));
+                                    } finally {
+                                      setExtractingVocabEventId(null);
+                                    }
+                                  }}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.25rem',
+                                    padding: '6px 9px',
+                                    borderRadius: '11px',
+                                    border: '1px solid #c4b5fd',
+                                    background: isExtracting ? '#ede9fe' : '#f5f3ff',
+                                    color: '#5b21b6',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 800,
+                                    cursor: isExtracting ? 'wait' : 'pointer',
+                                  }}
+                                >
+                                  <span>{isExtracting ? '⏳' : '🔄'}</span>
+                                  <span>{isExtracting ? 'סורק...' : 'AI'}</span>
+                                </button>
+                              </>
+                            ) : (
                               <button
                                 type="button"
-                                onClick={(e) => {
+                                disabled={isExtracting}
+                                onClick={async (e) => {
                                   e.stopPropagation();
-                                  onOpenKidsCurriculum(ownedKidsLayer.id);
+                                  if (isExtracting) return;
+                                  setExtractingVocabEventId(ev.id);
+                                  try {
+                                    const res = await onExtractKidsExamVocabFromAttachment(ev, scanTarget.url);
+                                    setExtractVocabResultByEventId((prev) => ({ ...prev, [ev.id]: res }));
+                                  } catch {
+                                    setExtractVocabResultByEventId((prev) => ({
+                                      ...prev,
+                                      [ev.id]: { ok: false, message: 'שגיאה בחילוץ המילים מהקובץ' },
+                                    }));
+                                  } finally {
+                                    setExtractingVocabEventId(null);
+                                  }
                                 }}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '0.3rem',
-                                  padding: '5px 10px',
-                                  borderRadius: '10px',
-                                  border: '1px solid #86efac',
-                                  background: '#ecfdf5',
-                                  color: '#065f46',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer',
+                                  gap: '0.35rem',
+                                  padding: '6px 12px',
+                                  borderRadius: '11px',
+                                  border: '1px solid #c4b5fd',
+                                  background: isExtracting
+                                    ? '#ede9fe'
+                                    : 'linear-gradient(135deg, #f5f3ff, #e0f2fe)',
+                                  color: '#4c1d95',
+                                  fontSize: '0.74rem',
+                                  fontWeight: 900,
+                                  cursor: isExtracting ? 'wait' : 'pointer',
+                                  boxShadow: '0 2px 6px rgba(109,40,217,0.12)',
                                 }}
                               >
-                                <span>📝</span>
-                                <span>בדוק / ערוך {savedVocabCount} מילים למבחן</span>
+                                <span>{isExtracting ? '⏳' : '🤖'}</span>
+                                <span>
+                                  {isExtracting
+                                    ? 'מחלץ מילים למבחן באנגלית (AI)...'
+                                    : 'חלץ מילים למבחן באנגלית מהתמונה (AI)'}
+                                </span>
                               </button>
                             )}
                           </div>

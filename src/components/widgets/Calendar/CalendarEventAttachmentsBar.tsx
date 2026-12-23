@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarEventAttachment } from '@/types/calendar';
 import { uploadBlobToStorage } from '@/lib/firebase';
 import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
@@ -507,6 +508,7 @@ export const CalendarEventAttachmentsComposer: React.FC<CalendarEventAttachments
 export const CalendarEventAttachmentsViewer: React.FC<{
   attachments?: CalendarEventAttachment[];
 }> = ({ attachments }) => {
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
   if (!attachments || attachments.length === 0) return null;
 
   return (
@@ -571,23 +573,26 @@ export const CalendarEventAttachmentsViewer: React.FC<{
 
         if (att.kind === 'image') {
           return (
-            <a
+            <button
               key={att.id}
-              href={att.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={att.name || 'פתח תמונה'}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxImage({ url: att.url, name: att.name || 'תמונה מצורפת' });
+              }}
+              title={att.name || 'צפה בתמונה'}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 width: '68px',
                 height: '68px',
+                padding: 0,
                 background: '#f8fafc',
                 border: '1.5px solid #cbd5e1',
                 borderRadius: '12px',
                 overflow: 'hidden',
-                textDecoration: 'none',
+                cursor: 'pointer',
                 boxShadow: '0 2px 6px rgba(15, 23, 42, 0.08)',
                 flexShrink: 0,
               }}
@@ -597,7 +602,7 @@ export const CalendarEventAttachmentsViewer: React.FC<{
                 alt={att.name || 'תמונה מצורפת'}
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
-            </a>
+            </button>
           );
         }
 
@@ -629,6 +634,96 @@ export const CalendarEventAttachmentsViewer: React.FC<{
           </a>
         );
       })}
+      {lightboxImage &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              setLightboxImage(null);
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1000090,
+              background: 'rgba(2, 6, 23, 0.94)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'fixed',
+                top: 'max(14px, env(safe-area-inset-top))',
+                left: '14px',
+                right: '14px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.6rem',
+                zIndex: 2,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                aria-label="סגור תצוגת תמונה"
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '50%',
+                  border: '1px solid rgba(255,255,255,0.25)',
+                  background: 'rgba(15, 23, 42, 0.8)',
+                  color: '#ffffff',
+                  fontSize: '1.1rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                ✕
+              </button>
+              <a
+                href={lightboxImage.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  padding: '0.45rem 0.85rem',
+                  borderRadius: '999px',
+                  background: 'rgba(255,255,255,0.14)',
+                  border: '1px solid rgba(255,255,255,0.25)',
+                  color: '#ffffff',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                }}
+              >
+                ↗ פתח מקור
+              </a>
+            </div>
+            <img
+              src={lightboxImage.url}
+              alt={lightboxImage.name}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                maxWidth: '100%',
+                maxHeight: '84dvh',
+                objectFit: 'contain',
+                borderRadius: '14px',
+                boxShadow: '0 20px 60px rgba(0, 0, 0, 0.7)',
+              }}
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

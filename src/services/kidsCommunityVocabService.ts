@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { KidsGradeBand } from '@/utils/kidsStudyEngine';
+import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 
 export interface CommunityVocabEntry {
   en: string;
@@ -36,25 +37,33 @@ function makeVocabDocId(gradeBand: KidsGradeBand, en: string): string {
 
 /**
  * Deduplicates English vocabulary pairs case-insensitively (`en.toLowerCase()`).
- * Single Source of Truth used by both Parent Exam Scanner & Manual Vocab Editor (Rule 2, 4).
+ * Preserves examDate / examTitle / examEventId / addedAt metadata and enriches existing
+ * unscheduled words if re-scanned from a dated exam event (Rule 2, 4).
  */
 export function deduplicateVocabPairs(
-  existing: Array<{ en: string; he: string }>,
-  incoming: Array<{ en: string; he: string }>
+  existing: KidsCustomVocabItem[],
+  incoming: KidsCustomVocabItem[]
 ): {
-  merged: Array<{ en: string; he: string }>;
-  added: Array<{ en: string; he: string }>;
+  merged: KidsCustomVocabItem[];
+  added: KidsCustomVocabItem[];
   skippedDuplicates: number;
 } {
-  const seen = new Map<string, { en: string; he: string }>();
+  const seen = new Map<string, KidsCustomVocabItem>();
   for (const item of existing || []) {
     const en = String(item?.en || '').trim();
     const he = String(item?.he || '').trim();
     if (!en || !he) continue;
-    seen.set(en.toLowerCase(), { en, he });
+    seen.set(en.toLowerCase(), {
+      en,
+      he,
+      ...(item.examDate ? { examDate: item.examDate } : {}),
+      ...(item.examTitle ? { examTitle: item.examTitle } : {}),
+      ...(item.examEventId ? { examEventId: item.examEventId } : {}),
+      ...(item.addedAt ? { addedAt: item.addedAt } : {}),
+    });
   }
 
-  const added: Array<{ en: string; he: string }> = [];
+  const added: KidsCustomVocabItem[] = [];
   let skippedDuplicates = 0;
 
   for (const item of incoming || []) {
@@ -62,11 +71,28 @@ export function deduplicateVocabPairs(
     const he = String(item?.he || '').trim();
     if (!en || !he) continue;
     const key = en.toLowerCase();
-    if (seen.has(key)) {
+    const prev = seen.get(key);
+    if (prev) {
+      // Enrich existing word with exam metadata if it didn't have one yet (e.g. legacy scan -> dated exam!)
+      if (!prev.examDate && item.examDate) {
+        seen.set(key, {
+          ...prev,
+          examDate: item.examDate,
+          ...(item.examTitle ? { examTitle: item.examTitle } : {}),
+          ...(item.examEventId ? { examEventId: item.examEventId } : {}),
+        });
+      }
       skippedDuplicates++;
       continue;
     }
-    const clean = { en, he };
+    const clean: KidsCustomVocabItem = {
+      en,
+      he,
+      ...(item.examDate ? { examDate: item.examDate } : {}),
+      ...(item.examTitle ? { examTitle: item.examTitle } : {}),
+      ...(item.examEventId ? { examEventId: item.examEventId } : {}),
+      addedAt: item.addedAt || new Date().toISOString(),
+    };
     seen.set(key, clean);
     added.push(clean);
   }

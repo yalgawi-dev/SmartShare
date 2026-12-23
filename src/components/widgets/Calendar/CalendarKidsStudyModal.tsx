@@ -14,7 +14,9 @@ import {
 import type { StudyAttemptRecord, StudySessionResult } from '@/services/calendarLayerService';
 import { fetchCommunityVocabForGrade } from '@/services/kidsCommunityVocabService';
 import { playVictoryFanfareSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
+import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
+import { SmartRuleHintBox } from './SmartRuleHintBox';
 
 interface CalendarKidsStudyModalProps {
   grade: KidsGradeBand;
@@ -25,7 +27,8 @@ interface CalendarKidsStudyModalProps {
   recentPrompts?: string[];
   focusUnitIds?: string[];
   weakWords?: string[];
-  customVocab?: Array<{ en: string; he: string }>;
+  masteredWords?: string[];
+  customVocab?: KidsCustomVocabItem[];
   isPracticeMode: boolean;
   onComplete?: (
     correctCount: number,
@@ -50,6 +53,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   recentPrompts = [],
   focusUnitIds,
   weakWords,
+  masteredWords,
   customVocab,
   isPracticeMode,
   onComplete,
@@ -73,14 +77,19 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
     () =>
       mode === 'weekly_boss'
         ? generateWeeklyBossSession(grade, effectiveSubject, skillLevel, recentPrompts)
-        : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount, focusUnitIds, weakWords, customVocab, communityVocab),
+        : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount, focusUnitIds, weakWords, customVocab, communityVocab, masteredWords),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [grade, effectiveSubject, skillLevel, questionCount, mode, refreshNonce]
   );
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
+  const [showHint, setShowHint] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
+
+  useEffect(() => {
+    setShowHint(false);
+  }, [currentIdx, refreshNonce]);
   const [finishing, setFinishing] = useState(false);
   const [result, setResult] = useState<StudySessionResult | null>(null);
   const attemptsRef = useRef<StudyAttemptRecord[]>([]);
@@ -375,6 +384,16 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
               }}
             >
               <StudyPromptDisplay prompt={q.prompt} />
+              {q.hint && (
+                <div style={{ marginTop: '0.7rem' }}>
+                  <SmartRuleHintBox
+                    hint={q.hint}
+                    isOpen={showHint}
+                    onToggle={() => setShowHint((v) => !v)}
+                    theme="light"
+                  />
+                </div>
+              )}
             </div>
 
             {/* 4 Options */}

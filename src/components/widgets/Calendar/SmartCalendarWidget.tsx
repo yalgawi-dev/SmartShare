@@ -54,6 +54,7 @@ import {
   awardKidsLayerXp,
   claimKidsDailyChest,
   completeCurriculumUnit,
+  completeKidsArenaBattle,
   completeKidsStudySession,
   computeEventKidsXp,
   createLayerCalendarEvent,
@@ -83,6 +84,12 @@ import { CalendarKidProfileModal } from './CalendarKidProfileModal';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
 import { CalendarKidsArenaModal } from './CalendarKidsArenaModal';
 import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
+import { CalendarKidsVocabBankModal } from './CalendarKidsVocabBankModal';
+import { CalendarKidsWordMatchModal } from './CalendarKidsWordMatchModal';
+import {
+  CUSTOM_PARENT_VOCAB_UNIT_ID,
+  normalizeFocusUnitIds,
+} from '@/utils/kidsExamPriorityEngine';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -1899,6 +1906,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   } | null>(null);
 
   const [kidsCurriculumLayer, setKidsCurriculumLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsVocabBankState, setKidsVocabBankState] = useState<{
+    layer: StandaloneCalendarLayer;
+    examDate?: string;
+    examTitle?: string;
+    examEventId?: string;
+  } | null>(null);
+  const [kidsWordMatchLayer, setKidsWordMatchLayer] = useState<StandaloneCalendarLayer | null>(null);
 
   // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
   useEffect(() => {
@@ -2126,15 +2140,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       }
 
       const existingCustom = lay.kidsCustomVocab || [];
-      const { merged, added, skippedDuplicates } = deduplicateVocabPairs(existingCustom, data.words);
-      const currentFocus = lay.kidsFocusUnitIds || [];
-      const nextFocus = currentFocus.includes('custom_parent_vocab')
-        ? currentFocus
-        : ['custom_parent_vocab', ...currentFocus];
+      const taggedWords = data.words.map((w: { en: string; he: string }) => ({
+        en: w.en,
+        he: w.he,
+        ...(ev.date ? { examDate: ev.date } : {}),
+        ...(ev.title ? { examTitle: ev.title } : {}),
+        ...(ev.id ? { examEventId: ev.id } : {}),
+        addedAt: new Date().toISOString(),
+      }));
+      const { merged, added, skippedDuplicates } = deduplicateVocabPairs(existingCustom, taggedWords);
+      const normalizedFocus = normalizeFocusUnitIds(lay.kidsFocusUnitIds);
+      const nextFocus = normalizedFocus.includes(CUSTOM_PARENT_VOCAB_UNIT_ID)
+        ? normalizedFocus
+        : [CUSTOM_PARENT_VOCAB_UNIT_ID, ...normalizedFocus];
 
       await updateStandaloneCalendarLayer(lay.id, {
         kidsCustomVocab: merged,
         kidsFocusUnitIds: nextFocus,
+        kidsFocusUnitId: nextFocus[0] || CUSTOM_PARENT_VOCAB_UNIT_ID,
       });
 
       if (added.length > 0) {
@@ -2146,7 +2169,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           ? `✅ נוספו ${added.length} מילים חדשות למבחן (והוצמדו לתרגול של הילד)!${
               skippedDuplicates > 0 ? ` (${skippedDuplicates} כפילויות סוננו)` : ''
             }`
-          : `ℹ️ כל ${skippedDuplicates} המילים מהדף כבר קיימות במאגר המבחן (והוצמדו לתרגול)!`;
+          : `ℹ️ כל ${skippedDuplicates} המילים מהדף כבר קיימות במאגר (עודכן תאריך המבחן והוצמדו לתרגול)!`;
       showToast(msg);
       return { ok: true, message: msg, words: data.words };
     } catch {
@@ -2157,6 +2180,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const handleOpenKidsCurriculumById = (layerId: string) => {
     const lay = standaloneLayers.find((l) => l.id === layerId);
     if (lay) setKidsCurriculumLayer(lay);
+  };
+
+  const handleOpenKidsVocabBank = (layerId: string, ev?: CalendarEventItem) => {
+    const lay = standaloneLayers.find((l) => l.id === layerId);
+    if (!lay) return;
+    setKidsVocabBankState({
+      layer: lay,
+      examDate: ev?.date,
+      examTitle: ev?.title,
+      examEventId: ev?.id,
+    });
   };
 
   const handleRejectKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem) => {
@@ -2762,6 +2796,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onOpenStudy={(studyMode) => setKidsStudyState({ layer: activeKidsLayer, mode: studyMode })}
             onOpenCurriculum={() => setKidsCurriculumLayer(activeKidsLayer)}
             onOpenArena={(tab) => setKidsArenaState({ layer: activeKidsLayer, initialTab: tab })}
+            onOpenWordMatch={() => setKidsWordMatchLayer(activeKidsLayer)}
+            onOpenVocabBank={
+              activeKidsLayer.ownerId === user.id
+                ? () => setKidsVocabBankState({ layer: activeKidsLayer })
+                : undefined
+            }
             onUpdateStyle={(style) => {
               if (!user?.id) return;
               void updateKidsProfileStyle(activeKidsLayer, user.id, style);
@@ -2850,6 +2890,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onParentRejectKidsEvent={handleParentRejectFromDrawer}
             onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
             onOpenKidsCurriculum={handleOpenKidsCurriculumById}
+            onOpenKidsVocabBank={handleOpenKidsVocabBank}
             config={effectiveConfig}
             events={events}
             swaps={swaps}
@@ -2915,6 +2956,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               onParentRejectKidsEvent={handleParentRejectFromDrawer}
               onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
               onOpenKidsCurriculum={handleOpenKidsCurriculumById}
+              onOpenKidsVocabBank={handleOpenKidsVocabBank}
               config={effectiveConfig}
               events={events}
               swaps={swaps}
@@ -3065,6 +3107,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onParentRejectKidsEvent={handleParentRejectFromDrawer}
                 onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
                 onOpenKidsCurriculum={handleOpenKidsCurriculumById}
+                onOpenKidsVocabBank={handleOpenKidsVocabBank}
                 config={effectiveConfig}
                 events={events}
                 swaps={swaps}
@@ -3494,6 +3537,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             recentPrompts={prog?.recentStudyPrompts || []}
             focusUnitIds={liveStudyLayer.kidsFocusUnitIds}
             weakWords={prog?.weakWords}
+            masteredWords={prog?.masteredWords}
             customVocab={liveStudyLayer.kidsCustomVocab}
             isPracticeMode={!isBoss && prog?.lastStudyDate === todayIsoStr}
             onComplete={async (correctCount, totalCount, promptsSeen, attempts) => {
@@ -3579,6 +3623,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   }
                 : undefined
             }
+            onOpenVocabBank={
+              isParentOwner
+                ? () => {
+                    setKidsCurriculumLayer(null);
+                    setKidsVocabBankState({ layer: liveCurLayer });
+                  }
+                : undefined
+            }
             onCompleteUnit={async (unit, correctCount, totalCount, attempts) => {
               const res = await completeCurriculumUnit(
                 liveCurLayer,
@@ -3614,6 +3666,79 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               return res;
             }}
             onClose={() => setKidsCurriculumLayer(null)}
+          />
+        );
+      })()}
+
+      {kidsVocabBankState && user?.id && (() => {
+        const liveBankLayer =
+          standaloneLayers.find((l) => l.id === kidsVocabBankState.layer.id) || kidsVocabBankState.layer;
+        // Aggregate mastered/weak words across the child(ren) in this layer so the parent sees real mastery badges!
+        const allProgs = Object.values(liveBankLayer.kidsProgressByUser || {});
+        const aggMastered = Array.from(
+          new Set(allProgs.flatMap((p) => (Array.isArray(p?.masteredWords) ? p.masteredWords : [])))
+        );
+        const aggWeak = Array.from(
+          new Set(allProgs.flatMap((p) => (Array.isArray(p?.weakWords) ? p.weakWords : [])))
+        );
+        const kidDisplayName =
+          liveBankLayer.members?.find((m) => m.id !== liveBankLayer.ownerId)?.name || liveBankLayer.title || 'הילד';
+        return (
+          <CalendarKidsVocabBankModal
+            kidName={kidDisplayName}
+            gradeBand={liveBankLayer.kidsStudyGrade || 'g5_6'}
+            contributorUserId={user.id}
+            customVocab={liveBankLayer.kidsCustomVocab || []}
+            masteredWords={aggMastered}
+            weakWords={aggWeak}
+            defaultExamDate={kidsVocabBankState.examDate}
+            defaultExamTitle={kidsVocabBankState.examTitle}
+            defaultExamEventId={kidsVocabBankState.examEventId}
+            onSaveVocab={async (nextVocab) => {
+              const normalizedFocus = normalizeFocusUnitIds(liveBankLayer.kidsFocusUnitIds);
+              const nextFocus =
+                nextVocab.length >= 4 && !normalizedFocus.includes(CUSTOM_PARENT_VOCAB_UNIT_ID)
+                  ? [CUSTOM_PARENT_VOCAB_UNIT_ID, ...normalizedFocus]
+                  : normalizedFocus;
+              await updateStandaloneCalendarLayer(liveBankLayer.id, {
+                kidsCustomVocab: nextVocab,
+                kidsFocusUnitIds: nextFocus,
+                kidsFocusUnitId: nextFocus[0] || '',
+              });
+            }}
+            onLaunchWordMatch={() => setKidsWordMatchLayer(liveBankLayer)}
+            onClose={() => setKidsVocabBankState(null)}
+          />
+        );
+      })()}
+
+      {kidsWordMatchLayer && user?.id && (() => {
+        const liveMatchLayer =
+          standaloneLayers.find((l) => l.id === kidsWordMatchLayer.id) || kidsWordMatchLayer;
+        const prog = liveMatchLayer.kidsProgressByUser?.[user.id];
+        const kidDisplayName = resolveKidDisplayName(liveMatchLayer);
+        return (
+          <CalendarKidsWordMatchModal
+            kidName={kidDisplayName}
+            customVocab={liveMatchLayer.kidsCustomVocab || []}
+            masteredWords={prog?.masteredWords || []}
+            weakWords={prog?.weakWords || []}
+            onFinishSession={async (res) => {
+              // Reuse Single-Source-of-Truth mastery + XP + Coins + streak + Parent Report persistence!
+              await completeKidsArenaBattle(liveMatchLayer, user.id, {
+                won: res.matchedCount >= 6,
+                bossName: '🐉 חיבור מילים — אש דרקון',
+                correctCount: res.matchedCount,
+                totalAnswered: res.matchedCount + res.wrongCount,
+                maxCombo: res.maxCombo,
+                winCoins: Math.max(10, res.matchedCount * 3),
+                winXp: res.xpEarned,
+                correctWords: res.correctWords,
+                wrongWords: res.wrongWords,
+              });
+              showToast(`🐉🔥 כל הכבוד! חיברת ${res.matchedCount} מילים (+${res.xpEarned} ⭐ + 🪙)!`);
+            }}
+            onClose={() => setKidsWordMatchLayer(null)}
           />
         );
       })()}

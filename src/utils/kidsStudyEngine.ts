@@ -3,6 +3,11 @@
 import { generateDynamicEnglishQuestion } from './kidsEnglishVocabBank';
 import { generateThemedVocabQuestion, generateWeakWordReinforcementQuestion } from './kidsEnglishThemedVocab';
 import { generateDynamicHebrewQuestion } from './kidsHebrewBank';
+import {
+  buildSmartRuleHint,
+  KidsCustomVocabItem,
+  selectActiveExamVocabPool,
+} from './kidsExamPriorityEngine';
 
 /**
  * Zero-Token Adaptive Study Engine for Kids Calendar (Duolingo × Apple Calendar).
@@ -48,6 +53,8 @@ export interface KidsStudyQuestion {
   options: string[];
   correctIndex: number;
   explanation: string;
+  /** Optional 12-year-old-friendly full-rule hint with `[[highlight]]` pills */
+  hint?: string;
   difficulty: number;
 }
 
@@ -693,8 +700,9 @@ export function generateAdaptiveQuestionBatch(
   count = 5,
   focusUnitIds?: string[],
   weakWords?: string[],
-  customVocab?: Array<{ en: string; he: string }>,
-  communityVocab?: Array<{ en: string; he: string }>
+  customVocab?: KidsCustomVocabItem[],
+  communityVocab?: Array<{ en: string; he: string }>,
+  masteredWords?: string[]
 ): KidsStudyQuestion[] {
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
@@ -704,6 +712,10 @@ export function generateAdaptiveQuestionBatch(
     ? Math.min(weakWords.length, count >= 8 ? 3 : 2)
     : 0;
   let weakInjected = 0;
+
+  // Exam-date-aware priority selection (nearest upcoming exam first, auto-spillover at >= 80% mastery!)
+  const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
+  const examWeight = examPool.words.length >= 4 ? 0.8 : 0;
 
   for (let i = 0; i < count; i++) {
     const chosen: 'math' | 'english' | 'hebrew' = subject === 'mix' ? mixCycle[i % mixCycle.length] : subject;
@@ -725,8 +737,8 @@ export function generateAdaptiveQuestionBatch(
         continue;
       }
       questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
-    } else if (chosen === 'english' && Array.isArray(customVocab) && customVocab.length >= 4 && Math.random() < 0.65) {
-      const examQ = generateCustomVocabQuestion(customVocab, usedPrompts, skillLevel, '🎯 מבחן:');
+    } else if (chosen === 'english' && examPool.words.length >= 4 && Math.random() < examWeight) {
+      const examQ = generateCustomVocabQuestion(examPool.words, usedPrompts, skillLevel, examPool.label || '🎯 מבחן:');
       if (examQ) {
         usedPrompts.add(examQ.prompt);
         questions.push(examQ);
@@ -745,8 +757,12 @@ export function generateAdaptiveQuestionBatch(
       questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
     }
   }
-  recordRecentPrompts(questions.map((q) => q.prompt));
-  return questions;
+  const enriched = questions.map((q) => ({
+    ...q,
+    hint: q.hint || buildSmartRuleHint(q.prompt, q.options[q.correctIndex] || '', q.subject),
+  }));
+  recordRecentPrompts(enriched.map((q) => q.prompt));
+  return enriched;
 }
 
 /**
@@ -759,10 +775,21 @@ export function generateDailyStudySession(
   count: 3 | 5 = 3,
   focusUnitIds?: string[],
   weakWords?: string[],
-  customVocab?: Array<{ en: string; he: string }>,
-  communityVocab?: Array<{ en: string; he: string }>
+  customVocab?: KidsCustomVocabItem[],
+  communityVocab?: Array<{ en: string; he: string }>,
+  masteredWords?: string[]
 ): KidsStudyQuestion[] {
-  return generateAdaptiveQuestionBatch(grade, subject, skillLevel, count, focusUnitIds, weakWords, customVocab, communityVocab);
+  return generateAdaptiveQuestionBatch(
+    grade,
+    subject,
+    skillLevel,
+    count,
+    focusUnitIds,
+    weakWords,
+    customVocab,
+    communityVocab,
+    masteredWords
+  );
 }
 
 /** Returns a stable weekly key like `2026-W51` (Sunday-based week in Israel) */

@@ -29,7 +29,10 @@ type SoundId =
   | 'chest_reveal_epic'
   | 'xp_coin'
   | 'xp_coin_2x'
-  | 'victory_fanfare';
+  | 'victory_fanfare'
+  | 'dragon_fire'
+  | 'dragon_fire_combo'
+  | 'match_wrong';
 
 interface NoteSpec {
   start: number;
@@ -248,6 +251,29 @@ function getSoundNotes(id: SoundId): NoteSpec[] {
         { start: 0.4, dur: 0.55, freq: 783.99, vol: 0.3, wave: 'sine' },
         { start: 0.4, dur: 0.55, freq: 659.25, vol: 0.26, wave: 'sine' },
       ];
+    case 'dragon_fire':
+      // Fiery Roblox whoosh + bright ascending power chord!
+      return [
+        { start: 0, dur: 0.28, freq: 140, endFreq: 520, vol: 0.34, wave: 'noise' },
+        { start: 0.02, dur: 0.16, freq: 220, endFreq: 440, vol: 0.28, wave: 'sawtooth' },
+        { start: 0.06, dur: 0.16, freq: 659.25, vol: 0.36, wave: 'triangle' },
+        { start: 0.13, dur: 0.26, freq: 987.77, vol: 0.42, wave: 'sine' },
+      ];
+    case 'dragon_fire_combo':
+      // Epic blazing Dragon Roar + blazing high arpeggio for Combo x3+!
+      return [
+        { start: 0, dur: 0.38, freq: 110, endFreq: 680, vol: 0.42, wave: 'noise' },
+        { start: 0, dur: 0.22, freq: 185, endFreq: 95, vol: 0.36, wave: 'sawtooth' },
+        { start: 0.08, dur: 0.13, freq: 659.25, vol: 0.38, wave: 'triangle' },
+        { start: 0.15, dur: 0.14, freq: 880.0, vol: 0.42, wave: 'triangle' },
+        { start: 0.22, dur: 0.16, freq: 1174.66, vol: 0.44, wave: 'sine' },
+        { start: 0.3, dur: 0.32, freq: 1567.98, vol: 0.46, wave: 'sine' },
+      ];
+    case 'match_wrong':
+      return [
+        { start: 0, dur: 0.16, freq: 210, endFreq: 155, vol: 0.32, wave: 'sawtooth' },
+        { start: 0.12, dur: 0.18, freq: 155, endFreq: 115, vol: 0.28, wave: 'triangle' },
+      ];
   }
 }
 
@@ -465,4 +491,12 @@ export function playXpCoinSound(isDoubleXp = false): void {
 
 export function playVictoryFanfareSound(): void {
   playSound('victory_fanfare');
+}
+
+export function playDragonFireMatchSound(combo = 1): void {
+  playSound(combo >= 3 ? 'dragon_fire_combo' : 'dragon_fire');
+}
+
+export function playMatchWrongSound(): void {
+  playSound('match_wrong');
 }
