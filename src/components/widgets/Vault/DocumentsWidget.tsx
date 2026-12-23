@@ -2914,18 +2914,20 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                   }
                 };
 
+                const isDeepTrail = breadcrumbTrail.length > 2;
+                const visibleTrail = isDeepTrail ? breadcrumbTrail.slice(-2) : breadcrumbTrail;
+                const fullPathTitle = [activeShelf?.name || 'ראשי', ...breadcrumbTrail.map((c) => c.name)].join(' / ');
+
                 return (
                   <div style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.3rem',
-                    overflowX: 'auto',
-                    whiteSpace: 'nowrap',
-                    scrollbarWidth: 'none',
-                    msOverflowStyle: 'none',
+                    flexWrap: 'wrap',
+                    rowGap: '0.32rem',
+                    columnGap: '0.26rem',
                     flex: '1 1 100%',
                     minWidth: 0,
-                    paddingBottom: '4px',
+                    paddingBottom: '6px',
                     borderBottom: '1px solid #e2e8f0'
                   }}>
                     <button
@@ -2935,53 +2937,52 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                         background: '#eef2ff',
                         color: '#4338ca',
                         border: '1px solid #c7d2fe',
-                        padding: '3px 8px',
+                        padding: '3px 7px',
                         borderRadius: '8px',
                         fontWeight: 800,
-                        fontSize: '0.75rem',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                        flexShrink: 0
-                      }}
-                      title={currentFolderObj ? 'עלה רמה אחת לתיקיית האב' : 'חזור לרשימת כל התיקיות'}
-                    >
-                      <span>⬆️</span>
-                      <span>{currentFolderObj ? 'עלה רמה' : 'כל התיקיות'}</span>
-                    </button>
-
-                    <span style={{ color: '#64748b', fontWeight: 600, fontSize: '0.74rem', flexShrink: 0 }}>מיקום:</span>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentFolderId(null)}
-                      style={{
-                        background: !currentFolderId ? '#dbeafe' : 'transparent',
-                        color: !currentFolderId ? '#1d4ed8' : '#475569',
-                        border: 'none',
-                        padding: '3px 6px',
-                        borderRadius: '6px',
-                        fontWeight: !currentFolderId ? 800 : 600,
-                        fontSize: '0.8rem',
+                        fontSize: '0.73rem',
                         cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.2rem',
                         flexShrink: 0
                       }}
-                      title="חזרה לתיקייה הראשית במדף"
+                      title={currentFolderObj ? 'עלה רמה אחת לתיקיית האב' : 'חזור לרשימת כל התיקיות'}
                     >
-                      <span>🏠</span>
-                      <span>{activeShelf?.name || 'ראשי'}</span>
+                      <span>⬆️</span>
+                      <span>{currentFolderObj ? 'עלה' : 'כל התיקיות'}</span>
                     </button>
 
-                    {breadcrumbTrail.map((crumb, idx) => {
-                      const isLast = idx === breadcrumbTrail.length - 1;
+                    <button
+                      type="button"
+                      onClick={() => setCurrentFolderId(null)}
+                      style={{
+                        background: !currentFolderId ? '#dbeafe' : '#f1f5f9',
+                        color: !currentFolderId ? '#1d4ed8' : '#475569',
+                        border: 'none',
+                        padding: '3px 6px',
+                        borderRadius: '6px',
+                        fontWeight: !currentFolderId ? 800 : 700,
+                        fontSize: '0.76rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.2rem',
+                        flexShrink: 0
+                      }}
+                      title={isDeepTrail ? `מסלול מלא: ${fullPathTitle} (לחץ לחזרה לראשי)` : 'חזרה לתיקייה הראשית במדף'}
+                    >
+                      <span>🏠</span>
+                      <span>{isDeepTrail ? '⋯' : (activeShelf?.name || 'ראשי')}</span>
+                    </button>
+
+                    {visibleTrail.map((crumb, idx) => {
+                      const isLast = idx === visibleTrail.length - 1;
                       const folderPrivacy = getPrivacyInfo(crumb.allowedPartners);
                       return (
                         <React.Fragment key={crumb.id}>
-                          <span style={{ color: '#94a3b8', fontSize: '0.75rem', flexShrink: 0 }}>/</span>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
+                          <span style={{ color: '#94a3b8', fontSize: '0.74rem', flexShrink: 0 }}>/</span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', maxWidth: '100%' }}>
                             <button
                               type="button"
                               onClick={() => setCurrentFolderId(crumb.id)}
@@ -2991,16 +2992,18 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                 border: 'none',
                                 padding: '3px 6px',
                                 borderRadius: '6px',
-                                fontWeight: isLast ? 800 : 600,
-                                fontSize: '0.8rem',
+                                fontWeight: isLast ? 800 : 700,
+                                fontSize: '0.78rem',
                                 cursor: 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: '0.2rem'
+                                gap: '0.22rem',
+                                maxWidth: '100%'
                               }}
+                              title={crumb.name}
                             >
-                              <span>📁</span>
-                              <span>{crumb.name}</span>
+                              <span style={{ flexShrink: 0 }}>📁</span>
+                              <span style={{ wordBreak: 'break-word', textAlign: 'right' }}>{crumb.name}</span>
                             </button>
                             {isLast && (
                               <button
@@ -3026,7 +3029,8 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                   cursor: 'pointer',
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '2px'
+                                  gap: '2px',
+                                  flexShrink: 0
                                 }}
                                 title={`הרשאות תיקייה: ${folderPrivacy.text}`}
                               >
