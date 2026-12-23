@@ -61,7 +61,13 @@ export async function downloadCSV(filename: string, csvContent: string): Promise
  * Columns: 1: ספק, 2: סכום, 3: משלם, 4: תאריך, 5: קטגוריה, 6: מסמך מצורף, 7: סטטוס
  * Followed by an empty line, prominent framed summary row with clean 'סה"כ כולל:' and numeric sum.
  */
-export function generateInvoicesCSV(invoices: any[], spaceTitle: string, rangeTitle: string = 'all'): string {
+export function generateInvoicesCSV(
+  invoices: any[],
+  spaceTitle: string,
+  rangeTitle: string = 'all',
+  includeNonTax: boolean = false
+): string {
+  const effectiveInvoices = (invoices || []).filter((inv) => includeNonTax || !inv?.nonTaxExpense);
   const escapeCSV = (val: any) => {
     if (val === null || val === undefined) return '';
     const str = String(val);
@@ -94,10 +100,11 @@ export function generateInvoicesCSV(invoices: any[], spaceTitle: string, rangeTi
   let expenseCount = 0;
   let incomeCount = 0;
 
-  const rows = (invoices || []).map(inv => {
+  const rows = effectiveInvoices.map(inv => {
     const rawAmt = Number(inv.amount || 0);
     const isIncome = inv.type === 'income';
-    const isExempt = Boolean(inv.isNoVat) || isIncome || Number(inv.vatRate) === 0;
+    const isNonTax = Boolean(inv.nonTaxExpense);
+    const isExempt = Boolean(inv.isNoVat) || isNonTax || isIncome || Number(inv.vatRate) === 0;
     const vatCalc = calculateExpenseVat(rawAmt, isExempt, inv.vatRate ?? 18);
 
     if (isIncome) {
@@ -111,16 +118,16 @@ export function generateInvoicesCSV(invoices: any[], spaceTitle: string, rangeTi
     }
 
     return [
-      isIncome ? 'הכנסה' : (inv.type === 'transfer' ? 'העברה' : 'הוצאה'),
+      isIncome ? 'הכנסה' : (inv.type === 'transfer' ? 'העברה' : isNonTax ? 'הוצאה פנימית (לא למס)' : 'הוצאה'),
       inv.supplier || '',
       vatCalc.totalAmount,
       vatCalc.beforeVatAmount,
       vatCalc.vatAmount,
-      isExempt ? 'ללא מע״מ (פטור)' : `כולל מע״מ (${vatCalc.vatRate}%)`,
+      isNonTax ? 'פנימי — ללא חשבונית (0%)' : (isExempt ? 'ללא מע״מ (פטור)' : `כולל מע״מ (${vatCalc.vatRate}%)`),
       inv.payerName || '',
       formatDate(inv.date),
       inv.category || 'כללי',
-      inv.hasAttachment ? 'כן' : 'לא',
+      inv.hasAttachment ? 'כן' : (isNonTax ? 'פנימי (ללא חשבונית)' : 'לא'),
       formatStatus(inv.status)
     ];
   });

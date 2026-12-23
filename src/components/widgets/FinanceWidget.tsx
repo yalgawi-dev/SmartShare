@@ -96,7 +96,7 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
         runOcrPipeline(urls[0]);
       }
     },
-    setFilter: (newFilter: 'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt') => {
+    setFilter: (newFilter: 'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt' | 'non_tax') => {
       setActiveTab('transactions');
       setFilter(newFilter);
     },
@@ -105,7 +105,7 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
     }
   }));
 
-  const [filter, setFilter] = useState<'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt'>('all');
+  const [filter, setFilter] = useState<'all' | 'pending_me' | 'pending_partners' | 'dispute' | 'archive' | 'no_receipt' | 'non_tax'>('all');
   const isContractLedgersEnabled = Boolean(space.settings?.enableContractLedgers);
   const [liveContractLedgers, setLiveContractLedgers] = useState<ContractLedger[]>([]);
   const [contractLedgersLoaded, setContractLedgersLoaded] = useState(false);
@@ -592,7 +592,8 @@ const [isMounted, setIsMounted] = useState(false);
     }
 
     if (inv.isActive === false) return false;
-    if (filter === 'no_receipt') return !inv.hasAttachment && inv.type !== 'transfer' && inv.type !== 'income';
+    if (filter === 'no_receipt') return !inv.hasAttachment && !inv.nonTaxExpense && inv.type !== 'transfer' && inv.type !== 'income';
+    if (filter === 'non_tax') return Boolean(inv.nonTaxExpense) && inv.type !== 'transfer' && inv.type !== 'income';
     if (filter === 'all') return true;
     return inv.status === filter;
   });
@@ -625,7 +626,8 @@ const [isMounted, setIsMounted] = useState(false);
       }
     const supplier = formData.get('supplier') as string;
     const clientName = formData.get('clientName') as string;
-    const isNoVat = formData.get('isNoVat') === 'true';
+    const nonTaxExpense = formData.get('nonTaxExpense') === 'true';
+    const isNoVat = formData.get('isNoVat') === 'true' || nonTaxExpense;
     const rawSplitMode = (formData.get('payerSplitMode') as 'single' | 'all_by_shares' | 'custom_split') || 'single';
     const rawSplitsJson = (formData.get('payerSplitsJson') as string) || '';
     let parsedPayerSplits: Record<string, number> | undefined = undefined;
@@ -787,8 +789,9 @@ const [isMounted, setIsMounted] = useState(false);
       approvalsNeeded: finalApprovalsNeeded,
       approvalsReceived: finalApprovalsReceived,
       approvedBy: finalApprovedBy,
-      vatRate: destinationSpace.settings?.defaultVatRate || 18,
+      vatRate: isNoVat ? 0 : (destinationSpace.settings?.defaultVatRate || 18),
       isNoVat: isNoVat,
+      ...(nonTaxExpense ? { nonTaxExpense: true } : {}),
       hasAttachment: !!finalAttachmentUrl,
       payerId: payerId,
       ...(parsedPayerSplits ? { payerSplits: parsedPayerSplits, payerSplitMode: rawSplitMode } : { payerSplitMode: 'single' })

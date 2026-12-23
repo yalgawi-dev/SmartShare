@@ -809,6 +809,31 @@ export function FinanceTransactions({
                           <div style={{ position: 'absolute', bottom: '0.5rem', right: '0.5rem', background: 'rgba(0,0,0,0.6)', color: 'white', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.75rem' }}>🔍 הגדל</div>
                         </div>
                       </div>
+                    ) : inv.nonTaxExpense ? (
+                      <div style={{ flex: '1 1 200px', maxWidth: '300px', padding: '0.9rem', border: '1px dashed #94a3b8', borderRadius: '12px', color: '#334155', fontSize: '0.84rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.55rem', background: '#f8fafc', textAlign: 'center' }}>
+                        <span style={{ fontWeight: 900 }}>💵 הוצאה פנימית (ללא חשבונית)</span>
+                        <span style={{ fontSize: '0.73rem', color: '#64748b', lineHeight: 1.4 }}>
+                          נכללת בעלויות הפרויקט ובהתחשבנות השותפים • ללא מע״מ • מוחרגת מדוח רו״ח ומאזהרת חוסר קבלה.
+                        </span>
+                        {updateInvoice && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateInvoice(
+                                space.id,
+                                inv.id,
+                                { nonTaxExpense: false },
+                                user?.realName || 'שותף',
+                                'הוחזר להוצאה רגילה (ממתינה לחשבונית)'
+                              );
+                            }}
+                            style={{ background: '#ffffff', color: '#475569', border: '1px solid #cbd5e1', padding: '0.35rem 0.7rem', borderRadius: '8px', cursor: 'pointer', fontWeight: 800, fontSize: '0.74rem' }}
+                          >
+                            ↩️ שנה להוצאה עם חשבונית
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <div style={{ flex: '1 1 200px', maxWidth: '300px', padding: '1rem', border: '1px dashed #3b82f6', borderRadius: '12px', color: '#3b82f6', fontSize: '0.9rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', background: 'rgba(59, 130, 246, 0.05)', position: 'relative' }}>
                         {false ? (null) : (
@@ -822,6 +847,24 @@ export function FinanceTransactions({
                                 <span>🔗 התאם ממחסן</span>
                               </button>
                             </div>
+                            {updateInvoice && inv.type !== 'transfer' && inv.type !== 'income' && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateInvoice(
+                                    space.id,
+                                    inv.id,
+                                    { nonTaxExpense: true, isNoVat: true, vatRate: 0 },
+                                    user?.realName || 'שותף',
+                                    'סומן כהוצאה פנימית ללא חשבונית (לא למס)'
+                                  );
+                                }}
+                                style={{ background: '#ffffff', color: '#475569', border: '1px solid #cbd5e1', padding: '0.32rem 0.72rem', borderRadius: '999px', cursor: 'pointer', fontWeight: 800, fontSize: '0.72rem' }}
+                              >
+                                💵 ללא חשבונית (פנימי / מזומן)
+                              </button>
+                            )}
                             {retroScanInvoice?.id === inv.id && typeof document !== 'undefined' && createPortal(<div onClick={(e) => e.stopPropagation()}><ScannerModal hasFinance maxBytes={DOCUMENT_MAX_BYTES} onClose={() => setRetroScanInvoice(null)} onComplete={handleRetroScanComplete} /></div>, document.body)}
                           </>
                         )}
@@ -1312,7 +1355,8 @@ export function FinanceTransactions({
         const hasArchive = relevantInvoices.some((i: any) => i.isActive === false);
         const pendingMeCount = relevantInvoices.filter((i: any) => calculateCanApprove(i)).length;
         const pendingPartnersCount = relevantInvoices.filter((i: any) => i.status === "pending" && (i.payerId === myEffectiveId || i.payerId === "me")).length;
-        const noReceiptCount = relevantInvoices.filter((i: any) => i.isActive !== false && !i.hasAttachment && i.type !== 'transfer' && i.type !== 'income').length;
+        const noReceiptCount = relevantInvoices.filter((i: any) => i.isActive !== false && !i.hasAttachment && !i.nonTaxExpense && i.type !== 'transfer' && i.type !== 'income').length;
+        const nonTaxCount = relevantInvoices.filter((i: any) => i.isActive !== false && Boolean(i.nonTaxExpense) && i.type !== 'transfer' && i.type !== 'income').length;
         
         const activeFiltersCount =
           (filter !== 'all' ? 1 : 0) +
@@ -1494,6 +1538,14 @@ export function FinanceTransactions({
                           {pendingPartnersCount}
                         </span>
                       )}
+                    </button>
+                  )}
+                  {nonTaxCount > 0 && (
+                    <button id="finance-tab-non_tax" type="button" onClick={() => setFilter('non_tax')} style={{ padding: '0.34rem 0.72rem', borderRadius: '999px', border: filter === 'non_tax' ? '1.5px solid #334155' : '1px solid #cbd5e1', background: filter === 'non_tax' ? '#e2e8f0' : '#ffffff', color: '#334155', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <span>💵 פנימי ללא חשבונית</span>
+                      <span style={{ background: '#475569', color: 'white', borderRadius: '999px', padding: '0 5px', fontSize: '0.68rem', fontWeight: 900 }}>
+                        {nonTaxCount}
+                      </span>
                     </button>
                   )}
                   {hasArchive && (
@@ -1812,6 +1864,8 @@ export function FinanceTransactions({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', fontSize: '0.7rem', fontWeight: 700 }}>
                         {inv.hasAttachment ? (
                           <span style={{ color: '#475569' }}>📎 קבלה</span>
+                        ) : inv.nonTaxExpense ? (
+                          <span style={{ color: '#475569', background: '#f1f5f9', padding: '0 6px', borderRadius: '999px' }}>💵 פנימי</span>
                         ) : (
                           <span style={{ color: '#dc2626' }}>⚠️ ללא קבלה</span>
                         )}
@@ -1873,6 +1927,8 @@ export function FinanceTransactions({
                         {' '}
                         {inv.hasAttachment ? (
                           <span title="מצורפת חשבונית" style={{ fontSize: '0.88rem' }}>📎</span>
+                        ) : inv.nonTaxExpense ? (
+                          <span title="הוצאה פנימית ללא חשבונית (לא למס)" style={{ fontSize: '0.72rem', background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '999px', fontWeight: 800 }}>💵 פנימי</span>
                         ) : (
                           <span title="חסר מסמך/קבלה" style={{ fontSize: '0.88rem', color: '#ef4444' }}>⚠️</span>
                         )}

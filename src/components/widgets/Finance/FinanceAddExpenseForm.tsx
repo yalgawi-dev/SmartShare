@@ -101,7 +101,8 @@ export function FinanceAddExpenseForm({
   };
   const [manualUploadError, setManualUploadError] = React.useState<string | null>(null);
   const [isStoreCredit, setIsStoreCredit] = React.useState(false);
-  const [isNoVat, setIsNoVat] = React.useState<boolean>(() => Boolean(retroInvoiceToEdit?.isNoVat));
+  const [isNoVat, setIsNoVat] = React.useState<boolean>(() => Boolean(retroInvoiceToEdit?.isNoVat || retroInvoiceToEdit?.nonTaxExpense));
+  const [nonTaxExpense, setNonTaxExpense] = React.useState<boolean>(() => Boolean(retroInvoiceToEdit?.nonTaxExpense));
   const [showAdvancedFields, setShowAdvancedFields] = React.useState<boolean>(() =>
     Boolean(ocrData?.vatAmount || ocrData?.clientName || ocrData?.invoiceNumber || ocrData?.vatNumber)
   );
@@ -130,8 +131,9 @@ export function FinanceAddExpenseForm({
 
   React.useEffect(() => {
     if (ocrData || retroInvoiceToEdit) {
-      if (retroInvoiceToEdit?.isNoVat !== undefined) {
-        setIsNoVat(Boolean(retroInvoiceToEdit.isNoVat));
+      if (retroInvoiceToEdit?.isNoVat !== undefined || retroInvoiceToEdit?.nonTaxExpense !== undefined) {
+        setIsNoVat(Boolean(retroInvoiceToEdit.isNoVat || retroInvoiceToEdit.nonTaxExpense));
+        setNonTaxExpense(Boolean(retroInvoiceToEdit.nonTaxExpense));
       }
       setFormValues({
         supplier: ocrData?.vendor || retroInvoiceToEdit?.supplier || '',
@@ -816,6 +818,62 @@ export function FinanceAddExpenseForm({
             {isNoVat && (
               <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#dcfce7', color: '#166534', padding: '2px 7px', borderRadius: '999px', flexShrink: 0 }}>
                 0 ₪ מע״מ
+              </span>
+            )}
+          </div>
+
+          {/* Non-Tax / Cash Internal Expense Toggle (No invoice exists, excluded from accountant/tax reports!) */}
+          <input type="hidden" name="nonTaxExpense" value={nonTaxExpense ? 'true' : 'false'} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: nonTaxExpense ? '#f1f5f9' : '#f8fafc',
+              border: nonTaxExpense ? '1.5px solid #475569' : '1px solid var(--border-light)',
+              borderRadius: '12px',
+              padding: '0.6rem 0.85rem',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+            onClick={() => {
+              setNonTaxExpense((prev) => {
+                const next = !prev;
+                if (next) {
+                  setIsNoVat(true);
+                  setFormValues((f) => ({ ...f, vatAmount: '' }));
+                }
+                return next;
+              });
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <input
+                type="checkbox"
+                checked={nonTaxExpense}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setNonTaxExpense(checked);
+                  if (checked) {
+                    setIsNoVat(true);
+                    setFormValues((f) => ({ ...f, vatAmount: '' }));
+                  }
+                }}
+                onClick={(e) => e.stopPropagation()}
+                style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#334155', flexShrink: 0 }}
+              />
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontSize: '0.84rem', fontWeight: 800, color: nonTaxExpense ? '#0f172a' : 'var(--text-primary)' }}>
+                  💵 הוצאה פנימית (ללא חשבונית / לא למס)
+                </span>
+                <span style={{ fontSize: '0.71rem', color: 'var(--text-secondary)' }}>
+                  נכלל בעלויות ובהתחשבנות שותפים • ללא מע״מ • מוחרג מדוח רו״ח ומאזהרת חוסר קבלה
+                </span>
+              </div>
+            </div>
+            {nonTaxExpense && (
+              <span style={{ fontSize: '0.7rem', fontWeight: 800, background: '#e2e8f0', color: '#334155', padding: '2px 7px', borderRadius: '999px', flexShrink: 0 }}>
+                פנימי
               </span>
             )}
           </div>

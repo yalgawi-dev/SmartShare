@@ -104,7 +104,7 @@ export default function InvoiceAttachMatchModal({
         inv.type !== 'income' &&
         inv.category !== 'cashbox_equity' &&
         inv.category !== 'cashbox_withdrawal' &&
-        (attachMode === 'supporting' ? true : !inv.hasAttachment)
+        (attachMode === 'supporting' ? true : (!inv.hasAttachment && !inv.nonTaxExpense))
     );
     if (attachMode === 'supporting') {
       return [...base].sort((a: any, b: any) => {

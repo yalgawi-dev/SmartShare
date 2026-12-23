@@ -112,6 +112,10 @@ export interface Invoice {
   /** Non-accounting supporting attachments (e.g. bank transfer confirmation, delivery note).
    * Strictly excluded from calculations, Excel/ZIP exports, and NEVER clears the missing-invoice warning! */
   supportingDocs?: InvoiceSupportingDoc[];
+  /** Internal / cash expense without a tax invoice (not tax-reportable):
+   * Included in total project costs & partner settlements, VAT locked to 0, suppresses missing-receipt warnings,
+   * and excluded by default from accountant CSV / ZIP / Tax reports. */
+  nonTaxExpense?: boolean;
   /** Amount before the last invoice-driven correction (a single number – no files are kept, to save storage). */
   previousAmount?: number | null;
   ocrData?: any;
@@ -128,6 +132,10 @@ export interface AttachFilePayload {
   /** Non-accounting supporting attachments (e.g. bank transfer confirmation, delivery note).
    * Strictly excluded from calculations, Excel/ZIP exports, and NEVER clears the missing-invoice warning! */
   supportingDocs?: InvoiceSupportingDoc[];
+  /** Internal / cash expense without a tax invoice (not tax-reportable):
+   * Included in total project costs & partner settlements, VAT locked to 0, suppresses missing-receipt warnings,
+   * and excluded by default from accountant CSV / ZIP / Tax reports. */
+  nonTaxExpense?: boolean;
   /** Optional correction of the expense amount to the invoice amount. */
   newAmount?: number | null;
 }

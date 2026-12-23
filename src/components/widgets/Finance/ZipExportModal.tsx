@@ -17,7 +17,7 @@ export function ZipExportModal({ isOpen, onClose, invoices, spaceTitle }: ZipExp
 
   if (!isOpen) return null;
 
-  const invoicesWithFiles = invoices.filter(inv => (inv.hasAttachment || inv.attachmentUrl) && inv.isActive !== false);
+  const invoicesWithFiles = invoices.filter(inv => (inv.hasAttachment || inv.attachmentUrl) && inv.isActive !== false && !inv.nonTaxExpense);
 
   const executeExportZIP = async () => {
     if (invoicesWithFiles.length === 0) {
