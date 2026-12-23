@@ -189,11 +189,14 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
   const [selectedCategory, setSelectedCategory] = useState('כללי');
 
   const [preselectedAmount, setPreselectedAmount] = useState<number | undefined>(undefined);
+  const [preselectedFromId, setPreselectedFromId] = useState<string | undefined>(undefined);
+  const [preselectedTargetId, setPreselectedTargetId] = useState<string | undefined>(undefined);
 
-  const onTriggerTransfer = (targetId?: string, amount?: number) => {
+  const onTriggerTransfer = (targetId?: string, amount?: number, fromId?: string) => {
     setSelectedCategory('העברה/קיזוז');
-    if (targetId) setSelectedPayerId(targetId);
-    if (amount) setPreselectedAmount(amount);
+    setPreselectedFromId(fromId || undefined);
+    setPreselectedTargetId(targetId || undefined);
+    setPreselectedAmount(typeof amount === 'number' && !Number.isNaN(amount) ? Math.round(amount * 100) / 100 : undefined);
     if (setIsAddingExpense) setIsAddingExpense(true);
   };
   const { addInvoice, updateInvoice, attachFileToInvoice, updateSpaceSettings, updateSharesBulk, getRoleForSpace, getTokenForSpace, removeInboxItem } = useSpaces();
@@ -511,6 +514,8 @@ const [isMounted, setIsMounted] = useState(false);
   
   const handleCloseForm = () => {
     setPreselectedAmount(undefined);
+    setPreselectedFromId(undefined);
+    setPreselectedTargetId(undefined);
     if(setIsAddingExpense) setIsAddingExpense(false);
     setScannedImage(null);
     rawPdfUploadPromiseRef.current = null;
@@ -1351,7 +1356,8 @@ const [isMounted, setIsMounted] = useState(false);
           validMembers={validMembers}
           handleAddExpense={handleAddExpense}
           onClose={handleCloseForm}
-          preselectedTargetId={selectedPayerId !== 'me' && selectedPayerId !== user?.id && selectedPayerId !== myEffectiveId ? selectedPayerId : ''}
+          preselectedFromId={preselectedFromId}
+          preselectedTargetId={preselectedTargetId || (selectedPayerId !== 'me' && selectedPayerId !== user?.id && selectedPayerId !== myEffectiveId ? selectedPayerId : '')}
           preselectedAmount={preselectedAmount}
           spaceId={space.id}
         />,

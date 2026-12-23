@@ -8,6 +8,7 @@ export function FinanceTransferModal({
   validMembers,
   handleAddExpense,
   onClose,
+  preselectedFromId,
   preselectedTargetId,
   preselectedAmount,
   spaceId
@@ -19,9 +20,13 @@ export function FinanceTransferModal({
   const myRole = space ? getRoleForSpace(space.id) : 'none';
   const isCreatorMe = myRole === 'creator' || (space?.creatorId && user?.id === space.creatorId);
   const myEffectiveId = user?.id || 'me';
-  const [payerId, setPayerId] = useState(myEffectiveId);
+  const [payerId, setPayerId] = useState(preselectedFromId || myEffectiveId);
   const [targetId, setTargetId] = useState(preselectedTargetId || '');
-  const [amount, setAmount] = useState(preselectedAmount ? String(preselectedAmount) : '');
+  const formattedPreselectedAmount =
+    typeof preselectedAmount === 'number' && !Number.isNaN(preselectedAmount) && preselectedAmount > 0
+      ? String(Math.round(preselectedAmount * 100) / 100)
+      : '';
+  const [amount, setAmount] = useState(formattedPreselectedAmount);
   const [note, setNote] = useState('');
   const [proofImage, setProofImage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -88,7 +93,7 @@ export function FinanceTransferModal({
   return (
     <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={onClose}>
       <div 
-        style={{ background: 'var(--bg-card)', width: '100%', maxWidth: '600px', borderTopLeftRadius: '24px', borderTopRightRadius: '24px', padding: '2rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', animation: 'slideUp 0.3s ease-out', maxHeight: '90vh', overflowY: 'auto' }}
+        style={{ background: 'var(--bg-card)', width: '100%', maxWidth: '600px', borderTopLeftRadius: '24px', borderTopRightRadius: '24px', padding: '1.75rem 1.5rem 5.5rem', display: 'flex', flexDirection: 'column', gap: '1.35rem', animation: 'slideUp 0.3s ease-out', maxHeight: '90vh', overflowY: 'auto' }}
         onClick={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

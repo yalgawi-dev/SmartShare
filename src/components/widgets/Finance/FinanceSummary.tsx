@@ -1205,7 +1205,12 @@ export function FinanceSummary({
                             type="button"
                             onClick={() => {
                               setShowSettlementBreakdown(false);
-                              onTriggerTransfer(targetPartnerId, s.amount);
+                              const myEffId = user?.id || 'me';
+                              const isCurrentCreditor = s.toId === myId || s.toId === user?.id || (isCreatorMe && s.toId === creatorId);
+                              const resolvedFromId = isCurrentDebtor ? myEffId : s.fromId;
+                              const resolvedToId = isCurrentCreditor ? myEffId : s.toId;
+                              const cleanAmount = Math.round(Number(s.amount || 0) * 100) / 100;
+                              onTriggerTransfer(resolvedToId, cleanAmount, resolvedFromId);
                             }}
                             style={{ background: isCurrentDebtor ? 'var(--primary)' : '#10b981', color: 'white', border: 'none', padding: '0.45rem 0.9rem', borderRadius: '8px', fontSize: '0.85rem', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                           >
