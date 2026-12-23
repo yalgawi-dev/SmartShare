@@ -1861,6 +1861,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             goalXp: Number(l.kidsRewardGoalXp || 200),
             deadline: l.kidsRewardDeadline || undefined,
             isOwner,
+            customVocabCount: (l.kidsCustomVocab || []).length,
             progressEntries: entries,
           };
         }),
@@ -2089,7 +2090,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const handleExtractKidsExamVocabFromAttachment = async (
     ev: CalendarEventItem,
     fileUrl: string
-  ): Promise<{ ok: boolean; message: string }> => {
+  ): Promise<{ ok: boolean; message: string; words?: Array<{ en: string; he: string }> }> => {
     if (!ev.spaceId?.startsWith('layer:')) {
       return { ok: false, message: 'אירוע זה אינו שייך לשכבת ילדים.' };
     }
@@ -2147,10 +2148,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             }`
           : `ℹ️ כל ${skippedDuplicates} המילים מהדף כבר קיימות במאגר המבחן (והוצמדו לתרגול)!`;
       showToast(msg);
-      return { ok: true, message: msg };
+      return { ok: true, message: msg, words: data.words };
     } catch {
       return { ok: false, message: 'שגיאת תקשורת בעת ניתוח התמונה ב-AI.' };
     }
+  };
+
+  const handleOpenKidsCurriculumById = (layerId: string) => {
+    const lay = standaloneLayers.find((l) => l.id === layerId);
+    if (lay) setKidsCurriculumLayer(lay);
   };
 
   const handleRejectKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem) => {
@@ -2843,6 +2849,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onParentApproveKidsEvent={handleParentApproveFromDrawer}
             onParentRejectKidsEvent={handleParentRejectFromDrawer}
             onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
+            onOpenKidsCurriculum={handleOpenKidsCurriculumById}
             config={effectiveConfig}
             events={events}
             swaps={swaps}
@@ -2907,6 +2914,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               onParentApproveKidsEvent={handleParentApproveFromDrawer}
               onParentRejectKidsEvent={handleParentRejectFromDrawer}
               onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
+              onOpenKidsCurriculum={handleOpenKidsCurriculumById}
               config={effectiveConfig}
               events={events}
               swaps={swaps}
@@ -3056,6 +3064,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 onParentApproveKidsEvent={handleParentApproveFromDrawer}
                 onParentRejectKidsEvent={handleParentRejectFromDrawer}
                 onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
+                onOpenKidsCurriculum={handleOpenKidsCurriculumById}
                 config={effectiveConfig}
                 events={events}
                 swaps={swaps}
