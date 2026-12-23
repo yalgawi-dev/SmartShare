@@ -71,50 +71,69 @@ export async function POST(request: Request) {
     }
 
     const prompt = `You are an expert Israeli elementary/middle-school English teacher helping a parent prepare their child (${gradeLabel}) for an English vocabulary dictation test.
-Analyze the attached image or PDF of a vocabulary list, worksheet, or notebook page.
-Extract EVERY English vocabulary word or short phrase (1 to 4 words max) intended for study.
+Analyze the attached image or PDF of a vocabulary list, worksheet, computer screen photo, or notebook page (even if slightly tilted, photographed from a monitor, or low contrast).
+Extract EVERY vocabulary word or short phrase (1 to 4 words max) intended for the English dictation test.
 Rules:
 1. Return STRICT JSON ONLY (no markdown fences, no commentary) in the exact format:
 {"words":[{"en":"Word","he":"תרגום בעברית"}]}
 2. Capitalize the first letter of each English word cleanly (e.g., "Environment", "Ice cream").
-3. If the sheet already includes a Hebrew translation next to the word, use that clean Hebrew translation. If the sheet only has English words (no Hebrew), provide a clear, accurate, kid-friendly Hebrew translation (1-3 words).
+3. Handle all 3 common Israeli school sheet formats:
+   - English + Hebrew pairs: keep both cleanly.
+   - English words only: provide a clear, accurate, kid-friendly Hebrew translation (1-3 words).
+   - Hebrew words only (dictation study list): provide the exact standard Israeli school English translation for each Hebrew word.
 4. Ignore headers, teacher names, dates, page numbers, instructions, and full long sentences.
 5. Never include duplicate English words (case-insensitive). Maximum 60 words.
-6. If no English study words are found, return {"words":[]}.`;
+6. If truly no study words exist in the image, return {"words":[]}.`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-    const res = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: inlineDataBase64,
+    const modelCandidates = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+    let payload: any = null;
+    let lastStatus = 502;
+    let lastErrDetail = '';
+
+    for (const model of modelCandidates) {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const res = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: inlineDataBase64,
+                  },
                 },
-              },
-            ],
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.15,
+            responseMimeType: 'application/json',
           },
-        ],
-        generationConfig: {
-          temperature: 0.15,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
+        }),
+      });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      console.error('[extract-vocab] Gemini error:', res.status, errText.slice(0, 300));
-      return NextResponse.json({ error: 'שגיאה בפענוח הדף ב-AI. נסה צילום חד יותר.' }, { status: 502 });
+      if (res.ok) {
+        payload = await res.json();
+        break;
+      }
+
+      lastStatus = res.status;
+      lastErrDetail = (await res.text().catch(() => '')).slice(0, 240);
+      console.warn(`[extract-vocab] Model ${model} failed (${res.status}):`, lastErrDetail);
     }
 
-    const payload = await res.json();
+    if (!payload) {
+      console.error('[extract-vocab] All Gemini models failed:', lastStatus, lastErrDetail);
+      return NextResponse.json(
+        { error: `שגיאה בפענוח הדף ב-AI (קוד ${lastStatus}). נסה שוב בעוד רגע.` },
+        { status: 502 }
+      );
+    }
     const rawText: string =
       payload?.candidates?.[0]?.content?.parts
         ?.map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
