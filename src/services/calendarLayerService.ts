@@ -91,7 +91,7 @@ export interface StudyAttemptRecord {
   correctOption: string;
   isCorrect: boolean;
   skipped?: boolean;
-  mode: 'daily' | 'weekly_boss' | 'curriculum';
+  mode: 'daily' | 'weekly_boss' | 'curriculum' | 'arena';
 }
 
 export interface KidsLayerProgress {
@@ -898,7 +898,7 @@ export async function completeKidsStudySession(
       ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
       : {}),
     ...(Array.isArray(attempts) && attempts.length > 0
-      ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 50) }
+      ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 100) }
       : {}),
   };
 
@@ -1023,7 +1023,7 @@ export async function completeCurriculumUnit(
       ? { xpHistory: [...unitEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
       : {}),
     ...(Array.isArray(attempts) && attempts.length > 0
-      ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 50) }
+      ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 100) }
       : {}),
   };
 
@@ -1229,6 +1229,7 @@ export async function completeKidsArenaBattle(
     winXp: number;
     correctWords?: string[];
     wrongWords?: string[];
+    attempts?: StudyAttemptRecord[];
   }
 ): Promise<KidsArenaBattleResult> {
   const now = new Date();
@@ -1324,6 +1325,9 @@ export async function completeKidsArenaBattle(
     weakWords: wordMastery.weakWords,
     ...(newEntries.length > 0
       ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      : {}),
+    ...(Array.isArray(params.attempts) && params.attempts.length > 0
+      ? { studyAttemptLog: [...params.attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 100) }
       : {}),
   };
 

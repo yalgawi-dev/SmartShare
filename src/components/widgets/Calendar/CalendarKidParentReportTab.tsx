@@ -213,7 +213,7 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
   }, [daysBack, engagement, attempts, kidName, skillLevel, overallAccuracy, weakestSubject]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingBottom: '4.5rem' }}>
       {/* Range Selector */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
         <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#64748b' }}>
@@ -440,7 +440,13 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
         )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>
-          <span>כניסה אחרונה: {formatLastSeen(engagement.lastVisit?.timestamp)}</span>
+          <span>
+            {engagement.lastVisit?.timestamp
+              ? `כניסה אחרונה: ${formatLastSeen(engagement.lastVisit.timestamp)}`
+              : progress.lastActiveDate
+                ? `פעילות מתועדת אחרונה: ${formatShortDate(progress.lastActiveDate)} (ספירת זמן שהייה פעילה מעכשיו)`
+                : 'כניסה אחרונה: טרם נרשמה כניסה'}
+          </span>
           {engagement.visits > 0 && (
             <span style={{ background: '#f1f5f9', padding: '2px 8px', borderRadius: '999px', fontWeight: 800 }}>
               {engagement.pwaPct >= 50 ? `📱 אייקון אפליקציה (${engagement.pwaPct}%)` : `🌐 דפדפן (${100 - engagement.pwaPct}%)`}
@@ -504,6 +510,9 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
 
         {subjectStats.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b' }}>
+              פילוח לפי מקצוע ({attempts.length} שאלות מתועדות ב-{daysBack} הימים האחרונים):
+            </div>
             {subjectStats.map((s) => {
               const meta = SUBJECT_META[s.subject];
               return (

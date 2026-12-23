@@ -6,6 +6,7 @@ import type {
   KidsArenaBattleResult,
   KidsLayerProgress,
   StandaloneCalendarLayer,
+  StudyAttemptRecord,
 } from '@/services/calendarLayerService';
 import {
   completeKidsArenaBattle,
@@ -108,6 +109,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   const [savingResult, setSavingResult] = useState(false);
   const correctWordsRef = useRef<string[]>([]);
   const wrongWordsRef = useRef<string[]>([]);
+  const attemptsRef = useRef<StudyAttemptRecord[]>([]);
 
   const buildQuestionPool = () => {
     const grade = layer.kidsStudyGrade || 'g5_6';
@@ -121,6 +123,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     playBattleStartSound();
     correctWordsRef.current = [];
     wrongWordsRef.current = [];
+    attemptsRef.current = [];
     setQuestions(buildQuestionPool());
     setQIdx(0);
     setBossHp(boss.maxHp);
@@ -165,6 +168,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
         winXp: boss.winXp,
         correctWords: correctWordsRef.current,
         wrongWords: wrongWordsRef.current,
+        attempts: attemptsRef.current,
       });
       setCoins(res.nextCoins);
       setBattleResult(res);
@@ -203,6 +207,25 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     unlockKidsAudio();
     setPickedOpt(optIdx);
     const isRight = optIdx === currentQuestion.correctIndex;
+    const now = new Date();
+    const dateYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const subjectVal: StudyAttemptRecord['subject'] =
+      currentQuestion.subject === 'math' || currentQuestion.subject === 'english' || currentQuestion.subject === 'hebrew'
+        ? currentQuestion.subject
+        : 'general';
+    attemptsRef.current.push({
+      id: `arena_att_${Date.now()}_${qIdx}`,
+      date: dateYmd,
+      timestamp: now.toISOString(),
+      subject: subjectVal,
+      topicLabel: `⚔️ זירת הקרב (${boss.name})`,
+      prompt: currentQuestion.prompt,
+      chosenOption: String(currentQuestion.options[optIdx] ?? ''),
+      correctOption: String(currentQuestion.options[currentQuestion.correctIndex] ?? ''),
+      isCorrect: isRight,
+      skipped: false,
+      mode: 'arena',
+    });
     if (currentQuestion.subject === 'english') {
       const vocabWord = extractEnglishVocabWord(
         currentQuestion.prompt,
