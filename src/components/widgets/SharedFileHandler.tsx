@@ -798,11 +798,27 @@ export default function SharedFileHandler() {
           const correspondingBlob = sharedBlobs[currentIdx - 1];
           const rawFileName = correspondingBlob?.name || correspondingBlob?.blob?.name || '';
           const lowerName = rawFileName.toLowerCase();
+          const lowerMime = (correspondingBlob?.type || correspondingBlob?.blob?.type || '').toLowerCase();
           const isVideo = isVideoFile(correspondingBlob?.blob || rawFileName || cleanUri, correspondingBlob?.type);
           const isCad = !isVideo && (/\.(dwg|dwfx|dwf|dxf)$/i.test(lowerName) || cleanUri.includes('dwfx') || cleanUri.includes('dwg'));
-          const isOffice = !isVideo && /\.(docx?|xlsx?|pptx?|csv|txt)$/i.test(lowerName);
+          const isArchive = !isVideo && (
+            /\.(zip|rar|7z)$/i.test(lowerName) ||
+            lowerMime.includes('zip') ||
+            lowerMime.includes('rar') ||
+            lowerMime.includes('7z')
+          );
+          const isOffice = !isVideo && (
+            /\.(docx?|xlsx?|pptx?|csv|txt|rtf)$/i.test(lowerName) ||
+            lowerMime.includes('msword') ||
+            lowerMime.includes('wordprocessingml') ||
+            lowerMime.includes('ms-excel') ||
+            lowerMime.includes('spreadsheetml') ||
+            lowerMime.includes('ms-powerpoint') ||
+            lowerMime.includes('presentationml') ||
+            lowerMime.includes('rtf')
+          );
 
-          const isPdf = !isVideo && !isCad && !isOffice && Boolean(
+          const isPdf = !isVideo && !isCad && !isOffice && !isArchive && Boolean(
             (correspondingBlob?.blob && (correspondingBlob.blob.type === 'application/pdf' || correspondingBlob.blob.name?.toLowerCase().endsWith('.pdf'))) ||
             correspondingBlob?.type === 'application/pdf' ||
             correspondingBlob?.name?.toLowerCase().endsWith('.pdf') ||
@@ -839,15 +855,32 @@ export default function SharedFileHandler() {
               storageTarget: effectiveTarget as 'cloud' | 'local' | 'gdrive',
               fileSize: vidRes.compressedBytes,
             });
-          } else if (isCad || isOffice) {
-            // High-speed direct bypass for CAD & Office files (Rule 21 & ADR):
+          } else if (isCad || isOffice || isArchive) {
+            // High-speed direct bypass for CAD, Office & Archive files (Rule 21 & ADR):
             // Upload binary blob directly to cloud storage without converting to webp or extracting pages!
             const blobToUpload = (correspondingBlob?.blob instanceof Blob)
               ? correspondingBlob.blob
               : await fetch(cleanUri).then(r => r.blob());
 
-            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt)$/i);
-            const ext = extMatch ? extMatch[1].toLowerCase() : 'bin';
+            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt|rtf)$/i);
+            const fallbackMimeExt = lowerMime.includes('wordprocessingml')
+              ? 'docx'
+              : lowerMime.includes('msword')
+                ? 'doc'
+                : lowerMime.includes('spreadsheetml')
+                  ? 'xlsx'
+                  : lowerMime.includes('ms-excel')
+                    ? 'xls'
+                    : lowerMime.includes('presentationml')
+                      ? 'pptx'
+                      : lowerMime.includes('zip')
+                        ? 'zip'
+                        : lowerMime.includes('rar')
+                          ? 'rar'
+                          : lowerMime.includes('7z')
+                            ? '7z'
+                            : 'bin';
+            const ext = extMatch ? extMatch[1].toLowerCase() : fallbackMimeExt;
             const customBase = getCustomBaseName(currentIdx - 1);
             const cleanTitle = customBase || (rawFileName ? rawFileName.replace(/\.[^/.]+$/, '') : (isCad ? 'שרטוט הנדסי' : 'קובץ מסמך'));
 
@@ -1166,10 +1199,24 @@ export default function SharedFileHandler() {
           const correspondingBlob = sharedBlobs[currentIdx - 1];
           const rawName = correspondingBlob?.name || correspondingBlob?.blob?.name || '';
           const lowerName = rawName.toLowerCase();
+          const lowerMimeFs = (correspondingBlob?.type || correspondingBlob?.blob?.type || '').toLowerCase();
           const isCad = /\.(dwg|dwfx|dwf|dxf)$/i.test(lowerName) || cleanUri.includes('dwfx') || cleanUri.includes('dwg') || cleanUri.includes('dxf');
-          const isOffice = /\.(docx?|xlsx?|pptx?|csv|txt)$/i.test(lowerName);
+          const isArchiveFs =
+            /\.(zip|rar|7z)$/i.test(lowerName) ||
+            lowerMimeFs.includes('zip') ||
+            lowerMimeFs.includes('rar') ||
+            lowerMimeFs.includes('7z');
+          const isOffice =
+            /\.(docx?|xlsx?|pptx?|csv|txt|rtf)$/i.test(lowerName) ||
+            lowerMimeFs.includes('msword') ||
+            lowerMimeFs.includes('wordprocessingml') ||
+            lowerMimeFs.includes('ms-excel') ||
+            lowerMimeFs.includes('spreadsheetml') ||
+            lowerMimeFs.includes('ms-powerpoint') ||
+            lowerMimeFs.includes('presentationml') ||
+            lowerMimeFs.includes('rtf');
 
-          const isPdf = !isCad && !isOffice && Boolean(
+          const isPdf = !isCad && !isOffice && !isArchiveFs && Boolean(
             (correspondingBlob?.blob && (correspondingBlob.blob.type === 'application/pdf' || correspondingBlob.blob.name?.toLowerCase().endsWith('.pdf'))) ||
             correspondingBlob?.type === 'application/pdf' ||
             correspondingBlob?.name?.toLowerCase().endsWith('.pdf') ||
@@ -1205,14 +1252,31 @@ export default function SharedFileHandler() {
               fileUrl = cleanUri;
             }
             assignedFileType = 'video';
-          } else if (isCad || isOffice) {
-            // Direct native binary upload for CAD and Office into FileShare
+          } else if (isCad || isOffice || isArchiveFs) {
+            // Direct native binary upload for CAD, Office and Archive files into FileShare
             const blobToUpload = (correspondingBlob?.blob instanceof Blob)
               ? correspondingBlob.blob
               : await fetch(cleanUri).then(r => r.blob()).catch(() => null);
 
-            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt)$/i);
-            const ext = extMatch ? extMatch[1].toLowerCase() : (isCad ? 'dwfx' : 'bin');
+            const extMatch = lowerName.match(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt|rtf)$/i);
+            const fallbackMimeExtFs = lowerMimeFs.includes('wordprocessingml')
+              ? 'docx'
+              : lowerMimeFs.includes('msword')
+                ? 'doc'
+                : lowerMimeFs.includes('spreadsheetml')
+                  ? 'xlsx'
+                  : lowerMimeFs.includes('ms-excel')
+                    ? 'xls'
+                    : lowerMimeFs.includes('presentationml')
+                      ? 'pptx'
+                      : lowerMimeFs.includes('zip')
+                        ? 'zip'
+                        : lowerMimeFs.includes('rar')
+                          ? 'rar'
+                          : lowerMimeFs.includes('7z')
+                            ? '7z'
+                            : (isCad ? 'dwfx' : 'bin');
+            const ext = extMatch ? extMatch[1].toLowerCase() : fallbackMimeExtFs;
             calculatedSize = blobToUpload ? blobToUpload.size : 0;
             if (blobToUpload) {
               fileUrl = await uploadBlobToStorage(
@@ -1337,12 +1401,26 @@ export default function SharedFileHandler() {
           }
 
           const customBaseFs = getCustomBaseName(currentIdx - 1);
-          const fallbackName = customBaseFs || rawName || (isCad ? `שרטוט_${currentIdx}.dwfx` : isPdf ? `מסמך ששותף ${currentIdx}` : `תמונה ששותפה ${currentIdx}`);
-          const baseName = fallbackName.replace(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|pdf|webp|jpg|jpeg|png)$/i, '');
-          const cadExtMatch = rawName.match(/\.(dwg|dwfx|dwf|dxf)$/i);
-          const cadExt = cadExtMatch ? cadExtMatch[0].toLowerCase() : '.dwfx';
-          const finalFileName = isCad
-            ? (customBaseFs ? `${baseName}${cadExt}` : (rawName || `${baseName}${cadExt}`))
+          const fallbackName = customBaseFs || rawName || (isCad ? `שרטוט_${currentIdx}.dwfx` : isOffice ? `מסמך_${currentIdx}.docx` : isArchiveFs ? `ארכיון_${currentIdx}.zip` : isPdf ? `מסמך ששותף ${currentIdx}` : `תמונה ששותפה ${currentIdx}`);
+          const baseName = fallbackName.replace(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt|rtf|pdf|webp|jpg|jpeg|png)$/i, '');
+          const directExtMatch = rawName.match(/\.(dwg|dwfx|dwf|dxf|zip|rar|7z|docx?|xlsx?|pptx?|csv|txt|rtf)$/i);
+          const directExt = directExtMatch
+            ? directExtMatch[0].toLowerCase()
+            : isCad
+              ? '.dwfx'
+              : lowerMimeFs.includes('wordprocessingml')
+                ? '.docx'
+                : lowerMimeFs.includes('msword')
+                  ? '.doc'
+                  : lowerMimeFs.includes('spreadsheetml')
+                    ? '.xlsx'
+                    : lowerMimeFs.includes('zip')
+                      ? '.zip'
+                      : isArchiveFs
+                        ? '.zip'
+                        : '.docx';
+          const finalFileName = (isCad || isOffice || isArchiveFs)
+            ? (customBaseFs ? `${baseName}${directExt}` : (rawName || `${baseName}${directExt}`))
             : isPdf
               ? (savedAsRawPdf ? `${baseName}.pdf` : `${baseName}.webp`)
               : `${baseName}.webp`;

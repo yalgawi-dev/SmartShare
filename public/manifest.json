@@ -65,12 +65,40 @@
         {
           "name": "shared_file",
           "accept": [
-            "*/*",
             "image/*",
             "video/*",
+            "audio/*",
             "text/*",
-            "application/*",
-            "application/zip"
+            "application/pdf",
+            ".pdf",
+            "application/msword",
+            ".doc",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".docx",
+            "application/vnd.ms-excel",
+            ".xls",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsx",
+            "application/vnd.ms-powerpoint",
+            ".ppt",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ".pptx",
+            "application/rtf",
+            ".rtf",
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/x-zip",
+            ".zip",
+            "application/vnd.rar",
+            "application/x-rar-compressed",
+            ".rar",
+            "application/x-7z-compressed",
+            ".7z",
+            "application/octet-stream",
+            ".dwg",
+            ".dwf",
+            ".dwfx",
+            ".dxf"
           ]
         }
       ]
