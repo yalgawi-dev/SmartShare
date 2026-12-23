@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Invoice, InboxItem, useSpaces } from '../../../app/context/SpacesContext';
+import { Invoice, InboxItem, InvoiceSupportingDoc, useSpaces } from '../../../app/context/SpacesContext';
 import { useAuth } from '../../../app/context/AuthContext';
 import {
   matchInvoiceToExpenses,
@@ -53,6 +53,8 @@ interface InvoiceAttachMatchModalProps {
   onFallbackToNewExpense?: (receipt: ScannedReceiptInput) => void;
   /** Optional callback to open camera/upload when in Direction 2 and user wants to scan a new file directly */
   onScanNewForExpense?: (expense: Invoice) => void;
+  /** Default attachment mode: 'invoice' (main tax receipt + OCR) or 'supporting' (zero-OCR bank transfer / delivery note) */
+  initialAttachMode?: 'invoice' | 'supporting';
 }
 
 export default function InvoiceAttachMatchModal({
@@ -62,9 +64,14 @@ export default function InvoiceAttachMatchModal({
   onClose,
   onFallbackToNewExpense,
   onScanNewForExpense,
+  initialAttachMode = 'invoice',
 }: InvoiceAttachMatchModalProps) {
-  const { attachFileToInvoice, removeInboxItem } = useSpaces();
+  const { attachFileToInvoice, updateInvoice, removeInboxItem } = useSpaces();
   const { user } = useAuth();
+
+  const [attachMode, setAttachMode] = useState<'invoice' | 'supporting'>(initialAttachMode);
+  const [supportingKind, setSupportingKind] = useState<NonNullable<InvoiceSupportingDoc['kind']>>('bank_transfer');
+  const [attachErrorMsg, setAttachErrorMsg] = useState<string | null>(null);
 
   // Queue index when processing multiple receipts one by one
   const [queueIdx, setQueueIdx] = useState(0);
@@ -79,25 +86,36 @@ export default function InvoiceAttachMatchModal({
 
   // Selected candidate ID (expense ID in Direction 1, inbox item ID in Direction 2)
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [showAllManual, setShowAllManual] = useState(false);
+  const [showAllManual, setShowAllManual] = useState(initialAttachMode === 'supporting');
   const [manualSearch, setManualSearch] = useState('');
   const [applyAmountUpdate, setApplyAmountUpdate] = useState(false);
 
   // Full-screen preview via UniversalViewerModal
   const [previewDoc, setPreviewDoc] = useState<ViewerDocument | null>(null);
 
-  // Active expenses without attachment in this space
+  // Active expenses in this space:
+  // - In 'invoice' mode: ONLY expenses missing a main tax receipt (`!inv.hasAttachment`)
+  // - In 'supporting' mode: ALL active expenses (with unattached expenses sorted FIRST!)
   const unattachedExpenses: Invoice[] = useMemo(() => {
-    return (space?.invoices || []).filter(
+    const base = (space?.invoices || []).filter(
       (inv: any) =>
         inv.isActive !== false &&
         inv.type !== 'transfer' &&
         inv.type !== 'income' &&
         inv.category !== 'cashbox_equity' &&
         inv.category !== 'cashbox_withdrawal' &&
-        !inv.hasAttachment
+        (attachMode === 'supporting' ? true : !inv.hasAttachment)
     );
-  }, [space?.invoices]);
+    if (attachMode === 'supporting') {
+      return [...base].sort((a: any, b: any) => {
+        const aMissing = a.hasAttachment ? 1 : 0;
+        const bMissing = b.hasAttachment ? 1 : 0;
+        if (aMissing !== bMissing) return aMissing - bMissing;
+        return String(b.date || '').localeCompare(String(a.date || ''));
+      });
+    }
+    return base;
+  }, [space?.invoices, attachMode]);
 
   // Waiting inbox items in this space (Direction 2)
   const waitingInboxItems: InboxItem[] = useMemo(() => {
@@ -111,10 +129,11 @@ export default function InvoiceAttachMatchModal({
 
     const prepareReceipt = async () => {
       setSelectedId(null);
-      setShowAllManual(false);
+      setShowAllManual(attachMode === 'supporting');
       setApplyAmountUpdate(false);
       setUploadedUrls(null);
       setLocalFirstPageThumb(null);
+      setAttachErrorMsg(null);
 
       // If OCR data was already provided (e.g. from Inbox), use it immediately
       if (currentReceipt.ocrData) {
@@ -159,8 +178,8 @@ export default function InvoiceAttachMatchModal({
           setLocalFirstPageThumb(webpPages[0]);
         }
 
-        // 2. Run OCR if we don't already have OCR fields
-        if (!currentReceipt.ocrData) {
+        // 2. Run OCR ONLY in 'invoice' mode (ZERO wasted OCR tokens for supporting docs / bank transfers!)
+        if (attachMode === 'invoice' && !currentReceipt.ocrData) {
           const ocrThumb = webpPages[0].startsWith('data:')
             ? await downscaleBase64(webpPages[0], 800, 0.65)
             : webpPages[0];
@@ -344,12 +363,39 @@ export default function InvoiceAttachMatchModal({
         }
       }
 
-      attachFileToInvoice(
-        space.id,
-        activeComparison.expense.id,
-        { url: finalUrl, pages: finalPages, rawPdfUrl: finalRawPdfUrl, newAmount },
-        performer
-      );
+      if (attachMode === 'supporting') {
+        const kindLabel =
+          supportingKind === 'bank_transfer'
+            ? 'אישור העברה'
+            : supportingKind === 'delivery_note'
+              ? 'תעודת משלוח'
+              : 'אסמכתא אחרת';
+        const existingDocs: InvoiceSupportingDoc[] = Array.isArray(activeComparison.expense.supportingDocs)
+          ? activeComparison.expense.supportingDocs
+          : [];
+        const newDoc: InvoiceSupportingDoc = {
+          id: `sup_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          url: finalRawPdfUrl || finalUrl,
+          title: kindLabel,
+          kind: supportingKind,
+          uploadedAt: new Date().toISOString(),
+          uploadedBy: performer.name,
+        };
+        await updateInvoice(
+          space.id,
+          activeComparison.expense.id,
+          { supportingDocs: [...existingDocs, newDoc] },
+          performer.name,
+          `צירוף מסמך נלווה (${kindLabel})`
+        );
+      } else {
+        attachFileToInvoice(
+          space.id,
+          activeComparison.expense.id,
+          { url: finalUrl, pages: finalPages, rawPdfUrl: finalRawPdfUrl, newAmount },
+          performer
+        );
+      }
 
       // Remove from project inbox if it came from there
       const inboxIdToRemove = currentReceipt?.inboxItemId || activeComparison.inboxItem?.id;
@@ -359,8 +405,8 @@ export default function InvoiceAttachMatchModal({
 
       advanceOrClose();
     } catch (e) {
-      console.error('Failed to attach invoice:', e);
-      alert('שגיאה בצירוף החשבונית. נסה שוב.');
+      console.error('Failed to attach document:', e);
+      setAttachErrorMsg('שגיאה בצירוף המסמך. נסה שוב.');
     } finally {
       setIsSaving(false);
     }
@@ -430,10 +476,12 @@ export default function InvoiceAttachMatchModal({
         >
           <div>
             <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>
-              🔗 שיוך חשבונית להוצאה קיימת
+              {attachMode === 'supporting' ? '🏦 צירוף מסמך נלווה להוצאה קיימת' : '🔗 שיוך חשבונית להוצאה קיימת'}
             </div>
             <div style={{ fontSize: '0.75rem', opacity: 0.85, marginTop: '2px' }}>
-              ללא הוספה לסה&quot;כ ההוצאות • מציג רק הוצאות ללא חשבונית ({unattachedExpenses.length})
+              {attachMode === 'supporting'
+                ? `ללא OCR • נשמר כאסמכתא נלווית בלי לסגור התראת ⚠️ ללא קבלה (${unattachedExpenses.length} הוצאות)`
+                : `ללא הוספה לסה"כ ההוצאות • מציג רק הוצאות ללא חשבונית (${unattachedExpenses.length})`}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -469,8 +517,113 @@ export default function InvoiceAttachMatchModal({
           </div>
         </div>
 
-        {/* Scanned Receipt Summary +Editable OCR Fields (Direction 1) */}
+        {/* Apple 2-Tab Mode Switcher: Main Tax Invoice vs Supporting Doc (Bank Transfer / Delivery Note) */}
         {currentReceipt && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                background: '#e2e8f0',
+                padding: '3px',
+                borderRadius: '11px',
+                gap: '3px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAttachMode('invoice');
+                  setShowAllManual(false);
+                }}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.42rem 0.5rem',
+                  fontSize: '0.78rem',
+                  fontWeight: attachMode === 'invoice' ? 900 : 700,
+                  background: attachMode === 'invoice' ? '#ffffff' : 'transparent',
+                  color: attachMode === 'invoice' ? '#15803d' : '#475569',
+                  cursor: 'pointer',
+                  boxShadow: attachMode === 'invoice' ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                }}
+              >
+                🧾 חשבונית / קבלה
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAttachMode('supporting');
+                  setShowAllManual(true);
+                }}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.42rem 0.5rem',
+                  fontSize: '0.78rem',
+                  fontWeight: attachMode === 'supporting' ? 900 : 700,
+                  background: attachMode === 'supporting' ? '#ffffff' : 'transparent',
+                  color: attachMode === 'supporting' ? '#0369a1' : '#475569',
+                  cursor: 'pointer',
+                  boxShadow: attachMode === 'supporting' ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                }}
+              >
+                🏦 אישור העברה / נלווה
+              </button>
+            </div>
+
+            {attachMode === 'supporting' && (
+              <div
+                style={{
+                  background: '#f0f9ff',
+                  border: '1px solid #bae6fd',
+                  borderRadius: '12px',
+                  padding: '0.5rem 0.65rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.38rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      { id: 'bank_transfer', label: '🏦 אישור העברה' },
+                      { id: 'delivery_note', label: '📦 תעודת משלוח' },
+                      { id: 'other', label: '📄 אסמכתא אחרת' },
+                    ] as const
+                  ).map((k) => {
+                    const active = supportingKind === k.id;
+                    return (
+                      <button
+                        key={k.id}
+                        type="button"
+                        onClick={() => setSupportingKind(k.id)}
+                        style={{
+                          padding: '0.28rem 0.62rem',
+                          borderRadius: '999px',
+                          border: active ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                          background: active ? '#e0f2fe' : '#ffffff',
+                          color: active ? '#0369a1' : '#334155',
+                          fontSize: '0.73rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {k.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: '0.71rem', color: '#0369a1', fontWeight: 700 }}>
+                  ⚡ ללא סריקת OCR — בחר את ההוצאה מהרשימה למטה. התראת ⚠️ ללא קבלה תישאר פעילה עד צירוף חשבונית מס.
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Scanned Receipt Summary +Editable OCR Fields (Direction 1 — shown in Invoice mode) */}
+        {currentReceipt && attachMode === 'invoice' && (
           <div
             style={{
               display: 'flex',
@@ -1001,6 +1154,12 @@ export default function InvoiceAttachMatchModal({
           </div>
         )}
 
+        {attachErrorMsg && (
+          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: '10px', padding: '0.5rem 0.75rem', fontSize: '0.8rem', fontWeight: 700 }}>
+            ⚠️ {attachErrorMsg}
+          </div>
+        )}
+
         {/* Footer Buttons */}
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
           <button
@@ -1075,15 +1234,27 @@ export default function InvoiceAttachMatchModal({
               padding: '0.75rem 1rem',
               borderRadius: '12px',
               border: 'none',
-              background: !activeComparison || isSaving ? '#94a3b8' : 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+              background: !activeComparison || isSaving
+                ? '#94a3b8'
+                : attachMode === 'supporting'
+                  ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'
+                  : 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
               color: '#fff',
               fontWeight: 800,
               fontSize: '0.9rem',
               cursor: !activeComparison || isSaving ? 'not-allowed' : 'pointer',
-              boxShadow: !activeComparison || isSaving ? 'none' : '0 4px 12px rgba(22, 163, 74, 0.3)',
+              boxShadow: !activeComparison || isSaving
+                ? 'none'
+                : attachMode === 'supporting'
+                  ? '0 4px 12px rgba(2, 132, 199, 0.3)'
+                  : '0 4px 12px rgba(22, 163, 74, 0.3)',
             }}
           >
-            {isSaving ? 'מצרף חשבונית...' : '✅ אשר וצרף להוצאה זו'}
+            {isSaving
+              ? 'מצרף מסמך...'
+              : attachMode === 'supporting'
+                ? '🏦 צרף כמסמך נלווה להוצאה'
+                : '✅ אשר וצרף כחשבונית ראשית'}
           </button>
         </div>
       </div>
