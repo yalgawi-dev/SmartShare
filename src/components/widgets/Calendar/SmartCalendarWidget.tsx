@@ -46,6 +46,10 @@ import {
   upsertUserCalendarPerson,
 } from '@/services/calendarPeopleService';
 import {
+  contributeWordsToCommunityBank,
+  deduplicateVocabPairs,
+} from '@/services/kidsCommunityVocabService';
+import {
   addDirectPartnerToCalendarLayer,
   awardKidsLayerXp,
   claimKidsDailyChest,
@@ -2082,6 +2086,73 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     if (lay) await handleRejectKidTask(lay, ev);
   };
 
+  const handleExtractKidsExamVocabFromAttachment = async (
+    ev: CalendarEventItem,
+    fileUrl: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    if (!ev.spaceId?.startsWith('layer:')) {
+      return { ok: false, message: 'אירוע זה אינו שייך לשכבת ילדים.' };
+    }
+    const layId = ev.spaceId.replace(/^layer:/, '');
+    const lay = standaloneLayers.find((l) => l.id === layId);
+    if (!lay) {
+      return { ok: false, message: 'שכבת הילדים לא נמצאה.' };
+    }
+    const gradeBand = lay.kidsStudyGrade || 'g3_4';
+    const gradeLabelMap: Record<string, string> = {
+      g1_2: "כיתות א'-ב'",
+      g3_4: "כיתות ג'-ד'",
+      g5_6: "כיתות ה'-ו'",
+      g7_9: "חטיבה ז'-ט'",
+      g10_12: "תיכון י'-י\"ב",
+    };
+
+    try {
+      const resp = await fetch('/api/kids/extract-vocab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileUrl,
+          gradeLabel: gradeLabelMap[gradeBand] || "כיתות ג'-ד'",
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !Array.isArray(data?.words) || data.words.length === 0) {
+        return {
+          ok: false,
+          message: data?.error || 'לא זוהו מילים באנגלית בקובץ. ודא שהתמונה ברורה ונסה שוב.',
+        };
+      }
+
+      const existingCustom = lay.kidsCustomVocab || [];
+      const { merged, added, skippedDuplicates } = deduplicateVocabPairs(existingCustom, data.words);
+      const currentFocus = lay.kidsFocusUnitIds || [];
+      const nextFocus = currentFocus.includes('custom_parent_vocab')
+        ? currentFocus
+        : ['custom_parent_vocab', ...currentFocus];
+
+      await updateStandaloneCalendarLayer(lay.id, {
+        kidsCustomVocab: merged,
+        kidsFocusUnitIds: nextFocus,
+      });
+
+      if (added.length > 0) {
+        void contributeWordsToCommunityBank(gradeBand, added, user?.id);
+      }
+
+      const msg =
+        added.length > 0
+          ? `✅ נוספו ${added.length} מילים חדשות למבחן (והוצמדו לתרגול של הילד)!${
+              skippedDuplicates > 0 ? ` (${skippedDuplicates} כפילויות סוננו)` : ''
+            }`
+          : `ℹ️ כל ${skippedDuplicates} המילים מהדף כבר קיימות במאגר המבחן (והוצמדו לתרגול)!`;
+      showToast(msg);
+      return { ok: true, message: msg };
+    } catch {
+      return { ok: false, message: 'שגיאת תקשורת בעת ניתוח התמונה ב-AI.' };
+    }
+  };
+
   const handleRejectKidTask = async (layer: StandaloneCalendarLayer, ev: CalendarEventItem) => {
     await updateLayerCalendarEvent(layer.id, ev.id, { completed: false, kidsCompletionStatus: 'rejected' });
     if (ev.kidsSubmittedBy) {
@@ -2771,6 +2842,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             kidsLayersInfo={activeKidsLayersInfo}
             onParentApproveKidsEvent={handleParentApproveFromDrawer}
             onParentRejectKidsEvent={handleParentRejectFromDrawer}
+            onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
             config={effectiveConfig}
             events={events}
             swaps={swaps}
@@ -2834,6 +2906,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               kidsLayersInfo={activeKidsLayersInfo}
               onParentApproveKidsEvent={handleParentApproveFromDrawer}
               onParentRejectKidsEvent={handleParentRejectFromDrawer}
+              onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
               config={effectiveConfig}
               events={events}
               swaps={swaps}
@@ -2982,6 +3055,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 kidsLayersInfo={activeKidsLayersInfo}
                 onParentApproveKidsEvent={handleParentApproveFromDrawer}
                 onParentRejectKidsEvent={handleParentRejectFromDrawer}
+                onExtractKidsExamVocabFromAttachment={handleExtractKidsExamVocabFromAttachment}
                 config={effectiveConfig}
                 events={events}
                 swaps={swaps}

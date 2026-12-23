@@ -65,7 +65,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   const [selectedCategory, setSelectedCategory] = useState<'all' | CurriculumCategory>('all');
   const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
   const [stage, setStage] = useState<'list' | 'lesson' | 'quiz' | 'result'>('list');
-  const [showVocabEditor, setShowVocabEditor] = useState(false);
+  const [showVocabEditor, setShowVocabEditor] = useState(true);
   const [newVocabEn, setNewVocabEn] = useState('');
   const [newVocabHe, setNewVocabHe] = useState('');
   const [savingVocab, setSavingVocab] = useState(false);

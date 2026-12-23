@@ -3,6 +3,8 @@
 import type { CurriculumQuestion, CurriculumUnit } from './kidsStudyCurriculum';
 import type { KidsStudyQuestion } from './kidsStudyEngine';
 import { EXTRA_ENGLISH_VOCAB_TOPICS, EXTENDED_CORE_VOCAB } from './kidsEnglishExtendedVocab';
+import { THEMED_VOCAB_EXPANSION_A } from './kidsEnglishThemedExpansionA';
+import { THEMED_VOCAB_EXPANSION_B } from './kidsEnglishThemedExpansionB';
 
 export interface ThemedVocabWord {
   en: string;
@@ -22,7 +24,7 @@ export interface EnglishVocabTopic {
  * - Automatically surfaces as focusable Curriculum Units so parents can pin specific topics (`⭐ מומלץ`).
  * - Feeds BOTH the Battle Arena & Daily Brain Quest with bidirectional (EN↔HE) questions!
  */
-export const ENGLISH_VOCAB_TOPICS: EnglishVocabTopic[] = [
+const RAW_ENGLISH_VOCAB_TOPICS: EnglishVocabTopic[] = [
   {
     id: 'en_vocab_animals',
     icon: '🐾',
@@ -205,6 +207,39 @@ export const ENGLISH_VOCAB_TOPICS: EnglishVocabTopic[] = [
   },
   ...EXTRA_ENGLISH_VOCAB_TOPICS,
 ];
+
+const ALL_THEMED_EXPANSIONS: Record<string, Array<[string, string]>> = {
+  ...THEMED_VOCAB_EXPANSION_A,
+  ...THEMED_VOCAB_EXPANSION_B,
+};
+
+/**
+ * Single Source of Truth for 16 Rich Themed English Vocabulary Topics (100+ unique words per topic = 1,800+ words!).
+ * Automatically deduplicates case-insensitively and updates each topic's subtitle with its exact word count.
+ */
+export const ENGLISH_VOCAB_TOPICS: EnglishVocabTopic[] = RAW_ENGLISH_VOCAB_TOPICS.map((topic) => {
+  const seen = new Set<string>();
+  const merged: ThemedVocabWord[] = [];
+  for (const w of topic.words) {
+    const key = w.en.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(w);
+  }
+  const extraTuples = ALL_THEMED_EXPANSIONS[topic.id] || [];
+  for (const [en, he] of extraTuples) {
+    const key = en.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push({ en: en.trim(), he: he.trim() });
+  }
+  const dynamicSubtitle = topic.subtitle.replace(/^\d+/, String(merged.length));
+  return {
+    ...topic,
+    subtitle: dynamicSubtitle,
+    words: merged,
+  };
+});
 
 /**
  * Finds a missed English word across all 16 themed topics + extended core banks

@@ -101,6 +101,10 @@ interface CalendarDayDrawerProps {
   kidsLayersInfo?: KidsLayerDayBannerInfo[];
   onParentApproveKidsEvent?: (ev: CalendarEventItem, xpVal: number) => Promise<void>;
   onParentRejectKidsEvent?: (ev: CalendarEventItem) => Promise<void>;
+  onExtractKidsExamVocabFromAttachment?: (
+    ev: CalendarEventItem,
+    fileUrl: string
+  ) => Promise<{ ok: boolean; message: string }>;
   onUpdateAlimonyRecord?: (
     ym: string,
     record: AlimonyPaymentRecord | null,
@@ -179,6 +183,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   kidsLayersInfo = [],
   onParentApproveKidsEvent,
   onParentRejectKidsEvent,
+  onExtractKidsExamVocabFromAttachment,
   onUpdateAlimonyRecord,
   onSendUrgentAlert,
 }) => {
@@ -188,6 +193,10 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [urgentAlertText, setUrgentAlertText] = useState('');
   const [sendingUrgentAlert, setSendingUrgentAlert] = useState(false);
   const [attachingEventId, setAttachingEventId] = useState<string | null>(null);
+  const [extractingVocabEventId, setExtractingVocabEventId] = useState<string | null>(null);
+  const [extractVocabResultByEventId, setExtractVocabResultByEventId] = useState<
+    Record<string, { ok: boolean; message: string }>
+  >({});
   const [showAddForm, setShowAddForm] = useState(initialShowAddForm && !readOnlyLayerNotice);
   const [showAdvancedEditor, setShowAdvancedEditor] = useState(false);
 
@@ -2987,6 +2996,87 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       </div>
                     )}
                     <CalendarEventAttachmentsViewer attachments={ev.attachments} />
+                    {(() => {
+                      if (!onExtractKidsExamVocabFromAttachment || !ev.attachments?.length) return null;
+                      const isOwnedKidsEvent = kidsLayersInfo.some(
+                        (kl) => kl.isOwner && ev.spaceId === `layer:${kl.id}`
+                      );
+                      if (!isOwnedKidsEvent) return null;
+                      const scanTarget = ev.attachments.find(
+                        (att) =>
+                          att.url &&
+                          (att.kind === 'image' ||
+                            att.mimeType?.startsWith('image/') ||
+                            att.mimeType?.includes('pdf') ||
+                            /\.(png|jpe?g|webp|pdf)(\?|$)/i.test(att.name || att.url))
+                      );
+                      if (!scanTarget) return null;
+                      const isExtracting = extractingVocabEventId === ev.id;
+                      const extractRes = extractVocabResultByEventId[ev.id];
+                      return (
+                        <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <button
+                            type="button"
+                            disabled={isExtracting}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              if (isExtracting) return;
+                              setExtractingVocabEventId(ev.id);
+                              try {
+                                const res = await onExtractKidsExamVocabFromAttachment(ev, scanTarget.url);
+                                setExtractVocabResultByEventId((prev) => ({ ...prev, [ev.id]: res }));
+                              } catch {
+                                setExtractVocabResultByEventId((prev) => ({
+                                  ...prev,
+                                  [ev.id]: { ok: false, message: 'שגיאה בחילוץ המילים מהקובץ' },
+                                }));
+                              } finally {
+                                setExtractingVocabEventId(null);
+                              }
+                            }}
+                            style={{
+                              alignSelf: 'flex-start',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '5px 11px',
+                              borderRadius: '10px',
+                              border: '1px solid #c4b5fd',
+                              background: isExtracting
+                                ? '#ede9fe'
+                                : 'linear-gradient(135deg, #f5f3ff, #e0f2fe)',
+                              color: '#4c1d95',
+                              fontSize: '0.73rem',
+                              fontWeight: 800,
+                              cursor: isExtracting ? 'wait' : 'pointer',
+                              boxShadow: '0 2px 6px rgba(109,40,217,0.12)',
+                            }}
+                          >
+                            <span>{isExtracting ? '⏳' : '🤖'}</span>
+                            <span>
+                              {isExtracting
+                                ? 'מחלץ מילים למבחן באנגלית (AI)...'
+                                : 'חלץ מילים למבחן באנגלית מהקובץ (AI)'}
+                            </span>
+                          </button>
+                          {extractRes && (
+                            <div
+                              style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                padding: '5px 9px',
+                                borderRadius: '8px',
+                                background: extractRes.ok ? '#ecfdf5' : '#fef2f2',
+                                border: `1px solid ${extractRes.ok ? '#86efac' : '#fecaca'}`,
+                                color: extractRes.ok ? '#065f46' : '#b91c1c',
+                              }}
+                            >
+                              {extractRes.message}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {(ev.spaceMembersOnly || ev.linkedEntityType === 'invoice') && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '4px' }}>
                         <span

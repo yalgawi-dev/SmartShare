@@ -19,26 +19,56 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'חסר מפתח GEMINI_API_KEY בשרת.' }, { status: 500 });
     }
 
-    const formData = await request.formData();
-    const file = formData.get('file');
-    const gradeLabel = String(formData.get('gradeLabel') || 'כיתות ה׳–ו׳').trim();
+    const contentType = request.headers.get('content-type') || '';
+    let mimeType = 'image/jpeg';
+    let inlineDataBase64 = '';
+    let gradeLabel = 'כיתות ה׳–ו׳';
 
-    if (!(file instanceof File) || file.size === 0) {
-      return NextResponse.json({ error: 'לא נבחר קובץ תמונה או PDF.' }, { status: 400 });
+    if (contentType.includes('application/json')) {
+      const body = await request.json();
+      const fileUrl = String(body?.fileUrl || '').trim();
+      gradeLabel = String(body?.gradeLabel || 'כיתות ה׳–ו׳').trim();
+      if (!fileUrl || (!fileUrl.startsWith('https://') && !fileUrl.startsWith('http://'))) {
+        return NextResponse.json({ error: 'כתובת קובץ לא תקינה.' }, { status: 400 });
+      }
+      const remoteRes = await fetch(fileUrl);
+      if (!remoteRes.ok) {
+        return NextResponse.json({ error: 'לא ניתן היה לטעון את הקובץ המצורף.' }, { status: 400 });
+      }
+      const remoteType = remoteRes.headers.get('content-type') || '';
+      mimeType =
+        remoteType.startsWith('image/') || remoteType.includes('application/pdf')
+          ? remoteType.split(';')[0].trim()
+          : fileUrl.toLowerCase().includes('.pdf')
+            ? 'application/pdf'
+            : 'image/jpeg';
+      const bytes = await remoteRes.arrayBuffer();
+      if (bytes.byteLength > 15 * 1024 * 1024) {
+        return NextResponse.json({ error: 'הקובץ גדול מדי (מקסימום 15MB).' }, { status: 400 });
+      }
+      inlineDataBase64 = Buffer.from(bytes).toString('base64');
+    } else {
+      const formData = await request.formData();
+      const file = formData.get('file');
+      gradeLabel = String(formData.get('gradeLabel') || 'כיתות ה׳–ו׳').trim();
+
+      if (!(file instanceof File) || file.size === 0) {
+        return NextResponse.json({ error: 'לא נבחר קובץ תמונה או PDF.' }, { status: 400 });
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        return NextResponse.json({ error: 'הקובץ גדול מדי (מקסימום 15MB).' }, { status: 400 });
+      }
+
+      mimeType =
+        file.type && (file.type.startsWith('image/') || file.type === 'application/pdf')
+          ? file.type
+          : file.name.toLowerCase().endsWith('.pdf')
+            ? 'application/pdf'
+            : 'image/jpeg';
+
+      const bytes = await file.arrayBuffer();
+      inlineDataBase64 = Buffer.from(bytes).toString('base64');
     }
-    if (file.size > 15 * 1024 * 1024) {
-      return NextResponse.json({ error: 'הקובץ גדול מדי (מקסימום 15MB).' }, { status: 400 });
-    }
-
-    const mimeType =
-      file.type && (file.type.startsWith('image/') || file.type === 'application/pdf')
-        ? file.type
-        : file.name.toLowerCase().endsWith('.pdf')
-          ? 'application/pdf'
-          : 'image/jpeg';
-
-    const bytes = await file.arrayBuffer();
-    const inlineDataBase64 = Buffer.from(bytes).toString('base64');
 
     const prompt = `You are an expert Israeli elementary/middle-school English teacher helping a parent prepare their child (${gradeLabel}) for an English vocabulary dictation test.
 Analyze the attached image or PDF of a vocabulary list, worksheet, or notebook page.
