@@ -139,8 +139,7 @@ export default function SharedFileHandler() {
   const [spaceContractLedgers, setSpaceContractLedgers] = useState<ContractLedger[]>([]);
   const [selectedContractLedgerId, setSelectedContractLedgerId] = useState<string>('');
   const [contractAttachmentKind, setContractAttachmentKind] = useState<'contract' | 'entry_video' | 'check'>('contract');
-  const [attachExistingMode, setAttachExistingMode] = useState<'invoice' | 'supporting'>('invoice');
-  const [attachQueueState, setAttachQueueState] = useState<{ spaceId: string; queue: ScannedReceiptInput[]; attachMode: 'invoice' | 'supporting' } | null>(null);
+  const [attachQueueState, setAttachQueueState] = useState<{ spaceId: string; queue: ScannedReceiptInput[] } | null>(null);
   const [zoomedIndex, setZoomedIndex] = useState<number | null>(null);
   const [touchStartX, setTouchStartX] = useState(0);
   const timingStartRef = useRef<number>(Date.now());
@@ -1444,7 +1443,7 @@ export default function SharedFileHandler() {
         setIsModalOpen(false);
         setIsProcessing(false);
         setSharedFiles([]);
-        setAttachQueueState({ spaceId: selectedSpaceId, queue, attachMode: attachExistingMode });
+        setAttachQueueState({ spaceId: selectedSpaceId, queue });
       } else {
         // Direct route: save primary and allPages for page-by-page review and OCR
         try {
@@ -2248,53 +2247,9 @@ export default function SharedFileHandler() {
                           </button>
                         </div>
 
-                        {routeDestination === 'attach_existing' ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingTop: '2px' }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem' }}>
-                              <button
-                                type="button"
-                                onClick={() => setAttachExistingMode('invoice')}
-                                style={{
-                                  padding: '0.38rem 0.4rem',
-                                  borderRadius: '9px',
-                                  border: attachExistingMode === 'invoice' ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
-                                  background: attachExistingMode === 'invoice' ? '#dcfce7' : '#ffffff',
-                                  color: attachExistingMode === 'invoice' ? '#166534' : '#475569',
-                                  fontWeight: 800,
-                                  fontSize: '0.72rem',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                🧾 חשבונית / קבלה
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setAttachExistingMode('supporting')}
-                                style={{
-                                  padding: '0.38rem 0.4rem',
-                                  borderRadius: '9px',
-                                  border: attachExistingMode === 'supporting' ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
-                                  background: attachExistingMode === 'supporting' ? '#e0f2fe' : '#ffffff',
-                                  color: attachExistingMode === 'supporting' ? '#0369a1' : '#475569',
-                                  fontWeight: 800,
-                                  fontSize: '0.72rem',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                🏦 אישור העברה (ללא OCR)
-                              </button>
-                            </div>
-                            <div style={{ fontSize: '0.71rem', color: '#475569', padding: '0 2px' }}>
-                              {attachExistingMode === 'supporting'
-                                ? '⚡ ללא סריקת AI — מצרף כאסמכתא נלווית ומשאיר התראת ⚠️ ללא קבלה פעילה.'
-                                : activeFinanceHint}
-                            </div>
-                          </div>
-                        ) : (
-                          <div style={{ fontSize: '0.72rem', color: '#475569', padding: '0 2px' }}>
-                            {activeFinanceHint}
-                          </div>
-                        )}
+                        <div style={{ fontSize: '0.72rem', color: '#475569', padding: '0 2px' }}>
+                          {activeFinanceHint}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -3169,7 +3124,7 @@ export default function SharedFileHandler() {
                       : routeDestination === 'inbox'
                       ? '📥 העבר למחסן ההמתנה'
                       : routeDestination === 'attach_existing'
-                        ? (attachExistingMode === 'supporting' ? '🏦 בחר הוצאה וצרף אסמכתא' : '🔗 אתר הוצאה וצרף חשבונית')
+                        ? '🔗 אתר הוצאה וצרף חשבונית'
                         : routeDestination === 'direct_manual'
                           ? '✍️ פתח טופס ידני (ללא OCR)'
                           : '🧾 פתח והפעל סריקה ⚡'}
@@ -3186,7 +3141,6 @@ export default function SharedFileHandler() {
           <InvoiceAttachMatchModal
             space={targetSpace}
             receiptQueue={attachQueueState.queue}
-            initialAttachMode={attachQueueState.attachMode}
             onClose={() => {
               const sid = attachQueueState.spaceId;
               setAttachQueueState(null);

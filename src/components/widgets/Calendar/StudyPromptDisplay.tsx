@@ -1,32 +1,66 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 
 interface StudyPromptDisplayProps {
   prompt: string;
 }
 
+let sharedTtsAudio: HTMLAudioElement | null = null;
+
 /**
- * Apple / Duolingo BiDi-Safe Study Prompt Renderer (Rule 2, 4, 6).
- * Separates Hebrew instructions (RTL) from quoted English sentences or Math expressions (strictly LTR)
- * so punctuation, quotes, blanks (___), and equations NEVER flip or break across lines!
+ * iOS-Silent-Switch-Proof English Pronunciation Engine (Rule 2, 4, 21):
+ * Plays crisp native MP3 audio via synchronous HTML5 <audio> inside the user tap gesture
+ * (bypasses iPhone hardware mute switch & iOS Safari broken speechSynthesis!),
+ * with graceful speechSynthesis fallback if offline.
  */
-const speakEnglish = (text: string) => {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+const speakEnglish = (text: string, onDone?: () => void) => {
+  if (typeof window === 'undefined') {
+    onDone?.();
+    return;
+  }
+  const clean = text.replace(/___+/g, 'blank').trim();
+  if (!clean) {
+    onDone?.();
+    return;
+  }
+  const fallbackSpeech = () => {
+    try {
+      if ('speechSynthesis' in window) {
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = 'en-US';
+        utter.rate = 0.88;
+        utter.onend = () => onDone?.();
+        utter.onerror = () => onDone?.();
+        window.speechSynthesis.speak(utter);
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    onDone?.();
+  };
+
   try {
-    const clean = text.replace(/___+/g, 'blank').trim();
-    if (!clean) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = 'en-US';
-    utter.rate = 0.88;
-    window.speechSynthesis.speak(utter);
+    if (!sharedTtsAudio) {
+      sharedTtsAudio = new Audio();
+      sharedTtsAudio.preload = 'auto';
+    }
+    sharedTtsAudio.pause();
+    sharedTtsAudio.onended = () => onDone?.();
+    sharedTtsAudio.onerror = () => fallbackSpeech();
+    sharedTtsAudio.src = `/api/assistant/tts?lang=en&text=${encodeURIComponent(clean)}`;
+    const playPromise = sharedTtsAudio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => fallbackSpeech());
+    }
   } catch {
-    // ignore unsupported speechSynthesis environments
+    fallbackSpeech();
   }
 };
 
 export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }) => {
+  const [isSpeaking, setIsSpeaking] = useState(false);
   // 1. Check for a quoted English sentence inside `"..."`
   const quoteMatch = prompt.match(/^(.*?)\s*"([^"]+)"\s*(.*)$/);
   if (quoteMatch) {
@@ -80,15 +114,16 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                speakEnglish(quoted);
+                setIsSpeaking(true);
+                speakEnglish(quoted, () => setIsSpeaking(false));
               }}
               style={{
-                border: '1px solid #bfdbfe',
-                background: '#eff6ff',
+                border: isSpeaking ? '1.5px solid #2563eb' : '1px solid #bfdbfe',
+                background: isSpeaking ? '#dbeafe' : '#eff6ff',
                 color: '#1d4ed8',
                 borderRadius: '999px',
-                padding: '3px 10px',
-                fontSize: '0.72rem',
+                padding: '4px 11px',
+                fontSize: '0.74rem',
                 fontWeight: 800,
                 cursor: 'pointer',
                 display: 'inline-flex',
@@ -96,8 +131,8 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }
                 gap: '4px',
               }}
             >
-              <span>🔊</span>
-              <span>השמע באנגלית</span>
+              <span>{isSpeaking ? '🗣️' : '🔊'}</span>
+              <span>{isSpeaking ? 'משמיע...' : 'השמע באנגלית'}</span>
             </button>
           )}
           {after && (

@@ -67,6 +67,40 @@ function splitHebrewIntoTtsChunks(text: string, maxLen = 175): string[] {
   return chunks;
 }
 
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const rawText = (searchParams.get('text') || '').trim().slice(0, 120);
+    const lang = searchParams.get('lang') === 'he' ? 'iw' : 'en';
+    if (!rawText) {
+      return NextResponse.json({ error: 'Missing text' }, { status: 400 });
+    }
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${lang}&client=tw-ob&q=${encodeURIComponent(rawText)}`;
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+    });
+    if (!res.ok) {
+      return NextResponse.json({ error: `TTS upstream ${res.status}` }, { status: 502 });
+    }
+    const arr = await res.arrayBuffer();
+    if (arr.byteLength < 100) {
+      return NextResponse.json({ error: 'Empty TTS audio' }, { status: 502 });
+    }
+    return new NextResponse(new Uint8Array(arr), {
+      status: 200,
+      headers: {
+        'Content-Type': 'audio/mpeg',
+        'Cache-Control': 'public, max-age=86400, immutable',
+      },
+    });
+  } catch (err) {
+    console.warn('GET TTS error:', err);
+    return NextResponse.json({ error: 'TTS failed' }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
   const tStart = Date.now();
   try {

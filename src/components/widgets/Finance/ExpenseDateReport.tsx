@@ -18,7 +18,6 @@ export function ExpenseDateReport({ invoices, spaceTitle, spaceId, onPreviewImag
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [includeNonTax, setIncludeNonTax] = useState(false);
   
   // UI states
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -68,20 +67,9 @@ export function ExpenseDateReport({ invoices, spaceTitle, spaceId, onPreviewImag
     }
   };
 
-  const nonTaxInRangeCount = useMemo(() => {
-    return invoices.filter((inv) => {
-      if (inv.isActive === false || !inv.nonTaxExpense) return false;
-      const invYMD = normalizeToYMD(inv.date || inv.createdAt);
-      if (startDate && (!invYMD || invYMD < startDate)) return false;
-      if (endDate && (!invYMD || invYMD > endDate)) return false;
-      return true;
-    }).length;
-  }, [invoices, startDate, endDate]);
-
   const filteredInvoices = useMemo(() => {
     return invoices.filter((inv) => {
       if (inv.isActive === false) return false;
-      if (!includeNonTax && inv.nonTaxExpense) return false;
       const invYMD = normalizeToYMD(inv.date || inv.createdAt);
 
       if (startDate && (!invYMD || invYMD < startDate)) return false;
@@ -103,7 +91,7 @@ export function ExpenseDateReport({ invoices, spaceTitle, spaceId, onPreviewImag
       const dateB = normalizeToYMD(b.date || b.createdAt);
       return dateB.localeCompare(dateA);
     });
-  }, [invoices, startDate, endDate, searchQuery, includeNonTax]);
+  }, [invoices, startDate, endDate, searchQuery]);
 
   // Group invoices by Year-Month
   const monthlyGroups = useMemo(() => {
@@ -242,7 +230,7 @@ export function ExpenseDateReport({ invoices, spaceTitle, spaceId, onPreviewImag
 
   const handleExportCSV = async () => {
     const rangeTitle = startDate && endDate ? `${startDate}_to_${endDate}` : 'all';
-    const csvContent = generateInvoicesCSV(filteredInvoices, spaceTitle, rangeTitle, includeNonTax);
+    const csvContent = generateInvoicesCSV(filteredInvoices, spaceTitle, rangeTitle);
     await downloadCSV(`דוח_הוצאות_${spaceTitle}_${rangeTitle}.csv`, csvContent);
   };
 
@@ -450,49 +438,6 @@ export function ExpenseDateReport({ invoices, spaceTitle, spaceId, onPreviewImag
           </div>
         </div>
       </div>
-
-      {/* Non-Tax Internal Expenses Toggle Banner (Excluded by default for Accountant/Tax safety!) */}
-      {nonTaxInRangeCount > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.5rem',
-            flexWrap: 'wrap',
-            background: includeNonTax ? '#f1f5f9' : '#fffbeb',
-            border: `1px solid ${includeNonTax ? '#cbd5e1' : '#fde68a'}`,
-            borderRadius: '12px',
-            padding: '0.5rem 0.8rem',
-            fontSize: '0.76rem',
-            fontWeight: 800,
-            color: includeNonTax ? '#334155' : '#92400e',
-          }}
-        >
-          <span>
-            {includeNonTax
-              ? `💵 הדוח כולל ${nonTaxInRangeCount} הוצאות פנימיות ללא חשבונית (לסיכום עלויות פנימי בלבד — לא לדיווח מס)`
-              : `🛡️ ${nonTaxInRangeCount} הוצאות פנימיות (ללא חשבונית) הוחרגו אוטומטית מהדוח למס הכנסה / רו״ח`}
-          </span>
-          <button
-            type="button"
-            onClick={() => setIncludeNonTax((prev) => !prev)}
-            style={{
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#0f172a',
-              borderRadius: '8px',
-              padding: '0.28rem 0.65rem',
-              fontSize: '0.74rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {includeNonTax ? 'החרג מדוח מס' : 'כלול לסיכום עלויות פנימי'}
-          </button>
-        </div>
-      )}
 
       {/* 2. TOOLBAR: EXPAND/COLLAPSE ALL & GROUP COUNT */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 0.25rem' }}>
