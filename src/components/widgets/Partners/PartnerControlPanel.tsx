@@ -240,7 +240,7 @@ function PartnerControlPanelInner({ member, space, onClose, viewMode = 'creator'
           right: 0,
           bottom: 0,
           background: 'rgba(0, 0, 0, 0.6)',
-          zIndex: 99998,
+          zIndex: 100008,
           backdropFilter: 'blur(3px)'
         }}
       />
@@ -251,7 +251,7 @@ function PartnerControlPanelInner({ member, space, onClose, viewMode = 'creator'
           bottom: 0,
           left: 0,
           right: 0,
-          zIndex: 99999,
+          zIndex: 100009,
           background: (space.features || []).includes('chat') ? '#e5ded8' : '#f8fafc', // WhatsApp background color
           color: '#0f172a',
           borderRadius: '24px 24px 0 0',

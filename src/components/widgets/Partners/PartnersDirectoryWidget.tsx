@@ -567,7 +567,7 @@ export function PartnersDirectoryWidget({ space, onClose }: { space: any; onClos
                   
                   {space.features?.includes('chat') && !isMe && !m.isInvite && (
                     <button 
-                      onClick={(e) => { e.stopPropagation(); openChat(m.userId); }}
+                      onClick={(e) => { e.stopPropagation(); onClose?.(); openChat(m.userId); }}
                       style={{ background: "white", color: "#4338ca", border: "1px solid #e0e7ff", borderRadius: "50%", width: "36px", height: "36px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: "1rem", boxShadow: '0 2px 5px rgba(0,0,0,0.02)', transition: 'transform 0.2s' }}
                       title="צ'אט אישי"
                     >
