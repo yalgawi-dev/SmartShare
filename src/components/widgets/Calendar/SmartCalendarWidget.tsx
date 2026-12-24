@@ -1185,17 +1185,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     await saveCalendarConfig(activeHostId, { ...effectiveConfig, handoverBag: nextBag });
   };
 
-  // Horizontal Swipe Gesture for Month / Week / Day navigation (RTL natural swipe!)
+  // Horizontal Swipe Gesture for Month / Week / Day navigation (Natural RTL Hebrew calendar swipe:
+  // swipe right -> next month/week/day from the left, swipe left -> previous month/week/day from the right!)
   const swipeHandlers = useHorizontalSwipe({
     onSwipeLeft: () => {
-      if (resolution === 'month') handleNextMonth();
-      else if (resolution === 'week') shiftSelectedDateBy(7);
-      else shiftSelectedDateBy(1);
-    },
-    onSwipeRight: () => {
       if (resolution === 'month') handlePrevMonth();
       else if (resolution === 'week') shiftSelectedDateBy(-7);
       else shiftSelectedDateBy(-1);
+    },
+    onSwipeRight: () => {
+      if (resolution === 'month') handleNextMonth();
+      else if (resolution === 'week') shiftSelectedDateBy(7);
+      else shiftSelectedDateBy(1);
     },
   });
 

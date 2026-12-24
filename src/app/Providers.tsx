@@ -20,20 +20,58 @@ function GlobalTelemetryWatcher() {
   return null;
 }
 
-// Dynamically import heavy SharedFileHandler (3,000+ lines + PDF.js/OCR) ONLY when an actual
+// Dynamically import heavy SharedFileHandler (3,000+ lines + PDF/OCR) ONLY when an actual
 // Web Share Target payload arrives (`?shared=...` or SW `SHARE_BLOBS_AVAILABLE`), keeping normal
 // Calendar & Home cold boots completely free of PDF/OCR chunk overhead!
-const SharedFileHandler = dynamic(() => import('../components/widgets/SharedFileHandler'), { ssr: false });
+// Shows an instant 0ms full-screen Share Overlay while the chunk loads so the Home page NEVER flashes behind it!
+const SharedFileHandler = dynamic(() => import('../components/widgets/SharedFileHandler'), {
+  ssr: false,
+  loading: () => (
+    <div
+      dir="rtl"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 999999,
+        background: 'rgba(15, 23, 42, 0.72)',
+        backdropFilter: 'blur(10px)',
+        WebkitBackdropFilter: 'blur(10px)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '0.75rem',
+        color: '#ffffff',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+      }}
+    >
+      <div
+        style={{
+          width: '44px',
+          height: '44px',
+          borderRadius: '50%',
+          border: '3.5px solid rgba(255,255,255,0.2)',
+          borderTopColor: '#38bdf8',
+          animation: 'spin 0.75s linear infinite',
+        }}
+      />
+      <div style={{ fontSize: '1rem', fontWeight: 800 }}>📥 מקבל קובץ ששותף...</div>
+      <div style={{ fontSize: '0.78rem', color: '#cbd5e1', fontWeight: 600 }}>טוען חלון שמירה מהירה</div>
+    </div>
+  ),
+});
 
 function LazySharedFileHandler() {
-  const [needed, setNeeded] = useState(false);
+  const [needed, setNeeded] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).has('shared');
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.has('shared')) {
       setNeeded(true);
-      return;
     }
     const onSwMessage = (event: MessageEvent) => {
       if (event.data?.action === 'SHARE_BLOBS_AVAILABLE') {

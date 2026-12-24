@@ -150,13 +150,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loadedUsersOnceRef = useRef(false);
 
   // Performance-Optimized Admin Users Sync:
-  // - On `/admin/users`: REAL-TIME `onSnapshot` so Admin CRM updates live.
-  // - On all other pages: ONE-TIME deferred `getDocs` (prevents every user's heartbeat from re-rendering the entire app!).
+  // ONLY fetch the global `users` collection on `/admin/*` routes — never waste mobile cellular
+  // bandwidth & main-thread renders downloading all users during Home, Share, Space, or Calendar boots!
   useEffect(() => {
     if (!user?.isAdmin) return;
-    if (pathname?.startsWith('/share/') || pathname?.startsWith('/s/') || pathname?.startsWith('/b/') || pathname?.startsWith('/legal')) return;
+    if (!pathname?.startsWith('/admin')) return;
 
-    if (pathname?.startsWith('/admin/users')) {
+    if (pathname.startsWith('/admin/users')) {
       const unsubscribeUsers = onSnapshot(
         collection(db, 'users'),
         (usersSnap) => {
@@ -178,7 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAllUsers(usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as UserProfile));
         })
         .catch(() => {});
-    }, 1200);
+    }, 600);
     return () => clearTimeout(timer);
   }, [user?.isAdmin, pathname]);
 

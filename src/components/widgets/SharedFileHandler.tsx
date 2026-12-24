@@ -7,7 +7,7 @@ import { useAuth } from '../../app/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { uploadImageToStorage, uploadBlobToStorage } from '../../lib/firebase';
 import { isVideoFile, uploadAndCompressVideo } from '../../services/videoUploadService';
-import { downscaleBase64, extractPdfPages, analyzePdfStructure, isTrueOriginalPdf, dataUrlBytes, generatePdfFirstPageThumbnail, setCachedPdfBytes } from '../../utils/imageOptimizer';
+import { downscaleBase64, extractPdfPages, analyzePdfStructure, isTrueOriginalPdf, dataUrlBytes, generatePdfFirstPageThumbnail, setCachedPdfBytes, createFastThumbnailBlob } from '../../utils/imageOptimizer';
 import { saveLocalDeviceFile } from '../../utils/localDeviceStorage';
 import InvoiceAttachMatchModal, { ScannedReceiptInput } from './Finance/InvoiceAttachMatchModal';
 import DynamicPdfScrollPreview from './Vault/DynamicPdfScrollPreview';
@@ -941,7 +941,7 @@ export default function SharedFileHandler() {
 
               const thumbUploadPromise = (async (): Promise<string | null> => {
                 try {
-                  const thumbDataUrl = await generatePdfFirstPageThumbnail(blobToUpload, 800, 0.80);
+                  const thumbDataUrl = await generatePdfFirstPageThumbnail(blobToUpload, 380, 0.72);
                   if (thumbDataUrl) {
                     return await uploadImageToStorage(
                       thumbDataUrl,
@@ -1042,28 +1042,49 @@ export default function SharedFileHandler() {
               webpPages = [cleanUri];
             }
 
-            const uploadedPages: string[] = [];
-            for (let p = 0; p < webpPages.length; p++) {
-              const pageUri = webpPages[p];
-              const ext = pageUri.startsWith('data:image/webp') ? 'webp' : 'jpg';
-              uploadedPages.push(await uploadImageToStorage(
-                pageUri,
-                `vault/${selectedSpaceId}/${Date.now()}-${p}-${Math.random().toString(36).substring(7)}.${ext}`
-              ));
-              if (effectiveTarget === 'local') {
-                try {
-                  await saveLocalDeviceFile(currentSpace?.title || 'General', `shared_${Date.now()}_${currentIdx}_${p + 1}.${ext}`, pageUri);
-                } catch (err) {
-                  console.warn("Local save failed in SharedFileHandler:", err);
+            // Generate tiny ~12KB 360px WebP thumbnail in parallel with main image upload so Vault grid renders in <150ms!
+            const thumbPromise = (async (): Promise<string | undefined> => {
+              try {
+                const tinyThumb = await createFastThumbnailBlob(webpPages[0] || cleanUri, 360, 0.72);
+                if (tinyThumb) {
+                  return await uploadBlobToStorage(
+                    tinyThumb,
+                    `vault/${selectedSpaceId}/thumb_${Date.now()}-${Math.random().toString(36).substring(7)}.webp`
+                  );
+                }
+              } catch { /* fallback to publicUrl */ }
+              return undefined;
+            })();
+
+            const mainUploadTask = (async () => {
+              const results: string[] = [];
+              for (let p = 0; p < webpPages.length; p++) {
+                const pageUri = webpPages[p];
+                const ext = pageUri.startsWith('data:image/webp') ? 'webp' : 'jpg';
+                results.push(await uploadImageToStorage(
+                  pageUri,
+                  `vault/${selectedSpaceId}/${Date.now()}-${p}-${Math.random().toString(36).substring(7)}.${ext}`
+                ));
+                if (effectiveTarget === 'local') {
+                  try {
+                    await saveLocalDeviceFile(currentSpace?.title || 'General', `shared_${Date.now()}_${currentIdx}_${p + 1}.${ext}`, pageUri);
+                  } catch (err) {
+                    console.warn("Local save failed in SharedFileHandler:", err);
+                  }
                 }
               }
-            }
+              return results;
+            })();
+
+            const [uploadedPages, uploadedThumbUrl] = await Promise.all([mainUploadTask, thumbPromise]);
 
             const publicUrl = uploadedPages[0];
-            const docThumbnailUrl: string | undefined = uploadedPages[0];
+            const docThumbnailUrl: string | undefined = uploadedThumbUrl || uploadedPages[0];
             const docPages: string[] | undefined = uploadedPages.length > 1 ? uploadedPages : undefined;
 
-            const imageFileSize = cleanUri.startsWith('data:') ? Math.round((cleanUri.length * 3) / 4) : undefined;
+            const imageFileSize = webpPages[0]?.startsWith('data:')
+              ? Math.round((webpPages[0].length * 3) / 4)
+              : (correspondingBlob?.blob instanceof Blob ? correspondingBlob.blob.size : undefined);
 
             const customBase = getCustomBaseName(currentIdx - 1);
             addDocument(selectedSpaceId, {
@@ -1088,9 +1109,13 @@ export default function SharedFileHandler() {
           tx.objectStore('sharedFiles').delete('latest_shared');
         };
 
-        // Wait for Firestore transaction & local state sync BEFORE navigating so the saved PDF is immediately visible without refresh!
+        // Optimistic state in SpacesContext is ALREADY updated immediately; wait briefly (max 1.2s) for Firestore ACK
+        // so the modal closes snappily without freezing on slow cellular round-trips!
         if (selectedSpaceId && waitForSpaceWrites) {
-          await waitForSpaceWrites(selectedSpaceId);
+          await Promise.race([
+            waitForSpaceWrites(selectedSpaceId),
+            new Promise<void>((resolve) => setTimeout(resolve, 1200)),
+          ]);
         }
 
         setIsProcessing(false);

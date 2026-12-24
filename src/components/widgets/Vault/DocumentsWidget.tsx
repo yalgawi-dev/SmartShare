@@ -267,10 +267,30 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
   const [isSharingBatch, setIsSharingBatch] = useState(false);
 
-  // Folders management states
-  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  // Folders management states — initialize directly from URL `folderId` when navigating from External Share!
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('folderId');
+    }
+    return null;
+  });
   const currentFolderIdRef = useRef<string | null>(null);
   currentFolderIdRef.current = currentFolderId;
+
+  // Keep activeShelfId & currentFolderId in sync whenever URL query params change (e.g., saving from SharedFileHandler into an already-mounted space)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const urlShelf = params.get('shelfId');
+    const urlFolder = params.get('folderId');
+    if (urlShelf && urlShelf !== activeShelfId) {
+      setActiveShelfId(urlShelf);
+    }
+    if (urlFolder && urlFolder !== currentFolderId) {
+      setCurrentFolderId(urlFolder);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [space.id, (space.shelves || []).length, (space.documentFolders || []).length]);
   const [showRecentFeedOnly, setShowRecentFeedOnly] = useState(false);
   const [linkStationFolder, setLinkStationFolder] = useState<DocumentFolder | null>(null);
   const [privacyTarget, setPrivacyTarget] = useState<{

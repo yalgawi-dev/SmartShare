@@ -876,7 +876,10 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       return processed;
     };
 
-    const emitMergedSpaces = () => {
+    let emitTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastShellJson = '';
+
+    const flushMergedSpaces = () => {
       if (isCancelled) return;
       const mergedMap = new Map<string, Omit<Space, 'mediaItems'>>();
       Object.values(sourceMaps).forEach((srcMap) => {
@@ -927,14 +930,42 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
               settings: sp.settings,
               invoices: [],
               documents: [],
-              shelves: [],
-              documentFolders: [],
+              // Keep ultra-lightweight shelf & folder skeleton (~3KB) so External Share modal
+              // shows ALL shelves & folders at 0ms without waiting for cold Firestore!
+              shelves: (sp.shelves || []).map((sh: any) => ({
+                id: sh.id,
+                title: sh.title,
+                color: sh.color,
+                allowedPartners: sh.allowedPartners,
+              })),
+              documentFolders: (sp.documentFolders || [])
+                .filter((f: any) => !f.deletedAt)
+                .map((f: any) => ({
+                  id: f.id,
+                  name: f.name,
+                  shelfId: f.shelfId,
+                  parentId: f.parentId || null,
+                  allowedPartners: f.allowedPartners,
+                })),
               fileShareItems: [],
             }));
-            window.localStorage.setItem(userShellCacheKey, JSON.stringify(lightweightShell));
+            const serialized = JSON.stringify(lightweightShell);
+            if (serialized !== lastShellJson) {
+              lastShellJson = serialized;
+              window.localStorage.setItem(userShellCacheKey, serialized);
+            }
           }
         } catch {}
       }
+    };
+
+    const emitMergedSpaces = () => {
+      if (isCancelled) return;
+      if (emitTimer) clearTimeout(emitTimer);
+      emitTimer = setTimeout(() => {
+        emitTimer = null;
+        flushMergedSpaces();
+      }, 25);
     };
 
     const attachQuerySource = (sourceKey: string, q: any) => {
@@ -978,39 +1009,11 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       // Admin dashboard ONLY: full collection scan + automatic `memberIds` backfill on all legacy spaces!
       attachQuerySource('admin_all', collection(db, 'spaces'));
     } else {
-      // STRICT SERVER-SIDE SCOPED QUERIES — A user's device NEVER downloads other users' spaces!
-      if (user?.id) {
-        attachQuerySource(
-          'created_by_me',
-          query(collection(db, 'spaces'), where('creatorId', '==', user.id))
-        );
-        attachQuerySource(
-          'member_of',
-          query(collection(db, 'spaces'), where('memberIds', 'array-contains', user.id))
-        );
-      }
-
-      // Direct single-doc listeners for active invite URL (`/space/[id]`), cloud `user.spaceKeys`,
-      // AND local device `smartshare_keys` (crucial recovery fallback for partners whose `memberIds` or `spaceKeys` were not yet synced!)
-      const directIds = new Set<string>();
-      if (activeRouteSpaceId) directIds.add(activeRouteSpaceId);
-      if (userSpaceKeyIdsCsv) {
-        userSpaceKeyIdsCsv.split(',').filter(Boolean).forEach((sid) => directIds.add(sid));
-      }
-      if (typeof window !== 'undefined') {
-        try {
-          const rawLocalKeys = window.localStorage.getItem('smartshare_keys');
-          if (rawLocalKeys) {
-            const parsedLocalKeys = JSON.parse(rawLocalKeys);
-            if (parsedLocalKeys && typeof parsedLocalKeys === 'object') {
-              Object.keys(parsedLocalKeys).forEach((sid) => {
-                if (sid && sid !== '__global_announcement__') directIds.add(sid);
-              });
-            }
-          }
-        } catch {}
-      }
-      directIds.forEach((sid) => {
+      // STRICT SERVER-SIDE SCOPED QUERIES — Only 2 primary streams instead of 25+ duplicate doc listeners!
+      const attachedDirectIds = new Set<string>();
+      const attachDirectSpaceListener = (sid: string) => {
+        if (!sid || sid === '__global_announcement__' || attachedDirectIds.has(sid)) return;
+        attachedDirectIds.add(sid);
         const key = `direct_${sid}`;
         sourceMaps[key] = new Map();
         pendingInitialSources.add(key);
@@ -1030,7 +1033,91 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           }
         );
         unsubscribers.push(unsub);
-      });
+      };
+
+      // Collect legacy fallback space IDs (for partners whose `memberIds` was not yet backfilled),
+      // but ONLY subscribe to ones genuinely MISSING after `created_by_me` & `member_of` respond!
+      const fallbackCandidateIds = new Set<string>();
+      if (userSpaceKeyIdsCsv) {
+        userSpaceKeyIdsCsv.split(',').filter(Boolean).forEach((sid) => fallbackCandidateIds.add(sid));
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const rawLocalKeys = window.localStorage.getItem('smartshare_keys');
+          if (rawLocalKeys) {
+            const parsedLocalKeys = JSON.parse(rawLocalKeys);
+            if (parsedLocalKeys && typeof parsedLocalKeys === 'object') {
+              Object.keys(parsedLocalKeys).forEach((sid) => {
+                if (sid && sid !== '__global_announcement__') fallbackCandidateIds.add(sid);
+              });
+            }
+          }
+        } catch {}
+      }
+
+      let fallbackChecked = false;
+      const primaryQueryKeys = new Set<string>();
+      const maybeAttachMissingLegacyFallbacks = () => {
+        if (fallbackChecked || isCancelled) return;
+        for (const pk of primaryQueryKeys) {
+          if (pendingInitialSources.has(pk)) return;
+        }
+        fallbackChecked = true;
+        const alreadyLoadedIds = new Set<string>();
+        Object.values(sourceMaps).forEach((m) => m.forEach((_, id) => alreadyLoadedIds.add(id)));
+        fallbackCandidateIds.forEach((sid) => {
+          if (!alreadyLoadedIds.has(sid)) {
+            attachDirectSpaceListener(sid);
+          }
+        });
+      };
+
+      const attachPrimaryQuery = (sourceKey: string, q: any) => {
+        primaryQueryKeys.add(sourceKey);
+        sourceMaps[sourceKey] = new Map();
+        pendingInitialSources.add(sourceKey);
+        const unsub = onSnapshot(
+          q,
+          (snapshot: any) => {
+            pendingInitialSources.delete(sourceKey);
+            const nextMap = new Map<string, Omit<Space, 'mediaItems'>>();
+            snapshot.docs.forEach((d: any) => {
+              const p = processSpaceDoc(d);
+              if (p) nextMap.set(p.id, p);
+            });
+            sourceMaps[sourceKey] = nextMap;
+            maybeAttachMissingLegacyFallbacks();
+            emitMergedSpaces();
+          },
+          (error: any) => {
+            pendingInitialSources.delete(sourceKey);
+            console.error(`[SpacesContext] Firestore query (${sourceKey}) error:`, error);
+            maybeAttachMissingLegacyFallbacks();
+            if (pendingInitialSources.size === 0) setIsLoaded(true);
+          }
+        );
+        unsubscribers.push(unsub);
+      };
+
+      if (user?.id) {
+        attachPrimaryQuery(
+          'created_by_me',
+          query(collection(db, 'spaces'), where('creatorId', '==', user.id))
+        );
+        attachPrimaryQuery(
+          'member_of',
+          query(collection(db, 'spaces'), where('memberIds', 'array-contains', user.id))
+        );
+      }
+
+      // Immediately attach active route space ONLY when visiting `/space/[id]` directly
+      if (activeRouteSpaceId) {
+        attachDirectSpaceListener(activeRouteSpaceId);
+      }
+      // If logged out (invite URL only), no primary queries run
+      if (primaryQueryKeys.size === 0) {
+        fallbackCandidateIds.forEach((sid) => attachDirectSpaceListener(sid));
+      }
 
       // Safety fallback: never spin forever if offline or a listener stalls
       if (pendingInitialSources.size === 0) {
@@ -1048,6 +1135,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
 
     return () => {
       isCancelled = true;
+      if (emitTimer) clearTimeout(emitTimer);
       if (initialLoadSafetyTimer) clearTimeout(initialLoadSafetyTimer);
       clearTimeout(spacesBootWatchdog);
       unsubscribers.forEach((u) => {
