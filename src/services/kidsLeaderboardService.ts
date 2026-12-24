@@ -8,6 +8,7 @@ import {
   getDocs,
   increment,
   limit,
+  orderBy,
   query,
   setDoc,
   where,
@@ -266,13 +267,41 @@ export async function updateKidsLeaderboardProfile(
 
 /**
  * Fetches the Global Weekly Top-10 Champions for a specific gradeBand (only players with globalOptIn === true).
- * Uses a single-field Firestore query + client-side sort to require ZERO manual composite indexes!
+ * Uses the composite index `(gradeBand, globalOptIn, weekKey, weeklyXp DESC)` for O(10 reads) at 100k+ kids,
+ * with an automatic graceful fallback to single-field query if the composite index is still building.
  */
 export async function fetchWeeklyTop10Leaderboard(
   gradeBand: KidsGradeBand
 ): Promise<KidsLeaderboardProfile[]> {
   try {
     const currentWeek = getStudyWeekKey();
+
+    // Primary O(10 reads) indexed query (scales to 1,000,000+ kids!)
+    try {
+      const indexedQ = query(
+        collection(db, COLLECTION_NAME),
+        where('gradeBand', '==', gradeBand),
+        where('globalOptIn', '==', true),
+        where('weekKey', '==', currentWeek),
+        orderBy('weeklyXp', 'desc'),
+        limit(10)
+      );
+      const indexedSnap = await getDocs(indexedQ);
+      if (!indexedSnap.empty) {
+        return indexedSnap.docs.map((docSnap) => {
+          const d = docSnap.data() as KidsLeaderboardProfile;
+          return {
+            ...d,
+            uid: d.uid || docSnap.id,
+            weeklyXp: Number(d.weeklyXp || 0),
+            winsThisWeek: Number(d.winsThisWeek || 0),
+          };
+        });
+      }
+    } catch {
+      // Composite index may still be building — fall through cleanly to bounded fallback
+    }
+
     const q = query(
       collection(db, COLLECTION_NAME),
       where('gradeBand', '==', gradeBand),

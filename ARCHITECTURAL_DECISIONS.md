@@ -274,3 +274,26 @@
   - `⚠️ הערת התנהגות` (teacher description sent privately to parent only + 1-tap `✅ ראיתי, אטפל בבית` ack; never wipes previously earned XP).
   - Monthly summary report for Parent-Teacher conferences.
 * **Priority:** Deferred until **Template #3 (`Booking Studio`)** Stage 2 is completed.
+
+---
+
+## ADR-013: אימות והגבלת קצב גלובלית לנקודות קצה AI ודיאגנוסטיקה (`v3.5.742`)
+- **הקשר:** מפתח `GEMINI_API_KEY` שמור אך ורק בצד השרת (Vercel Env Vars), אך נקודות הקצה `/api/ocr`, `/api/kids/extract-vocab`, `/api/ocr-test`, `/api/env-test`, `/api/assistant/tts` ו־`/api/send-notification` היו פתוחות לקריאות POST חיצוניות ללא אימות Firebase ID Token וללא Rate Limit, כך שגורם עוין יכול היה לבצע API Abuse ולשרוף מכסה.
+- **החלטה (DRY — Single Source of Truth):**
+  1. נוצר מודול שרת מרכזי [`aiRouteGuard.ts`](src/lib/aiRouteGuard.ts) המאמת קריפטוגרפית `Authorization: Bearer <Firebase ID Token>` דרך `firebase-admin` (עם גיבוי Identity Toolkit REST) ואוכף Sliding-Window Rate Limit לפי `uid` + `IP` ב־0 קריאות Firestore נוספות.
+  2. נוצר קליינט מרכזי [`authedFetch.ts`](src/utils/authedFetch.ts) המזריק אוטומטית את ה־Token בכל קריאות `/api/ocr`, `/api/kids/extract-vocab` ו־`/api/send-notification`.
+  3. נקודות הדיאגנוסטיקה (`/api/ocr-test`, `/api/env-test`) ננעלו ל־Super Admin בלבד (`403 Forbidden` לכל גורם אחר).
+
+---
+
+## ADR-014: ארכיטקטורת תתי-אוספים (Subcollections) ללא השבתה, ביטול סריקות O(N) והקשחת סקייל ל-100K+ משתמשים (`v3.5.743`)
+- **הקשר:** Firestore מגביל כל מסמך שורש (`spaces/{spaceId}`) לתקרה קשיחה של **1MB**. אחסון מערכי `documents[]` ו־`auditLogs[]` בתוך מסמך השורש סיכן מרחבים פעילים בהתרסקות כתיבה, ובמקביל התגלו 3 סריקות `getDocs(collection(db, 'users'))` ב־`AuthContext.tsx` שהיו מורידות את כל טבלת המשתמשים בעת התחברות גוגל/חיפוש טלפון.
+- **החלטה (Zero-Downtime Dual-Read & Auto-Shrink):**
+  1. נוצר מנוע תתי-אוספים מודולרי [`spaceSubcollectionsService.ts`](src/services/spaceSubcollectionsService.ts):
+     - מסמכים נכתבים ל־`spaces/{spaceId}/documents/{docId}` ולוגים ל־`spaces/{spaceId}/auditLogs/{logId}`.
+     - **Route-Aware Lazy Loading:** בדף הבית (`/`), ביומן (`/calendar`) ובהגדרות נפתחים **0 מאזינים** לתתי-אוספים. רק בעת כניסה ל־`/space/[id]` נפתח מאזין חסום (`limit(250)` למסמכים, `limit(80)` ללוגים) והאזנות למרחבים קודמים נסגרות אוטומטית.
+     - **Zero-Downtime Dual-Read + Background Shrink:** בזמן קריאה מתבצע מיזוג דטרמיניסטי (`mergeDocumentsDualRead`) בין תת-האוסף למערך הישן. בכניסה למרחב ותיק, מתבצעת העתקה אידמפוטנטית בבאצ׳ים (`writeBatch <= 350`) ורק לאחר אישור סופי מתרוקנים המערכים ממסמך השורש (ושומרים `docCount` סקלרי בלבד).
+  2. **ביטול מלא של סריקות O(N) ב־`AuthContext.tsx`:** הוחלפו כל 3 הקריאות `getDocs(collection(db, 'users'))` לשאילתות ממופתחות `where('email', 'in', ...)` ו־`where('phone', 'in', ...)` עם `limit(5-10)`. שאילתות אדמין הוגבלו ל־`limit(300)`.
+  3. **אינדקס מרוכב לטבלת האלופים (`firestore.indexes.json`):** נוסף אינדקס `(gradeBand, globalOptIn, weekKey, weeklyXp DESC)` המוריד כל טעינת Top-10 מ־120 קריאות ל־**10 קריאות בלבד (O(10))**.
+  4. **שקיפות המשכית (Rule 11):** מערכי `invoices[]` ו־`fileShareItems[]` נשארו בשלב זה במסמך השורש כיוון שנפחם קטן משמעותית ממסמכים ולוגים; אם בעתיד מרחב עסקי אחד יחצה מאות חשבוניות, אותו דפוס Dual-Read בדיוק מוכן להרחבה גם אליהם.
+

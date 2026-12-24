@@ -1,0 +1,15 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "kids_leaderboard_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "gradeBand", "order": "ASCENDING" },
+        { "fieldPath": "globalOptIn", "order": "ASCENDING" },
+        { "fieldPath": "weekKey", "order": "ASCENDING" },
+        { "fieldPath": "weeklyXp", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

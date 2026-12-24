@@ -6,7 +6,7 @@ import { auth, db, googleProvider } from '@/lib/firebase';
 import { setupForegroundFCM, requestNotificationPermission } from '@/utils/notifications';
 import { signInWithPhoneNumber,  GoogleAuthProvider  } from 'firebase/auth';
 import { signInWithRedirect, linkWithRedirect, getRedirectResult, onAuthStateChanged, signInWithPopup, linkWithPopup, FacebookAuthProvider, OAuthProvider, signOut, signInWithCredential, signInWithCustomToken, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, EmailAuthProvider, updateProfile as updateFirebaseProfile, linkWithCredential, deleteUser } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc, collection, getDocs, deleteDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, getDocs, deleteDoc, onSnapshot, query, where, limit } from 'firebase/firestore';
 import { flushTelemetryDeltaToFirestore, UserTelemetryPayload } from '@/utils/telemetryTracker';
 
 export interface UserContact {
@@ -158,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (pathname.startsWith('/admin/users')) {
       const unsubscribeUsers = onSnapshot(
-        collection(db, 'users'),
+        query(collection(db, 'users'), limit(300)),
         (usersSnap) => {
           loadedUsersOnceRef.current = true;
           setAllUsers(usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as UserProfile));
@@ -172,7 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (loadedUsersOnceRef.current) return;
     const timer = setTimeout(() => {
-      getDocs(collection(db, 'users'))
+      getDocs(query(collection(db, 'users'), limit(300)))
         .then((usersSnap) => {
           loadedUsersOnceRef.current = true;
           setAllUsers(usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as UserProfile));
@@ -341,12 +341,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const userPhone = firebaseUser.phoneNumber || activeUser.phone;
 
           // If this doc was created as a fresh Google account before, check if there is an older phone account with this same verified email!
+          // O(1) indexed lookup (NEVER scans the entire `users` collection!)
           if (!userPhone && bestEmail) {
             try {
-              const allUsersSnap = await getDocs(collection(db, 'users'));
-              const cleanTargetEmail = bestEmail.trim().toLowerCase();
+              const trimmedEmail = bestEmail.trim();
+              const cleanTargetEmail = trimmedEmail.toLowerCase();
+              const emailCandidates = Array.from(new Set([trimmedEmail, cleanTargetEmail])).filter(Boolean);
+              const matchedEmailSnap = await getDocs(
+                query(collection(db, 'users'), where('email', 'in', emailCandidates), limit(10))
+              );
               let matchedPhoneProfile: { id: string; data: UserProfile } | null = null;
-              allUsersSnap.forEach(dSnap => {
+              matchedEmailSnap.forEach(dSnap => {
                 if (dSnap.id === firebaseUser.uid) return;
                 const dData = dSnap.data() as UserProfile;
                 const dbEmail = (dData.email || '').trim().toLowerCase();
@@ -423,17 +428,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const isAdminUser = checkIsSuperAdmin(bestEmail, firebaseUser.phoneNumber);
 
           // Check if an existing user profile already registered this backup email!
+          // O(1) indexed lookup (NEVER scans the entire `users` collection!)
           let existingMatchedProfile: { id: string; data: UserProfile } | null = null;
           if (bestEmail) {
             try {
-              const allUsersSnap = await getDocs(collection(db, 'users'));
-              const cleanTargetEmail = bestEmail.trim().toLowerCase();
-              allUsersSnap.forEach(dSnap => {
+              const trimmedEmail = bestEmail.trim();
+              const cleanTargetEmail = trimmedEmail.toLowerCase();
+              const emailCandidates = Array.from(new Set([trimmedEmail, cleanTargetEmail])).filter(Boolean);
+              const matchedSnap = await getDocs(
+                query(collection(db, 'users'), where('email', 'in', emailCandidates), limit(10))
+              );
+              matchedSnap.forEach(dSnap => {
                 const dData = dSnap.data() as UserProfile;
                 const dbEmail = (dData.email || '').trim().toLowerCase();
                 if (dbEmail && dbEmail === cleanTargetEmail) {
-                  existingMatchedProfile = { id: dSnap.id, data: dData };
-                } else if (isAdminUser && checkIsSuperAdmin(dData.email, dData.phone) && dData.phone) {
                   existingMatchedProfile = { id: dSnap.id, data: dData };
                 }
               });
@@ -1010,15 +1018,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const findUserByPhone = async (phone: string): Promise<UserProfile | null> => {
     try {
-      const snapshot = await getDocs(collection(db, 'users'));
+      const cleanQueryPhone = phone.replace(/\D/g, '');
+      if (!cleanQueryPhone) return null;
+
+      // Build canonical Israeli & international variants for O(1) indexed Firestore `in` lookup (<= 10 values)
+      const candidates = new Set<string>();
+      candidates.add(phone.trim());
+      candidates.add(cleanQueryPhone);
+      if (cleanQueryPhone.startsWith('0') && cleanQueryPhone.length === 10) {
+        const noZero = cleanQueryPhone.slice(1);
+        candidates.add(`+972${noZero}`);
+        candidates.add(`972${noZero}`);
+        candidates.add(`${cleanQueryPhone.slice(0, 3)}-${cleanQueryPhone.slice(3)}`);
+        candidates.add(`+972-${noZero.slice(0, 2)}-${noZero.slice(2)}`);
+      } else if (cleanQueryPhone.startsWith('972') && cleanQueryPhone.length >= 11) {
+        const local = `0${cleanQueryPhone.slice(3)}`;
+        candidates.add(`+${cleanQueryPhone}`);
+        candidates.add(local);
+        if (local.length === 10) {
+          candidates.add(`${local.slice(0, 3)}-${local.slice(3)}`);
+        }
+      }
+
+      const candidateList = Array.from(candidates).filter(Boolean).slice(0, 10);
+      const snapshot = await getDocs(
+        query(collection(db, 'users'), where('phone', 'in', candidateList), limit(5))
+      );
       let foundUser: UserProfile | null = null;
       snapshot.forEach(docSnap => {
+        if (foundUser) return;
         const data = docSnap.data();
-        const cleanDbPhone = (data.phone || '').replace(/\D/g, '');
-        const cleanQueryPhone = phone.replace(/\D/g, '');
-        if (cleanDbPhone && cleanDbPhone === cleanQueryPhone) {
-          foundUser = { ...data, id: docSnap.id } as UserProfile;
-        }
+        foundUser = { ...data, id: docSnap.id } as UserProfile;
       });
       return foundUser;
     } catch (e) {

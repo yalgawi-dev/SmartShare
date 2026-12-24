@@ -33,6 +33,14 @@ service cloud.firestore {
         allow read, write: if isSignedIn();
       }
 
+      match /documents/{docId} {
+        allow read, write: if isSignedIn();
+      }
+
+      match /auditLogs/{logId} {
+        allow read, write: if isSignedIn();
+      }
+
       match /incomes/{incomeId} {
         allow read, write: if isSignedIn();
       }

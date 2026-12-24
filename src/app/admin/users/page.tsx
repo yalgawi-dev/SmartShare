@@ -320,7 +320,7 @@ export default function AdminUsersPage() {
   const activeIn7d = allUsers.filter(u => u.lastActiveAt && new Date(u.lastActiveAt).getTime() >= sevenDaysAgo).length;
 
   const totalInvoices = activeSpaces.reduce((acc, s) => acc + (s.invoices?.length || 0), 0);
-  const totalDocuments = activeSpaces.reduce((acc, s) => acc + (s.documents?.length || 0), 0);
+  const totalDocuments = activeSpaces.reduce((acc, s) => acc + Math.max(s.documents?.length || 0, s.docCount || 0), 0);
   const totalMedia = activeSpaces.reduce((acc, s) => acc + (s.mediaItems?.length || 0), 0);
 
   // Macro Storage Distribution
@@ -1718,7 +1718,7 @@ export default function AdminUsersPage() {
                     : (s.createdBy && s.createdBy !== 'unknown' ? s.createdBy : (s.creatorId || 'מערכת / יוצר מקורי'));
                   const membersCount = (s.members || []).length;
                   const invoicesCount = (s.invoices || []).length;
-                  const docsCount = (s.documents || []).length + (s.mediaItems || []).length;
+                  const docsCount = Math.max((s.documents || []).length, s.docCount || 0) + (s.mediaItems || []).length;
 
                   return (
                     <div key={s.id} style={{ background: '#ffffff', padding: '0.9rem 1rem', borderRadius: '14px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '0.65rem', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
@@ -3129,7 +3129,7 @@ export default function AdminUsersPage() {
                           {displayedSpaces.map(s => {
                             const isCreator = s.creatorId === selectedUserForAnalysis.id;
                             const member = (s.members || []).find((m: any) => m.userId === selectedUserForAnalysis.id);
-                            const docsCount = (s.documents || []).length + (s.mediaItems || []).length;
+                            const docsCount = Math.max((s.documents || []).length, s.docCount || 0) + (s.mediaItems || []).length;
                             const invoicesCount = (s.invoices || []).length;
                             const isArchived = s.status === 'pending_deletion' || (s as any).isArchived;
 

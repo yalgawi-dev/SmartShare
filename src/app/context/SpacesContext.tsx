@@ -8,7 +8,21 @@ import { useAuth } from './AuthContext';
 import { logFinanceEventToSpaceCalendar } from '@/services/calendarLedgerBridge';
 import { db } from '@/lib/firebase';
 import { triggerPushNotification } from '@/utils/notifications';
-import { collection, doc, onSnapshot, setDoc, deleteDoc, updateDoc, addDoc, getDocs, runTransaction, query, where } from 'firebase/firestore';
+import { collection, doc, onSnapshot, setDoc, deleteDoc, updateDoc, addDoc, getDocs, runTransaction, query, where, limit } from 'firebase/firestore';
+import {
+  appendSpaceAuditLogSubcollection,
+  batchDeleteSpaceDocumentsSubcollection,
+  batchUpsertSpaceDocumentsSubcollection,
+  deleteSpaceDocumentSubcollection,
+  fetchSpaceDocumentsSubcollectionOnce,
+  mergeAuditLogsDualRead,
+  mergeDocumentsDualRead,
+  migrateLegacySpaceSubcollections,
+  patchSpaceDocumentSubcollection,
+  subscribeSpaceAuditLogsSubcollection,
+  subscribeSpaceDocumentsSubcollection,
+  upsertSpaceDocumentSubcollection,
+} from '@/services/spaceSubcollectionsService';
 
 /**
  * Single Source of Truth: computes the flat `memberIds` index array on every Space document
@@ -403,6 +417,11 @@ export interface Space {
   settings: SpaceSettings;
   invoices: Invoice[];
   documents?: SpaceDocument[];
+  /** Lightweight metadata kept on root space doc while documents live in `spaces/{id}/documents` subcollection */
+  docCount?: number;
+  lastDocumentAt?: string;
+  lastDocumentBy?: string;
+  subcollectionsMigratedV1?: boolean;
   documentFolders?: DocumentFolder[];
   shelves?: DocumentShelf[];
   shelfEvents?: ShelfEvent[];
@@ -584,13 +603,59 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
   // Keep ref strictly synced during renders for outside reads if needed
   spacesBaseRef.current = spacesBase;
   const [mediaItemsBySpace, setMediaItemsBySpace] = useState<Record<string, MediaItem[]>>({});
+  // Zero-Downtime Subcollections state (`spaces/{id}/documents` & `spaces/{id}/auditLogs`)
+  const [subDocumentsBySpace, setSubDocumentsBySpace] = useState<Record<string, SpaceDocument[]>>({});
+  const subDocumentsBySpaceRef = useRef<Record<string, SpaceDocument[]>>({});
+  subDocumentsBySpaceRef.current = subDocumentsBySpace;
+  const [subAuditLogsBySpace, setSubAuditLogsBySpace] = useState<Record<string, AuditRecord[]>>({});
+  const deletedSubDocIdsRef = useRef<Record<string, Set<string>>>({});
   const [isLoaded, setIsLoaded] = useState(false);
   const [personalInbox, setPersonalInbox] = useState<any[]>([]);
   const [globalAnnouncement, setGlobalAnnouncement] = useState<GlobalAnnouncement>({});
   const mediaUnsubscribes = useRef<Record<string, () => void>>({});
+  const docsUnsubscribes = useRef<Record<string, () => void>>({});
+  const auditUnsubscribes = useRef<Record<string, () => void>>({});
   // Per-space write queue + active mutation list to prevent stale onSnapshot rollbacks during rapid sequential updates (e.g. scan -> fileSize measure -> move folder)
   const spaceWriteQueueRef = useRef<Record<string, Promise<any>>>({});
   const pendingSpaceMutationsRef = useRef<Record<string, Array<{ id: string; mutator: (space: Omit<Space, 'mediaItems'>) => Omit<Space, 'mediaItems'> }>>>({});
+
+  const getMergedDocsForSpace = (spaceId: string): SpaceDocument[] => {
+    const baseSpace = spacesBaseRef.current.find((s) => s.id === spaceId);
+    return mergeDocumentsDualRead(
+      subDocumentsBySpaceRef.current[spaceId],
+      baseSpace?.documents,
+      deletedSubDocIdsRef.current[spaceId]
+    );
+  };
+
+  const enqueueSubcollectionWrite = (spaceId: string, task: () => Promise<void>): Promise<void> => {
+    const prev = spaceWriteQueueRef.current[spaceId] || Promise.resolve();
+    const next = prev.then(
+      () => task().catch((err) => console.warn('[SpacesContext] Subcollection write warning:', spaceId, err)),
+      () => task().catch((err) => console.warn('[SpacesContext] Subcollection write warning:', spaceId, err))
+    );
+    spaceWriteQueueRef.current[spaceId] = next;
+    return next;
+  };
+
+  const recentAuditFingerprintsRef = useRef<Map<string, number>>(new Map());
+  const writeAuditLogSubcollection = (spaceId: string, log: AuditRecord) => {
+    const fp = `${spaceId}|${log.actionType}|${log.performedBy}|${log.details}`;
+    const now = Date.now();
+    const lastTs = recentAuditFingerprintsRef.current.get(fp) || 0;
+    // Deduplicate optimistic + transaction replay within 2.5s so each user action writes exactly 1 audit doc
+    if (now - lastTs < 2500) return;
+    recentAuditFingerprintsRef.current.set(fp, now);
+
+    setSubAuditLogsBySpace((prev) => {
+      const existing = prev[spaceId] || [];
+      if (existing.some((l) => l.id === log.id)) return prev;
+      return { ...prev, [spaceId]: [log, ...existing] };
+    });
+    appendSpaceAuditLogSubcollection(spaceId, log).catch((err) => {
+      console.warn('[SpacesContext] auditLog subcollection write warning:', spaceId, err);
+    });
+  };
 
   const updateGlobalAnnouncement = async (updates: Partial<GlobalAnnouncement>) => {
     setGlobalAnnouncement(prev => {
@@ -1006,8 +1071,8 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     );
 
     if (isAdminUsersRoute) {
-      // Admin dashboard ONLY: full collection scan + automatic `memberIds` backfill on all legacy spaces!
-      attachQuerySource('admin_all', collection(db, 'spaces'));
+      // Admin dashboard ONLY: bounded collection query (max 300 spaces so Admin never OOMs at 100k+ scale!)
+      attachQuerySource('admin_all', query(collection(db, 'spaces'), limit(300)));
     } else {
       // STRICT SERVER-SIDE SCOPED QUERIES — Only 2 primary streams instead of 25+ duplicate doc listeners!
       const attachedDirectIds = new Set<string>();
@@ -1143,6 +1208,10 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       });
       Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());
       mediaUnsubscribes.current = {};
+      Object.values(docsUnsubscribes.current).forEach(unsub => unsub());
+      docsUnsubscribes.current = {};
+      Object.values(auditUnsubscribes.current).forEach(unsub => unsub());
+      auditUnsubscribes.current = {};
     };
   }, [isPublicShareRoute, isAdminUsersRoute, user?.id, activeRouteSpaceId, userSpaceKeyIdsCsv]);
 
@@ -1182,6 +1251,77 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     });
   }, [pathname, spacesBase.length]);
 
+  // Route-Aware Lazy Loading for `documents` & `auditLogs` subcollections (Eliminates Firestore 1MB Space Wall!)
+  // - On `/`, `/calendar`, `/settings`: ZERO documents/auditLogs subcollection listeners opened!
+  // - Inside `/space/<id>`: subscribes ONLY to that active space's subcollections + auto-shrinks legacy root arrays in background!
+  useEffect(() => {
+    const activeSpaceMatch = pathname?.match(/^\/space\/([^/]+)/);
+    const activeSpaceId = activeSpaceMatch && activeSpaceMatch[1] !== 'new' ? activeSpaceMatch[1] : null;
+
+    // Detach listeners for spaces we navigated away from so mobile sockets stay razor-thin
+    Object.keys(docsUnsubscribes.current).forEach((spId) => {
+      if (spId !== activeSpaceId) {
+        try { docsUnsubscribes.current[spId](); } catch {}
+        delete docsUnsubscribes.current[spId];
+      }
+    });
+    Object.keys(auditUnsubscribes.current).forEach((spId) => {
+      if (spId !== activeSpaceId) {
+        try { auditUnsubscribes.current[spId](); } catch {}
+        delete auditUnsubscribes.current[spId];
+      }
+    });
+
+    if (!activeSpaceId) return;
+
+    if (!docsUnsubscribes.current[activeSpaceId]) {
+      docsUnsubscribes.current[activeSpaceId] = subscribeSpaceDocumentsSubcollection(
+        activeSpaceId,
+        (items) => {
+          setSubDocumentsBySpace((prev) => ({
+            ...prev,
+            [activeSpaceId]: items,
+          }));
+        }
+      );
+    }
+
+    if (!auditUnsubscribes.current[activeSpaceId]) {
+      auditUnsubscribes.current[activeSpaceId] = subscribeSpaceAuditLogsSubcollection(
+        activeSpaceId,
+        (logs) => {
+          setSubAuditLogsBySpace((prev) => ({
+            ...prev,
+            [activeSpaceId]: logs,
+          }));
+        }
+      );
+    }
+  }, [pathname]);
+
+  // Safe Zero-Downtime Background Migration: when an authenticated user opens a space that still has
+  // legacy `documents[]` or `auditLogs[]` stored inside the root `spaces/{id}` document, copy them
+  // idempotently to subcollections and shrink the root doc back down to ~4KB!
+  useEffect(() => {
+    if (!user?.id) return;
+    const activeSpaceMatch = pathname?.match(/^\/space\/([^/]+)/);
+    const activeSpaceId = activeSpaceMatch && activeSpaceMatch[1] !== 'new' ? activeSpaceMatch[1] : null;
+    if (!activeSpaceId) return;
+
+    const activeBase = spacesBase.find((s) => s.id === activeSpaceId);
+    if (!activeBase) return;
+
+    const legacyDocs = Array.isArray(activeBase.documents) ? activeBase.documents : [];
+    const legacyLogs = Array.isArray(activeBase.auditLogs) ? activeBase.auditLogs : [];
+    if (legacyDocs.length === 0 && legacyLogs.length === 0) return;
+
+    // Defer 1.5s after mount so first paint & user taps get 100% priority
+    const timer = setTimeout(() => {
+      migrateLegacySpaceSubcollections(activeSpaceId, legacyDocs, legacyLogs).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [user?.id, pathname, spacesBase]);
+
   // Auto-sync authentic user name to spaces
   useEffect(() => {
     if (!user?.id || !user?.realName || user.realName === 'אורח' || user.realName === 'אורח אנונימי' || spacesBase.length === 0) return;
@@ -1198,10 +1338,19 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
     });
   }, [user?.id, user?.realName, spacesBase]);
 
-  // Compute final spaces array for context consumers
+  // Compute final spaces array for context consumers (Zero-Downtime Dual-Read for documents & auditLogs!)
   const spaces: Space[] = spacesBase.map(base => ({
     ...base,
-    mediaItems: mediaItemsBySpace[base.id] || []
+    mediaItems: mediaItemsBySpace[base.id] || [],
+    documents: mergeDocumentsDualRead(
+      subDocumentsBySpace[base.id],
+      base.documents,
+      deletedSubDocIdsRef.current[base.id]
+    ),
+    auditLogs: mergeAuditLogsDualRead(
+      subAuditLogsBySpace[base.id],
+      base.auditLogs
+    ),
   }));
 
   const sanitizeForFirestore = (obj: any): any => {
@@ -1556,7 +1705,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           performedBy,
           details: isRemoving ? `הסיר/ה את תוסף "${fName}" מהמרחב` : `הוסיף/ה את תוסף "${fName}" למרחב`
         };
-        newSpace.auditLogs = [newLog, ...(space.auditLogs || [])];
+        writeAuditLogSubcollection(spaceId, newLog);
       }
 
       return newSpace;
@@ -1637,7 +1786,7 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           details: `${resolvedPerformerName} ${actionLabel}${amt} מאת "${supplier}". פירוט: ${actionDetail}`,
           invoiceId
         };
-        newSpace.auditLogs = [newLog, ...(space.auditLogs || [])];
+        writeAuditLogSubcollection(spaceId, newLog);
       }
 
       if (chatMessage) {
@@ -1712,10 +1861,11 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
         invoiceId
       };
 
+      writeAuditLogSubcollection(spaceId, newLog);
+
       return {
         ...space,
         invoices: (space.invoices || []).map(i => (i.id === invoiceId ? { ...i, ...updates } : i)),
-        auditLogs: [newLog, ...(space.auditLogs || [])],
         updatedAt: new Date().toISOString()
       };
     });
@@ -2474,11 +2624,12 @@ const joinSpace = (spaceId: string, userId: string, name: string) => {
         details: `המנהל עדכן את חלוקת האחוזים במרחב (מנהל: ${myShare}%, תחולה: ${scope === 'retroactive' ? 'רטרואקטיבית' : 'מעכשיו והלאה'})`
       };
 
+      writeAuditLogSubcollection(spaceId, auditLogItem);
+
       return {
         ...space,
         members: newMembers,
         invoices: updatedInvoices,
-        auditLogs: [auditLogItem, ...(space.auditLogs || [])],
         settings: { 
           ...space.settings, 
           mySharePercentage: myShare, 
@@ -2651,17 +2802,12 @@ const updateMemberPermissions = (spaceId: string, userId: string, permissions: P
 
 
   const addAuditLog = (spaceId: string, log: Omit<AuditRecord, 'id' | 'timestamp'>) => {
-    saveSpaceUpdate(spaceId, space => {
-      const newLog: AuditRecord = {
-        ...log,
-        id: `audit-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-        timestamp: new Date().toISOString()
-      };
-      return {
-        ...space,
-        auditLogs: [newLog, ...(space.auditLogs || [])]
-      };
-    });
+    const newLog: AuditRecord = {
+      ...log,
+      id: `audit-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      timestamp: new Date().toISOString()
+    };
+    writeAuditLogSubcollection(spaceId, newLog);
   };
 
   const devResetSpace = (spaceId: string, currentUserId: string) => {
@@ -2735,11 +2881,12 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
         details: `המערכת חילקה את האחוזים הנותרים שווה בשווה (${defaultShare.toFixed(1)}% לכל חלק).`
       };
 
+      writeAuditLogSubcollection(spaceId, newLog);
+
       return {
         ...space,
         settings: { ...space.settings, mySharePercentage: finalCreatorShare },
-        members: finalMembers,
-        auditLogs: [newLog, ...(space.auditLogs || [])]
+        members: finalMembers
       };
     });
   };
@@ -2780,10 +2927,11 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
         details
       };
 
+      writeAuditLogSubcollection(spaceId, newLog);
+
       return {
         ...space,
-        members: newMembers,
-        auditLogs: [newLog, ...(space.auditLogs || [])]
+        members: newMembers
       };
     });
 
@@ -2816,6 +2964,8 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
         details: `השותף ${target.name} הוחזר לסטטוס פעיל במרחב ואחוזי השותפות אוזנו מחדש.`
       };
 
+      writeAuditLogSubcollection(spaceId, newLog);
+
       return {
         ...space,
         members: finalMembers,
@@ -2823,8 +2973,7 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
           ...space.settings,
           mySharePercentage: finalCreatorShare,
           isCustomShare: false,
-        },
-        auditLogs: [newLog, ...(space.auditLogs || [])]
+        }
       };
     });
   };
@@ -3037,29 +3186,44 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
   
   const addDocument = (spaceId: string, doc: Omit<SpaceDocument, 'id' | 'createdAt'>) => {
     const docId = `doc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const nowIso = new Date().toISOString();
     const cleanAllowed = Array.isArray(doc.allowedPartners) ? doc.allowedPartners : [];
-    saveSpaceUpdate(spaceId, space => {
-      // Resolve inherited stationId from folder hierarchy (direct folder or ancestor folder)
-      let inheritedStationId: string | null = null;
-      let currFId = doc.folderId || null;
-      const visited = new Set<string>();
-      while (currFId && !visited.has(currFId)) {
-        visited.add(currFId);
-        const f = (space.documentFolders || []).find(fl => fl.id === currFId);
-        if (f?.stationId) {
-          inheritedStationId = f.stationId;
-          break;
-        }
-        currFId = f?.parentId || null;
+    const baseSpace = spacesBaseRef.current.find(s => s.id === spaceId);
+
+    // Resolve inherited stationId from folder hierarchy (direct folder or ancestor folder)
+    let inheritedStationId: string | null = null;
+    let currFId = doc.folderId || null;
+    const visited = new Set<string>();
+    while (currFId && !visited.has(currFId)) {
+      visited.add(currFId);
+      const f = (baseSpace?.documentFolders || []).find(fl => fl.id === currFId);
+      if (f?.stationId) {
+        inheritedStationId = f.stationId;
+        break;
       }
+      currFId = f?.parentId || null;
+    }
 
-      const newDoc: SpaceDocument = {
-        ...doc,
-        allowedPartners: cleanAllowed,
-        id: docId,
-        createdAt: new Date().toISOString()
-      };
+    const newDoc: SpaceDocument = {
+      ...doc,
+      allowedPartners: cleanAllowed,
+      id: docId,
+      createdAt: nowIso
+    };
 
+    // 1. Instant 0ms optimistic update in subcollection memory cache
+    setSubDocumentsBySpace(prev => {
+      const existing = prev[spaceId] || [];
+      if (existing.some(d => d.id === docId)) return prev;
+      return { ...prev, [spaceId]: [newDoc, ...existing] };
+    });
+
+    // 2. Write document to `spaces/{spaceId}/documents/{docId}` subcollection (NEVER bloats root 1MB doc!)
+    enqueueSubcollectionWrite(spaceId, () => upsertSpaceDocumentSubcollection(spaceId, newDoc));
+
+    // 3. Update ONLY lightweight metadata (+ timeline station link if applicable) on root space doc
+    const nextActiveCount = getMergedDocsForSpace(spaceId).filter(d => !d.deletedAt && d.id !== docId).length + 1;
+    saveSpaceUpdate(spaceId, space => {
       const updatedEvents = inheritedStationId
         ? (space.shelfEvents || []).map(ev => {
             if (ev.id === inheritedStationId) {
@@ -3075,9 +3239,9 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
 
       return {
         ...space,
-        documents: (space.documents || []).some(d => d.id === docId)
-          ? (space.documents || [])
-          : [newDoc, ...(space.documents || [])],
+        docCount: nextActiveCount,
+        lastDocumentAt: nowIso,
+        lastDocumentBy: (doc as any).addedBy || user?.id || '',
         shelfEvents: updatedEvents
       };
     });
@@ -3102,19 +3266,34 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
 
   const addDocumentAndLinkToEvent = (spaceId: string, doc: Omit<SpaceDocument, 'id' | 'createdAt'>, eventId: string) => {
     const docId = `doc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const nowIso = new Date().toISOString();
     const cleanEventId = String(eventId || '').trim();
     const cleanAllowed = Array.isArray(doc.allowedPartners) ? doc.allowedPartners : [];
-    saveSpaceUpdate(spaceId, space => {
-      const targetEvent = (space.shelfEvents || []).find(ev => ev.id === cleanEventId);
-      const alignedShelfId = targetEvent?.shelfId || doc.shelfId;
-      const newDoc: SpaceDocument = { 
-        ...doc, 
-        allowedPartners: cleanAllowed,
-        shelfId: alignedShelfId,
-        id: docId, 
-        createdAt: new Date().toISOString() 
-      };
+    const baseSpace = spacesBaseRef.current.find(s => s.id === spaceId);
+    const targetEvent = (baseSpace?.shelfEvents || []).find(ev => ev.id === cleanEventId);
+    const alignedShelfId = targetEvent?.shelfId || doc.shelfId;
 
+    const newDoc: SpaceDocument = {
+      ...doc,
+      allowedPartners: cleanAllowed,
+      shelfId: alignedShelfId,
+      id: docId,
+      createdAt: nowIso
+    };
+
+    // 1. Instant 0ms optimistic update in subcollection state
+    setSubDocumentsBySpace(prev => {
+      const existing = prev[spaceId] || [];
+      if (existing.some(d => d.id === docId)) return prev;
+      return { ...prev, [spaceId]: [newDoc, ...existing] };
+    });
+
+    // 2. Persist document into `spaces/{spaceId}/documents/{docId}` subcollection
+    enqueueSubcollectionWrite(spaceId, () => upsertSpaceDocumentSubcollection(spaceId, newDoc));
+
+    // 3. Link docId to shelfEvent & update lightweight count metadata on root doc
+    const nextActiveCount = getMergedDocsForSpace(spaceId).filter(d => !d.deletedAt && d.id !== docId).length + 1;
+    saveSpaceUpdate(spaceId, space => {
       const updatedEvents = (space.shelfEvents || []).map(ev => {
         if (ev.id === cleanEventId) {
           const currentDocIds = ev.documentIds || [];
@@ -3128,9 +3307,9 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
 
       return {
         ...space,
-        documents: (space.documents || []).some(d => d.id === docId)
-          ? (space.documents || [])
-          : [newDoc, ...(space.documents || [])],
+        docCount: nextActiveCount,
+        lastDocumentAt: nowIso,
+        lastDocumentBy: (doc as any).addedBy || user?.id || '',
         shelfEvents: updatedEvents
       };
     });
@@ -3154,53 +3333,120 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
   };
 
   const updateDocument = (spaceId: string, docId: string, updates: Partial<SpaceDocument>) => {
-    saveSpaceUpdate(spaceId, space => ({
-      ...space,
-      documents: (space.documents || []).map(d => d.id === docId ? { ...d, ...updates } : d)
-    }));
+    const existingDoc = getMergedDocsForSpace(spaceId).find(d => d.id === docId);
+    const mergedDoc: SpaceDocument | undefined = existingDoc ? { ...existingDoc, ...updates } : undefined;
+
+    setSubDocumentsBySpace(prev => {
+      const list = prev[spaceId] || [];
+      const existsInSub = list.some(d => d.id === docId);
+      if (existsInSub) {
+        return { ...prev, [spaceId]: list.map(d => d.id === docId ? { ...d, ...updates } : d) };
+      }
+      return mergedDoc ? { ...prev, [spaceId]: [mergedDoc, ...list] } : prev;
+    });
+
+    enqueueSubcollectionWrite(spaceId, () =>
+      patchSpaceDocumentSubcollection(spaceId, docId, updates, { fullBaseDoc: existingDoc })
+    );
   };
 
   const mergeDocuments = (spaceId: string, primaryDocId: string, primaryUpdates: Partial<SpaceDocument>, secondaryDocIds: string[]) => {
     const secSet = new Set(secondaryDocIds);
-    saveSpaceUpdate(spaceId, space => ({
-      ...space,
-      documents: (space.documents || []).map(d => {
-        if (d.id === primaryDocId) {
-          return { ...d, ...primaryUpdates };
-        }
-        if (secSet.has(d.id)) {
-          return { ...d, deletedAt: new Date().toISOString() };
-        }
-        return d;
-      })
-    }));
+    const nowIso = new Date().toISOString();
+    const allDocs = getMergedDocsForSpace(spaceId);
+    const docsToUpsert: SpaceDocument[] = [];
+
+    allDocs.forEach(d => {
+      if (d.id === primaryDocId) {
+        docsToUpsert.push({ ...d, ...primaryUpdates });
+      } else if (secSet.has(d.id)) {
+        docsToUpsert.push({ ...d, deletedAt: nowIso });
+      }
+    });
+
+    if (docsToUpsert.length > 0) {
+      const byId = new Map(docsToUpsert.map(d => [d.id, d]));
+      setSubDocumentsBySpace(prev => {
+        const list = prev[spaceId] || [];
+        const updated = list.map(d => byId.get(d.id) || d);
+        const existingIds = new Set(updated.map(d => d.id));
+        const promoted = docsToUpsert.filter(d => !existingIds.has(d.id));
+        return { ...prev, [spaceId]: [...promoted, ...updated] };
+      });
+      enqueueSubcollectionWrite(spaceId, () => batchUpsertSpaceDocumentsSubcollection(spaceId, docsToUpsert));
+    }
   };
 
   const removeDocument = (spaceId: string, docId: string) => {
     // Soft delete: move to recycle bin
-    saveSpaceUpdate(spaceId, space => ({
-      ...space,
-      documents: (space.documents || []).map(d => d.id === docId ? { ...d, deletedAt: new Date().toISOString() } : d)
-    }));
+    const deletedAt = new Date().toISOString();
+    const existingDoc = getMergedDocsForSpace(spaceId).find(d => d.id === docId);
+
+    setSubDocumentsBySpace(prev => {
+      const list = prev[spaceId] || [];
+      const existsInSub = list.some(d => d.id === docId);
+      if (existsInSub) {
+        return { ...prev, [spaceId]: list.map(d => d.id === docId ? { ...d, deletedAt } : d) };
+      }
+      return existingDoc ? { ...prev, [spaceId]: [{ ...existingDoc, deletedAt }, ...list] } : prev;
+    });
+
+    enqueueSubcollectionWrite(spaceId, () =>
+      patchSpaceDocumentSubcollection(spaceId, docId, { deletedAt }, { fullBaseDoc: existingDoc })
+    );
   };
 
   const restoreDocument = (spaceId: string, docId: string) => {
-    saveSpaceUpdate(spaceId, space => ({
-      ...space,
-      documents: (space.documents || []).map(d => {
-        if (d.id !== docId) return d;
-        const copy = { ...d };
+    const existingDoc = getMergedDocsForSpace(spaceId).find(d => d.id === docId);
+
+    setSubDocumentsBySpace(prev => {
+      const list = prev[spaceId] || [];
+      const existsInSub = list.some(d => d.id === docId);
+      if (existsInSub) {
+        return {
+          ...prev,
+          [spaceId]: list.map(d => {
+            if (d.id !== docId) return d;
+            const copy = { ...d };
+            delete copy.deletedAt;
+            return copy;
+          })
+        };
+      }
+      if (existingDoc) {
+        const copy = { ...existingDoc };
         delete copy.deletedAt;
-        return copy;
-      })
-    }));
+        return { ...prev, [spaceId]: [copy, ...list] };
+      }
+      return prev;
+    });
+
+    enqueueSubcollectionWrite(spaceId, () =>
+      patchSpaceDocumentSubcollection(spaceId, docId, {}, { clearDeletedAt: true, fullBaseDoc: existingDoc })
+    );
   };
 
   const permanentlyDeleteDocument = (spaceId: string, docId: string) => {
-    saveSpaceUpdate(spaceId, space => ({
-      ...space,
-      documents: (space.documents || []).filter(d => d.id !== docId)
+    if (!deletedSubDocIdsRef.current[spaceId]) {
+      deletedSubDocIdsRef.current[spaceId] = new Set();
+    }
+    deletedSubDocIdsRef.current[spaceId].add(docId);
+
+    setSubDocumentsBySpace(prev => ({
+      ...prev,
+      [spaceId]: (prev[spaceId] || []).filter(d => d.id !== docId)
     }));
+
+    enqueueSubcollectionWrite(spaceId, () => deleteSpaceDocumentSubcollection(spaceId, docId));
+
+    // Also strip from legacy root array if this space hasn't been migrated yet so it can NEVER resurrect
+    const baseSpace = spacesBaseRef.current.find(s => s.id === spaceId);
+    if (baseSpace?.documents?.some(d => d.id === docId)) {
+      saveSpaceUpdate(spaceId, space => ({
+        ...space,
+        documents: (space.documents || []).filter(d => d.id !== docId)
+      }));
+    }
   };
 
   const addDocumentFolder = (spaceId: string, folder: Omit<DocumentFolder, 'id' | 'createdAt'>) => {
@@ -3232,7 +3478,7 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
           return all;
         };
         const allTargetFolderIds = [folderId, ...getSubfolderIds(folderId)];
-        const docsInHierarchy = (space.documents || []).filter(d => d.folderId && allTargetFolderIds.includes(d.folderId));
+        const docsInHierarchy = getMergedDocsForSpace(spaceId).filter(d => d.folderId && allTargetFolderIds.includes(d.folderId));
         const docIdsToLink = docsInHierarchy.map(d => d.id);
         
         if (docIdsToLink.length > 0) {
@@ -3277,39 +3523,67 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
   };
 
   const permanentlyDeleteDocumentFolder = (spaceId: string, folderId: string) => {
+    const baseSpace = spacesBaseRef.current.find(s => s.id === spaceId);
+    const getSubfolderIdsFrom = (folders: DocumentFolder[], parentId: string): string[] => {
+      const direct = folders.filter(f => f.parentId === parentId).map(f => f.id);
+      let all = [...direct];
+      direct.forEach(subId => {
+        all = [...all, ...getSubfolderIdsFrom(folders, subId)];
+      });
+      return all;
+    };
+    const allDeletedIdsNow = [folderId, ...getSubfolderIdsFrom(baseSpace?.documentFolders || [], folderId)];
+    const affectedDocs = getMergedDocsForSpace(spaceId)
+      .filter(d => d.folderId && allDeletedIdsNow.includes(d.folderId))
+      .map(d => ({ ...d, folderId: null }));
+
+    if (affectedDocs.length > 0) {
+      const byId = new Map(affectedDocs.map(d => [d.id, d]));
+      setSubDocumentsBySpace(prev => ({
+        ...prev,
+        [spaceId]: (prev[spaceId] || []).map(d => byId.get(d.id) || d)
+      }));
+      enqueueSubcollectionWrite(spaceId, () => batchUpsertSpaceDocumentsSubcollection(spaceId, affectedDocs));
+    }
+
     saveSpaceUpdate(spaceId, space => {
-      // Find all subfolder IDs recursively
-      const getSubfolderIds = (parentId: string): string[] => {
-        const direct = (space.documentFolders || []).filter(f => f.parentId === parentId).map(f => f.id);
-        let all = [...direct];
-        direct.forEach(subId => {
-          all = [...all, ...getSubfolderIds(subId)];
-        });
-        return all;
-      };
-      const allDeletedFolderIds = [folderId, ...getSubfolderIds(folderId)];
+      const allDeletedFolderIds = [folderId, ...getSubfolderIdsFrom(space.documentFolders || [], folderId)];
 
       return {
         ...space,
         documentFolders: (space.documentFolders || []).filter(f => !allDeletedFolderIds.includes(f.id)),
-        // Move any documents in these folders to root of the shelf (folderId: null) so they are not lost
+        // Also update any unmigrated legacy root documents
         documents: (space.documents || []).map(d => d.folderId && allDeletedFolderIds.includes(d.folderId) ? { ...d, folderId: null } : d)
       };
     });
   };
 
   const moveDocumentFolder = (spaceId: string, folderId: string, targetShelfId: string, targetParentFolderId?: string | null) => {
+    const baseSpace = spacesBaseRef.current.find(s => s.id === spaceId);
+    const getSubfolderIdsFrom = (folders: DocumentFolder[], parentId: string): string[] => {
+      const direct = folders.filter(f => f.parentId === parentId && !f.deletedAt).map(f => f.id);
+      let all = [...direct];
+      direct.forEach(subId => {
+        all = [...all, ...getSubfolderIdsFrom(folders, subId)];
+      });
+      return all;
+    };
+    const allTargetIdsNow = [folderId, ...getSubfolderIdsFrom(baseSpace?.documentFolders || [], folderId)];
+    const docsToMove = getMergedDocsForSpace(spaceId)
+      .filter(d => d.folderId && allTargetIdsNow.includes(d.folderId))
+      .map(d => ({ ...d, shelfId: targetShelfId }));
+
+    if (docsToMove.length > 0) {
+      const byId = new Map(docsToMove.map(d => [d.id, d]));
+      setSubDocumentsBySpace(prev => ({
+        ...prev,
+        [spaceId]: (prev[spaceId] || []).map(d => byId.get(d.id) || d)
+      }));
+      enqueueSubcollectionWrite(spaceId, () => batchUpsertSpaceDocumentsSubcollection(spaceId, docsToMove));
+    }
+
     saveSpaceUpdate(spaceId, space => {
-      // Find all subfolder IDs recursively
-      const getSubfolderIds = (parentId: string): string[] => {
-        const direct = (space.documentFolders || []).filter(f => f.parentId === parentId && !f.deletedAt).map(f => f.id);
-        let all = [...direct];
-        direct.forEach(subId => {
-          all = [...all, ...getSubfolderIds(subId)];
-        });
-        return all;
-      };
-      const allTargetFolderIds = [folderId, ...getSubfolderIds(folderId)];
+      const allTargetFolderIds = [folderId, ...getSubfolderIdsFrom(space.documentFolders || [], folderId)];
 
       // 1. Update folders: target folder gets new shelfId + new parentId; descendant folders get new shelfId
       const updatedFolders = (space.documentFolders || []).map(f => {
@@ -3329,7 +3603,7 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
         return f;
       });
 
-      // 2. Update all documents inside these folders to targetShelfId
+      // 2. Also update any unmigrated legacy root documents
       const updatedDocs = (space.documents || []).map(d => {
         if (d.folderId && allTargetFolderIds.includes(d.folderId)) {
           return {
@@ -3341,7 +3615,6 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
       });
 
       // 3. Update any shelfEvent linked to the moving folder or its descendant subfolders
-      // so the station moves along with the folder to targetShelfId, preserving the timeline station link 100%!
       const allMovedFolders = (space.documentFolders || []).filter(f => allTargetFolderIds.includes(f.id));
       const stationIdsToMove = allMovedFolders.map(f => f.stationId).filter(Boolean) as string[];
 
@@ -3427,8 +3700,15 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
       });
     });
 
-    // 3. Gather and clone all documents belonging to these folders
-    const sourceDocs = (sourceSpace.documents || []).filter(
+    // 3. Gather and clone all documents belonging to these folders (subcollection + legacy dual-read!)
+    const allSourceMergedDocs =
+      subDocumentsBySpaceRef.current[sourceSpaceId] !== undefined
+        ? getMergedDocsForSpace(sourceSpaceId)
+        : mergeDocumentsDualRead(
+            await fetchSpaceDocumentsSubcollectionOnce(sourceSpaceId),
+            sourceSpace.documents
+          );
+    const sourceDocs = allSourceMergedDocs.filter(
       d => !d.deletedAt && d.folderId && allSourceFolderIds.includes(d.folderId)
     );
     const newTargetDocs: SpaceDocument[] = sourceDocs.map((doc, dIdx) => ({
@@ -3440,15 +3720,32 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
       createdAt: new Date().toISOString(),
     }));
 
-    // 4. Save updates into target space
+    // 4. Save folders to target root + cloned docs directly into target's `documents` subcollection!
+    if (newTargetDocs.length > 0) {
+      await batchUpsertSpaceDocumentsSubcollection(targetSpaceId, newTargetDocs);
+      setSubDocumentsBySpace(prev => ({
+        ...prev,
+        [targetSpaceId]: [...newTargetDocs, ...(prev[targetSpaceId] || [])]
+      }));
+    }
     saveSpaceUpdate(targetSpaceId, sp => ({
       ...sp,
       documentFolders: [...(sp.documentFolders || []), ...newTargetFolders],
-      documents: [...(sp.documents || []), ...newTargetDocs]
+      docCount: (sp.docCount || 0) + newTargetDocs.length
     }));
 
     // 5. If action is 'move', delete the original folders & documents from source space
     if (actionType === 'move') {
+      const movedDocIds = sourceDocs.map(d => d.id);
+      if (movedDocIds.length > 0) {
+        if (!deletedSubDocIdsRef.current[sourceSpaceId]) deletedSubDocIdsRef.current[sourceSpaceId] = new Set();
+        movedDocIds.forEach(id => deletedSubDocIdsRef.current[sourceSpaceId].add(id));
+        setSubDocumentsBySpace(prev => ({
+          ...prev,
+          [sourceSpaceId]: (prev[sourceSpaceId] || []).filter(d => !movedDocIds.includes(d.id))
+        }));
+        await batchDeleteSpaceDocumentsSubcollection(sourceSpaceId, movedDocIds);
+      }
       saveSpaceUpdate(sourceSpaceId, sp => ({
         ...sp,
         documentFolders: (sp.documentFolders || []).filter(f => !allSourceFolderIds.includes(f.id)),
@@ -3501,8 +3798,15 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
       createdAt: new Date().toISOString(),
     }));
 
-    // Gather all documents belonging to this shelf
-    const sourceDocs = (sourceSpace.documents || []).filter(
+    // Gather all documents belonging to this shelf (subcollection + legacy dual-read!)
+    const allSourceMergedDocs =
+      subDocumentsBySpaceRef.current[sourceSpaceId] !== undefined
+        ? getMergedDocsForSpace(sourceSpaceId)
+        : mergeDocumentsDualRead(
+            await fetchSpaceDocumentsSubcollectionOnce(sourceSpaceId),
+            sourceSpace.documents
+          );
+    const sourceDocs = allSourceMergedDocs.filter(
       d => !d.deletedAt && d.shelfId === shelfId
     );
     const newTargetDocs: SpaceDocument[] = sourceDocs.map((doc, dIdx) => ({
@@ -3514,17 +3818,34 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
       createdAt: new Date().toISOString(),
     }));
 
-    // Save into target space
+    // Save cloned docs directly into target's `documents` subcollection + shelf metadata to root
+    if (newTargetDocs.length > 0) {
+      await batchUpsertSpaceDocumentsSubcollection(targetSpaceId, newTargetDocs);
+      setSubDocumentsBySpace(prev => ({
+        ...prev,
+        [targetSpaceId]: [...newTargetDocs, ...(prev[targetSpaceId] || [])]
+      }));
+    }
     saveSpaceUpdate(targetSpaceId, sp => ({
       ...sp,
       shelves: [...(sp.shelves || []), newTargetShelf],
       documentFolders: [...(sp.documentFolders || []), ...newTargetFolders],
-      documents: [...(sp.documents || []), ...newTargetDocs]
+      docCount: (sp.docCount || 0) + newTargetDocs.length
     }));
 
-    // If 'move', remove from source space
+    // If 'move', remove from source space (subcollection + legacy root)
     if (actionType === 'move') {
       const sourceFolderIds = sourceFolders.map(f => f.id);
+      const movedDocIds = sourceDocs.map(d => d.id);
+      if (movedDocIds.length > 0) {
+        if (!deletedSubDocIdsRef.current[sourceSpaceId]) deletedSubDocIdsRef.current[sourceSpaceId] = new Set();
+        movedDocIds.forEach(id => deletedSubDocIdsRef.current[sourceSpaceId].add(id));
+        setSubDocumentsBySpace(prev => ({
+          ...prev,
+          [sourceSpaceId]: (prev[sourceSpaceId] || []).filter(d => !movedDocIds.includes(d.id))
+        }));
+        await batchDeleteSpaceDocumentsSubcollection(sourceSpaceId, movedDocIds);
+      }
       saveSpaceUpdate(sourceSpaceId, sp => ({
         ...sp,
         shelves: (sp.shelves || []).filter(s => s.id !== shelfId),
@@ -3572,10 +3893,23 @@ const autoBalanceShares = (spaceId: string, performedBy: string) => {
   };
 
   const permanentlyDeleteShelf = (spaceId: string, shelfId: string) => {
+    const shelfDocIds = getMergedDocsForSpace(spaceId)
+      .filter(d => d.shelfId === shelfId)
+      .map(d => d.id);
+    if (shelfDocIds.length > 0) {
+      if (!deletedSubDocIdsRef.current[spaceId]) deletedSubDocIdsRef.current[spaceId] = new Set();
+      shelfDocIds.forEach(id => deletedSubDocIdsRef.current[spaceId].add(id));
+      setSubDocumentsBySpace(prev => ({
+        ...prev,
+        [spaceId]: (prev[spaceId] || []).filter(d => d.shelfId !== shelfId)
+      }));
+      enqueueSubcollectionWrite(spaceId, () => batchDeleteSpaceDocumentsSubcollection(spaceId, shelfDocIds));
+    }
+
     saveSpaceUpdate(spaceId, space => ({
       ...space,
       shelves: (space.shelves || []).filter(s => s.id !== shelfId),
-      // Also delete unlinked documents that belonged to this shelf
+      // Also delete any unmigrated legacy documents that belonged to this shelf
       documents: (space.documents || []).filter(d => d.shelfId !== shelfId)
     }));
   };
