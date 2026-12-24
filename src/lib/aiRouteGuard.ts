@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { adminAuth } from './firebaseAdmin';
 
 interface RateLimitEntry {
   timestamps: number[];
@@ -7,6 +6,11 @@ interface RateLimitEntry {
 
 // Per-instance sliding window store (zero Firestore read cost per AI call!)
 const rateLimitStore = new Map<string, RateLimitEntry>();
+
+// Short 5-minute verified-token cache so repeat requests from the same signed-in user take 0ms
+const verifiedTokenCache = new Map<string, { uid: string; email?: string; expiresAt: number }>();
+const TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_TOKEN_CACHE_KEYS = 500;
 
 const WINDOW_MS = 60 * 60 * 1000; // 1 hour sliding window
 const MAX_STORE_KEYS = 2000;
@@ -71,9 +75,21 @@ const ADMIN_EMAILS = new Set(['yalgawi@gmail.com', 'yehuda.algawi@gmail.com']);
  * 1. Cryptographically verifies Firebase ID Token (`Authorization: Bearer <token>`) via Firebase Admin Auth.
  * 2. Enforces sliding-window per-user & per-IP rate limiting so bots/scrapers can NEVER burn GEMINI_API_KEY quota!
  */
+/**
+ * Pure serverless Firebase ID Token verifier via Google Identity Toolkit REST API.
+ * Zero `firebase-admin/auth` dependency so it NEVER crashes Next.js 16 / Turbopack on Vercel cold start!
+ */
 async function verifyTokenViaIdentityToolkit(idToken: string): Promise<{ uid: string; email?: string } | null> {
+  if (!idToken) return null;
+
+  const now = Date.now();
+  const cached = verifiedTokenCache.get(idToken);
+  if (cached && cached.expiresAt > now) {
+    return { uid: cached.uid, email: cached.email };
+  }
+
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!apiKey || !idToken) return null;
+  if (!apiKey) return null;
   try {
     const res = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
@@ -87,6 +103,18 @@ async function verifyTokenViaIdentityToolkit(idToken: string): Promise<{ uid: st
     const data = await res.json();
     const user = data?.users?.[0];
     if (!user?.localId) return null;
+
+    if (verifiedTokenCache.size > MAX_TOKEN_CACHE_KEYS) {
+      for (const [k, v] of verifiedTokenCache.entries()) {
+        if (v.expiresAt <= now) verifiedTokenCache.delete(k);
+      }
+    }
+    verifiedTokenCache.set(idToken, {
+      uid: user.localId,
+      email: user.email,
+      expiresAt: now + TOKEN_CACHE_TTL_MS,
+    });
+
     return { uid: user.localId, email: user.email };
   } catch {
     return null;
@@ -105,25 +133,10 @@ export async function verifyAiRequest(
   let verifiedEmail: string | undefined = undefined;
 
   if (bearerToken) {
-    if (adminAuth) {
-      try {
-        const decoded = await adminAuth.verifyIdToken(bearerToken);
-        verifiedUid = decoded.uid;
-        verifiedEmail = decoded.email;
-      } catch {
-        // Fallback once to Identity Toolkit if adminAuth cert check fails transiently
-        const restUser = await verifyTokenViaIdentityToolkit(bearerToken);
-        if (restUser) {
-          verifiedUid = restUser.uid;
-          verifiedEmail = restUser.email;
-        }
-      }
-    } else {
-      const restUser = await verifyTokenViaIdentityToolkit(bearerToken);
-      if (restUser) {
-        verifiedUid = restUser.uid;
-        verifiedEmail = restUser.email;
-      }
+    const restUser = await verifyTokenViaIdentityToolkit(bearerToken);
+    if (restUser) {
+      verifiedUid = restUser.uid;
+      verifiedEmail = restUser.email;
     }
 
     if (!verifiedUid && !options.allowGuest) {

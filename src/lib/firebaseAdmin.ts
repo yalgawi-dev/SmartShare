@@ -1,5 +1,4 @@
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 
@@ -28,4 +27,3 @@ if (!getApps().length) {
 
 export const adminDb = appInitialized ? getFirestore() : (null as any);
 export const adminMessaging = appInitialized ? getMessaging() : (null as any);
-export const adminAuth = appInitialized ? getAuth() : (null as any);
