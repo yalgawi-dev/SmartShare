@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import { APP_VERSION } from '@/constants/version';
 import { FinanceSettingsModal } from './FinanceSettingsModal';
-import { useCanStepBack, useHardwareBack } from '@/hooks/useHardwareBack';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { SpaceHomeButton } from '@/components/common/SpaceHomeButton';
 
 interface FinanceHubProps {
   space: any;
@@ -30,7 +31,6 @@ export const FinanceHub: React.FC<FinanceHubProps> = ({
   onGoHome,
 }) => {
   const [showSettings, setShowSettings] = useState(false);
-  const canStepBack = useCanStepBack();
   useHardwareBack(showSettings, () => setShowSettings(false), 'finance-hub-settings');
 
   const feats: string[] = Array.isArray(space?.features) ? space.features : [];
@@ -180,23 +180,7 @@ export const FinanceHub: React.FC<FinanceHubProps> = ({
               >
                 ⚙️
               </button>
-              <button
-                type="button"
-                onClick={onGoHome}
-                title={canStepBack ? 'חזרה צעד אחד אחורה' : 'חזרה למסך הראשי'}
-                style={{
-                  ...headerIconBtn,
-                  ...(canStepBack
-                    ? {
-                        background: 'rgba(255, 255, 255, 0.24)',
-                        border: '1.5px solid rgba(255, 255, 255, 0.5)',
-                        fontWeight: 900,
-                      }
-                    : {}),
-                }}
-              >
-                {canStepBack ? '↩' : '🏠'}
-              </button>
+              <SpaceHomeButton onClick={onGoHome} variant="dark" size={34} title="חזרה לדף הבית" />
             </div>
           </div>
 

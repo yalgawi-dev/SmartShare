@@ -22,7 +22,8 @@ import BusinessSettingsView from '@/components/common/BookingEngine/BusinessSett
 import ClientCrmEngine from '@/components/common/ClientCrmEngine/ClientCrmEngine';
 import { buildWhatsAppUrl, formatHebrewDate, toLocalIsoDate } from '@/utils/bookingSlots';
 import { useTabHistoryStack } from '@/hooks/useTabHistoryStack';
-import { useCanStepBack, useHardwareBack } from '@/hooks/useHardwareBack';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { SpaceHomeButton } from '@/components/common/SpaceHomeButton';
 import { BookingCancellationAckPopup } from './BookingCancellationAckPopup';
 
 interface BookingStudioHubProps {
@@ -47,7 +48,6 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
   const [copiedLink, setCopiedLink] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [dismissedCancelAckIds, setDismissedCancelAckIds] = useState<Record<string, boolean>>({});
-  const canStepBack = useCanStepBack();
   useHardwareBack(showShareSheet, () => setShowShareSheet(false), 'booking_share_sheet');
 
   const ownerId = String(user?.id || space?.creatorId || '');
@@ -268,25 +268,7 @@ export default function BookingStudioHub({ space, onGoHome }: BookingStudioHubPr
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
-            <button
-              type="button"
-              onClick={onGoHome}
-              title={canStepBack ? 'חזרה צעד אחד אחורה' : 'חזרה לבית'}
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '11px',
-                border: canStepBack ? '1.5px solid rgba(255,255,255,0.5)' : '1px solid rgba(255,255,255,0.18)',
-                background: canStepBack ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.1)',
-                color: '#ffffff',
-                fontSize: '1.05rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
-            >
-              {canStepBack ? '↩' : '🏠'}
-            </button>
+            <SpaceHomeButton onClick={onGoHome} variant="rounded-square" size={36} title="חזרה לדף הבית" />
             <div style={{ minWidth: 0 }}>
               <div
                 style={{

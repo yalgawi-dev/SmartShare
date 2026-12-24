@@ -49,7 +49,8 @@ import { doc, updateDoc } from 'firebase/firestore';
 import InstallAppHeaderButton from '../../../components/InstallAppHeaderButton';
 import { SpaceAnnouncementBanner } from '../../../components/common/SpaceAnnouncementBanner';
 import VersionBadge from '../../../components/common/VersionBadge';
-import { useCanStepBack, useHardwareBack, useHardwareBackStep, triggerSingleStepBack } from '@/hooks/useHardwareBack';
+import { SpaceHomeButton } from '../../../components/common/SpaceHomeButton';
+import { useHardwareBack, useHardwareBackStep } from '@/hooks/useHardwareBack';
 
 function EmptyStateCarousel() {
   return (
@@ -654,9 +655,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
     }
   }, [space?.id, hasFinance, hasVault, hasFileShare, hasSmartCalendar, hasIncome, financeTab, setFinanceTab]);
 
-  const canStepBackInSpace = useCanStepBack();
-  const handleSpaceStepBack = useCallback(() => {
-    if (triggerSingleStepBack()) return;
+  const handleSpaceGoHome = useCallback(() => {
     if (typeof window !== 'undefined') {
       const fromParam = new URLSearchParams(window.location.search).get('from');
       if (fromParam === 'settings_active') {
@@ -676,7 +675,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
 
   // Flagship Booking & Client Studio Shell (Template #3 — clean 3-tab Apple UX, zero flash of SmartCalendarWidget!)
   if ((space as any)?.templateId === 'booking_studio' || spaceFeatures.includes('booking')) {
-    return <BookingStudioHub space={space} onGoHome={handleSpaceStepBack} />;
+    return <BookingStudioHub space={space} onGoHome={handleSpaceGoHome} />;
   }
 
   const hasPartners = spaceFeatures.includes('partners');
@@ -984,30 +983,8 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
         ...(isCustomShellSpace ? { display: 'none' } : {})
       }}>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          {/* Step-Back / Home Navigation Button (1 step back at a time on Apple & Android!) */}
-          <button
-            type="button"
-            onClick={handleSpaceStepBack}
-            style={{
-              background: canStepBackInSpace ? '#eef2ff' : 'transparent',
-              color: canStepBackInSpace ? '#3730a3' : 'var(--text-primary)',
-              border: canStepBackInSpace ? '1.5px solid #818cf8' : '1px solid var(--border-light)',
-              width: '40px',
-              height: '40px',
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              boxShadow: 'var(--shadow-sm)',
-              fontSize: '1.25rem',
-              fontWeight: 900,
-              transition: 'all 0.15s ease'
-            }}
-            title={canStepBackInSpace ? 'חזרה צעד אחד אחורה' : 'חזרה ללוח הראשי'}
-          >
-            {canStepBackInSpace ? '↩' : '🏠'}
-          </button>
+          {/* Direct Home Navigation Button (Apple HIG Escape Hatch — always 1-tap Home!) */}
+          <SpaceHomeButton onClick={handleSpaceGoHome} variant="light" size={40} title="חזרה לדף הראשי" />
           <InstallAppHeaderButton />
           {(isCreatorOfSpace || myRole === 'creator' || myRole === 'admin' || user?.isAdmin) && (
             <button
@@ -1656,7 +1633,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               onSelectTab={(tab) => setFinanceTab(tab as any)}
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
               onOpenChat={() => setActiveChatId('group')}
-              onGoHome={handleSpaceStepBack}
+              onGoHome={handleSpaceGoHome}
             />
           )}
 
@@ -1670,7 +1647,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
               onOpenChat={() => setActiveChatId('group')}
               onOpenToolsMenu={() => handleRestrictedAction(() => setShowFeatureMenu(true))}
-              onGoHome={handleSpaceStepBack}
+              onGoHome={handleSpaceGoHome}
             />
           )}
 
@@ -1683,7 +1660,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
               onOpenPartnersModal={() => handleRestrictedAction(() => setShowPartnersModal(true))}
               onOpenChat={() => setActiveChatId('group')}
               onOpenToolsMenu={() => handleRestrictedAction(() => setShowFeatureMenu(true))}
-              onGoHome={handleSpaceStepBack}
+              onGoHome={handleSpaceGoHome}
             />
           )}
 
@@ -1723,7 +1700,7 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
           )}
 
           {/* Other features */}
-          {hasBookingTool && <BookingStudioHub space={space} onGoHome={handleSpaceStepBack} />}
+          {hasBookingTool && <BookingStudioHub space={space} onGoHome={handleSpaceGoHome} />}
           {hasClientsCrm && !hasBookingTool && <SpaceClientCrmWidget space={space} />}
           {hasGallery && <GalleryWidget space={space} isGuestMode={isRestricted} />}
           {hasGuestbook && <AlbumWidget space={space} isGuestMode={isRestricted} />}

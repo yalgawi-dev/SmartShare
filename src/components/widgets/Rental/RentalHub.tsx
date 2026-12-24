@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { APP_VERSION } from '@/constants/version';
-import { useCanStepBack, useHardwareBack } from '@/hooks/useHardwareBack';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { SpaceHomeButton } from '@/components/common/SpaceHomeButton';
 import {
   computeLedgerTotals,
   isLedgerActive,
@@ -45,7 +46,6 @@ export const RentalHub: React.FC<RentalHubProps> = ({
   const longPressTriggeredRef = useRef(false);
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const canStepBack = useCanStepBack();
   useHardwareBack(showSettings, () => setShowSettings(false), 'rental-hub-settings');
 
   const rentalRole: 'landlord' | 'tenant' =
@@ -389,24 +389,7 @@ export const RentalHub: React.FC<RentalHubProps> = ({
               >
                 ⚙️
               </button>
-              <button
-                type="button"
-                onClick={onGoHome}
-                title={canStepBack ? 'חזרה צעד אחד אחורה' : 'חזרה למסך הראשי'}
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  border: canStepBack ? '1.5px solid rgba(255,255,255,0.5)' : '1px solid rgba(255,255,255,0.2)',
-                  background: canStepBack ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.12)',
-                  color: '#ffffff',
-                  fontSize: '0.9rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                }}
-              >
-                {canStepBack ? '↩' : '🏠'}
-              </button>
+              <SpaceHomeButton onClick={onGoHome} variant="dark" size={32} title="חזרה לדף הבית" />
             </div>
           </div>
 

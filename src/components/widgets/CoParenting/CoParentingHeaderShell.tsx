@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { APP_VERSION } from '@/constants/version';
-import { useCanStepBack } from '@/hooks/useHardwareBack';
+import { SpaceHomeButton } from '@/components/common/SpaceHomeButton';
 
 export type CoParentingTabId = 'coparent_home' | 'smart_calendar' | 'documents' | 'summary';
 
@@ -27,7 +27,6 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
   onOpenChat,
   onGoHome,
 }) => {
-  const canStepBack = useCanStepBack();
   const normalizedTab: CoParentingTabId =
     activeTab === 'smart_calendar'
       ? 'smart_calendar'
@@ -126,23 +125,7 @@ export const CoParentingHeaderShell: React.FC<CoParentingHeaderShellProps> = ({
           >
             ⚙️
           </button>
-          <button
-            type="button"
-            onClick={onGoHome}
-            title={canStepBack ? 'חזרה צעד אחד אחורה' : 'חזרה לכל המרחבים'}
-            style={{
-              ...iconBtnStyle,
-              ...(canStepBack
-                ? {
-                    background: 'rgba(255,255,255,0.24)',
-                    border: '1.5px solid rgba(255,255,255,0.5)',
-                    fontWeight: 900,
-                  }
-                : {}),
-            }}
-          >
-            {canStepBack ? '↩' : '🏠'}
-          </button>
+          <SpaceHomeButton onClick={onGoHome} variant="dark" size={34} title="חזרה לדף הבית" />
         </div>
       </div>
 
