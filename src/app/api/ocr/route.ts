@@ -4,33 +4,65 @@ export const maxDuration = 60; // Allow up to 60 seconds on Vercel
 
 export async function POST(request: Request) {
   try {
-    const { imageUrl, vatRate = 17, mode = 'extract' } = await request.json();
-    
-    if (!imageUrl) {
-      return NextResponse.json({ error: 'No image URL provided' }, { status: 400 });
-    }
-
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({ error: 'AI OCR is not configured on the server.' }, { status: 500 });
     }
 
+    const reqContentType = request.headers.get('content-type') || '';
+    let vatRate = 17;
+    let mode = 'extract';
     let base64Data = '';
     let mimeType = 'image/jpeg';
-    
-    if (imageUrl.startsWith('data:')) {
-      const parts = imageUrl.split(';base64,');
-      mimeType = parts[0].split(':')[1];
-      base64Data = parts[1];
-    } else {
-      const response = await fetch(imageUrl);
-      if (!response.ok) {
-         const text = await response.text();
-         return NextResponse.json({ error: 'Failed to download image', debugText: text.substring(0, 200) }, { status: 400 });
+
+    if (reqContentType.includes('multipart/form-data')) {
+      // Native Binary FormData fast-path (Zero client Base64 — Rule 21, supports digital PDF directly!)
+      const formData = await request.formData();
+      const file = formData.get('file');
+      vatRate = Number(formData.get('vatRate') || 17) || 17;
+      mode = String(formData.get('mode') || 'extract');
+      if (!(file instanceof Blob) || file.size === 0) {
+        return NextResponse.json({ error: 'No binary file provided' }, { status: 400 });
       }
-      const arrayBuffer = await response.arrayBuffer();
-      base64Data = Buffer.from(arrayBuffer).toString('base64');
-      mimeType = response.headers.get('content-type') || 'image/jpeg';
+      if (file.size > 15 * 1024 * 1024) {
+        return NextResponse.json({ error: 'File too large for OCR (max 15MB)' }, { status: 400 });
+      }
+      const bytes = await file.arrayBuffer();
+      base64Data = Buffer.from(bytes).toString('base64');
+      const fName = (file as File).name || '';
+      mimeType =
+        file.type && (file.type.startsWith('image/') || file.type === 'application/pdf')
+          ? file.type
+          : fName.toLowerCase().endsWith('.pdf')
+            ? 'application/pdf'
+            : 'image/webp';
+    } else {
+      const body = await request.json();
+      const imageUrl = body?.imageUrl;
+      vatRate = Number(body?.vatRate || 17) || 17;
+      mode = String(body?.mode || 'extract');
+
+      if (!imageUrl || typeof imageUrl !== 'string') {
+        return NextResponse.json({ error: 'No image URL provided' }, { status: 400 });
+      }
+      if (imageUrl.startsWith('blob:')) {
+        return NextResponse.json({ error: 'Browser blob URL cannot be fetched by server; send FormData instead.' }, { status: 400 });
+      }
+
+      if (imageUrl.startsWith('data:')) {
+        const parts = imageUrl.split(';base64,');
+        mimeType = parts[0].split(':')[1];
+        base64Data = parts[1];
+      } else {
+        const response = await fetch(imageUrl);
+        if (!response.ok) {
+          const text = await response.text();
+          return NextResponse.json({ error: 'Failed to download image', debugText: text.substring(0, 200) }, { status: 400 });
+        }
+        const arrayBuffer = await response.arrayBuffer();
+        base64Data = Buffer.from(arrayBuffer).toString('base64');
+        mimeType = response.headers.get('content-type') || 'image/jpeg';
+      }
     }
 
     // ── CLASSIFY MODE ────────────────────────────────────────────────────────
@@ -108,10 +140,9 @@ Be strict about INVOICE/RECEIPT/BILL — require visible monetary amounts and in
     let abortedTimeMs = 0;
     let rawText = '';
     
-    // Use the latest flash-lite model for blazing fast OCR
-    const model = 'gemini-flash-lite-latest';
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-    
+    // Use blazing-fast flash-lite first, with automatic flash-latest fallback ONLY if retry is needed (0ms happy-path penalty!)
+    const modelSequence = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+
     const requestBody = {
       contents: [{
         role: "user",
@@ -129,6 +160,9 @@ Be strict about INVOICE/RECEIPT/BILL — require visible monetary amounts and in
       if (Date.now() - totalT0 > 55000) {
           throw new Error("FATAL: Google API is completely unresponsive (Timeout exceeded 55s). Please try again later or upgrade your API key.");
       }
+
+      const activeModel = modelSequence[Math.min(retryCount, modelSequence.length - 1)];
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey}`;
       
       const callT0 = Date.now();
       try {

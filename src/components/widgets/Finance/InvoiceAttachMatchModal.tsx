@@ -72,6 +72,9 @@ export default function InvoiceAttachMatchModal({
 
   // OCR & upload state for Direction 1
   const [isScanningOcr, setIsScanningOcr] = useState(false);
+  const [ocrErrorMsg, setOcrErrorMsg] = useState<string | null>(null);
+  const [ocrDurationSec, setOcrDurationSec] = useState<number | null>(null);
+  const [ocrSourceBlob, setOcrSourceBlob] = useState<Blob | null>(null);
   const [extractedDoc, setExtractedDoc] = useState<MatchableDoc>({});
   const [uploadedUrls, setUploadedUrls] = useState<{ url: string; pages?: string[] } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -104,10 +107,70 @@ export default function InvoiceAttachMatchModal({
     return (space?.inboxItems || []).filter((item: any) => item.status !== 'irrelevant');
   }, [space?.inboxItems]);
 
-  // Run OCR + background WebP page upload whenever currentReceipt changes (Direction 1)
+  /**
+   * Reusable ultra-fast Native Binary FormData OCR runner (Zero Base64 on client — Rule 21).
+   * Uses raw digital PDF directly when available (~0.5-1s vector reading!) or crisp WebP Blob.
+   */
+  const runNativeBinaryOcr = async (
+    blobToScan: Blob,
+    isCancelled?: () => boolean
+  ): Promise<boolean> => {
+    setIsScanningOcr(true);
+    setOcrErrorMsg(null);
+    const t0 = performance.now();
+    try {
+      const fd = new FormData();
+      const fileName = blobToScan.type === 'application/pdf' ? 'invoice.pdf' : 'invoice.webp';
+      fd.append('file', blobToScan, fileName);
+      fd.append('vatRate', String(space?.settings?.defaultVatRate || 18));
+
+      const res = await fetch('/api/ocr', {
+        method: 'POST',
+        body: fd,
+      });
+      if (isCancelled?.()) return false;
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setOcrErrorMsg(data?.error || 'הפענוח האוטומטי לא זיהה נתונים — לחץ לסריקה חוזרת או הזן ידנית.');
+        return false;
+      }
+
+      const parsedAmt =
+        data?.amount != null && data.amount !== ''
+          ? Number(String(data.amount).replace(/[^\d.-]/g, ''))
+          : null;
+      const nextDoc: MatchableDoc = {
+        amount: parsedAmt && !isNaN(parsedAmt) ? parsedAmt : null,
+        supplier: data?.vendor || data?.supplier || null,
+        date: data?.date || null,
+        invoiceNumber: data?.invoiceNumber || null,
+        vatNumber: data?.vatNumber || null,
+      };
+      setExtractedDoc(nextDoc);
+      setOcrDurationSec(Number(((performance.now() - t0) / 1000).toFixed(1)));
+
+      if (!nextDoc.supplier && !nextDoc.amount) {
+        setOcrErrorMsg('לא זוהו שם ספק או סכום במסמך — ניתן לנסות סריקה חוזרת או לבחור הוצאה ידנית.');
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.error('[InvoiceAttachMatchModal] Native OCR failed:', err);
+      if (!isCancelled?.()) {
+        setOcrErrorMsg('שגיאת תקשורת בסריקת OCR — לחץ לסריקה חוזרת.');
+      }
+      return false;
+    } finally {
+      if (!isCancelled?.()) setIsScanningOcr(false);
+    }
+  };
+
+  // Run PARALLEL Native-Binary OCR + Firebase Storage Upload whenever currentReceipt changes (Direction 1)
   useEffect(() => {
     if (!currentReceipt) return;
     let cancelled = false;
+    const isCancelled = () => cancelled;
 
     const prepareReceipt = async () => {
       setSelectedId(null);
@@ -115,6 +178,9 @@ export default function InvoiceAttachMatchModal({
       setApplyAmountUpdate(false);
       setUploadedUrls(null);
       setLocalFirstPageThumb(null);
+      setOcrErrorMsg(null);
+      setOcrDurationSec(null);
+      setOcrSourceBlob(null);
 
       // If OCR data was already provided (e.g. from Inbox), use it immediately
       if (currentReceipt.ocrData) {
@@ -134,17 +200,16 @@ export default function InvoiceAttachMatchModal({
         setExtractedDoc({});
       }
 
-      setIsScanningOcr(true);
       try {
         const rawUri = currentReceipt.url;
         const isPdf = rawUri.startsWith('data:application/pdf') || rawUri.includes('application/pdf') || rawUri.toLowerCase().includes('.pdf');
 
-        // 1. Convert to separate WebP pages if needed (never store raw PDF)
+        // 1. Prepare display WebP pages (uses pre-rendered pages immediately if already extracted!)
         let webpPages: string[] = [];
         if (currentReceipt.pages && currentReceipt.pages.length > 0) {
           webpPages = currentReceipt.pages;
         } else if (isPdf) {
-          webpPages = await extractPdfPages(rawUri, 1500, 0.85);
+          webpPages = await extractPdfPages(currentReceipt.rawPdfBlob || rawUri, 1500, 0.85);
         }
 
         if (webpPages.length === 0) {
@@ -159,55 +224,55 @@ export default function InvoiceAttachMatchModal({
           setLocalFirstPageThumb(webpPages[0]);
         }
 
-        // 2. Run OCR if we don't already have OCR fields
-        if (!currentReceipt.ocrData) {
-          const ocrThumb = webpPages[0].startsWith('data:')
-            ? await downscaleBase64(webpPages[0], 800, 0.65)
-            : webpPages[0];
-          const res = await fetch('/api/ocr', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              imageUrl: ocrThumb,
-              vatRate: space?.settings?.defaultVatRate || 18,
-            }),
-          });
-          if (res.ok && !cancelled) {
-            const data = await res.json();
-            const parsedAmt =
-              data?.amount != null && data.amount !== ''
-                ? Number(String(data.amount).replace(/[^\d.-]/g, ''))
-                : null;
-            setExtractedDoc({
-              amount: parsedAmt && !isNaN(parsedAmt) ? parsedAmt : null,
-              supplier: data?.vendor || data?.supplier || null,
-              date: data?.date || null,
-              invoiceNumber: data?.invoiceNumber || null,
-              vatNumber: data?.vatNumber || null,
+        // 2. RUN TRACK A (Instant Native Binary OCR) & TRACK B (Firebase Cloud Upload) IN PARALLEL!
+        const ocrTask = (async () => {
+          if (currentReceipt.ocrData) return;
+          // Prefer raw digital PDF blob directly when <= 8MB (reads exact vector text in ~0.5-1s!)
+          let blobForOcr: Blob | null = null;
+          if (currentReceipt.rawPdfBlob && currentReceipt.rawPdfBlob.size > 0 && currentReceipt.rawPdfBlob.size <= 8 * 1024 * 1024) {
+            blobForOcr = currentReceipt.rawPdfBlob;
+          } else if (webpPages[0]) {
+            try {
+              blobForOcr = await fetch(webpPages[0]).then((r) => r.blob());
+            } catch {
+              blobForOcr = null;
+            }
+          }
+
+          if (blobForOcr && !cancelled) {
+            setOcrSourceBlob(blobForOcr);
+            await runNativeBinaryOcr(blobForOcr, isCancelled);
+          } else if (!cancelled) {
+            setOcrErrorMsg('לא ניתן לקרוא את קובץ החשבונית לסריקת OCR.');
+          }
+        })();
+
+        const uploadTask = (async () => {
+          const finalPages: string[] = [];
+          for (let i = 0; i < webpPages.length; i++) {
+            const pUri = webpPages[i];
+            const path = `invoices/${space.id}/${Date.now()}-${i}-${Math.random().toString(36).substring(7)}.webp`;
+            if (pUri.startsWith('data:')) {
+              finalPages.push(await uploadImageToStorage(pUri, path));
+            } else if (pUri.startsWith('blob:')) {
+              // Fix: ALWAYS upload local browser blob: URLs to Firebase Storage (never persist dead blob: URLs!)
+              const pageBlob = await fetch(pUri).then((r) => r.blob());
+              finalPages.push(await uploadBlobToStorage(pageBlob, path));
+            } else {
+              finalPages.push(pUri);
+            }
+          }
+          if (!cancelled && finalPages.length > 0) {
+            setUploadedUrls({
+              url: finalPages[0],
+              pages: finalPages.length > 1 ? finalPages : undefined,
             });
           }
-        }
+        })();
 
-        // 3. Upload pages to Firebase Storage as WebP
-        const finalPages: string[] = [];
-        for (let i = 0; i < webpPages.length; i++) {
-          const pUri = webpPages[i];
-          if (pUri.startsWith('data:')) {
-            const path = `invoices/${space.id}/${Date.now()}-${i}-${Math.random().toString(36).substring(7)}.webp`;
-            finalPages.push(await uploadImageToStorage(pUri, path));
-          } else {
-            finalPages.push(pUri);
-          }
-        }
-        if (!cancelled) {
-          setUploadedUrls({
-            url: finalPages[0],
-            pages: finalPages.length > 1 ? finalPages : undefined,
-          });
-        }
+        await Promise.all([ocrTask, uploadTask]);
       } catch (err) {
         console.error('Receipt preparation failed:', err);
-      } finally {
         if (!cancelled) setIsScanningOcr(false);
       }
     };
@@ -548,18 +613,45 @@ export default function InvoiceAttachMatchModal({
                 </div>
 
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  {isScanningOcr ? (
-                    <>
-                      <div style={{ width: '12px', height: '12px', border: '2px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-                      <span style={{ color: '#2563eb' }}>מפענח נתונים מהחשבונית (OCR)...</span>
-                    </>
-                  ) : (
-                    <span>📄 נתוני החשבונית החדשה:</span>
+                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {isScanningOcr ? (
+                      <>
+                        <div style={{ width: '12px', height: '12px', border: '2px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                        <span style={{ color: '#2563eb' }}>⚡ מפענח חשבונית (AI OCR)...</span>
+                      </>
+                    ) : (
+                      <span>📄 נתוני החשבונית החדשה:</span>
+                    )}
+                  </div>
+                  {!isScanningOcr && ocrSourceBlob && (
+                    <button
+                      type="button"
+                      onClick={() => void runNativeBinaryOcr(ocrSourceBlob)}
+                      style={{
+                        border: '1px solid #bfdbfe',
+                        background: '#eff6ff',
+                        color: '#1d4ed8',
+                        borderRadius: '999px',
+                        padding: '3px 9px',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      🤖 {ocrErrorMsg ? 'נסה OCR שוב' : 'סרוק שוב (OCR)'}
+                    </button>
                   )}
                 </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px' }}>
-                  {isScanningOcr ? 'סורק סכום, תאריך ושם ספק באופן אוטומטי...' : 'הנתונים שחולצו מהמסמך שלך (ניתן לערוך ידנית):'}
+                <div style={{ fontSize: '0.74rem', color: ocrErrorMsg ? '#b91c1c' : ocrDurationSec ? '#15803d' : '#64748b', fontWeight: ocrErrorMsg || ocrDurationSec ? 700 : 500, marginTop: '2px' }}>
+                  {isScanningOcr
+                    ? 'קורא סכום, תאריך ושם ספק במקביל להעלאה לענן...'
+                    : ocrErrorMsg
+                      ? `⚠️ ${ocrErrorMsg}`
+                      : ocrDurationSec
+                        ? `✅ פוענח אוטומטית תוך ${ocrDurationSec} שנ׳ והוצלב מול ההוצאות (ניתן לערוך):`
+                        : 'הנתונים שחולצו מהמסמך שלך (ניתן לערוך ידנית):'}
                 </div>
               </div>
             </div>
