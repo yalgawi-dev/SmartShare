@@ -27,6 +27,7 @@ interface CalendarKidsVocabBankModalProps {
   defaultExamEventId?: string;
   onSaveVocab: (next: KidsCustomVocabItem[]) => Promise<void>;
   onLaunchWordMatch?: () => void;
+  onLaunchSpelling?: () => void;
   onClose: () => void;
 }
 
@@ -50,6 +51,7 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
   defaultExamEventId = '',
   onSaveVocab,
   onLaunchWordMatch,
+  onLaunchSpelling,
   onClose,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -391,47 +393,64 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
             gap: '0.8rem',
           }}
         >
-          {/* Quick Play Word Match Blitz CTA */}
-          {onLaunchWordMatch && customVocab.length >= 4 && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onLaunchWordMatch();
-              }}
-              style={{
-                flexShrink: 0,
-                width: '100%',
-                border: 'none',
-                borderRadius: '16px',
-                padding: '0.8rem 1rem',
-                background: 'linear-gradient(135deg, #f97316, #dc2626 60%, #7c3aed)',
-                color: '#ffffff',
-                fontSize: '0.9rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 8px 20px rgba(234, 88, 12, 0.3)',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span style={{ fontSize: '1.25rem' }}>🐉🔥</span>
-                <span>שחק עכשיו: חיבור מילים באש דרקון!</span>
-              </span>
-              <span
-                style={{
-                  background: 'rgba(255,255,255,0.22)',
-                  borderRadius: '999px',
-                  padding: '3px 10px',
-                  fontSize: '0.74rem',
-                  fontWeight: 900,
-                }}
-              >
-                התחל ▶
-              </span>
-            </button>
+          {/* Quick Play Word Match Blitz + Dictation Spelling CTAs */}
+          {(onLaunchWordMatch || onLaunchSpelling) && customVocab.length >= 4 && (
+            <div style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: onLaunchWordMatch && onLaunchSpelling ? '1fr 1fr' : '1fr', gap: '0.5rem' }}>
+              {onLaunchWordMatch && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onLaunchWordMatch();
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: '15px',
+                    padding: '0.72rem 0.75rem',
+                    background: 'linear-gradient(135deg, #f97316, #dc2626)',
+                    color: '#ffffff',
+                    fontSize: '0.8rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    boxShadow: '0 6px 16px rgba(234, 88, 12, 0.28)',
+                  }}
+                >
+                  <span>🐉🔥</span>
+                  <span>חיבור מילים</span>
+                </button>
+              )}
+              {onLaunchSpelling && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onLaunchSpelling();
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: '15px',
+                    padding: '0.72rem 0.75rem',
+                    background: 'linear-gradient(135deg, #4f46e5, #007AFF)',
+                    color: '#ffffff',
+                    fontSize: '0.8rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    boxShadow: '0 6px 16px rgba(79, 70, 229, 0.28)',
+                  }}
+                >
+                  <span>🔤</span>
+                  <span>הרכב להכתבה</span>
+                </button>
+              )}
+            </div>
           )}
 
           {/* Add / Scan Card */}

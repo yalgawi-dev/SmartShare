@@ -86,6 +86,9 @@ import { CalendarKidsArenaModal } from './CalendarKidsArenaModal';
 import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
 import { CalendarKidsVocabBankModal } from './CalendarKidsVocabBankModal';
 import { CalendarKidsWordMatchModal } from './CalendarKidsWordMatchModal';
+import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
+import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
+import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
 import {
   CUSTOM_PARENT_VOCAB_UNIT_ID,
   normalizeFocusUnitIds,
@@ -1913,6 +1916,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     examEventId?: string;
   } | null>(null);
   const [kidsWordMatchLayer, setKidsWordMatchLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsSpellingLayer, setKidsSpellingLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
 
   // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
   useEffect(() => {
@@ -2797,6 +2802,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onOpenCurriculum={() => setKidsCurriculumLayer(activeKidsLayer)}
             onOpenArena={(tab) => setKidsArenaState({ layer: activeKidsLayer, initialTab: tab })}
             onOpenWordMatch={() => setKidsWordMatchLayer(activeKidsLayer)}
+            onOpenSpelling={() => setKidsSpellingLayer(activeKidsLayer)}
+            onOpenLeaderboard={() => setKidsLeaderboardLayer(activeKidsLayer)}
             onOpenVocabBank={
               activeKidsLayer.ownerId === user.id
                 ? () => setKidsVocabBankState({ layer: activeKidsLayer })
@@ -3502,6 +3509,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             progress={arenaProg}
             initialTab={kidsArenaState.initialTab}
             onBattleFinished={(res) => {
+              void syncKidsLeaderboardStats(user.id, {
+                gradeBand: liveArenaLayer.kidsStudyGrade || 'g5_6',
+                heroId: arenaProg.equippedHeroId || 'cyber_ninja',
+                globalOptIn: Boolean(liveArenaLayer.kidsLeaderboardGlobalOptIn),
+                xpDelta: res.xpAwarded || 0,
+                won: res.won,
+              });
               if (res.justReachedGoal) {
                 const ov = liveArenaLayer.kidsOverridesByUser?.[user.id];
                 const gXp = Number(ov?.goalXp || liveArenaLayer.kidsRewardGoalXp || 200);
@@ -3550,6 +3564,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 promptsSeen,
                 attempts
               );
+              if (res.xpAwarded > 0) {
+                void syncKidsLeaderboardStats(user.id, {
+                  gradeBand: liveStudyLayer.kidsStudyGrade || 'g5_6',
+                  heroId: prog?.equippedHeroId || 'cyber_ninja',
+                  globalOptIn: Boolean(liveStudyLayer.kidsLeaderboardGlobalOptIn),
+                  xpDelta: res.xpAwarded,
+                  won: correctCount >= Math.ceil(totalCount * 0.6),
+                });
+              }
               const myName = resolveKidDisplayName(liveStudyLayer);
               if (isBoss && liveStudyLayer.ownerId && !res.isPractice && correctCount >= Math.ceil(totalCount * 0.8)) {
                 void triggerPushNotification(
@@ -3707,6 +3730,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               });
             }}
             onLaunchWordMatch={() => setKidsWordMatchLayer(liveBankLayer)}
+            onLaunchSpelling={() => setKidsSpellingLayer(liveBankLayer)}
             onClose={() => setKidsVocabBankState(null)}
           />
         );
@@ -3736,9 +3760,86 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
               });
+              void syncKidsLeaderboardStats(user.id, {
+                gradeBand: liveMatchLayer.kidsStudyGrade || 'g5_6',
+                heroId: prog?.equippedHeroId || 'cyber_ninja',
+                globalOptIn: Boolean(liveMatchLayer.kidsLeaderboardGlobalOptIn),
+                xpDelta: res.xpEarned,
+                won: res.matchedCount >= 6,
+                wordMatchScore: res.score,
+              });
               showToast(`🐉🔥 כל הכבוד! חיברת ${res.matchedCount} מילים (+${res.xpEarned} ⭐ + 🪙)!`);
             }}
             onClose={() => setKidsWordMatchLayer(null)}
+          />
+        );
+      })()}
+
+      {kidsSpellingLayer && user?.id && (() => {
+        const liveSpellLayer =
+          standaloneLayers.find((l) => l.id === kidsSpellingLayer.id) || kidsSpellingLayer;
+        const prog = liveSpellLayer.kidsProgressByUser?.[user.id];
+        const kidDisplayName = resolveKidDisplayName(liveSpellLayer);
+        return (
+          <CalendarKidsSpellingModal
+            kidName={kidDisplayName}
+            customVocab={liveSpellLayer.kidsCustomVocab || []}
+            masteredWords={prog?.masteredWords || []}
+            weakWords={prog?.weakWords || []}
+            onFinishSession={async (res) => {
+              await completeKidsArenaBattle(liveSpellLayer, user.id, {
+                won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
+                bossName: '🔤 הכתבה באנגלית — הרכב מילה',
+                correctCount: res.correctCount,
+                totalAnswered: res.totalCount,
+                maxCombo: res.maxCombo,
+                winCoins: Math.max(15, res.correctCount * 4),
+                winXp: res.xpEarned,
+                correctWords: res.correctWords,
+                wrongWords: res.wrongWords,
+              });
+              void syncKidsLeaderboardStats(user.id, {
+                gradeBand: liveSpellLayer.kidsStudyGrade || 'g5_6',
+                heroId: prog?.equippedHeroId || 'cyber_ninja',
+                globalOptIn: Boolean(liveSpellLayer.kidsLeaderboardGlobalOptIn),
+                xpDelta: res.xpEarned,
+                won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
+                spellingStreak: res.maxCombo,
+              });
+              showToast(`🔤🔥 אלוף ההכתבות! ${res.correctCount}/${res.totalCount} (+${res.xpEarned} ⭐ + 🪙)!`);
+            }}
+            onClose={() => setKidsSpellingLayer(null)}
+          />
+        );
+      })()}
+
+      {kidsLeaderboardLayer && user?.id && (() => {
+        const liveBoardLayer =
+          standaloneLayers.find((l) => l.id === kidsLeaderboardLayer.id) || kidsLeaderboardLayer;
+        const isParentOwner = liveBoardLayer.ownerId === user.id;
+        const prog = liveBoardLayer.kidsProgressByUser?.[user.id];
+        return (
+          <CalendarKidsLeaderboardModal
+            userId={user.id}
+            isParent={isParentOwner}
+            gradeBand={liveBoardLayer.kidsStudyGrade || 'g5_6'}
+            equippedHeroId={prog?.equippedHeroId || 'cyber_ninja'}
+            globalOptIn={Boolean(liveBoardLayer.kidsLeaderboardGlobalOptIn)}
+            onParentToggleGlobalOptIn={
+              isParentOwner
+                ? async (enabled) => {
+                    await updateStandaloneCalendarLayer(liveBoardLayer.id, {
+                      kidsLeaderboardGlobalOptIn: enabled,
+                    });
+                    showToast(
+                      enabled
+                        ? '🏆 אושרה השתתפות אנונימית בליגת 10 האלופים השבועית!'
+                        : '🛡️ ההשתתפות בליגה העולמית כובתה.'
+                    );
+                  }
+                : undefined
+            }
+            onClose={() => setKidsLeaderboardLayer(null)}
           />
         );
       })()}

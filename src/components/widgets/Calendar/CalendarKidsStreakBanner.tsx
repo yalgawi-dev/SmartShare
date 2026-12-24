@@ -26,6 +26,8 @@ interface CalendarKidsStreakBannerProps {
   onOpenCurriculum?: () => void;
   onOpenArena?: (initialTab: 'battle' | 'shop') => void;
   onOpenWordMatch?: () => void;
+  onOpenSpelling?: () => void;
+  onOpenLeaderboard?: () => void;
   onOpenVocabBank?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
@@ -96,6 +98,8 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenCurriculum,
   onOpenArena,
   onOpenWordMatch,
+  onOpenSpelling,
+  onOpenLeaderboard,
   onOpenVocabBank,
   onUpdateStyle,
 }) => {
@@ -889,6 +893,56 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     }}
                   >
                     📚 מסלול למידה
+                  </button>
+                )}
+                {onOpenSpelling && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockKidsAudio();
+                      playUiTapSound();
+                      onOpenSpelling();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: '105px',
+                      border: '1px solid rgba(147, 197, 253, 0.65)',
+                      background: 'linear-gradient(135deg, rgba(59,130,246,0.35), rgba(99,102,241,0.35))',
+                      color: '#ffffff',
+                      borderRadius: '11px',
+                      padding: '0.38rem 0.6rem',
+                      fontSize: '0.74rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    🔤 הכתבה
+                  </button>
+                )}
+                {onOpenLeaderboard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockKidsAudio();
+                      playUiTapSound();
+                      onOpenLeaderboard();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: '115px',
+                      border: '1px solid rgba(250, 204, 21, 0.7)',
+                      background: 'linear-gradient(135deg, rgba(245,158,11,0.34), rgba(234,88,12,0.3))',
+                      color: '#fef08a',
+                      borderRadius: '11px',
+                      padding: '0.38rem 0.6rem',
+                      fontSize: '0.74rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    🏆 טופ 10 וחברים
                   </button>
                 )}
                 {onOpenVocabBank && (

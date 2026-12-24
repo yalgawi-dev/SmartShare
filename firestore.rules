@@ -104,6 +104,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /kids_leaderboard_profiles/{profileId} {
+      // Safe anonymous Roblox-style gamer profiles (zero PII: gamerTag + 3D hero skin + weekly XP only)
+      allow read, create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
     match /space_calendar_guests/{docId} {
       allow read, write: if isSignedIn();
     }

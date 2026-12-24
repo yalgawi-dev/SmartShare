@@ -216,6 +216,8 @@ export interface StandaloneCalendarLayer {
   kidsFocusUnitIds?: string[];
   /** Optional parent-entered English vocabulary list (supports examDate, examTitle, examEventId & cumulative archive!) */
   kidsCustomVocab?: KidsCustomVocabItem[];
+  /** Parental Gate (Rule 22 — COPPA/App Store/Google Play): allows anonymous gamerTag on Weekly Top-10 Global Leaderboard */
+  kidsLeaderboardGlobalOptIn?: boolean;
   /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
   kidsOverridesByUser?: Record<string, KidsMemberGoalOverride>;
   kidsProgressByUser?: Record<string, KidsLayerProgress>;
@@ -423,6 +425,7 @@ export async function updateStandaloneCalendarLayer(
       | 'kidsFocusUnitId'
       | 'kidsFocusUnitIds'
       | 'kidsCustomVocab'
+      | 'kidsLeaderboardGlobalOptIn'
       | 'kidsOverridesByUser'
     >
   >
