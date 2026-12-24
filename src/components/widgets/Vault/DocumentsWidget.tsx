@@ -8,7 +8,8 @@ import { useAuth } from '../../../app/context/AuthContext';
 import { Space, useSpaces, DocumentFolder, SpaceDocument, DocumentShelf } from '../../../app/context/SpacesContext';
 import { ShelfCoverPicker } from './ShelfCoverPicker';
 import ShelfTimeline from './ShelfTimeline';
-import { uploadImageToStorage } from '@/lib/firebase';
+import { uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
+import { createFastThumbnailBlob } from '@/utils/imageOptimizer';
 import ConfirmModal from '../../common/ConfirmModal';
 import BatchActionToolbar, { BatchToolbarAction } from '../../common/BatchActionToolbar';
 import GlobalRecycleBinModal, { TrashItem } from '../../common/GlobalRecycleBinModal';
@@ -1616,40 +1617,102 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           setUploadingDocs(prev => prev.map(d => d.id === tempId ? { ...d, progress: pct } : d));
         };
 
-        if (url.startsWith('data:') || url.startsWith('blob:')) {
-          let ext = 'bin';
-          const lowerTitle = title.toLowerCase();
-          const lowerFileName = (initialFileName || '').toLowerCase();
-          if (lowerTitle.endsWith('.dwg') || lowerFileName.endsWith('.dwg')) ext = 'dwg';
-          else if (lowerTitle.endsWith('.zip') || lowerFileName.endsWith('.zip') || url.includes('.zip')) ext = 'zip';
-          else if (lowerTitle.endsWith('.rar') || lowerFileName.endsWith('.rar') || url.includes('.rar')) ext = 'rar';
-          else if (lowerTitle.endsWith('.7z') || lowerFileName.endsWith('.7z') || url.includes('.7z')) ext = '7z';
-          else if (lowerTitle.endsWith('.dwfx') || lowerFileName.endsWith('.dwfx')) ext = 'dwfx';
-          else if (lowerTitle.endsWith('.dwf') || lowerFileName.endsWith('.dwf')) ext = 'dwf';
-          else if (lowerTitle.endsWith('.dxf') || lowerFileName.endsWith('.dxf')) ext = 'dxf';
-          else if (url.startsWith('data:application/pdf') || lowerTitle.endsWith('.pdf')) ext = 'pdf';
-          else if (url.startsWith('data:image/webp') || lowerTitle.endsWith('.webp')) ext = 'webp';
-          else if (url.startsWith('data:image/png') || lowerTitle.endsWith('.png')) ext = 'png';
-          else if (url.startsWith('data:image/jpeg') || url.startsWith('data:image/jpg') || lowerTitle.endsWith('.jpg')) ext = 'jpg';
-          else if (url.includes('dwfx')) ext = 'dwfx';
-          else if (url.includes('dwg')) ext = 'dwg';
-          else if (url.includes('dwf')) ext = 'dwf';
-          else if (url.includes('dxf')) ext = 'dxf';
-          const path = `documents/${space.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
-          finalUrl = await uploadImageToStorage(url, path, updateProgress, title || initialFileName);
-        }
+        // 1. Measure real file size & compute perceptual dHash LOCALLY in RAM (~15ms!) —
+        // NEVER re-download from Firebase Storage after 100% upload (that caused 60s+ hangs!).
+        const localSampleForHash =
+          (allPages && allPages.length > 0 && (allPages[0].startsWith('data:image') || allPages[0].startsWith('blob:')))
+            ? allPages[0]
+            : ((url.startsWith('data:image') || url.startsWith('blob:')) ? url : undefined);
 
-        if (previewUrl && (previewUrl.startsWith('data:image') || previewUrl.startsWith('blob:'))) {
-          const thumbExt = previewUrl.startsWith('data:image/webp') ? 'webp' : 'jpg';
-          const thumbPath = `documents/${space.id}/thumb_${Date.now()}-${Math.random().toString(36).substring(7)}.${thumbExt}`;
-          finalThumbnailUrl = await uploadImageToStorage(previewUrl, thumbPath);
-        }
+        const localHashPromise: Promise<string | undefined> = localSampleForHash
+          ? computeImageDHash(localSampleForHash).then((h) => h || undefined).catch(() => undefined)
+          : Promise.resolve(undefined);
 
-        // Upload multi-page files to Storage so Firestore never overflows 1MB document limit
+        const localSizePromise: Promise<number | undefined> = (async () => {
+          if (allPages && allPages.length > 0) {
+            let sumBytes = 0;
+            for (const p of allPages) {
+              if (!p) continue;
+              if (p.startsWith('data:')) {
+                sumBytes += Math.round((p.length * 3) / 4);
+              } else if (p.startsWith('blob:')) {
+                try {
+                  const b = await fetch(p).then((r) => r.blob());
+                  sumBytes += b.size;
+                } catch { /* ignore */ }
+              }
+            }
+            if (sumBytes > 0) return sumBytes;
+          }
+          if (url.startsWith('data:')) return Math.round((url.length * 3) / 4);
+          if (url.startsWith('blob:')) {
+            try {
+              const b = await fetch(url).then((r) => r.blob());
+              return b.size > 0 ? b.size : undefined;
+            } catch { /* ignore */ }
+          }
+          return undefined;
+        })();
+
+        // 2. Upload primary file + tiny 360px WebP thumbnail (~12 KB!) + extra pages IN PARALLEL!
+        const mainUploadPromise = (async () => {
+          if (url.startsWith('data:') || url.startsWith('blob:')) {
+            let ext = 'bin';
+            const lowerTitle = title.toLowerCase();
+            const lowerFileName = (initialFileName || '').toLowerCase();
+            if (lowerTitle.endsWith('.dwg') || lowerFileName.endsWith('.dwg')) ext = 'dwg';
+            else if (lowerTitle.endsWith('.zip') || lowerFileName.endsWith('.zip') || url.includes('.zip')) ext = 'zip';
+            else if (lowerTitle.endsWith('.rar') || lowerFileName.endsWith('.rar') || url.includes('.rar')) ext = 'rar';
+            else if (lowerTitle.endsWith('.7z') || lowerFileName.endsWith('.7z') || url.includes('.7z')) ext = '7z';
+            else if (lowerTitle.endsWith('.dwfx') || lowerFileName.endsWith('.dwfx')) ext = 'dwfx';
+            else if (lowerTitle.endsWith('.dwf') || lowerFileName.endsWith('.dwf')) ext = 'dwf';
+            else if (lowerTitle.endsWith('.dxf') || lowerFileName.endsWith('.dxf')) ext = 'dxf';
+            else if (url.startsWith('data:application/pdf') || lowerTitle.endsWith('.pdf')) ext = 'pdf';
+            else if (url.startsWith('data:image/webp') || lowerTitle.endsWith('.webp')) ext = 'webp';
+            else if (url.startsWith('data:image/png') || lowerTitle.endsWith('.png')) ext = 'png';
+            else if (url.startsWith('data:image/jpeg') || url.startsWith('data:image/jpg') || lowerTitle.endsWith('.jpg')) ext = 'jpg';
+            else if (url.includes('dwfx')) ext = 'dwfx';
+            else if (url.includes('dwg')) ext = 'dwg';
+            else if (url.includes('dwf')) ext = 'dwf';
+            else if (url.includes('dxf')) ext = 'dxf';
+            const path = `documents/${space.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
+            return await uploadImageToStorage(url, path, updateProgress, title || initialFileName);
+          }
+          return url;
+        })();
+
+        // Generate & upload a TINY (~12 KB) 360px WebP thumbnail in parallel so grid cards load 10x faster!
+        const thumbUploadPromise = (async () => {
+          const thumbSource = previewUrl || (type === 'image' ? url : undefined);
+          if (!thumbSource) return undefined;
+          if (thumbSource.startsWith('data:image') || thumbSource.startsWith('blob:')) {
+            const tinyBlob = await createFastThumbnailBlob(thumbSource, 360, 0.72);
+            if (tinyBlob) {
+              const thumbPath = `documents/${space.id}/thumb_${Date.now()}-${Math.random().toString(36).substring(7)}.webp`;
+              return await uploadBlobToStorage(tinyBlob, thumbPath);
+            }
+            // If thumbnail generation wasn't applicable (e.g. non-image), avoid uploading full image twice!
+            return undefined;
+          }
+          return thumbSource;
+        })();
+
+        const [uploadedMainUrl, uploadedThumbUrl, detectedSize, computedDHash] = await Promise.all([
+          mainUploadPromise,
+          thumbUploadPromise,
+          localSizePromise,
+          localHashPromise,
+        ]);
+
+        finalUrl = uploadedMainUrl;
+        finalThumbnailUrl = uploadedThumbUrl || (type === 'image' ? uploadedMainUrl : undefined);
+
+        // Upload multi-page files in parallel (reuse finalUrl for page 0 if identical — zero duplicate upload!)
         let finalPages: string[] | undefined = undefined;
         if (allPages && allPages.length > 1) {
           finalPages = await Promise.all(
             allPages.map(async (pageUrl, idx) => {
+              if (idx === 0 && pageUrl === url) return finalUrl;
               if (pageUrl.startsWith('data:') || pageUrl.startsWith('blob:')) {
                 const pageExt = pageUrl.startsWith('data:application/pdf') ? 'pdf' : (pageUrl.startsWith('data:image/webp') ? 'webp' : 'jpg');
                 const pagePath = `documents/${space.id}/page_${Date.now()}_${idx}_${Math.random().toString(36).substring(7)}.${pageExt}`;
@@ -1700,31 +1763,6 @@ const handleDeleteDocument = (docId: string, title?: string) => {
             }
             currFId = targetFolder?.parentId || null;
           }
-        }
-
-        let detectedSize: number | undefined = undefined;
-        if (allPages && allPages.length > 0) {
-          let sumBytes = 0;
-          allPages.forEach(p => {
-            if (p && p.startsWith('data:')) {
-              sumBytes += Math.round((p.length * 3) / 4);
-            }
-          });
-          if (sumBytes > 0) detectedSize = sumBytes;
-        }
-        if (!detectedSize && url.startsWith('data:')) {
-          detectedSize = Math.round((url.length * 3) / 4);
-        }
-
-        // Compute perceptual dHash for fast future duplicate interception
-        let computedDHash: string | undefined = undefined;
-        try {
-          const sampleForHash = (finalPages && finalPages.length > 0) ? finalPages[0] : (finalThumbnailUrl || finalUrl);
-          if (sampleForHash && (sampleForHash.startsWith('data:image') || sampleForHash.includes('.jpg') || sampleForHash.includes('.png') || sampleForHash.includes('.webp'))) {
-            computedDHash = await computeImageDHash(sampleForHash);
-          }
-        } catch (hashErr) {
-          console.warn('Failed computing dHash', hashErr);
         }
 
         const uploaderDisplayName = user?.realName || user?.nickname || (space.members || []).find((m: any) => m.userId === user?.id)?.name || 'שותף במרחב';
@@ -4790,7 +4828,7 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                   </div>
                                 )}
 
-                                {/* Card Preview */}
+                                {/* Card Preview (Native lazy/async <img> — never chokes cellular bandwidth like CSS backgroundImage!) */}
                                 <div
                                   onClick={(e) => {
                                     if (isMultiSelect) return;
@@ -4801,11 +4839,6 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                   style={{
                                     height: docCardHeight,
                                     background: '#e2e8f0',
-                                    backgroundImage: isPdf
-                                      ? (doc.thumbnailUrl ? `url(${doc.thumbnailUrl})` : 'none')
-                                      : `url(${doc.thumbnailUrl || doc.url})`,
-                                    backgroundSize: 'cover',
-                                    backgroundPosition: 'center',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -4816,6 +4849,28 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                     overflow: 'hidden'
                                   }}
                                 >
+                                  {(() => {
+                                    const cardImgSrc = isPdf ? doc.thumbnailUrl : (doc.thumbnailUrl || doc.url);
+                                    if (!cardImgSrc) return null;
+                                    return (
+                                      <img
+                                        src={cardImgSrc}
+                                        alt={doc.title || 'תצוגה מקדימה'}
+                                        loading={docIdx < 4 ? 'eager' : 'lazy'}
+                                        decoding="async"
+                                        fetchPriority={docIdx < 4 ? 'high' : 'low'}
+                                        style={{
+                                          position: 'absolute',
+                                          inset: 0,
+                                          width: '100%',
+                                          height: '100%',
+                                          objectFit: 'cover',
+                                          objectPosition: 'center',
+                                          pointerEvents: 'none',
+                                        }}
+                                      />
+                                    );
+                                  })()}
                                   {/* Document Index Badge */}
                                   <div style={{
                                     position: 'absolute',

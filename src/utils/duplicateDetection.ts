@@ -78,6 +78,24 @@ export async function computeBufferSha256(buffer: ArrayBuffer): Promise<string> 
  */
 export async function computeImageDHash(imageSource: string | HTMLImageElement | Blob): Promise<string> {
   return new Promise((resolve) => {
+    let settled = false;
+    let tempObjectUrl: string | null = null;
+    const finish = (val: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (tempObjectUrl) {
+        try {
+          URL.revokeObjectURL(tempObjectUrl);
+        } catch {
+          // ignore
+        }
+      }
+      resolve(val);
+    };
+    // Hard 3-second guard so a slow/CORS-blocked image can NEVER hang document uploads at 100%!
+    const timer = setTimeout(() => finish(''), 3000);
+
     try {
       const img = new Image();
       img.crossOrigin = 'anonymous';
@@ -91,7 +109,7 @@ export async function computeImageDHash(imageSource: string | HTMLImageElement |
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           if (!ctx) {
-            resolve('');
+            finish('');
             return;
           }
 
@@ -125,21 +143,24 @@ export async function computeImageDHash(imageSource: string | HTMLImageElement |
             }
           }
 
-          resolve(hBits + vBits);
+          finish(hBits + vBits);
         } catch {
-          resolve('');
+          finish('');
         }
       };
 
-      img.onerror = () => resolve('');
+      img.onerror = () => finish('');
 
       if (typeof imageSource === 'string') {
         img.src = imageSource;
       } else if (imageSource instanceof Blob) {
-        img.src = URL.createObjectURL(imageSource);
+        tempObjectUrl = URL.createObjectURL(imageSource);
+        img.src = tempObjectUrl;
+      } else {
+        finish('');
       }
     } catch {
-      resolve('');
+      finish('');
     }
   });
 }
