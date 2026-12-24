@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cert } from 'firebase-admin/app';
 import { normalizeTextForHebrewTTS } from '@/components/common/AssistantEngine/assistantTtsUtils';
 import { getPersonaById } from '@/components/common/AssistantEngine/assistantPersonas';
+import { verifyAiRequest } from '@/lib/aiRouteGuard';
 
 export const maxDuration = 30;
 
@@ -69,6 +70,14 @@ function splitHebrewIntoTtsChunks(text: string, maxLen = 175): string[] {
 
 export async function GET(request: Request) {
   try {
+    const guard = await verifyAiRequest(request, {
+      bucket: 'tts_get',
+      maxPerHour: 240,
+      allowGuest: true,
+      guestMaxPerHour: 120,
+    });
+    if (guard instanceof NextResponse) return guard;
+
     const { searchParams } = new URL(request.url);
     const rawText = (searchParams.get('text') || '').trim().slice(0, 120);
     const lang = searchParams.get('lang') === 'he' ? 'iw' : 'en';
@@ -104,12 +113,20 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const tStart = Date.now();
   try {
+    const guard = await verifyAiRequest(request, {
+      bucket: 'tts_post',
+      maxPerHour: 180,
+      allowGuest: true,
+      guestMaxPerHour: 45,
+    });
+    if (guard instanceof NextResponse) return guard;
+
     const { text, voiceId } = await request.json();
     if (!text || typeof text !== 'string') {
       return NextResponse.json({ error: 'Missing text' }, { status: 400 });
     }
 
-    const cleanText = normalizeTextForHebrewTTS(text);
+    const cleanText = normalizeTextForHebrewTTS(text.slice(0, 600));
     if (!cleanText) {
       return NextResponse.json({ error: 'Empty text' }, { status: 400 });
     }

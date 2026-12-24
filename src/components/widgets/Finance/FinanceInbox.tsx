@@ -5,6 +5,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { isDuplicateInvoice } from '../../../utils/duplicateCheck';
 import { useSpaces, InboxItem } from '../../../app/context/SpacesContext';
 import PersonalInboxRoutingModal from '../PersonalInboxRoutingModal';
+import { authedFetch } from '@/utils/authedFetch';
 
 interface FinanceInboxProps {
   space: any;
@@ -44,7 +45,7 @@ export function FinanceInbox({ space, user, onReviewItem }: FinanceInboxProps) {
         setProcessingItems(prev => new Set(prev).add(item.id));
         
         try {
-          const response = await fetch('/api/ocr', {
+          const response = await authedFetch('/api/ocr', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ imageUrl: item.imageUrl, vatRate: space?.settings?.defaultVatRate || 17 })

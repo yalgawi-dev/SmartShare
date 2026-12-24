@@ -7,6 +7,7 @@ import { compressCanvas, mergeImagesCleanly, compressToBudget, toCleanDataUrl } 
 import { useCamera } from '../../hooks/useCamera';
 import { detectSafeDocumentPoints, applyPerspectiveAndFilters, Point } from '../../utils/opencvFilters';
 import { convertImagesToPdfBlob, convertImageToJpegBlob } from '@/utils/documentUtils';
+import { authedFetch } from '@/utils/authedFetch';
 import SortableTray from './SortableTray';
 import type { TrayItem } from './SortableTray';
 import VersionBadge from '@/components/common/VersionBadge';
@@ -869,7 +870,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
     try {
       const { downscaleBase64 } = await import('../../utils/imageOptimizer');
       const tiny = await downscaleBase64(imgUrl, 400, 0.5); // Very small – cheap call
-      const res = await fetch('/api/ocr', {
+      const res = await authedFetch('/api/ocr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageUrl: tiny, mode: 'classify' })

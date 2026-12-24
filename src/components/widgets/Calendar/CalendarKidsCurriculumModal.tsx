@@ -24,6 +24,7 @@ import {
 } from '@/utils/kidsExamPriorityEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 import { renderHighlightedHintText } from './SmartRuleHintBox';
+import { authedFetch } from '@/utils/authedFetch';
 
 interface CalendarKidsCurriculumModalProps {
   isParent: boolean;
@@ -170,7 +171,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
       const formData = new FormData();
       formData.append('file', file);
       formData.append('gradeLabel', GRADE_BAND_META[gradeBand]?.label || 'כיתות ה׳–ו׳');
-      const res = await fetch('/api/kids/extract-vocab', {
+      const res = await authedFetch('/api/kids/extract-vocab', {
         method: 'POST',
         body: formData,
       });

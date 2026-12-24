@@ -13,6 +13,7 @@ import {
 } from '@/services/kidsCommunityVocabService';
 import { KidsGradeBand } from '@/utils/kidsStudyEngine';
 import { speakEnglish } from './StudyPromptDisplay';
+import { authedFetch } from '@/utils/authedFetch';
 
 interface CalendarKidsVocabBankModalProps {
   kidName?: string;
@@ -223,7 +224,7 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
       const fd = new FormData();
       fd.append('file', file);
       fd.append('gradeLabel', GRADE_LABELS[gradeBand] || 'כיתות ה׳–ו׳');
-      const res = await fetch('/api/kids/extract-vocab', { method: 'POST', body: fd });
+      const res = await authedFetch('/api/kids/extract-vocab', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data?.words) || data.words.length === 0) {
         setStatusBanner({

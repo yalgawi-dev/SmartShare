@@ -89,6 +89,7 @@ import { CalendarKidsWordMatchModal } from './CalendarKidsWordMatchModal';
 import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
 import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
+import { authedFetch } from '@/utils/authedFetch';
 import {
   CUSTOM_PARENT_VOCAB_UNIT_ID,
   normalizeFocusUnitIds,
@@ -2129,7 +2130,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     };
 
     try {
-      const resp = await fetch('/api/kids/extract-vocab', {
+      const resp = await authedFetch('/api/kids/extract-vocab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

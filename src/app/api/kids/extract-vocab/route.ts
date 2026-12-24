@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { verifyAiRequest } from '@/lib/aiRouteGuard';
 
 export const maxDuration = 30;
 
@@ -14,6 +15,9 @@ export interface ExtractedVocabPair {
  */
 export async function POST(request: Request) {
   try {
+    const guard = await verifyAiRequest(request, { bucket: 'extract_vocab', maxPerHour: 30 });
+    if (guard instanceof NextResponse) return guard;
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({ error: 'חסר מפתח GEMINI_API_KEY בשרת.' }, { status: 500 });

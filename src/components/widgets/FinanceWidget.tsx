@@ -2,6 +2,7 @@
 import { isDuplicateInvoice } from '../../utils/duplicateCheck';
 import { matchInvoiceToExpenses } from '../../utils/invoiceMatcher';
 import { recordTelemetryAction } from '../../utils/telemetryTracker';
+import { authedFetch } from '@/utils/authedFetch';
 // @ts-nocheck
 
 import { PartnersInviteModal } from './Partners/PartnersInviteModal';
@@ -393,7 +394,7 @@ const [isMounted, setIsMounted] = useState(false);
       setScannedImage(imgUrl);
       
       // 2. Immediately send the microscopic payload to Vercel and block ONLY on this!
-      const response = await fetch('/api/ocr', {
+      const response = await authedFetch('/api/ocr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageUrl: ocrPayload, vatRate: space?.settings?.defaultVatRate || 17 }) // We send the raw base64. The API route accepts this!

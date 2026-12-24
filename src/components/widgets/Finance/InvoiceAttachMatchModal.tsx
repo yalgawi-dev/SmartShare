@@ -15,6 +15,7 @@ import { downscaleBase64, extractPdfPages } from '../../../utils/imageOptimizer'
 import { uploadImageToStorage, uploadBlobToStorage } from '../../../lib/firebase';
 import PdfThumbnail from '../../shared/PdfThumbnail';
 import UniversalViewerModal, { ViewerDocument } from '../../common/ViewerEngine/UniversalViewerModal';
+import { authedFetch } from '@/utils/authedFetch';
 
 export interface ScannedReceiptInput {
   /** Base64 or uploaded URL (first page / single image) */
@@ -124,7 +125,7 @@ export default function InvoiceAttachMatchModal({
       fd.append('file', blobToScan, fileName);
       fd.append('vatRate', String(space?.settings?.defaultVatRate || 18));
 
-      const res = await fetch('/api/ocr', {
+      const res = await authedFetch('/api/ocr', {
         method: 'POST',
         body: fd,
       });

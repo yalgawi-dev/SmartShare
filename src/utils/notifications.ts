@@ -91,6 +91,8 @@ export interface PushDeliveryResult {
   message?: string;
 }
 
+import { authedFetch } from './authedFetch';
+
 export const triggerPushNotification = async (
   userIds: string[],
   title: string,
@@ -99,7 +101,7 @@ export const triggerPushNotification = async (
 ): Promise<PushDeliveryResult> => {
   if (!userIds || userIds.length === 0) return { sent: 0, message: 'no_targets' };
   try {
-    const res = await fetch('/api/send-notification', {
+    const res = await authedFetch('/api/send-notification', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userIds, title, body, data })

@@ -1,7 +1,15 @@
 import { NextResponse } from 'next/server';
+import { verifyAiRequest } from '@/lib/aiRouteGuard';
 
 export async function GET(request: Request) {
   try {
+    const guard = await verifyAiRequest(request, {
+      bucket: 'ocr_test',
+      maxPerHour: 15,
+      requireAdmin: true,
+    });
+    if (guard instanceof NextResponse) return guard;
+
     const { searchParams } = new URL(request.url);
     const customKey = searchParams.get('key');
     const apiKey = customKey || process.env.GEMINI_API_KEY;

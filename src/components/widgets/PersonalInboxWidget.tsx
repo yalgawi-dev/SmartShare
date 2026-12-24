@@ -6,6 +6,7 @@ import React, { useState, useEffect } from 'react';
 import { useSpaces } from '../../app/context/SpacesContext';
 import { useAuth } from '../../app/context/AuthContext';
 import PersonalInboxRoutingModal from './PersonalInboxRoutingModal';
+import { authedFetch } from '@/utils/authedFetch';
 
 export default function PersonalInboxWidget() {
   const { spaces, personalInbox, removeFromPersonalInbox, updatePersonalInboxItem } = useSpaces();
@@ -26,7 +27,7 @@ export default function PersonalInboxWidget() {
       for (const item of pendingItems) {
         setProcessingItems(prev => new Set(prev).add(item.id));
         try {
-          const response = await fetch('/api/ocr', {
+          const response = await authedFetch('/api/ocr', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ imageUrl: item.imageUrl })

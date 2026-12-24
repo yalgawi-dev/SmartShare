@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { uploadBlobToStorage, uploadImageToStorage } from '@/lib/firebase';
 import { compressImage } from '@/utils/imageOptimizer';
+import { authedFetch } from '@/utils/authedFetch';
 import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
 import UniversalViewerModal from '@/components/common/ViewerEngine/UniversalViewerModal';
 import {
@@ -323,7 +324,7 @@ export const ContractLedgerDetailModal: React.FC<ContractLedgerDetailModalProps>
     setIsScanningCheckOcr(true);
     try {
       const compressed = await compressImage(file, 1400, 1400, 0.85);
-      const res = await fetch('/api/ocr', {
+      const res = await authedFetch('/api/ocr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ image: compressed }),

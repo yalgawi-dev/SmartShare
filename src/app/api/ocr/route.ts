@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
+import { verifyAiRequest } from '@/lib/aiRouteGuard';
 
 export const maxDuration = 60; // Allow up to 60 seconds on Vercel
 
 export async function POST(request: Request) {
   try {
+    const guard = await verifyAiRequest(request, { bucket: 'ocr', maxPerHour: 60 });
+    if (guard instanceof NextResponse) return guard;
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({ error: 'AI OCR is not configured on the server.' }, { status: 500 });

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminMessaging, adminDb } from '../../../lib/firebaseAdmin';
 import { FieldValue } from 'firebase-admin/firestore';
+import { verifyAiRequest } from '../../../lib/aiRouteGuard';
 
 const PROD_ORIGIN = 'https://smart-share-tvwn-delta.vercel.app';
 
@@ -14,9 +15,19 @@ function toAbsoluteHttpsUrl(url?: string | null): string {
 
 export async function POST(request: Request) {
   try {
+    const guard = await verifyAiRequest(request, {
+      bucket: 'push_notify',
+      maxPerHour: 180,
+      allowGuest: true,
+      guestMaxPerHour: 25,
+    });
+    if (guard instanceof NextResponse) return guard;
+
     const { title, body, userId, userIds, data } = await request.json();
 
-    const targetUsers = userIds || (userId ? [userId] : []);
+    const rawTargets: string[] = userIds || (userId ? [userId] : []);
+    // Anti-spam ceiling: max 50 target users per single push request
+    const targetUsers = Array.from(new Set(rawTargets.filter((u) => typeof u === 'string' && u.trim()))).slice(0, 50);
 
     if (targetUsers.length === 0 || !title || !body) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
