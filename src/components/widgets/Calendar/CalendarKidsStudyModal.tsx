@@ -76,7 +76,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   const questions = useMemo(
     () =>
       mode === 'weekly_boss'
-        ? generateWeeklyBossSession(grade, effectiveSubject, skillLevel, recentPrompts)
+        ? generateWeeklyBossSession(grade, effectiveSubject, skillLevel, recentPrompts, customVocab, weakWords, masteredWords)
         : generateDailyStudySession(grade, effectiveSubject, skillLevel, questionCount, focusUnitIds, weakWords, customVocab, communityVocab, masteredWords),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [grade, effectiveSubject, skillLevel, questionCount, mode, refreshNonce]

@@ -707,15 +707,19 @@ export function generateAdaptiveQuestionBatch(
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
   const recentHistory = new Set<string>(loadRecentPromptHistory());
-  const mixCycle: Array<'math' | 'english' | 'hebrew'> = shuffle(['math', 'english', 'hebrew']);
+  // Exam-date-aware priority selection (nearest upcoming exam first, auto-spillover at >= 80% mastery!)
+  const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
+  const hasActiveExamVocab = examPool.words.length >= 4;
+  // When parent loaded active exam words, infuse them heavily into BOTH mixed quizzes & Battle Arena!
+  const mixCycle: Array<'math' | 'english' | 'hebrew'> = hasActiveExamVocab
+    ? ['english', 'math', 'english', 'hebrew']
+    : shuffle(['math', 'english', 'hebrew']);
   const maxWeakInject = Array.isArray(weakWords) && weakWords.length > 0
     ? Math.min(weakWords.length, count >= 8 ? 3 : 2)
     : 0;
   let weakInjected = 0;
 
-  // Exam-date-aware priority selection (nearest upcoming exam first, auto-spillover at >= 80% mastery!)
-  const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
-  const examWeight = examPool.words.length >= 4 ? 0.8 : 0;
+  const examWeight = hasActiveExamVocab ? 0.92 : 0;
 
   for (let i = 0; i < count; i++) {
     const chosen: 'math' | 'english' | 'hebrew' = subject === 'mix' ? mixCycle[i % mixCycle.length] : subject;
@@ -808,11 +812,26 @@ export function generateWeeklyBossSession(
   grade: KidsGradeBand = 'g5_6',
   subject: KidsStudySubject = 'mix',
   skillLevel = 2,
-  recentPrompts: string[] = []
+  recentPrompts: string[] = [],
+  customVocab?: KidsCustomVocabItem[],
+  weakWords?: string[],
+  masteredWords?: string[]
 ): KidsStudyQuestion[] {
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
   const recentSet = new Set(recentPrompts);
+
+  // 0. If parent has upcoming exam words, inject 2 exam vocab questions right into the Weekly Boss!
+  const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
+  if ((subject === 'english' || subject === 'mix') && examPool.words.length >= 4) {
+    for (let i = 0; i < 2; i++) {
+      const eq = generateCustomVocabQuestion(examPool.words, usedPrompts, skillLevel, examPool.label || '🎯 מבחן:');
+      if (eq) {
+        usedPrompts.add(eq.prompt);
+        questions.push(eq);
+      }
+    }
+  }
 
   const bankEntries: Array<{ item: StaticBankItem; subj: 'english' | 'hebrew' }> = [];
   if (subject === 'english' || subject === 'mix') {
@@ -840,8 +859,18 @@ export function generateWeeklyBossSession(
     });
   }
 
-  // 2. Fill remaining up to 5 questions
-  const extra = generateDailyStudySession(grade, subject, Math.min(5, skillLevel + 1), 5);
+  // 2. Fill remaining up to 5 questions (including parent exam vocab!)
+  const extra = generateDailyStudySession(
+    grade,
+    subject,
+    Math.min(5, skillLevel + 1),
+    5,
+    undefined,
+    weakWords,
+    customVocab,
+    undefined,
+    masteredWords
+  );
   for (const q of extra) {
     if (questions.length >= 5) break;
     if (usedPrompts.has(q.prompt)) continue;

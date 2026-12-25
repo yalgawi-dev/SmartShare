@@ -43,7 +43,8 @@ interface CalendarKidsWordMatchModalProps {
 }
 
 const ROUND_SECONDS = 60;
-const VISIBLE_SLOTS = 5;
+const RELAXED_GOAL_PAIRS = 10;
+const VISIBLE_SLOTS = 4;
 const BEST_SCORE_STORAGE_KEY = 'smartshare_kids_word_match_best_v1';
 
 function shuffleArr<T>(arr: T[]): T[] {
@@ -117,12 +118,16 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
   }, [customVocab, masteredWords, weakWords]);
 
   const [stage, setStage] = useState<'playing' | 'summary'>('playing');
+  // Anti-intimidation UX (Rule 8): start in relaxed no-timer mode by default, with 1-tap toggle to 60s Blitz!
+  const [gameMode, setGameMode] = useState<'relaxed' | 'blitz'>('relaxed');
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [matchedCount, setMatchedCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
+  const [consecutiveWrongs, setConsecutiveWrongs] = useState(0);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [personalBest, setPersonalBest] = useState<number>(() => loadPersonalBest());
   const [isNewRecord, setIsNewRecord] = useState(false);
 
@@ -174,6 +179,8 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
     setMaxCombo(0);
     setMatchedCount(0);
     setWrongCount(0);
+    setConsecutiveWrongs(0);
+    setSpeakingId(null);
     setTimeLeft(ROUND_SECONDS);
     setIsNewRecord(false);
     correctWordsRef.current = new Set();
@@ -185,11 +192,11 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
   useEffect(() => {
     initBoard();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck]);
+  }, [deck, gameMode]);
 
-  // Countdown timer
+  // Countdown timer (ONLY ticks in 60s Blitz mode — zero timer stress in Relaxed mode!)
   useEffect(() => {
-    if (stage !== 'playing') return;
+    if (stage !== 'playing' || gameMode !== 'blitz') return;
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -200,30 +207,45 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [stage]);
+  }, [stage, gameMode]);
 
-  // Trigger finish when timer hits 0
-  useEffect(() => {
-    if (stage !== 'playing' || timeLeft > 0 || finishedRef.current) return;
+  const finishRoundNow = (finalMatched: number, finalScore: number, finalMaxCombo: number) => {
+    if (finishedRef.current) return;
     finishedRef.current = true;
     playVictoryFanfareSound();
-    const xpEarned = Math.min(45, Math.max(5, Math.round(matchedCount * 2 + (maxCombo >= 5 ? 10 : 0))));
-    if (score > personalBest) {
-      savePersonalBest(score);
-      setPersonalBest(score);
+    const blitzBonus = gameMode === 'blitz' ? 1.35 : 1;
+    const xpEarned = Math.min(50, Math.max(8, Math.round((finalMatched * 2.5 + (finalMaxCombo >= 5 ? 10 : 0)) * blitzBonus)));
+    if (finalScore > personalBest) {
+      savePersonalBest(finalScore);
+      setPersonalBest(finalScore);
       setIsNewRecord(true);
     }
     setStage('summary');
     void onFinishSession({
-      matchedCount,
+      matchedCount: finalMatched,
       wrongCount,
-      maxCombo,
-      score,
+      maxCombo: finalMaxCombo,
+      score: finalScore,
       xpEarned,
       correctWords: Array.from(correctWordsRef.current),
       wrongWords: Array.from(wrongWordsRef.current),
     });
-  }, [timeLeft, stage, matchedCount, wrongCount, maxCombo, score, personalBest, onFinishSession]);
+  };
+
+  // Trigger finish when timer hits 0 in Blitz mode
+  useEffect(() => {
+    if (stage !== 'playing' || gameMode !== 'blitz' || timeLeft > 0 || finishedRef.current) return;
+    finishRoundNow(matchedCount, score, maxCombo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeLeft, stage, gameMode]);
+
+  const speakWordWithVisual = (pair: MatchWordPair) => {
+    unlockKidsAudio();
+    setSpeakingId(pair.id);
+    speakEnglish(pair.en, () => {
+      setSpeakingId((curr) => (curr === pair.id ? null : curr));
+    });
+  };
 
   const evaluateMatch = (enId: string, heId: string) => {
     const enItem = enSlots.find((w) => w.id === enId);
@@ -233,14 +255,18 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
     if (enItem.id === heItem.id) {
       // 🔥🐉 ROBLOX DRAGON FIRE MATCH!!
       const nextCombo = combo + 1;
+      const nextMaxCombo = Math.max(maxCombo, nextCombo);
       const isDragonMode = nextCombo >= 3;
-      const pts = isDragonMode ? 20 : nextCombo === 2 ? 15 : 10;
+      const pts = (isDragonMode ? 20 : nextCombo === 2 ? 15 : 10) * (gameMode === 'blitz' ? 2 : 1);
+      const nextScore = score + pts;
+      const nextMatched = matchedCount + 1;
 
       playDragonFireMatchSound(nextCombo);
       setCombo(nextCombo);
-      setMaxCombo((m) => Math.max(m, nextCombo));
-      setScore((s) => s + pts);
-      setMatchedCount((c) => c + 1);
+      setMaxCombo(nextMaxCombo);
+      setScore(nextScore);
+      setMatchedCount(nextMatched);
+      setConsecutiveWrongs(0);
       correctWordsRef.current.add(enItem.en);
       setSelectedEnId(null);
       setSelectedHeId(null);
@@ -262,6 +288,12 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
           return next;
         });
 
+        // In Relaxed mode, celebrate & finish cleanly once the kid completes 10 pairs!
+        if (gameMode === 'relaxed' && nextMatched >= RELAXED_GOAL_PAIRS) {
+          finishRoundNow(nextMatched, nextScore, nextMaxCombo);
+          return;
+        }
+
         // Refill the burned pair with a fresh word from the exam priority deck!
         setEnSlots((prevEn) => {
           const activeIds = new Set(prevEn.map((x) => x.id));
@@ -277,25 +309,37 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
         });
       }, 480);
     } else {
-      // Mismatch shake
+      // Mismatch shake + gentle auto-hint after 2 consecutive misses (Zero Frustration UX!)
       playMatchWrongSound();
       setCombo(0);
       setWrongCount((w) => w + 1);
+      const nextConsec = consecutiveWrongs + 1;
+      setConsecutiveWrongs(nextConsec);
       wrongWordsRef.current.add(enItem.en);
       const errSet = new Set([enId, heId]);
       setWrongFlashIds(errSet);
       setSelectedEnId(null);
       setSelectedHeId(null);
-      window.setTimeout(() => setWrongFlashIds(new Set()), 420);
+      window.setTimeout(() => {
+        setWrongFlashIds(new Set());
+        if (nextConsec >= 2) {
+          setHintTargetId(enItem.id);
+          setSelectedEnId(enItem.id);
+          speakWordWithVisual(enItem);
+          setHintText(
+            `בוא נעזור לך! המילה [[${enItem.en}]] היא [[${enItem.he}]] — לחץ עליה עכשיו כדי לצבור ניקוד! ✨`
+          );
+        }
+      }, 420);
     }
   };
 
   const handleTapEn = (pair: MatchWordPair) => {
     unlockKidsAudio();
     if (burningIds.has(pair.id)) return;
-    playUiTapSound();
+    // Always pronounce the English word on tap so the child hears & learns it naturally!
+    speakWordWithVisual(pair);
     if (selectedEnId === pair.id) {
-      setSelectedEnId(null);
       return;
     }
     setSelectedEnId(pair.id);
@@ -439,45 +483,107 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
           </div>
 
           {stage === 'playing' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {/* Mode Toggle: Relaxed No-Timer (Default — Zero Stress!) vs 60s Blitz Challenge */}
               <div
                 style={{
-                  background: timeLeft <= 10 ? 'rgba(220, 38, 38, 0.35)' : 'rgba(255,255,255,0.08)',
-                  border: timeLeft <= 10 ? '1px solid #f87171' : '1px solid rgba(255,255,255,0.1)',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '0.35rem',
+                  background: 'rgba(15, 23, 42, 0.55)',
+                  padding: '0.2rem',
                   borderRadius: '11px',
-                  padding: '0.32rem 0.5rem',
-                  textAlign: 'center',
+                  border: '1px solid rgba(255,255,255,0.1)',
                 }}
               >
-                <div style={{ fontSize: '0.64rem', color: '#cbd5e1', fontWeight: 700 }}>⏱️ זמן</div>
-                <div style={{ fontSize: '0.95rem', fontWeight: 900, color: timeLeft <= 10 ? '#fca5a5' : '#ffffff' }}>
-                  {timeLeft}s
+                <button
+                  type="button"
+                  onClick={() => setGameMode('relaxed')}
+                  style={{
+                    border: 'none',
+                    borderRadius: '9px',
+                    padding: '0.32rem 0.4rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    background: gameMode === 'relaxed' ? 'linear-gradient(135deg, #10b981, #059669)' : 'transparent',
+                    color: gameMode === 'relaxed' ? '#ffffff' : '#94a3b8',
+                  }}
+                >
+                  🧘 אימון רגוע (בלי שעון)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGameMode('blitz')}
+                  style={{
+                    border: 'none',
+                    borderRadius: '9px',
+                    padding: '0.32rem 0.4rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    background: gameMode === 'blitz' ? 'linear-gradient(135deg, #f97316, #dc2626)' : 'transparent',
+                    color: gameMode === 'blitz' ? '#ffffff' : '#94a3b8',
+                  }}
+                >
+                  ⚡ אתגר 60 שנ׳ (×2 ניקוד)
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem' }}>
+                <div
+                  style={{
+                    background:
+                      gameMode === 'blitz' && timeLeft <= 10
+                        ? 'rgba(220, 38, 38, 0.35)'
+                        : 'rgba(255,255,255,0.08)',
+                    border:
+                      gameMode === 'blitz' && timeLeft <= 10
+                        ? '1px solid #f87171'
+                        : '1px solid rgba(255,255,255,0.1)',
+                    borderRadius: '11px',
+                    padding: '0.32rem 0.5rem',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: '0.64rem', color: '#cbd5e1', fontWeight: 700 }}>
+                    {gameMode === 'relaxed' ? '🎯 התקדמות' : '⏱️ זמן'}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '0.95rem',
+                      fontWeight: 900,
+                      color: gameMode === 'blitz' && timeLeft <= 10 ? '#fca5a5' : '#ffffff',
+                    }}
+                  >
+                    {gameMode === 'relaxed' ? `${matchedCount}/${RELAXED_GOAL_PAIRS}` : `${timeLeft}s`}
+                  </div>
                 </div>
-              </div>
-              <div
-                style={{
-                  background: 'rgba(250, 204, 21, 0.14)',
-                  border: '1px solid rgba(250, 204, 21, 0.35)',
-                  borderRadius: '11px',
-                  padding: '0.32rem 0.5rem',
-                  textAlign: 'center',
-                }}
-              >
-                <div style={{ fontSize: '0.64rem', color: '#fde68a', fontWeight: 700 }}>⭐ ניקוד</div>
-                <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#fde047' }}>{score}</div>
-              </div>
-              <div
-                style={{
-                  background: isDragonAura ? 'rgba(249, 115, 22, 0.32)' : 'rgba(255,255,255,0.08)',
-                  border: isDragonAura ? '1px solid #fb923c' : '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: '11px',
-                  padding: '0.32rem 0.5rem',
-                  textAlign: 'center',
-                }}
-              >
-                <div style={{ fontSize: '0.64rem', color: '#fed7aa', fontWeight: 700 }}>🔥 רצף</div>
-                <div style={{ fontSize: '0.95rem', fontWeight: 900, color: isDragonAura ? '#fb923c' : '#ffffff' }}>
-                  ×{combo}
+                <div
+                  style={{
+                    background: 'rgba(250, 204, 21, 0.14)',
+                    border: '1px solid rgba(250, 204, 21, 0.35)',
+                    borderRadius: '11px',
+                    padding: '0.32rem 0.5rem',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: '0.64rem', color: '#fde68a', fontWeight: 700 }}>⭐ ניקוד</div>
+                  <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#fde047' }}>{score}</div>
+                </div>
+                <div
+                  style={{
+                    background: isDragonAura ? 'rgba(249, 115, 22, 0.32)' : 'rgba(255,255,255,0.08)',
+                    border: isDragonAura ? '1px solid #fb923c' : '1px solid rgba(255,255,255,0.1)',
+                    borderRadius: '11px',
+                    padding: '0.32rem 0.5rem',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: '0.64rem', color: '#fed7aa', fontWeight: 700 }}>🔥 רצף</div>
+                  <div style={{ fontSize: '0.95rem', fontWeight: 900, color: isDragonAura ? '#fb923c' : '#ffffff' }}>
+                    ×{combo}
+                  </div>
                 </div>
               </div>
             </div>
@@ -612,25 +718,30 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          unlockKidsAudio();
-                          speakEnglish(pair.en);
+                          speakWordWithVisual(pair);
                         }}
+                        title="הקרא מילה באנגלית"
+                        aria-label={`הקרא ${pair.en}`}
                         style={{
-                          width: '28px',
-                          height: '28px',
-                          borderRadius: '8px',
-                          border: 'none',
-                          background: 'rgba(255,255,255,0.16)',
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '10px',
+                          border: speakingId === pair.id ? '1.5px solid #fde047' : '1px solid rgba(255,255,255,0.22)',
+                          background:
+                            speakingId === pair.id
+                              ? 'rgba(250, 204, 21, 0.32)'
+                              : 'rgba(255,255,255,0.18)',
                           color: '#ffffff',
-                          fontSize: '0.78rem',
+                          fontSize: '0.92rem',
                           cursor: 'pointer',
                           flexShrink: 0,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
+                          transition: 'all 0.15s ease',
                         }}
                       >
-                        🔊
+                        {speakingId === pair.id ? '🗣️' : '🔊'}
                       </button>
                       <span
                         dir="ltr"
@@ -660,6 +771,7 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                   const isSelected = selectedHeId === pair.id;
                   const isBurning = burningIds.has(pair.id);
                   const isWrong = wrongFlashIds.has(pair.id);
+                  const isHinted = hintTargetId === pair.id;
 
                   return (
                     <button
@@ -667,7 +779,7 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                       key={`he_${pair.id}`}
                       onClick={() => handleTapHe(pair)}
                       style={{
-                        minHeight: '54px',
+                        minHeight: '58px',
                         borderRadius: '14px',
                         padding: '0.45rem 0.6rem',
                         cursor: 'pointer',
@@ -675,7 +787,7 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                         alignItems: 'center',
                         justifyContent: 'center',
                         textAlign: 'center',
-                        fontSize: '0.84rem',
+                        fontSize: '0.88rem',
                         fontWeight: 800,
                         color: '#ffffff',
                         lineHeight: 1.25,
@@ -685,15 +797,23 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                             ? 'rgba(220, 38, 38, 0.35)'
                             : isSelected
                               ? 'linear-gradient(135deg, #059669, #10b981)'
-                              : 'rgba(30, 41, 59, 0.95)',
+                              : isHinted
+                                ? 'rgba(250, 204, 21, 0.22)'
+                                : 'rgba(30, 41, 59, 0.95)',
                         border: isBurning
                           ? '2px solid #fef08a'
                           : isWrong
                             ? '2px solid #ef4444'
                             : isSelected
                               ? '2px solid #6ee7b7'
-                              : '1.5px solid rgba(148, 163, 184, 0.25)',
-                        boxShadow: isSelected ? '0 0 18px rgba(16, 185, 129, 0.45)' : 'none',
+                              : isHinted
+                                ? '2px solid #facc15'
+                                : '1.5px solid rgba(148, 163, 184, 0.25)',
+                        boxShadow: isSelected
+                          ? '0 0 18px rgba(16, 185, 129, 0.45)'
+                          : isHinted
+                            ? '0 0 18px rgba(250, 204, 21, 0.55)'
+                            : 'none',
                         animation: isBurning
                           ? 'dragonTileBurn 0.48s ease-out forwards'
                           : isWrong
