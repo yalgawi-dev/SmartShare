@@ -732,20 +732,24 @@ export function generateAdaptiveQuestionBatch(
       }
       usedPrompts.add(q.prompt);
       questions.push(q);
+    } else if (chosen === 'english' && hasActiveExamVocab && Math.random() < examWeight) {
+      const examQ = generateCustomVocabQuestion(examPool.words, new Set([...usedPrompts, ...recentHistory]), skillLevel, examPool.label || '🎯 מבחן:')
+        || generateCustomVocabQuestion(examPool.words, usedPrompts, skillLevel, examPool.label || '🎯 מבחן:');
+      if (examQ) {
+        usedPrompts.add(examQ.prompt);
+        questions.push(examQ);
+        continue;
+      }
+      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
     } else if (chosen === 'english' && weakInjected < maxWeakInject && weakWords) {
-      const reviewQ = generateWeakWordReinforcementQuestion(weakWords, usedPrompts, skillLevel);
+      const shuffledWeak = shuffle(weakWords);
+      const reviewQ =
+        generateWeakWordReinforcementQuestion(shuffledWeak, new Set([...usedPrompts, ...recentHistory]), skillLevel) ||
+        generateWeakWordReinforcementQuestion(shuffledWeak, usedPrompts, skillLevel);
       if (reviewQ) {
         usedPrompts.add(reviewQ.prompt);
         questions.push(reviewQ);
         weakInjected++;
-        continue;
-      }
-      questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));
-    } else if (chosen === 'english' && examPool.words.length >= 4 && Math.random() < examWeight) {
-      const examQ = generateCustomVocabQuestion(examPool.words, usedPrompts, skillLevel, examPool.label || '🎯 מבחן:');
-      if (examQ) {
-        usedPrompts.add(examQ.prompt);
-        questions.push(examQ);
         continue;
       }
       questions.push(pickFromBank(chosen, grade, usedPrompts, skillLevel, recentHistory, focusUnitIds));

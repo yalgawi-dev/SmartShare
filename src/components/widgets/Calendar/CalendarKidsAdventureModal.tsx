@@ -269,19 +269,49 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     floatsRef.current.push({ id: Date.now() + Math.random(), x, y, text, color, life: 54 });
   };
 
+  const questionQueueRef = useRef<KidsStudyQuestion[]>([]);
+  const askedPromptsRef = useRef<Set<string>>(new Set());
+
   const pickFreshExamQuestion = (): KidsStudyQuestion => {
+    // Pull from rotating non-repeating queue prioritizing the child's upcoming dictation/exam words!
+    const nextFromQueue = () => {
+      while (questionQueueRef.current.length > 0) {
+        const cand = questionQueueRef.current.shift()!;
+        if (!askedPromptsRef.current.has(cand.prompt)) {
+          askedPromptsRef.current.add(cand.prompt);
+          return cand;
+        }
+      }
+      return null;
+    };
+
+    const hit = nextFromQueue();
+    if (hit) return hit;
+
+    // Refill a fresh 12-question batch; if parent has dictation words, force English so exam words dominate!
+    const effectiveSubj: KidsStudySubject =
+      Array.isArray(customVocab) && customVocab.length >= 4 ? 'english' : subject;
     const batch = generateAdaptiveQuestionBatch(
       grade,
-      subject,
+      effectiveSubj,
       skillLevel,
-      3,
+      12,
       focusUnitIds,
       weakWords,
       customVocab,
       undefined,
       masteredWords
     );
-    return batch[0];
+    // Filter out already-asked prompts; if we cycled through the entire exam list, reset cleanly for a fresh pass
+    let unseen = batch.filter((q) => !askedPromptsRef.current.has(q.prompt));
+    if (unseen.length === 0) {
+      askedPromptsRef.current.clear();
+      unseen = batch;
+    }
+    questionQueueRef.current = unseen.slice(1);
+    const chosen = unseen[0] || batch[0];
+    if (chosen) askedPromptsRef.current.add(chosen.prompt);
+    return chosen;
   };
 
   const openRechargeModal = () => {
