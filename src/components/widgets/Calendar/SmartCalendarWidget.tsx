@@ -3904,6 +3904,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             initialHeroId={prog?.equippedHeroId || 'cyber_ninja'}
             ownedHeroIds={prog?.ownedHeroIds || ['cyber_ninja']}
             initialCoins={prog?.arenaCoins || 25}
+            initialAdventureProgress={prog?.adventureProgress}
             grade={liveAdvLayer.kidsStudyGrade || 'g5_6'}
             subject={liveAdvLayer.kidsStudySubject || 'mix'}
             skillLevel={prog?.studySkillLevel || 2}
@@ -3914,14 +3915,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onFinishAdventure={async (res) => {
               await completeKidsArenaBattle(liveAdvLayer, user.id, {
                 won: res.bossDefeated || res.enemiesDefeated >= 2 || res.chestsOpened >= 2,
-                bossName: res.bossDefeated ? '👑 מלך הבוסים (עולם ההרפתקאות)' : '🌍 סיור בעולם ההרפתקאות',
+                bossName: `🌍 עולם ההרפתקאות (שלב ${res.stageCompleted})`,
                 correctCount: Math.max(1, res.chestsOpened + res.enemiesDefeated),
                 totalAnswered: Math.max(1, res.chestsOpened + res.enemiesDefeated),
                 maxCombo: Math.max(1, res.enemiesDefeated),
                 winCoins: Math.max(10, res.coinsEarned),
+                exactCoinsAfterSession: res.exactCoinsAfterSession,
                 winXp: res.xpEarned,
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
+                adventureProgress: res.adventureProgress,
               });
               void syncKidsLeaderboardStats(user.id, {
                 gradeBand: liveAdvLayer.kidsStudyGrade || 'g5_6',
@@ -3930,7 +3933,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 xpDelta: res.xpEarned,
                 won: res.bossDefeated || res.enemiesDefeated >= 2,
               });
-              showToast(`🌍 כל הכבוד! אספת ${res.coinsEarned} 🪙 ו-${res.xpEarned} ⭐ בעולם ההרפתקאות!`);
+              showToast(`🌍 ההתקדמות נשמרה בענן! שלב ${res.stageCompleted} • ${res.exactCoinsAfterSession} 🪙 + ${res.xpEarned} ⭐`);
             }}
             onClose={() => setKidsAdventureLayer(null)}
           />

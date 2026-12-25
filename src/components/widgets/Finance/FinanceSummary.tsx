@@ -36,7 +36,13 @@ export function FinanceSummary({
   updateSpaceSettings,
   onRestrictedAction,
   onTriggerTransfer,
-  onOpenPartnersModal
+  onOpenPartnersModal,
+  datePreset: controlledDatePreset,
+  setDatePreset: setControlledDatePreset,
+  customStartDate: controlledCustomStart,
+  setCustomStartDate: setControlledCustomStart,
+  customEndDate: controlledCustomEnd,
+  setCustomEndDate: setControlledCustomEnd,
 }: FinanceSummaryProps) {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showTotalBreakdown, setShowTotalBreakdown] = useState(false);
@@ -53,10 +59,16 @@ export function FinanceSummary({
   const isSharedOnly = Boolean(space?.settings?.sharedExpensesOnly || space?.settings?.disableSettlements);
   const isMonthlyRolling = Boolean(space?.settings?.monthlyRollingDefault);
 
-  // Date Filtering State
-  const [datePreset, setDatePreset] = useState<string>(() => isMonthlyRolling ? 'current_month' : 'all');
-  const [customStartDate, setCustomStartDate] = useState<string>('');
-  const [customEndDate, setCustomEndDate] = useState<string>('');
+  // Date Filtering State (Synced with parent FinanceWidget so drilling down into Transactions preserves the exact period!)
+  const [localDatePreset, setLocalDatePreset] = useState<string>(() => isMonthlyRolling ? 'current_month' : 'all');
+  const [localCustomStart, setLocalCustomStart] = useState<string>('');
+  const [localCustomEnd, setLocalCustomEnd] = useState<string>('');
+  const datePreset = controlledDatePreset !== undefined ? controlledDatePreset : localDatePreset;
+  const setDatePreset = setControlledDatePreset || setLocalDatePreset;
+  const customStartDate = controlledCustomStart !== undefined ? controlledCustomStart : localCustomStart;
+  const setCustomStartDate = setControlledCustomStart || setLocalCustomStart;
+  const customEndDate = controlledCustomEnd !== undefined ? controlledCustomEnd : localCustomEnd;
+  const setCustomEndDate = setControlledCustomEnd || setLocalCustomEnd;
   const [showDateFilterModal, setShowDateFilterModal] = useState<boolean>(false);
 
   // Long-press handling for previous month peek (Only when monthlyRollingDefault is on)

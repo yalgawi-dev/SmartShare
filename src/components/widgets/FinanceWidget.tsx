@@ -32,6 +32,7 @@ import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 import { shareDocument } from '@/utils/documentUtils';
 import VersionBadge from '@/components/common/VersionBadge';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { getDateRangeForPreset, normalizeToYMD } from '../../utils/dateUtils';
 
 const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddingExpense, setIsAddingExpense, onRestrictedAction, activeTab, setActiveTab, onOpenPartnersModal, onOpenInvitePartner, onOpenScanner }: { space: any, activePartnersCount: number, onRemove?: () => void, isAddingExpense?: boolean, setIsAddingExpense?: (v: boolean) => void, onRestrictedAction?: (action: () => void) => void, activeTab: 'summary'|'transactions'|'inbox', setActiveTab: (tab: 'summary'|'transactions'|'inbox') => void, onOpenPartnersModal?: () => void, onOpenInvitePartner?: () => void, onOpenScanner?: () => void }, ref) => {
   const { user } = useAuth();
@@ -1003,10 +1004,38 @@ const [isMounted, setIsMounted] = useState(false);
     return filterVisibleInvoicesForPartner(nonOrphan, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe);
   }, [invoices, orphanContractInvoiceIds, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe]);
 
-  const visibleFilteredInvoices = React.useMemo(
-    () => filterVisibleInvoicesForPartner(filteredInvoices, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe),
-    [filteredInvoices, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe]
-  );
+  // Single Source of Truth Date Period Filter shared between FinanceSummary & FinanceTransactions!
+  const isMonthlyRollingDefault = Boolean(space?.settings?.monthlyRollingDefault);
+  const [datePreset, setDatePreset] = useState<string>(() => (isMonthlyRollingDefault ? 'current_month' : 'all'));
+  const [customStartDate, setCustomStartDate] = useState<string>('');
+  const [customEndDate, setCustomEndDate] = useState<string>('');
+
+  const effectiveDateRange = React.useMemo(() => {
+    if (datePreset === 'custom') {
+      let label = 'טווח מותאם';
+      if (customStartDate && customEndDate) {
+        label = `${customStartDate.split('-').reverse().join('.')} - ${customEndDate.split('-').reverse().join('.')}`;
+      } else if (customStartDate) {
+        label = `החל מ-${customStartDate.split('-').reverse().join('.')}`;
+      } else if (customEndDate) {
+        label = `עד ${customEndDate.split('-').reverse().join('.')}`;
+      }
+      return { startDate: customStartDate, endDate: customEndDate, label };
+    }
+    return getDateRangeForPreset(datePreset);
+  }, [datePreset, customStartDate, customEndDate]);
+
+  const visibleFilteredInvoices = React.useMemo(() => {
+    const partnerVisible = filterVisibleInvoicesForPartner(filteredInvoices, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe);
+    if (!effectiveDateRange.startDate && !effectiveDateRange.endDate) return partnerVisible;
+    return partnerVisible.filter((inv: any) => {
+      const invYMD = normalizeToYMD(inv.date || inv.createdAt);
+      if (!invYMD) return true;
+      if (effectiveDateRange.startDate && invYMD < effectiveDateRange.startDate) return false;
+      if (effectiveDateRange.endDate && invYMD > effectiveDateRange.endDate) return false;
+      return true;
+    });
+  }, [filteredInvoices, liveNonTrashedLedgers, space, myEffectiveId, isCreatorMe, effectiveDateRange]);
 
   const hasAnyLiveIncome = React.useMemo(() => {
     const fromInvoices = sanitizedSummaryInvoices.some((inv: any) => inv?.isActive !== false && inv?.type === 'income');
@@ -1318,6 +1347,12 @@ const [isMounted, setIsMounted] = useState(false);
             onRestrictedAction={onRestrictedAction}
             onTriggerTransfer={onTriggerTransfer}
             onOpenPartnersModal={onOpenPartnersModal}
+            datePreset={datePreset}
+            setDatePreset={setDatePreset}
+            customStartDate={customStartDate}
+            setCustomStartDate={setCustomStartDate}
+            customEndDate={customEndDate}
+            setCustomEndDate={setCustomEndDate}
           />
           </>
         )}
@@ -1337,6 +1372,12 @@ const [isMounted, setIsMounted] = useState(false);
             expandedInvoiceId={expandedInvoiceId}
             setExpandedInvoiceId={setExpandedInvoiceId}
             setPreviewImage={setPreviewImage}
+            activeDateRangeLabel={effectiveDateRange.startDate || effectiveDateRange.endDate ? effectiveDateRange.label : ''}
+            onClearDateFilter={() => {
+              setDatePreset('all');
+              setCustomStartDate('');
+              setCustomEndDate('');
+            }}
           />
         )}
           </>

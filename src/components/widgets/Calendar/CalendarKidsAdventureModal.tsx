@@ -3,9 +3,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ADVENTURE_STAGES,
+  ADVENTURE_UPGRADES,
   ADVENTURE_VEHICLES,
   ADVENTURE_WEAPONS,
-  createInitialAdventureWorld,
+  createAdventureWorldForStage,
+  getStageDef,
   getZoneNameAt,
   isBlockedByRiver,
   WORLD_HEIGHT,
@@ -14,6 +17,7 @@ import {
   type AdventureEnemy,
   type AdventureFloatingText,
   type AdventureProjectile,
+  type AdventureUpgradeId,
   type AdventureVehicleId,
   type AdventureWeaponId,
 } from '@/utils/kidsAdventureEngine';
@@ -25,6 +29,7 @@ import {
   type KidsStudySubject,
 } from '@/utils/kidsStudyEngine';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
+import type { KidsLayerProgress } from '@/services/calendarLayerService';
 import {
   playDragonFireMatchSound,
   playHeroAttackSound,
@@ -41,6 +46,7 @@ interface CalendarKidsAdventureModalProps {
   initialHeroId?: string;
   ownedHeroIds?: string[];
   initialCoins?: number;
+  initialAdventureProgress?: KidsLayerProgress['adventureProgress'];
   grade?: KidsGradeBand;
   subject?: KidsStudySubject;
   skillLevel?: number;
@@ -50,12 +56,15 @@ interface CalendarKidsAdventureModalProps {
   weakWords?: string[];
   onFinishAdventure: (result: {
     coinsEarned: number;
+    exactCoinsAfterSession: number;
     xpEarned: number;
     chestsOpened: number;
     enemiesDefeated: number;
     bossDefeated: boolean;
+    stageCompleted: number;
     correctWords: string[];
     wrongWords: string[];
+    adventureProgress: NonNullable<KidsLayerProgress['adventureProgress']>;
   }) => Promise<void>;
   onClose: () => void;
 }
@@ -68,6 +77,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   initialHeroId = 'cyber_ninja',
   ownedHeroIds = ['cyber_ninja'],
   initialCoins = 25,
+  initialAdventureProgress,
   grade = 'g5_6',
   subject = 'mix',
   skillLevel = 2,
@@ -81,6 +91,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [activeHeroId, setActiveHeroId] = useState(initialHeroId);
   const heroDef = useMemo(() => getArenaHeroById(activeHeroId), [activeHeroId]);
 
+  const [currentStage, setCurrentStage] = useState<number>(() =>
+    Math.min(ADVENTURE_STAGES.length, Math.max(1, initialAdventureProgress?.stage || 1))
+  );
+  const stageDef = useMemo(() => getStageDef(currentStage), [currentStage]);
+
   const [coins, setCoins] = useState(Math.max(20, initialCoins));
   const [sessionCoinsEarned, setSessionCoinsEarned] = useState(0);
   const [sessionXpEarned, setSessionXpEarned] = useState(0);
@@ -88,17 +103,44 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [fuel, setFuel] = useState(MAX_FUEL);
   const [hp, setHp] = useState(5);
 
-  const [activeVehicle, setActiveVehicle] = useState<AdventureVehicleId>('walk');
-  const [unlockedVehicles, setUnlockedVehicles] = useState<AdventureVehicleId[]>(['walk']);
-  const [activeWeapon, setActiveWeapon] = useState<AdventureWeaponId>('bolt_blade');
-  const [unlockedWeapons, setUnlockedWeapons] = useState<AdventureWeaponId[]>(['bolt_blade']);
+  const [unlockedVehicles, setUnlockedVehicles] = useState<AdventureVehicleId[]>(() => {
+    const saved = initialAdventureProgress?.unlockedVehicles as AdventureVehicleId[] | undefined;
+    return saved && saved.length > 0 ? Array.from(new Set(['walk', ...saved])) : ['walk'];
+  });
+  const [activeVehicle, setActiveVehicle] = useState<AdventureVehicleId>(() =>
+    (initialAdventureProgress?.activeVehicle as AdventureVehicleId) || 'walk'
+  );
+  const [unlockedWeapons, setUnlockedWeapons] = useState<AdventureWeaponId[]>(() => {
+    const saved = initialAdventureProgress?.unlockedWeapons as AdventureWeaponId[] | undefined;
+    return saved && saved.length > 0 ? Array.from(new Set(['bolt_blade', ...saved])) : ['bolt_blade'];
+  });
+  const [activeWeapon, setActiveWeapon] = useState<AdventureWeaponId>(() =>
+    (initialAdventureProgress?.activeWeapon as AdventureWeaponId) || 'bolt_blade'
+  );
+  const [unlockedUpgrades, setUnlockedUpgrades] = useState<AdventureUpgradeId[]>(() =>
+    (initialAdventureProgress?.unlockedUpgrades as AdventureUpgradeId[] | undefined) || []
+  );
 
-  const [zoneBanner, setZoneBanner] = useState<{ name: string; color: string }>({ name: '🌲 יער הזאבים', color: '#4ade80' });
+  const hasNitro = unlockedUpgrades.includes('nitro');
+  const hasPlasmaBumper = unlockedUpgrades.includes('plasma_bumper');
+  const hasAutoTurret = unlockedUpgrades.includes('auto_turret');
+  const hasMagnet = unlockedUpgrades.includes('magnet');
+  const hasTripleShot = unlockedUpgrades.includes('triple_shot');
+
+  const [shieldHitsLeft, setShieldHitsLeft] = useState(() => (hasPlasmaBumper ? 3 : 0));
+  const [keysCollected, setKeysCollected] = useState(0);
+  const [stageBossDefeated, setStageBossDefeated] = useState(false);
+  const [stageClearBanner, setStageClearBanner] = useState<boolean>(false);
+
+  const [zoneBanner, setZoneBanner] = useState<{ name: string; color: string }>({
+    name: stageDef.title,
+    color: '#4ade80',
+  });
   const [chestsOpened, setChestsOpened] = useState(0);
   const [enemiesDefeated, setEnemiesDefeated] = useState(0);
-  const [bossDefeated, setBossDefeated] = useState(false);
 
   const [showGarage, setShowGarage] = useState(false);
+  const [garageTab, setGarageTab] = useState<'vehicles' | 'upgrades' | 'weapons'>('upgrades');
   const [showSkins, setShowSkins] = useState(false);
   const [activeQuizModal, setActiveQuizModal] = useState<{
     reason: 'recharge' | 'chest';
@@ -110,14 +152,20 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [showQuizHint, setShowQuizHint] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const worldRef = useRef(createInitialAdventureWorld());
-  const playerRef = useRef({ x: 260, y: 260, vx: 0, vy: 0, targetX: null as number | null, targetY: null as number | null, invulnUntil: 0 });
+  const worldRef = useRef(createAdventureWorldForStage(currentStage));
+  const playerRef = useRef({
+    x: worldRef.current.stageDef.spawnX,
+    y: worldRef.current.stageDef.spawnY,
+    targetX: null as number | null,
+    targetY: null as number | null,
+    invulnUntil: 0,
+  });
   const projectilesRef = useRef<AdventureProjectile[]>([]);
   const floatsRef = useRef<AdventureFloatingText[]>([]);
   const keysRef = useRef<Set<string>>(new Set());
   const imagesRef = useRef<Record<string, HTMLImageElement>>({});
 
-  // Sync reactive HUD refs for 60fps Canvas loop
+  // Reactive snapshot for 60fps Canvas loop
   const stateRef = useRef({
     ammo,
     fuel,
@@ -125,6 +173,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     activeVehicle,
     activeWeapon,
     activeHeroId,
+    hasNitro,
+    hasPlasmaBumper,
+    hasAutoTurret,
+    hasMagnet,
+    hasTripleShot,
+    shieldHitsLeft,
+    keysCollected,
+    stageBossDefeated,
+    stageDef,
     paused: false,
   });
   stateRef.current = {
@@ -134,7 +191,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     activeVehicle,
     activeWeapon,
     activeHeroId,
-    paused: Boolean(activeQuizModal || showGarage || showSkins),
+    hasNitro,
+    hasPlasmaBumper,
+    hasAutoTurret,
+    hasMagnet,
+    hasTripleShot,
+    shieldHitsLeft,
+    keysCollected,
+    stageBossDefeated,
+    stageDef,
+    paused: Boolean(activeQuizModal || showGarage || showSkins || stageClearBanner),
   };
 
   const correctWordsRef = useRef<Set<string>>(new Set());
@@ -146,7 +212,33 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     [activeWeapon]
   );
 
-  // Preload 3D portraits & jeep image into Canvas cache
+  const portalUnlocked = keysCollected >= stageDef.keysRequired && stageBossDefeated;
+
+  // Reset world cleanly when advancing to next Stage
+  const loadStageWorld = (nextStageNum: number) => {
+    const nextWorld = createAdventureWorldForStage(nextStageNum);
+    worldRef.current = nextWorld;
+    playerRef.current = {
+      x: nextWorld.stageDef.spawnX,
+      y: nextWorld.stageDef.spawnY,
+      targetX: null,
+      targetY: null,
+      invulnUntil: 0,
+    };
+    projectilesRef.current = [];
+    floatsRef.current = [];
+    setCurrentStage(nextStageNum);
+    setKeysCollected(0);
+    setStageBossDefeated(false);
+    setStageClearBanner(false);
+    setAmmo(MAX_AMMO);
+    setFuel(MAX_FUEL);
+    setHp(5);
+    setShieldHitsLeft(unlockedUpgrades.includes('plasma_bumper') ? 3 : 0);
+    setZoneBanner({ name: nextWorld.stageDef.title, color: '#4ade80' });
+  };
+
+  // Preload 3D portraits & jeep image
   useEffect(() => {
     const urls = [
       ...ARENA_HEROES.map((h) => h.imageUrl),
@@ -155,6 +247,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       '/kids-arena/boss-frost.jpg',
       '/kids-arena/boss-glitch.jpg',
       '/kids-arena/boss-lava.jpg',
+      '/kids-arena/boss-mech.jpg',
     ];
     urls.forEach((src) => {
       if (imagesRef.current[src]) return;
@@ -165,7 +258,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   }, []);
 
   const addFloat = (x: number, y: number, text: string, color = '#fde047') => {
-    floatsRef.current.push({ id: Date.now() + Math.random(), x, y, text, color, life: 52 });
+    floatsRef.current.push({ id: Date.now() + Math.random(), x, y, text, color, life: 54 });
   };
 
   const pickFreshExamQuestion = (): KidsStudyQuestion => {
@@ -198,7 +291,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const grantChestRewards = (chest: AdventureChest, multiplier = 1) => {
     if (chest.opened) return;
     chest.opened = true;
-    const cGain = Math.round(chest.rewardCoins * multiplier);
+    const magnetMult = stateRef.current.hasMagnet ? 1.5 : 1;
+    const cGain = Math.round(chest.rewardCoins * multiplier * magnetMult);
     const aGain = Math.min(MAX_AMMO, chest.rewardAmmo);
     const fGain = chest.rewardFuel;
 
@@ -209,7 +303,53 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setAmmo((a) => Math.min(MAX_AMMO, a + aGain));
     setFuel((f) => Math.min(MAX_FUEL, f + fGain));
     setChestsOpened((n) => n + 1);
-    addFloat(chest.x, chest.y - 24, `+${cGain} 🪙  +${aGain} ⚡`, '#fde047');
+    if (chest.hasStageKey) {
+      setKeysCollected((k) => k + 1);
+      addFloat(chest.x, chest.y - 34, `🗝️ מפתח זהב! +${cGain} 🪙`, '#fde047');
+    } else {
+      addFloat(chest.x, chest.y - 24, `+${cGain} 🪙  +${aGain} ⚡`, '#fde047');
+    }
+  };
+
+  const fireProjectileVolley = (isAutoTurret = false) => {
+    const p = playerRef.current;
+    const st = stateRef.current;
+    const wDef = ADVENTURE_WEAPONS.find((w) => w.id === st.activeWeapon) || ADVENTURE_WEAPONS[0];
+    const enemies = worldRef.current.enemies.filter((e) => !e.defeated);
+    let nearest: AdventureEnemy | null = null;
+    let bestDist = isAutoTurret ? 250 : wDef.range + 130;
+    for (const e of enemies) {
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = e;
+      }
+    }
+    if (isAutoTurret && !nearest) return;
+
+    const baseAngle = nearest ? Math.atan2(nearest.y - p.y, nearest.x - p.x) : 0;
+    const angles = !isAutoTurret && st.hasTripleShot
+      ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24]
+      : [baseAngle];
+    const speed = isAutoTurret ? 12 : 11;
+
+    angles.forEach((ang, idx) => {
+      projectilesRef.current.push({
+        id: `pr_${Date.now()}_${idx}_${Math.random()}`,
+        x: p.x,
+        y: p.y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        color: isAutoTurret ? '#facc15' : wDef.color,
+        damage: isAutoTurret ? 1 : wDef.damage,
+        life: 40,
+      });
+    });
+
+    if (!isAutoTurret) {
+      playHeroAttackSound(wDef.damage);
+      setAmmo((a) => Math.max(0, a - 1));
+    }
   };
 
   const handleFireWeapon = () => {
@@ -219,41 +359,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       openRechargeModal();
       return;
     }
-
-    const p = playerRef.current;
-    const enemies = worldRef.current.enemies.filter((e) => !e.defeated);
-    let nearest: AdventureEnemy | null = null;
-    let bestDist = weaponDef.range + 120;
-    for (const e of enemies) {
-      const d = Math.hypot(e.x - p.x, e.y - p.y);
-      if (d < bestDist) {
-        bestDist = d;
-        nearest = e;
-      }
-    }
-
-    const angle = nearest ? Math.atan2(nearest.y - p.y, nearest.x - p.x) : 0;
-    const speed = 11;
-    projectilesRef.current.push({
-      id: `pr_${Date.now()}_${Math.random()}`,
-      x: p.x,
-      y: p.y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      color: weaponDef.color,
-      damage: weaponDef.damage,
-      life: 40,
-    });
-
-    playHeroAttackSound(weaponDef.damage);
-    setAmmo((a) => Math.max(0, a - 1));
+    fireProjectileVolley(false);
   };
 
   const handleInteractNearestChest = () => {
     unlockKidsAudio();
     const p = playerRef.current;
+    const reach = hasMagnet ? 120 : 80;
     const nearby = worldRef.current.chests.find(
-      (ch) => !ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) < 76
+      (ch) => !ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) < reach
     );
     if (!nearby) return;
     if (!nearby.requiresQuizKey) {
@@ -270,7 +384,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     });
   };
 
-  // Keyboard support for desktop testing
+  // Keyboard support
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.key.toLowerCase());
@@ -287,7 +401,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       window.removeEventListener('keyup', onUp);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ammo, activeWeapon]);
+  }, [ammo, activeWeapon, hasTripleShot]);
 
   // 60FPS 2.5D Adventure Game Loop
   useEffect(() => {
@@ -303,7 +417,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         const vh = canvas.height;
         const p = playerRef.current;
         const st = stateRef.current;
+        const sDef = st.stageDef;
         const vDef = ADVENTURE_VEHICLES.find((v) => v.id === st.activeVehicle) || ADVENTURE_VEHICLES[0];
+        const isPortalOpen = st.keysCollected >= sDef.keysRequired && st.stageBossDefeated;
 
         if (!st.paused) {
           // 1. Movement (Keys or Tap-Target)
@@ -331,7 +447,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           if (dx !== 0 || dy !== 0) {
             const len = Math.hypot(dx, dy) || 1;
             const usingFuelVehicle = st.activeVehicle !== 'walk' && st.fuel > 0;
-            const speed = 3.2 * (usingFuelVehicle ? vDef.speedMultiplier : 1);
+            const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
+            const speed = 3.2 * (usingFuelVehicle ? vDef.speedMultiplier : 1) * nitroMult;
             const nextX = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + (dx / len) * speed));
             const nextY = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + (dy / len) * speed));
 
@@ -340,23 +457,38 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               p.x = nextX;
               p.y = nextY;
             }
-            if (usingFuelVehicle && tick % 24 === 0) {
+            if (usingFuelVehicle && tick % 26 === 0) {
               setFuel((f) => Math.max(0, f - 1));
             }
-            if (tick % 18 === 0) {
+            if (tick % 20 === 0) {
               const z = getZoneNameAt(p.x, p.y);
               setZoneBanner((prev) => (prev.name === z.name ? prev : z));
             }
           }
 
-          // 2. Auto-open common chests when walking right over them!
+          // 2. Auto-Turret Vehicle Upgrade: fires automatically at nearby enemies while driving/flying!
+          if (st.hasAutoTurret && st.activeVehicle !== 'walk' && st.fuel > 0 && tick % 75 === 0) {
+            fireProjectileVolley(true);
+          }
+
+          // 3. Auto-open common chests when walking/magnetizing near them
+          const autoChestRadius = st.hasMagnet ? 105 : 44;
           for (const ch of worldRef.current.chests) {
-            if (!ch.opened && !ch.requiresQuizKey && Math.hypot(ch.x - p.x, ch.y - p.y) < 42) {
+            if (!ch.opened && !ch.requiresQuizKey && Math.hypot(ch.x - p.x, ch.y - p.y) < autoChestRadius) {
               grantChestRewards(ch, 1);
             }
           }
 
-          // 3. Projectiles update + Enemy hit detection
+          // 4. Victory Portal check (Finish Stage -> Rescue Celebration -> Next Stage!)
+          if (isPortalOpen && Math.hypot(sDef.portalX - p.x, sDef.portalY - p.y) < 48) {
+            playVictoryFanfareSound();
+            setCoins((c) => c + sDef.rewardCoins);
+            setSessionCoinsEarned((s) => s + sDef.rewardCoins);
+            setSessionXpEarned((x) => x + sDef.rewardXp);
+            setStageClearBanner(true);
+          }
+
+          // 5. Projectiles & Enemy Damage
           const nextProjs: AdventureProjectile[] = [];
           for (const pr of projectilesRef.current) {
             pr.x += pr.vx;
@@ -365,7 +497,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             let hit = false;
             for (const e of worldRef.current.enemies) {
               if (e.defeated) continue;
-              if (Math.hypot(e.x - pr.x, e.y - pr.y) < e.radius + 10) {
+              if (Math.hypot(e.x - pr.x, e.y - pr.y) < e.radius + 11) {
                 hit = true;
                 e.hp -= pr.damage;
                 e.hitFlashUntil = Date.now() + 180;
@@ -373,15 +505,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 if (e.hp <= 0) {
                   e.defeated = true;
                   playVictoryFanfareSound();
-                  setCoins((c) => c + e.rewardCoins);
-                  setSessionCoinsEarned((s) => s + e.rewardCoins);
+                  const cGain = Math.round(e.rewardCoins * (st.hasMagnet ? 1.5 : 1));
+                  setCoins((c) => c + cGain);
+                  setSessionCoinsEarned((s) => s + cGain);
                   setSessionXpEarned((x) => x + e.rewardXp);
                   setEnemiesDefeated((n) => n + 1);
-                  if (e.kind === 'king_boss') {
-                    setBossDefeated(true);
-                    addFloat(e.x, e.y - 40, `👑 הבסת את מלך הבוסים! +${e.rewardCoins} 🪙`, '#fde047');
+                  if (e.isStageBoss) {
+                    setStageBossDefeated(true);
+                    addFloat(e.x, e.y - 40, `👑 הבסת את ${e.name}! שער הניצחון נפתח!`, '#fde047');
                   } else {
-                    addFloat(e.x, e.y - 34, `🏆 +${e.rewardCoins} 🪙 +${e.rewardXp} ⭐`, '#4ade80');
+                    addFloat(e.x, e.y - 34, `🏆 +${cGain} 🪙 +${e.rewardXp} ⭐`, '#4ade80');
                   }
                 }
                 break;
@@ -391,7 +524,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
           projectilesRef.current = nextProjs;
 
-          // 4. Enemy patrol / chase AI
+          // 6. Enemy patrol / chase + Plasma Bumper shield absorption
           for (const e of worldRef.current.enemies) {
             if (e.defeated) continue;
             const dToPlayer = Math.hypot(p.x - e.x, p.y - e.y);
@@ -400,11 +533,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               e.y += ((p.y - e.y) / dToPlayer) * e.speed;
             } else if (dToPlayer <= e.radius + 18 && Date.now() > p.invulnUntil) {
               p.invulnUntil = Date.now() + 1400;
-              playMatchWrongSound();
-              setHp((h) => Math.max(1, h - 1));
-              addFloat(p.x, p.y - 30, 'אאוץ׳! השתמש בנשק ⚡', '#f87171');
+              if (st.shieldHitsLeft > 0) {
+                setShieldHitsLeft((s) => Math.max(0, s - 1));
+                playUiTapSound();
+                addFloat(p.x, p.y - 32, '🛡️ פגוש הפלזמה הגן עליך!', '#38bdf8');
+              } else {
+                playMatchWrongSound();
+                setHp((h) => Math.max(1, h - 1));
+                addFloat(p.x, p.y - 30, 'אאוץ׳! ירה בו ⚡', '#f87171');
+              }
             } else {
-              // Gentle return toward home patrol
               const dHome = Math.hypot(e.homeX - e.x, e.homeY - e.y);
               if (dHome > 12) {
                 e.x += ((e.homeX - e.x) / dHome) * 0.6;
@@ -414,7 +552,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
         }
 
-        // 5. Camera centered on player
+        // 7. Camera & World Rendering
         const camX = Math.max(0, Math.min(WORLD_WIDTH - vw, p.x - vw / 2));
         const camY = Math.max(0, Math.min(WORLD_HEIGHT - vh, p.y - vh / 2));
 
@@ -422,14 +560,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.clearRect(0, 0, vw, vh);
         ctx.translate(-camX, -camY);
 
-        // Draw 4 Biome Landscapes
-        // Forest (top-left)
+        // 4 Biome Grounds
         ctx.fillStyle = '#14532d';
         ctx.fillRect(0, 0, 800, 560);
-        // City (top-right)
         ctx.fillStyle = '#1e293b';
         ctx.fillRect(800, 0, 800, 560);
-        // City roads
         ctx.fillStyle = '#334155';
         ctx.fillRect(800, 260, 800, 54);
         ctx.fillRect(1140, 0, 54, 560);
@@ -442,10 +577,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Desert (bottom-left)
         ctx.fillStyle = '#92400e';
         ctx.fillRect(0, 560, 800, 540);
-        // Volcano Boss Zone (bottom-right)
         ctx.fillStyle = '#450a0a';
         ctx.fillRect(800, 560, 800, 540);
 
@@ -458,7 +591,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.lineWidth = 2;
         ctx.strokeRect(772, 745, 76, 80);
 
-        // Draw Landmarks (Houses, Trees, Garage, Castle)
+        // Landmarks
         for (const lm of worldRef.current.landmarks) {
           ctx.font = `${lm.size}px system-ui`;
           ctx.textAlign = 'center';
@@ -483,35 +616,52 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
         }
 
-        // Draw Chests
+        // Draw Rescue Cage / Victory Portal!
+        const portalPulse = Math.sin(tick * 0.14) * 5;
+        ctx.beginPath();
+        ctx.arc(sDef.portalX, sDef.portalY, 34 + portalPulse * 0.4, 0, Math.PI * 2);
+        ctx.fillStyle = isPortalOpen ? 'rgba(52, 211, 153, 0.35)' : 'rgba(148, 163, 184, 0.25)';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = isPortalOpen ? '#34d399' : '#94a3b8';
+        ctx.stroke();
+        ctx.font = '32px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(isPortalOpen ? '🌀' : sDef.rescueEmoji, sDef.portalX, sDef.portalY);
+        ctx.font = 'bold 11px system-ui';
+        ctx.fillStyle = isPortalOpen ? '#6ee7b7' : '#fde68a';
+        ctx.fillText(
+          isPortalOpen ? `🌀 כנס להציל את ${sDef.rescueTargetName}!` : `🔒 ${sDef.rescueTargetName}`,
+          sDef.portalX,
+          sDef.portalY - 40
+        );
+
+        // Chests
         for (const ch of worldRef.current.chests) {
           if (ch.opened) continue;
           const pulse = Math.sin(tick * 0.1) * 3;
           ctx.beginPath();
           ctx.arc(ch.x, ch.y, 24 + pulse * 0.4, 0, Math.PI * 2);
-          ctx.fillStyle =
-            ch.rarity === 'legendary'
-              ? 'rgba(250, 204, 21, 0.32)'
-              : ch.rarity === 'rare'
-                ? 'rgba(168, 85, 247, 0.3)'
-                : 'rgba(56, 189, 248, 0.22)';
+          ctx.fillStyle = ch.hasStageKey
+            ? 'rgba(250, 204, 21, 0.35)'
+            : ch.rarity === 'rare'
+              ? 'rgba(168, 85, 247, 0.28)'
+              : 'rgba(56, 189, 248, 0.22)';
           ctx.fill();
           ctx.font = '28px system-ui';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(ch.requiresQuizKey ? '🎁' : '🧰', ch.x, ch.y + pulse * 0.3);
-          if (ch.requiresQuizKey) {
-            ctx.font = 'bold 10px system-ui';
-            ctx.fillStyle = '#fde047';
-            ctx.fillText('🔑 ×2 Loot', ch.x, ch.y - 26);
-          }
+          ctx.font = 'bold 10px system-ui';
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(ch.hasStageKey ? '🗝️ מפתח!' : ch.requiresQuizKey ? '×2 Loot' : '🪙', ch.x, ch.y - 26);
         }
 
-        // Draw Enemies (with 3D circular portraits!)
+        // Enemies (3D circular portraits!)
         for (const e of worldRef.current.enemies) {
           if (e.defeated) continue;
           const isFlashing = Date.now() < e.hitFlashUntil;
-          // Shadow
           ctx.beginPath();
           ctx.ellipse(e.x, e.y + e.radius - 2, e.radius * 0.8, 8, 0, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -536,16 +686,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
           ctx.beginPath();
           ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
-          ctx.lineWidth = e.kind === 'king_boss' ? 4 : 2.5;
-          ctx.strokeStyle = e.kind === 'king_boss' ? '#facc15' : '#f87171';
+          ctx.lineWidth = e.isStageBoss ? 4 : 2.5;
+          ctx.strokeStyle = e.isStageBoss ? '#facc15' : '#f87171';
           ctx.stroke();
 
-          // HP bar above enemy
           const bw = e.radius * 2;
           const pct = Math.max(0, e.hp / e.maxHp);
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
           ctx.fillRect(e.x - bw / 2, e.y - e.radius - 14, bw, 7);
-          ctx.fillStyle = '#ef4444';
+          ctx.fillStyle = e.isStageBoss ? '#f59e0b' : '#ef4444';
           ctx.fillRect(e.x - bw / 2, e.y - e.radius - 14, bw * pct, 7);
           ctx.font = 'bold 11px system-ui';
           ctx.fillStyle = '#ffffff';
@@ -553,7 +702,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.fillText(e.name, e.x, e.y - e.radius - 22);
         }
 
-        // Draw Projectiles
+        // Projectiles
         for (const pr of projectilesRef.current) {
           ctx.beginPath();
           ctx.arc(pr.x, pr.y, 7, 0, Math.PI * 2);
@@ -564,13 +713,29 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.stroke();
         }
 
-        // Draw Player (3D Hero Portrait + Vehicle 3D Jeep / Helicopter Rotor!)
+        // Player (3D Portrait + Nitro Flame + Plasma Shield + Helicopter Rotor!)
         const hoverY = st.activeVehicle === 'heli' && st.fuel > 0 ? -12 + Math.sin(tick * 0.25) * 4 : 0;
-        // Ground shadow
         ctx.beginPath();
         ctx.ellipse(p.x, p.y + 24, 22, 8, 0, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.fill();
+
+        // Nitro blue flame aura when driving/flying with Nitro upgrade
+        if (st.hasNitro && st.activeVehicle !== 'walk' && st.fuel > 0) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y + hoverY, 33 + Math.sin(tick * 0.4) * 3, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+          ctx.fill();
+        }
+
+        // Plasma Bumper Shield ring
+        if (st.shieldHitsLeft > 0) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y + hoverY, 35, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
 
         const currentHero = getArenaHeroById(st.activeHeroId);
         const avatarImgSrc =
@@ -598,7 +763,6 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.strokeStyle = st.activeVehicle === 'heli' ? '#facc15' : '#38bdf8';
         ctx.stroke();
 
-        // Spinning helicopter blades above hero when flying!
         if (st.activeVehicle === 'heli' && st.fuel > 0) {
           ctx.save();
           ctx.translate(p.x, p.y + hoverY - pRadius - 4);
@@ -612,16 +776,37 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.restore();
         }
 
-        // Tap-to-move destination marker
-        if (p.targetX !== null && p.targetY !== null) {
+        // 🧭 Roblox Objective Compass Arrow around Hero (ALWAYS guides child to next key -> boss -> portal!)
+        let navTarget: { x: number; y: number } | null = null;
+        if (isPortalOpen) {
+          navTarget = { x: sDef.portalX, y: sDef.portalY };
+        } else if (st.keysCollected < sDef.keysRequired) {
+          const nextKeyChest = worldRef.current.chests.find((ch) => !ch.opened && ch.hasStageKey) ||
+            worldRef.current.chests.find((ch) => !ch.opened);
+          if (nextKeyChest) navTarget = { x: nextKeyChest.x, y: nextKeyChest.y };
+        } else {
+          const boss = worldRef.current.enemies.find((e) => e.isStageBoss && !e.defeated);
+          if (boss) navTarget = { x: boss.x, y: boss.y };
+        }
+        if (navTarget && Math.hypot(navTarget.x - p.x, navTarget.y - p.y) > 70) {
+          const ang = Math.atan2(navTarget.y - p.y, navTarget.x - p.x);
+          const ax = p.x + Math.cos(ang) * 44;
+          const ay = p.y + hoverY + Math.sin(ang) * 44;
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(ang);
+          ctx.fillStyle = isPortalOpen ? '#34d399' : '#facc15';
           ctx.beginPath();
-          ctx.arc(p.targetX, p.targetY, 10, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
-          ctx.lineWidth = 2;
-          ctx.stroke();
+          ctx.moveTo(10, 0);
+          ctx.lineTo(-6, -6);
+          ctx.lineTo(-3, 0);
+          ctx.lineTo(-6, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
         }
 
-        // Draw Floating Texts
+        // Floating Texts
         const nextFloats: AdventureFloatingText[] = [];
         for (const fl of floatsRef.current) {
           fl.y -= 0.7;
@@ -660,11 +845,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     p.targetX = sx + camX;
     p.targetY = sy + camY;
 
-    // Also check if user tapped right on a nearby chest!
     const tappedChest = worldRef.current.chests.find(
-      (ch) => !ch.opened && Math.hypot(ch.x - (sx + camX), ch.y - (sy + camY)) < 48
+      (ch) => !ch.opened && Math.hypot(ch.x - (sx + camX), ch.y - (sy + camY)) < 50
     );
-    if (tappedChest && Math.hypot(tappedChest.x - p.x, tappedChest.y - p.y) < 110) {
+    if (tappedChest && Math.hypot(tappedChest.x - p.x, tappedChest.y - p.y) < (hasMagnet ? 140 : 110)) {
       handleInteractNearestChest();
     }
   };
@@ -700,7 +884,6 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         }
         setActiveQuizModal(null);
       } else {
-        // Offer a fresh question on miss so kid never gets stuck!
         setQuizSelectedOpt(null);
         setShowQuizHint(true);
       }
@@ -723,21 +906,39 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setActiveQuizModal(null);
   };
 
+  const buildProgressSnapshot = (overrideStage?: number): NonNullable<KidsLayerProgress['adventureProgress']> => ({
+    stage: overrideStage ?? currentStage,
+    unlockedVehicles,
+    activeVehicle,
+    unlockedWeapons,
+    activeWeapon,
+    unlockedUpgrades,
+  });
+
   const handleExitAndSave = async () => {
-    if (!savedExitRef.current && (sessionCoinsEarned > 0 || sessionXpEarned > 0 || chestsOpened > 0 || enemiesDefeated > 0)) {
+    if (!savedExitRef.current) {
       savedExitRef.current = true;
       await onFinishAdventure({
         coinsEarned: sessionCoinsEarned,
+        exactCoinsAfterSession: coins,
         xpEarned: Math.max(5, sessionXpEarned),
         chestsOpened,
         enemiesDefeated,
-        bossDefeated,
+        bossDefeated: stageBossDefeated,
+        stageCompleted: currentStage,
         correctWords: Array.from(correctWordsRef.current),
         wrongWords: Array.from(wrongWordsRef.current),
+        adventureProgress: buildProgressSnapshot(),
       });
     }
     onClose();
   };
+
+  const missionPromptText = portalUnlocked
+    ? `🌀 שער הניצחון פתוח! לך אל ה־🌀 להציל את ${stageDef.rescueTargetName}!`
+    : keysCollected < stageDef.keysRequired
+      ? `🗝️ משימה: אסוף ${keysCollected}/${stageDef.keysRequired} מפתחות זהב (עקוב אחרי החץ הצהוב ➤)`
+      : `⚔️ הבס את ${stageDef.bossName} כדי לשחרר את ${stageDef.rescueTargetName} ${stageDef.rescueEmoji}!`;
 
   const modalNode = (
     <div
@@ -753,115 +954,101 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         touchAction: 'none',
       }}
     >
-      {/* Top Adventure HUD */}
+      {/* Top Adventure HUD + Mission Bar */}
       <div
         style={{
-          padding: '0.55rem 0.75rem',
+          padding: '0.5rem 0.75rem',
           background: 'linear-gradient(135deg, #0f172a, #1e1b4b)',
           borderBottom: '1px solid rgba(255,255,255,0.12)',
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
+          flexDirection: 'column',
           gap: '0.4rem',
-          flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-          <img
-            src={heroDef.imageUrl}
-            alt={heroDef.name}
-            onClick={() => setShowSkins(true)}
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '10px',
-              objectFit: 'cover',
-              border: '2px solid #facc15',
-              cursor: 'pointer',
-            }}
-          />
-          <div>
-            <div style={{ fontSize: '0.84rem', fontWeight: 900, color: zoneBanner.color }}>
-              {zoneBanner.name}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <img
+              src={heroDef.imageUrl}
+              alt={heroDef.name}
+              onClick={() => setShowSkins(true)}
+              style={{ width: '34px', height: '34px', borderRadius: '10px', objectFit: 'cover', border: '2px solid #facc15', cursor: 'pointer' }}
+            />
+            <div>
+              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: zoneBanner.color }}>
+                שלב {currentStage}/{ADVENTURE_STAGES.length} • {stageDef.rescueEmoji} {stageDef.rescueTargetName}
+              </div>
+              <div style={{ fontSize: '0.66rem', color: '#cbd5e1', fontWeight: 700 }}>
+                {kidName} • 🗝️ {keysCollected}/{stageDef.keysRequired} • {stageBossDefeated ? '✅ בוס הובס' : '👑 בוס פעיל'}
+              </div>
             </div>
-            <div style={{ fontSize: '0.67rem', color: '#cbd5e1', fontWeight: 700 }}>
-              {kidName} • 🎁 {chestsOpened}/7 • ⚔️ {enemiesDefeated}/4
-            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+            <span style={{ background: 'rgba(250,204,21,0.18)', border: '1px solid #facc15', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#fde047' }}>
+              🪙 {coins}
+            </span>
+            <span style={{ background: ammo <= 1 ? 'rgba(220,38,38,0.35)' : 'rgba(56,189,248,0.2)', border: '1px solid #38bdf8', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900 }}>
+              ⚡ {ammo}/{MAX_AMMO}
+            </span>
+            {shieldHitsLeft > 0 && (
+              <span style={{ background: 'rgba(34,211,238,0.22)', border: '1px solid #22d3ee', borderRadius: '999px', padding: '2px 7px', fontSize: '0.7rem', fontWeight: 900 }}>
+                🛡️ {shieldHitsLeft}
+              </span>
+            )}
+            <span style={{ fontSize: '0.72rem', fontWeight: 900 }}>❤️ {hp}</span>
+            <button
+              type="button"
+              onClick={handleExitAndSave}
+              style={{
+                border: '1px solid rgba(255,255,255,0.25)',
+                background: 'rgba(255,255,255,0.12)',
+                color: '#ffffff',
+                borderRadius: '10px',
+                padding: '3px 9px',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              שמור וצא ✕
+            </button>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-          <span style={{ background: 'rgba(250,204,21,0.18)', border: '1px solid #facc15', borderRadius: '999px', padding: '2px 8px', fontSize: '0.74rem', fontWeight: 900, color: '#fde047' }}>
-            🪙 {coins}
-          </span>
-          <span style={{ background: ammo <= 1 ? 'rgba(220,38,38,0.35)' : 'rgba(56,189,248,0.2)', border: '1px solid #38bdf8', borderRadius: '999px', padding: '2px 8px', fontSize: '0.74rem', fontWeight: 900 }}>
-            ⚡ {ammo}/{MAX_AMMO}
-          </span>
-          <span style={{ background: 'rgba(251,146,60,0.2)', border: '1px solid #fb923c', borderRadius: '999px', padding: '2px 8px', fontSize: '0.74rem', fontWeight: 900 }}>
-            ⛽ {fuel}%
-          </span>
-          <span style={{ fontSize: '0.74rem', fontWeight: 900 }}>❤️ {hp}</span>
-          <button
-            type="button"
-            onClick={handleExitAndSave}
-            style={{
-              border: '1px solid rgba(255,255,255,0.25)',
-              background: 'rgba(255,255,255,0.12)',
-              color: '#ffffff',
-              borderRadius: '10px',
-              padding: '4px 10px',
-              fontSize: '0.74rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-            }}
-          >
-            שמור וצא ✕
-          </button>
+        {/* Roblox Mission Objective Banner */}
+        <div
+          style={{
+            background: portalUnlocked
+              ? 'linear-gradient(90deg, rgba(16,185,129,0.32), rgba(52,211,153,0.28))'
+              : 'rgba(250, 204, 21, 0.14)',
+            border: portalUnlocked ? '1px solid #34d399' : '1px solid rgba(250, 204, 21, 0.4)',
+            borderRadius: '10px',
+            padding: '0.3rem 0.6rem',
+            fontSize: '0.74rem',
+            fontWeight: 900,
+            color: portalUnlocked ? '#a7f3d0' : '#fef08a',
+            textAlign: 'center',
+          }}
+        >
+          {missionPromptText}
         </div>
       </div>
 
-      {/* Live 60fps 2.5D World Canvas */}
+      {/* Live 60fps 2.5D Canvas */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
         <canvas
           ref={canvasRef}
           width={640}
           height={440}
           onPointerDown={handleCanvasPointer}
-          style={{
-            width: '100%',
-            height: '100%',
-            display: 'block',
-            objectFit: 'cover',
-            cursor: 'crosshair',
-          }}
+          style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover', cursor: 'crosshair' }}
         />
-
-        {/* Quick Tap Tip Pill */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '8px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'rgba(2, 6, 23, 0.72)',
-            border: '1px solid rgba(255,255,255,0.16)',
-            borderRadius: '999px',
-            padding: '3px 12px',
-            fontSize: '0.7rem',
-            fontWeight: 800,
-            color: '#e2e8f0',
-            whiteSpace: 'nowrap',
-            pointerEvents: 'none',
-          }}
-        >
-          👆 לחץ בכל מקום במפה כדי לטייל • ⚡ ירה באויבים • 🎁 אסוף תיבות!
-        </div>
       </div>
 
-      {/* Bottom Action Controls (Roblox Mobile Controls) */}
+      {/* Bottom Action Controls */}
       <div
         style={{
-          padding: '0.6rem 0.75rem',
+          padding: '0.55rem 0.75rem',
           background: '#0f172a',
           borderTop: '1px solid rgba(255,255,255,0.12)',
           display: 'grid',
@@ -876,11 +1063,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             border: 'none',
             borderBottom: '4px solid #0369a1',
             borderRadius: '14px',
-            padding: '0.65rem 0.35rem',
+            padding: '0.62rem 0.3rem',
             background: ammo > 0 ? 'linear-gradient(135deg, #0ea5e9, #2563eb)' : 'linear-gradient(135deg, #dc2626, #991b1b)',
             color: '#ffffff',
             fontWeight: 900,
-            fontSize: '0.8rem',
+            fontSize: '0.78rem',
             cursor: 'pointer',
           }}
         >
@@ -894,11 +1081,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             border: 'none',
             borderBottom: '4px solid #b45309',
             borderRadius: '14px',
-            padding: '0.65rem 0.35rem',
+            padding: '0.62rem 0.3rem',
             background: 'linear-gradient(135deg, #f59e0b, #d97706)',
             color: '#ffffff',
             fontWeight: 900,
-            fontSize: '0.8rem',
+            fontSize: '0.78rem',
             cursor: 'pointer',
           }}
         >
@@ -912,15 +1099,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             border: 'none',
             borderBottom: '4px solid #6d28d9',
             borderRadius: '14px',
-            padding: '0.65rem 0.35rem',
+            padding: '0.62rem 0.3rem',
             background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
             color: '#ffffff',
             fontWeight: 900,
-            fontSize: '0.8rem',
+            fontSize: '0.78rem',
             cursor: 'pointer',
           }}
         >
-          🚙🚁 מוסך ונשק
+          🔧 רכב ושדרוג
         </button>
 
         <button
@@ -930,11 +1117,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             border: 'none',
             borderBottom: '4px solid #047857',
             borderRadius: '14px',
-            padding: '0.65rem 0.35rem',
+            padding: '0.62rem 0.3rem',
             background: 'linear-gradient(135deg, #10b981, #059669)',
             color: '#ffffff',
             fontWeight: 900,
-            fontSize: '0.8rem',
+            fontSize: '0.78rem',
             cursor: 'pointer',
           }}
         >
@@ -942,7 +1129,63 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         </button>
       </div>
 
-      {/* GARAGE & WEAPONS OVERLAY */}
+      {/* STAGE CLEAR / RESCUE CELEBRATION OVERLAY */}
+      {stageClearBanner && (
+        <div
+          style={{ position: 'fixed', inset: 0, zIndex: 1000002, background: 'rgba(2,6,23,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+        >
+          <div
+            style={{ width: '100%', maxWidth: '410px', borderRadius: '24px', background: 'linear-gradient(180deg, #1e1b4b, #0f172a)', border: '2px solid #facc15', padding: '1.25rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}
+          >
+            <div style={{ fontSize: '3.2rem' }}>{stageDef.rescueEmoji}🏆</div>
+            <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#fde047' }}>
+              כל הכבוד {kidName}! הצלת את {stageDef.rescueTargetName}!
+            </div>
+            <div style={{ fontSize: '0.86rem', color: '#a7f3d0', fontWeight: 800 }}>
+              +{stageDef.rewardCoins} 🪙 מטבעות • +{stageDef.rewardXp} ⭐ XP נצברו!
+            </div>
+            {currentStage < ADVENTURE_STAGES.length ? (
+              <button
+                type="button"
+                onClick={() => loadStageWorld(currentStage + 1)}
+                style={{
+                  border: 'none',
+                  borderBottom: '4px solid #047857',
+                  borderRadius: '15px',
+                  padding: '0.8rem',
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.96rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🚀 עבור לשלב {currentStage + 1}!
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleExitAndSave}
+                style={{
+                  border: 'none',
+                  borderBottom: '4px solid #b45309',
+                  borderRadius: '15px',
+                  padding: '0.8rem',
+                  background: 'linear-gradient(135deg, #f59e0b, #ea580c)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.96rem',
+                  cursor: 'pointer',
+                }}
+              >
+                👑 סיימת את כל 3 השלבים! שמור פרסים
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* GARAGE: 5 CAR UPGRADES + VEHICLES + WEAPONS */}
       {showGarage && (
         <div
           onClick={() => setShowGarage(false)}
@@ -950,112 +1193,183 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: '420px', borderRadius: '22px', background: '#0f172a', border: '2px solid #8b5cf6', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+            style={{ width: '100%', maxWidth: '430px', maxHeight: '85dvh', overflowY: 'auto', borderRadius: '22px', background: '#0f172a', border: '2px solid #8b5cf6', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontWeight: 900, fontSize: '1rem' }}>🚙🚁 מוסך רכבים ונשקי קסם (🪙 {coins})</div>
+              <div style={{ fontWeight: 900, fontSize: '0.98rem' }}>🔧 מוסך ושדרוגי Roblox (🪙 {coins})</div>
               <button type="button" onClick={() => setShowGarage(false)} style={{ border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer' }}>✕</button>
             </div>
 
-            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#93c5fd' }}>כלי רכב ומסוקים:</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              {ADVENTURE_VEHICLES.map((v) => {
-                const owned = unlockedVehicles.includes(v.id);
-                const equipped = activeVehicle === v.id;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => {
-                      if (owned) {
-                        setActiveVehicle(v.id);
-                        setShowGarage(false);
-                      } else if (coins >= v.unlockCostCoins) {
-                        setCoins((c) => c - v.unlockCostCoins);
-                        setUnlockedVehicles((prev) => [...prev, v.id]);
-                        setActiveVehicle(v.id);
-                        playVictoryFanfareSound();
-                        setShowGarage(false);
-                      }
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '0.6rem 0.75rem',
-                      borderRadius: '14px',
-                      border: equipped ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
-                      background: equipped ? 'rgba(250,204,21,0.18)' : 'rgba(255,255,255,0.06)',
-                      color: '#ffffff',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '1.4rem' }}>{v.emoji}</span>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: 900, fontSize: '0.86rem' }}>{v.name}</div>
-                        <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>
-                          מהירות ×{v.speedMultiplier} {v.canFlyOverWater ? '• עף מעל נהרות! ✈️' : ''}
-                        </div>
-                      </div>
-                    </div>
-                    <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047' }}>
-                      {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${v.unlockCostCoins}`}
-                    </span>
-                  </button>
-                );
-              })}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', background: 'rgba(255,255,255,0.06)', padding: '0.2rem', borderRadius: '12px' }}>
+              {[
+                { id: 'upgrades', label: '🚀 תוספות (5)' },
+                { id: 'vehicles', label: '🚙🚁 רכבים' },
+                { id: 'weapons', label: '⚡ נשקים' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setGarageTab(t.id as any)}
+                  style={{
+                    border: 'none',
+                    borderRadius: '9px',
+                    padding: '0.4rem 0.25rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    background: garageTab === t.id ? '#7c3aed' : 'transparent',
+                    color: garageTab === t.id ? '#ffffff' : '#94a3b8',
+                  }}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
 
-            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fb923c' }}>נשקי קסם (ללא אלימות — מביס מפלצות):</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              {ADVENTURE_WEAPONS.map((w) => {
-                const owned = unlockedWeapons.includes(w.id);
-                const equipped = activeWeapon === w.id;
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => {
-                      if (owned) {
-                        setActiveWeapon(w.id);
-                        setShowGarage(false);
-                      } else if (coins >= w.unlockCostCoins) {
-                        setCoins((c) => c - w.unlockCostCoins);
-                        setUnlockedWeapons((prev) => [...prev, w.id]);
-                        setActiveWeapon(w.id);
+            {garageTab === 'upgrades' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {ADVENTURE_UPGRADES.map((u) => {
+                  const owned = unlockedUpgrades.includes(u.id);
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      disabled={owned || coins < u.costCoins}
+                      onClick={() => {
+                        if (owned || coins < u.costCoins) return;
+                        setCoins((c) => c - u.costCoins);
+                        setUnlockedUpgrades((prev) => [...prev, u.id]);
+                        if (u.id === 'plasma_bumper') setShieldHitsLeft(3);
                         playVictoryFanfareSound();
-                        setShowGarage(false);
-                      }
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '0.6rem 0.75rem',
-                      borderRadius: '14px',
-                      border: equipped ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
-                      background: equipped ? 'rgba(250,204,21,0.18)' : 'rgba(255,255,255,0.06)',
-                      color: '#ffffff',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 900, fontSize: '0.86rem' }}>{w.name}</div>
-                      <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>עוצמה: {w.damage} 💥 • טווח: {w.range}</div>
-                    </div>
-                    <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047' }}>
-                      {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${w.unlockCostCoins}`}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        padding: '0.62rem 0.75rem',
+                        borderRadius: '14px',
+                        border: owned ? '1.5px solid #4ade80' : '1px solid rgba(255,255,255,0.16)',
+                        background: owned ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.06)',
+                        color: '#ffffff',
+                        cursor: owned || coins < u.costCoins ? 'default' : 'pointer',
+                        textAlign: 'right',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 900, fontSize: '0.84rem' }}>{u.name}</div>
+                        <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>{u.description}</div>
+                      </div>
+                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
+                        {owned ? '✅ פעיל' : `🪙 ${u.costCoins}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {garageTab === 'vehicles' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {ADVENTURE_VEHICLES.map((v) => {
+                  const owned = unlockedVehicles.includes(v.id);
+                  const equipped = activeVehicle === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        if (owned) {
+                          setActiveVehicle(v.id);
+                          setShowGarage(false);
+                        } else if (coins >= v.unlockCostCoins) {
+                          setCoins((c) => c - v.unlockCostCoins);
+                          setUnlockedVehicles((prev) => [...prev, v.id]);
+                          setActiveVehicle(v.id);
+                          playVictoryFanfareSound();
+                          setShowGarage(false);
+                        }
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '14px',
+                        border: equipped ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
+                        background: equipped ? 'rgba(250,204,21,0.18)' : 'rgba(255,255,255,0.06)',
+                        color: '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ fontSize: '1.4rem' }}>{v.emoji}</span>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontWeight: 900, fontSize: '0.86rem' }}>{v.name}</div>
+                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>
+                            מהירות ×{v.speedMultiplier} {v.canFlyOverWater ? '• עף מעל נהרות! ✈️' : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047' }}>
+                        {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${v.unlockCostCoins}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {garageTab === 'weapons' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {ADVENTURE_WEAPONS.map((w) => {
+                  const owned = unlockedWeapons.includes(w.id);
+                  const equipped = activeWeapon === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => {
+                        if (owned) {
+                          setActiveWeapon(w.id);
+                          setShowGarage(false);
+                        } else if (coins >= w.unlockCostCoins) {
+                          setCoins((c) => c - w.unlockCostCoins);
+                          setUnlockedWeapons((prev) => [...prev, w.id]);
+                          setActiveWeapon(w.id);
+                          playVictoryFanfareSound();
+                          setShowGarage(false);
+                        }
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '14px',
+                        border: equipped ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
+                        background: equipped ? 'rgba(250,204,21,0.18)' : 'rgba(255,255,255,0.06)',
+                        color: '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 900, fontSize: '0.86rem' }}>{w.name}</div>
+                        <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>עוצמה: {w.damage} 💥 • טווח: {w.range}</div>
+                      </div>
+                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047' }}>
+                        {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${w.unlockCostCoins}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* 3D SKINS PICKER OVERLAY */}
+      {/* 3D SKINS PICKER */}
       {showSkins && (
         <div
           onClick={() => setShowSkins(false)}
@@ -1106,7 +1420,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         </div>
       )}
 
-      {/* RECHARGE / LEGENDARY CHEST QUIZ OVERLAY (Choice: Free Exam Question OR Pay Coins!) */}
+      {/* RECHARGE / LEGENDARY CHEST QUIZ */}
       {activeQuizModal && (
         <div
           style={{ position: 'fixed', inset: 0, zIndex: 1000001, background: 'rgba(2,6,23,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0.85rem' }}
@@ -1116,9 +1430,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontWeight: 900, fontSize: '0.96rem', color: '#fde047' }}>
-                {activeQuizModal.reason === 'recharge'
-                  ? '⚡ טעינת נשק ודלק!'
-                  : '🎁 תיבה אגדית נעולת קסם! (×2 Loot)'}
+                {activeQuizModal.reason === 'recharge' ? '⚡ טעינת נשק ודלק!' : '🎁 תיבה אגדית נעולת קסם! (×2 Loot)'}
               </div>
               <button type="button" onClick={() => setActiveQuizModal(null)} style={{ border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer' }}>✕</button>
             </div>
@@ -1168,7 +1480,6 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               })}
             </div>
 
-            {/* Roblox Alternative: Skip question by spending earned Coins! */}
             <button
               type="button"
               disabled={coins < activeQuizModal.coinBypassCost}

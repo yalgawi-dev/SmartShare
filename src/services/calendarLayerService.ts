@@ -149,6 +149,15 @@ export interface KidsLayerProgress {
     freeze?: number;
     rage?: number;
   };
+  /** Cloud-synced 2.5D Adventure World progression (stages, unlocked vehicles, weapons & car upgrades — 0 extra writes!) */
+  adventureProgress?: {
+    stage: number;
+    unlockedVehicles: string[];
+    activeVehicle?: string;
+    unlockedWeapons: string[];
+    activeWeapon?: string;
+    unlockedUpgrades: string[];
+  };
 }
 
 export interface KidsXpRules {
@@ -1234,6 +1243,10 @@ export async function completeKidsArenaBattle(
     correctWords?: string[];
     wrongWords?: string[];
     attempts?: StudyAttemptRecord[];
+    /** Optional exact coin balance override when coins were spent on vehicles/upgrades in Adventure World */
+    exactCoinsAfterSession?: number;
+    /** Optional cloud-synced Adventure World stage & upgrades snapshot */
+    adventureProgress?: KidsLayerProgress['adventureProgress'];
   }
 ): Promise<KidsArenaBattleResult> {
   const now = new Date();
@@ -1276,7 +1289,10 @@ export async function completeKidsArenaBattle(
   const streakReward = evaluateStreakMilestoneBonus(nextStreak, prev.streakMilestonesClaimed);
   const xpAwarded = baseXp + streakReward.bonusXp;
   const nextXp = (prev.xp || 0) + xpAwarded;
-  const nextCoins = (prev.arenaCoins || 0) + coinsAwarded;
+  const nextCoins =
+    typeof params.exactCoinsAfterSession === 'number'
+      ? Math.max(0, Math.round(params.exactCoinsAfterSession))
+      : (prev.arenaCoins || 0) + coinsAwarded;
 
   const newEntries: KidsXpHistoryEntry[] = [];
   if (baseXp > 0) {
@@ -1333,6 +1349,7 @@ export async function completeKidsArenaBattle(
     ...(Array.isArray(params.attempts) && params.attempts.length > 0
       ? { studyAttemptLog: [...params.attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 100) }
       : {}),
+    ...(params.adventureProgress ? { adventureProgress: params.adventureProgress } : {}),
   };
 
   if (layer?.id && userId) {

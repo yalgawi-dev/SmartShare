@@ -51,6 +51,8 @@ interface FinanceTransactionsProps {
   processRetroScan?: (url: string, allPages?: string[], retroInv?: any) => void;
   setExpandedInvoiceId: (id: string | null) => void;
   setPreviewImage: (url: string | null) => void;
+  activeDateRangeLabel?: string;
+  onClearDateFilter?: () => void;
 }
 
 export function FinanceTransactions({
@@ -65,7 +67,9 @@ export function FinanceTransactions({
   expandedInvoiceId,
   setExpandedInvoiceId,
   setPreviewImage,
-  processRetroScan
+  processRetroScan,
+  activeDateRangeLabel,
+  onClearDateFilter,
 }: FinanceTransactionsProps) {
 
   const { getTokenForSpace, getRoleForSpace, sendMessageToMember, requestInvoiceDeletion, respondToInvoiceDeletionRequest, updateFileShareItems } = useSpaces() as any;
@@ -1575,6 +1579,45 @@ export function FinanceTransactions({
           </div>
         );
       })()}
+
+      {/* Active Date Period Pill (synced from Summary drilldown — 1-tap reset to All Time!) */}
+      {activeDateRangeLabel && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            padding: '0.45rem 0.78rem',
+            borderRadius: '11px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            marginBottom: '0.5rem',
+          }}
+        >
+          <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1d4ed8' }}>
+            📅 סינון תקופה פעיל: {activeDateRangeLabel}
+          </span>
+          {onClearDateFilter && (
+            <button
+              type="button"
+              onClick={onClearDateFilter}
+              style={{
+                border: '1px solid #93c5fd',
+                background: '#ffffff',
+                color: '#1d4ed8',
+                borderRadius: '999px',
+                padding: '2px 10px',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              ✕ הצג כל הזמנים
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Slim Single-Line Total Strip (zero duplicate view-toggle button!) */}
       <div
