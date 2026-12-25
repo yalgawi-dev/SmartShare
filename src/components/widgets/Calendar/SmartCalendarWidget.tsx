@@ -89,6 +89,7 @@ import { CalendarKidsWordMatchModal } from './CalendarKidsWordMatchModal';
 import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
 import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
+import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
 import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
 import {
   fetchKidsDuelByIdOrCode,
@@ -1926,6 +1927,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsWordMatchLayer, setKidsWordMatchLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsSpellingLayer, setKidsSpellingLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsDuelState, setKidsDuelState] = useState<{
     layer?: StandaloneCalendarLayer | null;
     initialDuel?: KidsDuelChallenge | null;
@@ -2837,6 +2839,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onOpenSpelling={() => setKidsSpellingLayer(activeKidsLayer)}
             onOpenLeaderboard={() => setKidsLeaderboardLayer(activeKidsLayer)}
             onOpenDuel={() => setKidsDuelState({ layer: activeKidsLayer })}
+            onOpenAdventure={() => setKidsAdventureLayer(activeKidsLayer)}
             onOpenVocabBank={
               activeKidsLayer.ownerId === user.id
                 ? () => setKidsVocabBankState({ layer: activeKidsLayer })
@@ -3886,6 +3889,50 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               showToast(`🔤🔥 אלוף ההכתבות! ${res.correctCount}/${res.totalCount} (+${res.xpEarned} ⭐ + 🪙)!`);
             }}
             onClose={() => setKidsSpellingLayer(null)}
+          />
+        );
+      })()}
+
+      {kidsAdventureLayer && user?.id && (() => {
+        const liveAdvLayer =
+          standaloneLayers.find((l) => l.id === kidsAdventureLayer.id) || kidsAdventureLayer;
+        const prog = liveAdvLayer.kidsProgressByUser?.[user.id];
+        const kidDisplayName = resolveKidDisplayName(liveAdvLayer);
+        return (
+          <CalendarKidsAdventureModal
+            kidName={kidDisplayName}
+            initialHeroId={prog?.equippedHeroId || 'cyber_ninja'}
+            ownedHeroIds={prog?.ownedHeroIds || ['cyber_ninja']}
+            initialCoins={prog?.arenaCoins || 25}
+            grade={liveAdvLayer.kidsStudyGrade || 'g5_6'}
+            subject={liveAdvLayer.kidsStudySubject || 'mix'}
+            skillLevel={prog?.studySkillLevel || 2}
+            focusUnitIds={liveAdvLayer.kidsFocusUnitIds}
+            customVocab={liveAdvLayer.kidsCustomVocab || []}
+            masteredWords={prog?.masteredWords || []}
+            weakWords={prog?.weakWords || []}
+            onFinishAdventure={async (res) => {
+              await completeKidsArenaBattle(liveAdvLayer, user.id, {
+                won: res.bossDefeated || res.enemiesDefeated >= 2 || res.chestsOpened >= 2,
+                bossName: res.bossDefeated ? '👑 מלך הבוסים (עולם ההרפתקאות)' : '🌍 סיור בעולם ההרפתקאות',
+                correctCount: Math.max(1, res.chestsOpened + res.enemiesDefeated),
+                totalAnswered: Math.max(1, res.chestsOpened + res.enemiesDefeated),
+                maxCombo: Math.max(1, res.enemiesDefeated),
+                winCoins: Math.max(10, res.coinsEarned),
+                winXp: res.xpEarned,
+                correctWords: res.correctWords,
+                wrongWords: res.wrongWords,
+              });
+              void syncKidsLeaderboardStats(user.id, {
+                gradeBand: liveAdvLayer.kidsStudyGrade || 'g5_6',
+                heroId: prog?.equippedHeroId || 'cyber_ninja',
+                globalOptIn: Boolean(liveAdvLayer.kidsLeaderboardGlobalOptIn),
+                xpDelta: res.xpEarned,
+                won: res.bossDefeated || res.enemiesDefeated >= 2,
+              });
+              showToast(`🌍 כל הכבוד! אספת ${res.coinsEarned} 🪙 ו-${res.xpEarned} ⭐ בעולם ההרפתקאות!`);
+            }}
+            onClose={() => setKidsAdventureLayer(null)}
           />
         );
       })()}

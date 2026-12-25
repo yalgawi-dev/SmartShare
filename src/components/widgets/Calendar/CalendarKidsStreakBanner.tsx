@@ -29,6 +29,7 @@ interface CalendarKidsStreakBannerProps {
   onOpenSpelling?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenDuel?: () => void;
+  onOpenAdventure?: () => void;
   onOpenVocabBank?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
@@ -102,6 +103,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenSpelling,
   onOpenLeaderboard,
   onOpenDuel,
+  onOpenAdventure,
   onOpenVocabBank,
   onUpdateStyle,
 }) => {
@@ -920,6 +922,33 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     }}
                   >
                     🔤 הכתבה
+                  </button>
+                )}
+                {onOpenAdventure && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockKidsAudio();
+                      playUiTapSound();
+                      onOpenAdventure();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: '132px',
+                      border: '1px solid rgba(52, 211, 153, 0.85)',
+                      borderBottom: '3px solid #047857',
+                      background: 'linear-gradient(135deg, #10b981, #0284c7)',
+                      color: '#ffffff',
+                      borderRadius: '11px',
+                      padding: '0.38rem 0.65rem',
+                      fontSize: '0.75rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)',
+                    }}
+                  >
+                    🌍 עולם ההרפתקאות 🚙🚁
                   </button>
                 )}
                 {onOpenDuel && (
