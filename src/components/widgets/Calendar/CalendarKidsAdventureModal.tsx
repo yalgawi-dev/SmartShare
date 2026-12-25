@@ -40,6 +40,7 @@ import {
 } from '@/utils/kidsSoundEngine';
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 
 interface CalendarKidsAdventureModalProps {
   kidName?: string;
@@ -54,6 +55,11 @@ interface CalendarKidsAdventureModalProps {
   customVocab?: KidsCustomVocabItem[];
   masteredWords?: string[];
   weakWords?: string[];
+  /** Called IMMEDIATELY on every Garage purchase / equip / stage unlock so items are NEVER lost! */
+  onInstantSavePurchase?: (
+    exactCoins: number,
+    adventureProgress: NonNullable<KidsLayerProgress['adventureProgress']>
+  ) => Promise<void>;
   onFinishAdventure: (result: {
     coinsEarned: number;
     exactCoinsAfterSession: number;
@@ -85,6 +91,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   customVocab = [],
   masteredWords = [],
   weakWords = [],
+  onInstantSavePurchase,
   onFinishAdventure,
   onClose,
 }) => {
@@ -96,7 +103,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   );
   const stageDef = useMemo(() => getStageDef(currentStage), [currentStage]);
 
-  const [coins, setCoins] = useState(Math.max(20, initialCoins));
+  const [coins, setCoins] = useState(() => Math.max(0, Number(initialCoins ?? 25)));
+  const [purchaseToast, setPurchaseToast] = useState<string>('');
   const [sessionCoinsEarned, setSessionCoinsEarned] = useState(0);
   const [sessionXpEarned, setSessionXpEarned] = useState(0);
   const [ammo, setAmmo] = useState(MAX_AMMO);
@@ -921,7 +929,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       await onFinishAdventure({
         coinsEarned: sessionCoinsEarned,
         exactCoinsAfterSession: coins,
-        xpEarned: Math.max(5, sessionXpEarned),
+        xpEarned: sessionXpEarned,
         chestsOpened,
         enemiesDefeated,
         bossDefeated: stageBossDefeated,
@@ -932,6 +940,25 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       });
     }
     onClose();
+  };
+
+  // Intercept Android/iOS hardware Back so exiting via phone Back button ALWAYS saves XP & purchases!
+  useHardwareBack(true, () => {
+    void handleExitAndSave();
+  }, 'kids_adventure_world');
+
+  const persistPurchaseImmediately = (
+    nextCoins: number,
+    nextProg: NonNullable<KidsLayerProgress['adventureProgress']>,
+    label: string
+  ) => {
+    setPurchaseToast(`✅ ${label} נשמר לצמיתות בחשבון שלך!`);
+    window.setTimeout(() => setPurchaseToast(''), 2400);
+    if (onInstantSavePurchase) {
+      void onInstantSavePurchase(nextCoins, nextProg).catch((err) => {
+        console.warn('[Adventure] Instant cloud save warning:', err);
+      });
+    }
   };
 
   const missionPromptText = portalUnlocked
@@ -984,6 +1011,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+            <span style={{ background: 'rgba(16,185,129,0.24)', border: '1px solid #34d399', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#6ee7b7' }}>
+              ⭐ +{sessionXpEarned} נק׳
+            </span>
             <span style={{ background: 'rgba(250,204,21,0.18)', border: '1px solid #facc15', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#fde047' }}>
               🪙 {coins}
             </span>
@@ -1030,7 +1060,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             textAlign: 'center',
           }}
         >
-          {missionPromptText}
+          {purchaseToast || missionPromptText}
         </div>
       </div>
 
@@ -1147,7 +1177,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             {currentStage < ADVENTURE_STAGES.length ? (
               <button
                 type="button"
-                onClick={() => loadStageWorld(currentStage + 1)}
+                onClick={() => {
+                  const nextStage = currentStage + 1;
+                  persistPurchaseImmediately(coins, buildProgressSnapshot(nextStage), `שלב ${nextStage}`);
+                  loadStageWorld(nextStage);
+                }}
                 style={{
                   border: 'none',
                   borderBottom: '4px solid #047857',
@@ -1237,10 +1271,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       disabled={owned || coins < u.costCoins}
                       onClick={() => {
                         if (owned || coins < u.costCoins) return;
-                        setCoins((c) => c - u.costCoins);
-                        setUnlockedUpgrades((prev) => [...prev, u.id]);
+                        const nextCoins = coins - u.costCoins;
+                        const nextUpgrades = [...unlockedUpgrades, u.id];
+                        setCoins(nextCoins);
+                        setUnlockedUpgrades(nextUpgrades);
                         if (u.id === 'plasma_bumper') setShieldHitsLeft(3);
                         playVictoryFanfareSound();
+                        persistPurchaseImmediately(
+                          nextCoins,
+                          { ...buildProgressSnapshot(), unlockedUpgrades: nextUpgrades },
+                          u.name
+                        );
                       }}
                       style={{
                         display: 'flex',
@@ -1281,12 +1322,24 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       onClick={() => {
                         if (owned) {
                           setActiveVehicle(v.id);
+                          persistPurchaseImmediately(
+                            coins,
+                            { ...buildProgressSnapshot(), activeVehicle: v.id },
+                            v.name
+                          );
                           setShowGarage(false);
                         } else if (coins >= v.unlockCostCoins) {
-                          setCoins((c) => c - v.unlockCostCoins);
-                          setUnlockedVehicles((prev) => [...prev, v.id]);
+                          const nextCoins = coins - v.unlockCostCoins;
+                          const nextVehicles = [...unlockedVehicles, v.id];
+                          setCoins(nextCoins);
+                          setUnlockedVehicles(nextVehicles);
                           setActiveVehicle(v.id);
                           playVictoryFanfareSound();
+                          persistPurchaseImmediately(
+                            nextCoins,
+                            { ...buildProgressSnapshot(), unlockedVehicles: nextVehicles, activeVehicle: v.id },
+                            v.name
+                          );
                           setShowGarage(false);
                         }
                       }}
@@ -1332,12 +1385,24 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       onClick={() => {
                         if (owned) {
                           setActiveWeapon(w.id);
+                          persistPurchaseImmediately(
+                            coins,
+                            { ...buildProgressSnapshot(), activeWeapon: w.id },
+                            w.name
+                          );
                           setShowGarage(false);
                         } else if (coins >= w.unlockCostCoins) {
-                          setCoins((c) => c - w.unlockCostCoins);
-                          setUnlockedWeapons((prev) => [...prev, w.id]);
+                          const nextCoins = coins - w.unlockCostCoins;
+                          const nextWeapons = [...unlockedWeapons, w.id];
+                          setCoins(nextCoins);
+                          setUnlockedWeapons(nextWeapons);
                           setActiveWeapon(w.id);
                           playVictoryFanfareSound();
+                          persistPurchaseImmediately(
+                            nextCoins,
+                            { ...buildProgressSnapshot(), unlockedWeapons: nextWeapons, activeWeapon: w.id },
+                            w.name
+                          );
                           setShowGarage(false);
                         }
                       }}

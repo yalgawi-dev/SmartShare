@@ -1366,6 +1366,45 @@ export async function completeKidsArenaBattle(
 }
 
 /**
+ * Instant Roblox-style Cloud Save for Adventure World purchases & stage unlocks:
+ * Persists unlocked vehicles (Jeep/Heli), weapons, car upgrades, and exact remaining coins
+ * IMMEDIATELY on click so the child NEVER loses a purchased item even if they close the app or press Back!
+ */
+export async function saveKidsAdventurePurchase(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  exactCoins: number,
+  adventureProgress: NonNullable<KidsLayerProgress['adventureProgress']>
+): Promise<void> {
+  if (!layer?.id || !userId) return;
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    goldenKeys: 0,
+    arenaCoins: 0,
+    ownedHeroIds: ['hero-ninja'],
+    equippedHeroId: 'hero-ninja',
+    arenaWins: 0,
+  };
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    arenaCoins: Math.max(0, Math.round(exactCoins)),
+    adventureProgress,
+  };
+  await updateDoc(
+    doc(db, 'calendar_layers', layer.id),
+    sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: new Date().toISOString(),
+    })
+  );
+}
+
+/**
  * Purchases a 3D Hero skin using Arena Coins (🪙) or equips an already-owned Hero.
  */
 export async function purchaseOrEquipKidsHero(

@@ -65,6 +65,7 @@ import {
   removePartnerFromCalendarLayer,
   renameCalendarLayerMember,
   resetKidsChallengeRound,
+  saveKidsAdventurePurchase,
   softDeleteLayerCalendarEvent,
   StandaloneCalendarLayer,
   subscribeLayerCalendarEvents,
@@ -3903,7 +3904,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             kidName={kidDisplayName}
             initialHeroId={prog?.equippedHeroId || 'cyber_ninja'}
             ownedHeroIds={prog?.ownedHeroIds || ['cyber_ninja']}
-            initialCoins={prog?.arenaCoins || 25}
+            initialCoins={typeof prog?.arenaCoins === 'number' ? prog.arenaCoins : 25}
             initialAdventureProgress={prog?.adventureProgress}
             grade={liveAdvLayer.kidsStudyGrade || 'g5_6'}
             subject={liveAdvLayer.kidsStudySubject || 'mix'}
@@ -3912,14 +3913,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             customVocab={liveAdvLayer.kidsCustomVocab || []}
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
+            onInstantSavePurchase={async (exactCoins, advProg) => {
+              await saveKidsAdventurePurchase(liveAdvLayer, user.id, exactCoins, advProg);
+            }}
             onFinishAdventure={async (res) => {
               await completeKidsArenaBattle(liveAdvLayer, user.id, {
-                won: res.bossDefeated || res.enemiesDefeated >= 2 || res.chestsOpened >= 2,
+                won: res.xpEarned > 0 || res.bossDefeated || res.chestsOpened > 0,
                 bossName: `🌍 עולם ההרפתקאות (שלב ${res.stageCompleted})`,
                 correctCount: Math.max(1, res.chestsOpened + res.enemiesDefeated),
                 totalAnswered: Math.max(1, res.chestsOpened + res.enemiesDefeated),
                 maxCombo: Math.max(1, res.enemiesDefeated),
-                winCoins: Math.max(10, res.coinsEarned),
+                winCoins: Math.max(0, res.coinsEarned),
                 exactCoinsAfterSession: res.exactCoinsAfterSession,
                 winXp: res.xpEarned,
                 correctWords: res.correctWords,
