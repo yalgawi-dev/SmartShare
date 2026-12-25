@@ -28,6 +28,7 @@ import {
   type KidsStudyQuestion,
 } from '@/utils/kidsStudyEngine';
 import { fetchCommunityVocabForGrade } from '@/services/kidsCommunityVocabService';
+import { consumeArenaPowerupCharge } from '@/services/kidsDuelService';
 import {
   isKidsSoundMuted,
   playBattleDefeatSound,
@@ -156,8 +157,10 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
     setTimeLeft(BATTLE_DURATION_SEC);
     setCombo(0);
     setMaxCombo(0);
-    setSuperCharge(0);
-    setShieldActive(false);
+    // Roblox Loop: if child charged power-up via Word Match (5 pairs), start with FREE Super + Shield!
+    const hasWordMatchCharge = consumeArenaPowerupCharge();
+    setSuperCharge(hasWordMatchCharge ? 100 : 0);
+    setShieldActive(hasWordMatchCharge);
     setRageHitsLeft(0);
     setCorrectCount(0);
     setAnsweredCount(0);

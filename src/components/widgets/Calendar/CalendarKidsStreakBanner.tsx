@@ -28,6 +28,7 @@ interface CalendarKidsStreakBannerProps {
   onOpenWordMatch?: () => void;
   onOpenSpelling?: () => void;
   onOpenLeaderboard?: () => void;
+  onOpenDuel?: () => void;
   onOpenVocabBank?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
@@ -100,6 +101,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenWordMatch,
   onOpenSpelling,
   onOpenLeaderboard,
+  onOpenDuel,
   onOpenVocabBank,
   onUpdateStyle,
 }) => {
@@ -920,6 +922,33 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                     🔤 הכתבה
                   </button>
                 )}
+                {onOpenDuel && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockKidsAudio();
+                      playUiTapSound();
+                      onOpenDuel();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: '125px',
+                      border: '1px solid rgba(251, 146, 60, 0.85)',
+                      borderBottom: '3px solid #9a3412',
+                      background: 'linear-gradient(135deg, #f97316, #dc2626)',
+                      color: '#ffffff',
+                      borderRadius: '11px',
+                      padding: '0.38rem 0.6rem',
+                      fontSize: '0.74rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 4px 12px rgba(234, 88, 12, 0.35)',
+                    }}
+                  >
+                    ⚔️ אתגר הורה / חבר
+                  </button>
+                )}
                 {onOpenLeaderboard && (
                   <button
                     type="button"
@@ -942,7 +971,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    🏆 טופ 10 וחברים
+                    🏆 טופ 10 ארצי
                   </button>
                 )}
                 {onOpenVocabBank && (

@@ -88,7 +88,13 @@ import { CalendarKidsVocabBankModal } from './CalendarKidsVocabBankModal';
 import { CalendarKidsWordMatchModal } from './CalendarKidsWordMatchModal';
 import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
 import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
+import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
+import {
+  fetchKidsDuelByIdOrCode,
+  subscribeIncomingDuelsForUser,
+  type KidsDuelChallenge,
+} from '@/services/kidsDuelService';
 import { authedFetch } from '@/utils/authedFetch';
 import {
   CUSTOM_PARENT_VOCAB_UNIT_ID,
@@ -1920,6 +1926,30 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsWordMatchLayer, setKidsWordMatchLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsSpellingLayer, setKidsSpellingLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsDuelState, setKidsDuelState] = useState<{
+    layer?: StandaloneCalendarLayer | null;
+    initialDuel?: KidsDuelChallenge | null;
+  } | null>(null);
+  const [incomingDuels, setIncomingDuels] = useState<KidsDuelChallenge[]>([]);
+
+  // Subscribe to incoming 1v1 duels (e.g. Kid challenging Parent!) + auto-open `?duel=<id>` deep-link
+  useEffect(() => {
+    if (!user?.id) return;
+    const unsub = subscribeIncomingDuelsForUser(user.id, setIncomingDuels);
+    return () => unsub();
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || typeof window === 'undefined') return;
+    const duelId = new URLSearchParams(window.location.search).get('duel');
+    if (!duelId) return;
+    void fetchKidsDuelByIdOrCode(duelId).then((found) => {
+      if (found) {
+        const matchedLayer = standaloneLayers.find((l) => l.id === found.layerId) || null;
+        setKidsDuelState({ layer: matchedLayer, initialDuel: found });
+      }
+    });
+  }, [user?.id, standaloneLayers.length]);
 
   // Self-heal generic 'שותף' / 'אורח' member names in standalone calendar layers once real name is known
   useEffect(() => {
@@ -2806,6 +2836,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onOpenWordMatch={() => setKidsWordMatchLayer(activeKidsLayer)}
             onOpenSpelling={() => setKidsSpellingLayer(activeKidsLayer)}
             onOpenLeaderboard={() => setKidsLeaderboardLayer(activeKidsLayer)}
+            onOpenDuel={() => setKidsDuelState({ layer: activeKidsLayer })}
             onOpenVocabBank={
               activeKidsLayer.ownerId === user.id
                 ? () => setKidsVocabBankState({ layer: activeKidsLayer })
@@ -2818,6 +2849,49 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           />
         );
       })()}
+
+      {/* Incoming 1v1 Duel Banner (e.g. Kid invited Parent to a Battle!) */}
+      {incomingDuels.length > 0 && user?.id && (
+        <div
+          style={{
+            margin: '0.45rem 0.65rem 0.25rem',
+            padding: '0.65rem 0.85rem',
+            borderRadius: '16px',
+            background: 'linear-gradient(135deg, #f97316 0%, #dc2626 100%)',
+            color: '#ffffff',
+            boxShadow: '0 8px 22px rgba(220, 38, 38, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ fontSize: '0.82rem', fontWeight: 900 }}>
+            ⚔️ {incomingDuels[0].challengerName} הזמין אותך לקרב 1v1! ({incomingDuels[0].challengerScore}/{incomingDuels[0].totalQuestions})
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const duel = incomingDuels[0];
+              const matchedLayer = standaloneLayers.find((l) => l.id === duel.layerId) || null;
+              setKidsDuelState({ layer: matchedLayer, initialDuel: duel });
+            }}
+            style={{
+              border: 'none',
+              borderRadius: '10px',
+              padding: '0.38rem 0.8rem',
+              background: '#ffffff',
+              color: '#dc2626',
+              fontWeight: 900,
+              fontSize: '0.78rem',
+              cursor: 'pointer',
+            }}
+          >
+            קבל את האתגר! 🏆
+          </button>
+        </div>
+      )}
 
       {resolution === 'month' && (
         <div {...swipeHandlers} style={{ paddingBottom: '5.5rem' }}>
@@ -3746,6 +3820,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         return (
           <CalendarKidsWordMatchModal
             kidName={kidDisplayName}
+            heroId={prog?.equippedHeroId}
             customVocab={liveMatchLayer.kidsCustomVocab || []}
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
@@ -3811,6 +3886,66 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               showToast(`🔤🔥 אלוף ההכתבות! ${res.correctCount}/${res.totalCount} (+${res.xpEarned} ⭐ + 🪙)!`);
             }}
             onClose={() => setKidsSpellingLayer(null)}
+          />
+        );
+      })()}
+
+      {kidsDuelState && user?.id && (() => {
+        const liveDuelLayer =
+          (kidsDuelState.layer
+            ? standaloneLayers.find((l) => l.id === kidsDuelState.layer?.id) || kidsDuelState.layer
+            : standaloneLayers.find((l) => l.isKidsLayer)) || null;
+        const prog = liveDuelLayer?.kidsProgressByUser?.[user.id];
+        const myDisplayName = liveDuelLayer
+          ? resolveKidDisplayName(liveDuelLayer)
+          : user.nickname || user.realName || 'אלוף';
+        const parentUid = liveDuelLayer?.ownerId && liveDuelLayer.ownerId !== user.id ? liveDuelLayer.ownerId : null;
+        const parentName = liveDuelLayer?.ownerName || 'ההורה';
+        return (
+          <CalendarKidsDuelModal
+            currentUserId={user.id}
+            currentUserName={myDisplayName}
+            currentHeroId={prog?.equippedHeroId || (parentUid ? 'cyber_ninja' : 'royal_king')}
+            layerId={liveDuelLayer?.id || 'global'}
+            parentUid={parentUid}
+            parentName={parentName}
+            grade={liveDuelLayer?.kidsStudyGrade || 'g5_6'}
+            subject={liveDuelLayer?.kidsStudySubject || 'mix'}
+            skillLevel={prog?.studySkillLevel || 2}
+            focusUnitIds={liveDuelLayer?.kidsFocusUnitIds}
+            customVocab={liveDuelLayer?.kidsCustomVocab || []}
+            masteredWords={prog?.masteredWords || []}
+            weakWords={prog?.weakWords || []}
+            initialDuel={kidsDuelState.initialDuel || null}
+            onRewardEarned={async (xp, coins, won) => {
+              if (!liveDuelLayer) return;
+              await completeKidsArenaBattle(liveDuelLayer, user.id, {
+                won,
+                bossName: '⚔️ קרב 1v1 ראש-בראש',
+                correctCount: won ? 4 : 2,
+                totalAnswered: 5,
+                maxCombo: won ? 4 : 2,
+                winCoins: coins,
+                winXp: xp,
+                correctWords: [],
+                wrongWords: [],
+              });
+              void syncKidsLeaderboardStats(user.id, {
+                gradeBand: liveDuelLayer.kidsStudyGrade || 'g5_6',
+                heroId: prog?.equippedHeroId || 'cyber_ninja',
+                globalOptIn: Boolean(liveDuelLayer.kidsLeaderboardGlobalOptIn),
+                xpDelta: xp,
+                won,
+              });
+            }}
+            onClose={() => {
+              setKidsDuelState(null);
+              if (typeof window !== 'undefined' && window.location.search.includes('duel=')) {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('duel');
+                window.history.replaceState({}, '', url.toString());
+              }
+            }}
           />
         );
       })()}

@@ -118,6 +118,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /kids_duel_challenges/{duelId} {
+      // Family & Friends 1v1 Study Duels (Parent vs Kid / Friend vs Friend via short code)
+      allow read, create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
     match /space_calendar_guests/{docId} {
       allow read, write: if isSignedIn();
     }

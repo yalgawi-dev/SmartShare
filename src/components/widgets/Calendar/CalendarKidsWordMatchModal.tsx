@@ -17,6 +17,8 @@ import {
 } from '@/utils/kidsSoundEngine';
 import { speakEnglish } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
+import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
+import { grantArenaPowerupCharge } from '@/services/kidsDuelService';
 
 interface MatchWordPair {
   id: string;
@@ -27,6 +29,7 @@ interface MatchWordPair {
 
 interface CalendarKidsWordMatchModalProps {
   kidName?: string;
+  heroId?: string;
   customVocab?: KidsCustomVocabItem[];
   masteredWords?: string[];
   weakWords?: string[];
@@ -76,12 +79,15 @@ function savePersonalBest(score: number): void {
 
 export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProps> = ({
   kidName = 'אלוף',
+  heroId,
   customVocab = [],
   masteredWords = [],
   weakWords = [],
   onFinishSession,
   onClose,
 }) => {
+  const hero = useMemo(() => getArenaHeroById(heroId), [heroId]);
+  const [arenaCharged, setArenaCharged] = useState(false);
   // Build exam-priority deck: nearest exam words FIRST (with auto-spillover!), padded cleanly from rich themed bank if < 12
   const { deck, examBannerLabel } = useMemo(() => {
     const part = partitionVocabByExamDate(customVocab, masteredWords, weakWords);
@@ -267,6 +273,10 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
       setScore(nextScore);
       setMatchedCount(nextMatched);
       setConsecutiveWrongs(0);
+      if (nextMatched === 5 && !arenaCharged) {
+        setArenaCharged(true);
+        grantArenaPowerupCharge();
+      }
       correctWordsRef.current.add(enItem.en);
       setSelectedEnId(null);
       setSelectedHeId(null);
@@ -453,11 +463,23 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <span style={{ fontSize: '1.35rem' }}>{isDragonAura ? '🐉🔥' : '⚡'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <img
+                src={hero.imageUrl}
+                alt={hero.name}
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  objectFit: 'cover',
+                  border: isDragonAura ? '2px solid #facc15' : '2px solid rgba(147, 197, 253, 0.7)',
+                  boxShadow: isDragonAura ? '0 0 14px rgba(250,204,21,0.7)' : 'none',
+                  flexShrink: 0,
+                }}
+              />
               <div>
                 <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
-                  {isDragonAura ? `מצב אש דרקון! COMBO ×${combo}` : 'חיבור מילים — Word Blitz'}
+                  {isDragonAura ? `מצב אש דרקון! COMBO ×${combo}` : 'חיבור מילים — Roblox Loot'}
                 </div>
                 <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#cbd5e1' }}>
                   {examBannerLabel}
@@ -628,6 +650,42 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
               gap: '0.7rem',
             }}
           >
+            {/* Roblox Arena Charge Power-Up Bar (5 matches = Free Super + Shield in next Battle!) */}
+            <div
+              style={{
+                background: arenaCharged
+                  ? 'linear-gradient(90deg, rgba(16,185,129,0.28), rgba(250,204,21,0.28))'
+                  : 'rgba(15, 23, 42, 0.55)',
+                border: arenaCharged ? '1.5px solid #4ade80' : '1px solid rgba(148,163,184,0.25)',
+                borderRadius: '12px',
+                padding: '0.4rem 0.65rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+              }}
+            >
+              <span style={{ fontSize: '0.72rem', fontWeight: 900, color: arenaCharged ? '#86efac' : '#e2e8f0' }}>
+                {arenaCharged
+                  ? '⚡🛡️ חימוש נטען! מכת-על + מגן חינם מחכים לך בקרב הבא!'
+                  : `⚡ חימוש לזירת הקרב (${Math.min(5, matchedCount)}/5 זוגות למכת-על + מגן!)`}
+              </span>
+              <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <span
+                    key={i}
+                    style={{
+                      width: '10px',
+                      height: '10px',
+                      borderRadius: '3px',
+                      background: matchedCount > i ? '#facc15' : 'rgba(255,255,255,0.16)',
+                      boxShadow: matchedCount > i ? '0 0 6px #facc15' : 'none',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
               <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#94a3b8' }}>
                 בחר מילה באנגלית וחבר לתרגום הנכון!
@@ -704,8 +762,15 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                               ? '2px solid #93c5fd'
                               : isHinted
                                 ? '2px solid #facc15'
-                                : '1.5px solid rgba(148, 163, 184, 0.25)',
-                        boxShadow: isSelected ? '0 0 18px rgba(59, 130, 246, 0.45)' : 'none',
+                                : '1.5px solid rgba(148, 163, 184, 0.3)',
+                        borderBottom: isBurning
+                          ? '4px solid #ea580c'
+                          : isWrong
+                            ? '4px solid #b91c1c'
+                            : isSelected
+                              ? '4px solid #1d4ed8'
+                              : '4px solid #0f172a',
+                        boxShadow: isSelected ? '0 0 18px rgba(59, 130, 246, 0.45)' : '0 4px 10px rgba(0,0,0,0.28)',
                         animation: isBurning
                           ? 'dragonTileBurn 0.48s ease-out forwards'
                           : isWrong
@@ -748,14 +813,14 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                         style={{
                           flex: 1,
                           textAlign: 'center',
-                          fontSize: '0.86rem',
+                          fontSize: '0.88rem',
                           fontWeight: 900,
                           color: '#ffffff',
                           lineHeight: 1.2,
                           wordBreak: 'break-word',
                         }}
                       >
-                        {isBurning ? `🔥 ${pair.en}` : pair.en}
+                        {isBurning ? `🔥 ${pair.en}` : pair.isExamWord ? `💎 ${pair.en}` : pair.en}
                       </span>
                     </div>
                   );
@@ -808,7 +873,14 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
                               ? '2px solid #6ee7b7'
                               : isHinted
                                 ? '2px solid #facc15'
-                                : '1.5px solid rgba(148, 163, 184, 0.25)',
+                                : '1.5px solid rgba(148, 163, 184, 0.3)',
+                        borderBottom: isBurning
+                          ? '4px solid #ea580c'
+                          : isWrong
+                            ? '4px solid #b91c1c'
+                            : isSelected
+                              ? '4px solid #047857'
+                              : '4px solid #0f172a',
                         boxShadow: isSelected
                           ? '0 0 18px rgba(16, 185, 129, 0.45)'
                           : isHinted
