@@ -1104,16 +1104,16 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                             inputMode="numeric"
                             value={kidsGoalDraft}
                             onChange={(e) => {
-                              const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
+                              // Unlimited parent reward XP goal (up to 7 digits!)
+                              const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 7);
                               setKidsGoalDraft(digits);
                             }}
                             onBlur={() => {
                               const parsed = Number(kidsGoalDraft);
                               if (parsed >= 20) {
-                                const clamped = Math.min(5000, parsed);
-                                setKidsGoalXp(clamped);
-                                setKidsGoalDraft([100, 200, 300, 500].includes(clamped) ? '' : String(clamped));
-                                void persistKidsSettings({ kidsRewardGoalXp: clamped });
+                                setKidsGoalXp(parsed);
+                                setKidsGoalDraft([100, 200, 300, 500].includes(parsed) ? '' : String(parsed));
+                                void persistKidsSettings({ kidsRewardGoalXp: parsed });
                               } else if (kidsGoalDraft !== '') {
                                 setKidsGoalDraft('');
                               }
@@ -1123,10 +1123,10 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                                 (e.target as HTMLInputElement).blur();
                               }
                             }}
-                            placeholder="אחר..."
-                            title="יעד נקודות מותאם אישית"
+                            placeholder="ללא הגבלה..."
+                            title="יעד נקודות מותאם אישית (ללא הגבלה)"
                             style={{
-                              width: '72px',
+                              width: '92px',
                               padding: '0.32rem 0.45rem',
                               borderRadius: '999px',
                               border: kidsGoalDraft ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',

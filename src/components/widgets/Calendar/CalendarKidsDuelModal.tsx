@@ -44,6 +44,7 @@ interface CalendarKidsDuelModalProps {
   weakWords?: string[];
   /** If opened from an incoming duel banner or `?duel=...` link */
   initialDuel?: KidsDuelChallenge | null;
+  onOpenLeaderboard?: () => void;
   onRewardEarned?: (xp: number, coins: number, won: boolean) => Promise<void>;
   onClose: () => void;
 }
@@ -65,6 +66,7 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
   masteredWords = [],
   weakWords = [],
   initialDuel = null,
+  onOpenLeaderboard,
   onRewardEarned,
   onClose,
 }) => {
@@ -90,6 +92,9 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
   const [qIdx, setQIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
   const [score, setScore] = useState(0);
+  // Synchronous refs eliminate stale closures & rapid double-tap score bugs!
+  const scoreRef = useRef(0);
+  const answeringLockRef = useRef(false);
   const [showHint, setShowHint] = useState(false);
   const [saving, setSaving] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState('');
@@ -139,6 +144,8 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
     setQuestions(frozen);
     setQIdx(0);
     setScore(0);
+    scoreRef.current = 0;
+    answeringLockRef.current = false;
     setSelectedOpt(null);
     setShowHint(false);
     setStage('playing');
@@ -160,6 +167,8 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
     setQuestions(found.questions || []);
     setQIdx(0);
     setScore(0);
+    scoreRef.current = 0;
+    answeringLockRef.current = false;
     setSelectedOpt(null);
     setShowHint(false);
     if (found.status === 'completed') {
@@ -172,25 +181,31 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
   };
 
   const handlePickOption = (optIdx: number) => {
-    if (selectedOpt !== null) return;
+    if (answeringLockRef.current || selectedOpt !== null) return;
+    answeringLockRef.current = true;
     unlockKidsAudio();
     const q = questions[qIdx];
-    if (!q) return;
+    if (!q) {
+      answeringLockRef.current = false;
+      return;
+    }
     setSelectedOpt(optIdx);
-    const isCorrect = optIdx === q.correctIndex;
-    const nextScore = isCorrect ? score + 1 : score;
+    const isCorrect = Number(optIdx) === Number(q.correctIndex);
     if (isCorrect) {
-      playHeroAttackSound(nextScore);
-      setScore(nextScore);
+      scoreRef.current += 1;
+      playHeroAttackSound(scoreRef.current);
+      setScore(scoreRef.current);
     } else {
       playMatchWrongSound();
     }
+    const finalScoreSoFar = scoreRef.current;
 
     window.setTimeout(async () => {
       if (qIdx + 1 < questions.length) {
         setQIdx((i) => i + 1);
         setSelectedOpt(null);
         setShowHint(false);
+        answeringLockRef.current = false;
         return;
       }
 
@@ -204,7 +219,7 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
             uid: currentUserId,
             name: currentUserName,
             heroId: currentHeroId,
-            score: nextScore,
+            score: finalScoreSoFar,
             timeSec: totalSec,
           });
           setActiveDuel(updated);
@@ -223,7 +238,7 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
             challengerUid: currentUserId,
             challengerName: currentUserName,
             challengerHeroId: currentHeroId,
-            challengerScore: nextScore,
+            challengerScore: finalScoreSoFar,
             challengerTimeSec: totalSec,
             questions: questions as any,
           });
@@ -231,13 +246,14 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
           playVictoryFanfareSound();
           setStage('sent');
           if (onRewardEarned) {
-            await onRewardEarned(Math.max(10, nextScore * 4), Math.max(10, nextScore * 5), nextScore >= 3);
+            await onRewardEarned(Math.max(10, finalScoreSoFar * 4), Math.max(10, finalScoreSoFar * 5), finalScoreSoFar >= 3);
           }
         }
       } catch (err) {
         console.error('[CalendarKidsDuelModal] save error:', err);
       } finally {
         setSaving(false);
+        answeringLockRef.current = false;
       }
     }, 850);
   };
@@ -688,6 +704,11 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
                     {activeDuel.challengerScore}/{activeDuel.totalQuestions}
                   </div>
                   <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>⏱️ {activeDuel.challengerTimeSec} שנ׳</div>
+                  {activeDuel.winnerUid === activeDuel.challengerUid && (
+                    <div style={{ marginTop: '0.3rem', fontSize: '0.68rem', fontWeight: 900, color: '#fde047', background: 'rgba(250,204,21,0.2)', borderRadius: '999px', padding: '2px 6px' }}>
+                      👑 אלוף הקרב! (+25⭐)
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#f97316' }}>VS</div>
@@ -710,8 +731,37 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
                     {activeDuel.opponentScore ?? 0}/{activeDuel.totalQuestions}
                   </div>
                   <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>⏱️ {activeDuel.opponentTimeSec ?? 0} שנ׳</div>
+                  {activeDuel.winnerUid === activeDuel.opponentUid && (
+                    <div style={{ marginTop: '0.3rem', fontSize: '0.68rem', fontWeight: 900, color: '#fde047', background: 'rgba(250,204,21,0.2)', borderRadius: '999px', padding: '2px 6px' }}>
+                      👑 אלוף הקרב! (+25⭐)
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {onOpenLeaderboard && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenLeaderboard();
+                  }}
+                  style={{
+                    width: '100%',
+                    border: '1px solid #facc15',
+                    borderBottom: '3px solid #a16207',
+                    borderRadius: '14px',
+                    padding: '0.68rem',
+                    background: 'linear-gradient(135deg, rgba(234,179,8,0.28), rgba(245,158,11,0.22))',
+                    color: '#fef08a',
+                    fontWeight: 900,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🏆 צפה במיקום שלך בטבלת המובילים הארצית (Top-10)!
+                </button>
+              )}
 
               <div style={{ display: 'flex', gap: '0.55rem' }}>
                 <button

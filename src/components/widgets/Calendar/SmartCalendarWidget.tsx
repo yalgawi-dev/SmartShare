@@ -3971,6 +3971,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
             initialDuel={kidsDuelState.initialDuel || null}
+            onOpenLeaderboard={
+              liveDuelLayer ? () => setKidsLeaderboardLayer(liveDuelLayer) : undefined
+            }
             onRewardEarned={async (xp, coins, won) => {
               if (!liveDuelLayer) return;
               await completeKidsArenaBattle(liveDuelLayer, user.id, {
