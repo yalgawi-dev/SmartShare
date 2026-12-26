@@ -1,20 +1,52 @@
 'use client';
 
-export type AdventureVehicleId = 'walk' | 'jeep' | 'heli';
+export type AdventureItemRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
-export type AdventureWeaponId = 'bolt_blade' | 'dragon_bow' | 'frost_cannon';
+export const ADVENTURE_RARITY_META: Record<
+  AdventureItemRarity,
+  { label: string; color: string; border: string; bg: string }
+> = {
+  common: { label: 'רגיל', color: '#cbd5e1', border: '#64748b', bg: 'rgba(100,116,139,0.22)' },
+  rare: { label: 'נדיר 💎', color: '#7dd3fc', border: '#38bdf8', bg: 'rgba(56,189,248,0.2)' },
+  epic: { label: 'אפי ⚡', color: '#e9d5ff', border: '#c084fc', bg: 'rgba(168,85,247,0.22)' },
+  legendary: { label: 'אגדי 👑', color: '#fef08a', border: '#facc15', bg: 'rgba(250,204,21,0.22)' },
+  mythic: { label: 'מיתולוגי 🔥', color: '#fda4af', border: '#f43f5e', bg: 'linear-gradient(135deg, rgba(244,63,94,0.32), rgba(168,85,247,0.32))' },
+};
+
+export type AdventureVehicleId =
+  | 'walk'
+  | 'jeep'
+  | 'heli'
+  | 'convertible'
+  | 'ufo'
+  | 'dragon_mount';
+
+export type AdventureWeaponId =
+  | 'bolt_blade'
+  | 'dragon_bow'
+  | 'frost_cannon'
+  | 'meteor_launcher'
+  | 'galaxy_beam';
 
 export type AdventureUpgradeId =
   | 'nitro'
   | 'plasma_bumper'
+  | 'diamond_shield'
+  | 'fire_shield'
+  | 'galaxy_shield'
   | 'auto_turret'
   | 'magnet'
-  | 'triple_shot';
+  | 'triple_shot'
+  | 'trail_rainbow'
+  | 'trail_fire'
+  | 'trail_lightning'
+  | 'floating_crown';
 
 export interface AdventureWeaponDef {
   id: AdventureWeaponId;
   name: string;
   emoji: string;
+  rarity: AdventureItemRarity;
   damage: number;
   range: number;
   color: string;
@@ -26,6 +58,7 @@ export interface AdventureVehicleDef {
   id: AdventureVehicleId;
   name: string;
   emoji: string;
+  rarity: AdventureItemRarity;
   imageUrl?: string;
   speedMultiplier: number;
   canFlyOverWater: boolean;
@@ -36,6 +69,7 @@ export interface AdventureUpgradeDef {
   id: AdventureUpgradeId;
   name: string;
   emoji: string;
+  rarity: AdventureItemRarity;
   description: string;
   costCoins: number;
 }
@@ -187,6 +221,7 @@ export const ADVENTURE_WEAPONS: AdventureWeaponDef[] = [
     id: 'bolt_blade',
     name: '⚡ להב הברק',
     emoji: '⚡',
+    rarity: 'common',
     damage: 1,
     range: 250,
     color: '#38bdf8',
@@ -197,6 +232,7 @@ export const ADVENTURE_WEAPONS: AdventureWeaponDef[] = [
     id: 'dragon_bow',
     name: '🔥 קשת הדרקון',
     emoji: '🔥',
+    rarity: 'rare',
     damage: 2,
     range: 320,
     color: '#fb923c',
@@ -207,11 +243,34 @@ export const ADVENTURE_WEAPONS: AdventureWeaponDef[] = [
     id: 'frost_cannon',
     name: '❄️ תותח הקרח',
     emoji: '❄️',
+    rarity: 'epic',
     damage: 3,
     range: 370,
     color: '#c084fc',
     glow: 'rgba(192, 132, 252, 0.8)',
     unlockCostCoins: 550,
+  },
+  {
+    id: 'meteor_launcher',
+    name: '☄️ תותח מטאורים',
+    emoji: '☄️',
+    rarity: 'legendary',
+    damage: 4,
+    range: 420,
+    color: '#f97316',
+    glow: 'rgba(249, 115, 22, 0.85)',
+    unlockCostCoins: 950,
+  },
+  {
+    id: 'galaxy_beam',
+    name: '🌌 קרן גלקסיה',
+    emoji: '🌌',
+    rarity: 'mythic',
+    damage: 5,
+    range: 480,
+    color: '#f43f5e',
+    glow: 'rgba(244, 63, 94, 0.9)',
+    unlockCostCoins: 2200,
   },
 ];
 
@@ -220,6 +279,7 @@ export const ADVENTURE_VEHICLES: AdventureVehicleDef[] = [
     id: 'walk',
     name: 'ריצה',
     emoji: '🏃',
+    rarity: 'common',
     speedMultiplier: 1,
     canFlyOverWater: false,
     unlockCostCoins: 0,
@@ -228,6 +288,7 @@ export const ADVENTURE_VEHICLES: AdventureVehicleDef[] = [
     id: 'jeep',
     name: 'ג׳יפ שטח 4x4',
     emoji: '🚙',
+    rarity: 'rare',
     imageUrl: '/kids-adventure/vehicle-jeep.jpg',
     speedMultiplier: 1.75,
     canFlyOverWater: false,
@@ -237,9 +298,37 @@ export const ADVENTURE_VEHICLES: AdventureVehicleDef[] = [
     id: 'heli',
     name: 'מסוק סייבר',
     emoji: '🚁',
+    rarity: 'epic',
     speedMultiplier: 2.25,
     canFlyOverWater: true,
     unlockCostCoins: 450,
+  },
+  {
+    id: 'convertible',
+    name: 'מכונית־על גג נפתח',
+    emoji: '🏎️',
+    rarity: 'epic',
+    speedMultiplier: 2.55,
+    canFlyOverWater: false,
+    unlockCostCoins: 900,
+  },
+  {
+    id: 'ufo',
+    name: 'חללית סייבר UFO',
+    emoji: '🛸',
+    rarity: 'legendary',
+    speedMultiplier: 2.75,
+    canFlyOverWater: true,
+    unlockCostCoins: 1800,
+  },
+  {
+    id: 'dragon_mount',
+    name: 'דרקון רכיבה מעופף',
+    emoji: '🐉',
+    rarity: 'mythic',
+    speedMultiplier: 3.0,
+    canFlyOverWater: true,
+    unlockCostCoins: 3500,
   },
 ];
 
@@ -248,13 +337,15 @@ export const ADVENTURE_UPGRADES: AdventureUpgradeDef[] = [
     id: 'nitro',
     name: '🚀 טורבו ניטרו לרכב',
     emoji: '🚀',
-    description: 'שובל אש כחול מאחורי הג׳יפ/מסוק + 35% מהירות אקסטרה!',
+    rarity: 'rare',
+    description: 'שובל אש כחול מאחורי הרכב + 35% מהירות אקסטרה!',
     costCoins: 150,
   },
   {
     id: 'plasma_bumper',
-    name: '🛡️ פגוש מגן פלזמה',
+    name: '🛡️ מגן פלזמה (3 מכות)',
     emoji: '🛡️',
+    rarity: 'rare',
     description: 'הילה זוהרת שסופגת 3 מכות מאויבים בכל שלב בלי לאבד ❤️!',
     costCoins: 200,
   },
@@ -262,22 +353,81 @@ export const ADVENTURE_UPGRADES: AdventureUpgradeDef[] = [
     id: 'magnet',
     name: '🧲 מגנט אוצרות',
     emoji: '🧲',
+    rarity: 'rare',
     description: 'שואב תיבות אוצר ממרחק ומכפיל מטבעות ×1.5!',
     costCoins: 280,
+  },
+  {
+    id: 'trail_rainbow',
+    name: '🌈 שובל קשת בענן',
+    emoji: '🌈',
+    rarity: 'rare',
+    description: 'שובל צבעוני זוהר נגרר מאחוריך בכל צעד ונסיעה!',
+    costCoins: 300,
   },
   {
     id: 'auto_turret',
     name: '🔫 תותח גג אוטומטי',
     emoji: '🔫',
-    description: 'הג׳יפ/מסוק יורה אוטומטית קרן לייזר על אויב קרוב בזמן הנסיעה!',
+    rarity: 'epic',
+    description: 'הרכב יורה אוטומטית קרן לייזר על אויב קרוב בזמן הנסיעה!',
     costCoins: 400,
+  },
+  {
+    id: 'diamond_shield',
+    name: '💎 מגן יהלום (5 מכות)',
+    emoji: '💎',
+    rarity: 'epic',
+    description: 'שריון יהלום חזק שסופג 5 מכות מאויבים בכל שלב!',
+    costCoins: 450,
   },
   {
     id: 'triple_shot',
     name: '⚡ ירייה משולשת',
     emoji: '⚡',
+    rarity: 'epic',
     description: 'יורה 3 כדורי קסם במניפה וממיס בוסים במהירות!',
     costCoins: 500,
+  },
+  {
+    id: 'trail_fire',
+    name: '🔥 שובל להבות דרקון',
+    emoji: '🔥',
+    rarity: 'epic',
+    description: 'שובל אש דרקון לוהט מאחורי הדמות והרכב!',
+    costCoins: 650,
+  },
+  {
+    id: 'fire_shield',
+    name: '🔥🛡️ מגן אש מחזיר נזק (6 מכות)',
+    emoji: '🔥',
+    rarity: 'legendary',
+    description: 'סופג 6 מכות + שורף אויבים שנוגעים בך ומוריד להם חיים!',
+    costCoins: 1100,
+  },
+  {
+    id: 'trail_lightning',
+    name: '⚡ שובל ברקים סגולים',
+    emoji: '⚡',
+    rarity: 'legendary',
+    description: 'ברקים סגולים קופצים מאחוריך כמו אלוף רובלוקס!',
+    costCoins: 1200,
+  },
+  {
+    id: 'galaxy_shield',
+    name: '🌌🛡️ מגן גלקסיה (8 מכות)',
+    emoji: '🌌',
+    rarity: 'mythic',
+    description: 'המגן החזק במשחק — 8 מכות הגנה מלאה + הילה קוסמית!',
+    costCoins: 2400,
+  },
+  {
+    id: 'floating_crown',
+    name: '👑 כתר זהב צף מעל הדמות',
+    emoji: '👑',
+    rarity: 'mythic',
+    description: 'כתר מלכותי זהוב מרחף מעל הראש שלך שכל החברים רואים!',
+    costCoins: 2500,
   },
 ];
 

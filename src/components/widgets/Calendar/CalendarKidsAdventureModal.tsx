@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ADVENTURE_EMOTES,
+  ADVENTURE_RARITY_META,
   ADVENTURE_STAGES,
   ADVENTURE_UPGRADES,
   ADVENTURE_VEHICLES,
@@ -166,11 +167,34 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
   const hasNitro = unlockedUpgrades.includes('nitro');
   const hasPlasmaBumper = unlockedUpgrades.includes('plasma_bumper');
+  const hasDiamondShield = unlockedUpgrades.includes('diamond_shield');
+  const hasFireShield = unlockedUpgrades.includes('fire_shield');
+  const hasGalaxyShield = unlockedUpgrades.includes('galaxy_shield');
   const hasAutoTurret = unlockedUpgrades.includes('auto_turret');
   const hasMagnet = unlockedUpgrades.includes('magnet');
   const hasTripleShot = unlockedUpgrades.includes('triple_shot');
+  const hasFloatingCrown = unlockedUpgrades.includes('floating_crown');
+  const activeTrailType: 'lightning' | 'fire' | 'rainbow' | null = unlockedUpgrades.includes('trail_lightning')
+    ? 'lightning'
+    : unlockedUpgrades.includes('trail_fire')
+      ? 'fire'
+      : unlockedUpgrades.includes('trail_rainbow')
+        ? 'rainbow'
+        : null;
 
-  const [shieldHitsLeft, setShieldHitsLeft] = useState(() => (hasPlasmaBumper ? 3 : 0));
+  const maxShieldHits = hasGalaxyShield
+    ? 8
+    : hasFireShield
+      ? 6
+      : hasDiamondShield
+        ? 5
+        : hasPlasmaBumper
+          ? 3
+          : 0;
+
+  const [shieldHitsLeft, setShieldHitsLeft] = useState(() => maxShieldHits);
+  const [countdownVal, setCountdownVal] = useState<number | null>(null);
+  const trailPointsRef = useRef<Array<{ x: number; y: number; hue: number }>>([]);
   const [keysCollected, setKeysCollected] = useState(0);
   const [rescuedPetIds, setRescuedPetIds] = useState<string[]>([]);
   const [aiPartnerEnabled, setAiPartnerEnabled] = useState<boolean>(true);
@@ -274,9 +298,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     activeHeroId,
     hasNitro,
     hasPlasmaBumper,
+    hasFireShield,
+    hasGalaxyShield,
     hasAutoTurret,
     hasMagnet,
     hasTripleShot,
+    hasFloatingCrown,
+    activeTrailType,
     shieldHitsLeft,
     keysCollected,
     rescuedPetCount: rescuedPetIds.length,
@@ -295,9 +323,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     activeHeroId,
     hasNitro,
     hasPlasmaBumper,
+    hasFireShield,
+    hasGalaxyShield,
     hasAutoTurret,
     hasMagnet,
     hasTripleShot,
+    hasFloatingCrown,
+    activeTrailType,
     shieldHitsLeft,
     keysCollected,
     rescuedPetCount: rescuedPetIds.length,
@@ -312,8 +344,27 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         showLiveLobby ||
         stageClearBanner ||
         showStageBriefing ||
-        challengeFailedReason
+        challengeFailedReason ||
+        countdownVal !== null
     ),
+  };
+
+  const startMissionCountdown = () => {
+    setShowStageBriefing(false);
+    setCountdownVal(3);
+    playUiTapSound();
+    window.setTimeout(() => {
+      setCountdownVal(2);
+      playUiTapSound();
+    }, 520);
+    window.setTimeout(() => {
+      setCountdownVal(1);
+      playUiTapSound();
+    }, 1040);
+    window.setTimeout(() => {
+      setCountdownVal(null);
+      playDragonFireMatchSound(3);
+    }, 1560);
   };
 
   // Challenge Stage (Stage 5, 10, 15...) live countdown timer!
@@ -460,7 +511,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setAmmo(MAX_AMMO);
     setFuel(MAX_FUEL);
     setHp(5);
-    setShieldHitsLeft(unlockedUpgrades.includes('plasma_bumper') ? 3 : 0);
+    setShieldHitsLeft(maxShieldHits);
     setZoneBanner({
       name: nextWorld.stageDef.title,
       color: nextWorld.stageDef.isChallengeStage ? '#f43f5e' : '#4ade80',
@@ -721,6 +772,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             if (!isBlockedByRiver(nextX, nextY, canFly)) {
               p.x = nextX;
               p.y = nextY;
+              if (st.activeTrailType && tick % 3 === 0) {
+                trailPointsRef.current.push({ x: p.x, y: p.y + 8, hue: (tick * 7) % 360 });
+                if (trailPointsRef.current.length > 22) trailPointsRef.current.shift();
+              }
             }
             if (usingFuelVehicle && tick % 26 === 0) {
               setFuel((f) => Math.max(0, f - 1));
@@ -866,7 +921,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               if (st.shieldHitsLeft > 0) {
                 setShieldHitsLeft((s) => Math.max(0, s - 1));
                 playUiTapSound();
-                addFloat(p.x, p.y - 32, '🛡️ פגוש הפלזמה הגן עליך!', '#38bdf8');
+                if (st.hasFireShield) {
+                  e.hp = Math.max(1, e.hp - 2);
+                  e.hitFlashUntil = Date.now() + 200;
+                  addFloat(p.x, p.y - 32, '🔥🛡️ מגן האש שרף אותו (-2)!', '#fb923c');
+                } else {
+                  addFloat(p.x, p.y - 32, '🛡️ המגן הגן עליך!', '#38bdf8');
+                }
               } else {
                 playMatchWrongSound();
                 const dmg = sDef.enemyDamageMultiplier || 1;
@@ -1084,10 +1145,29 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.stroke();
         }
 
-        // Player (3D Portrait + Nitro Flame + Plasma Shield + Helicopter Rotor + Roblox Dance Emote!)
+        // Player (3D Portrait + Trails + Nitro + Shields + Super Vehicles + Floating Crown!)
+        const isFlyingVehicle =
+          (st.activeVehicle === 'heli' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount') &&
+          st.fuel > 0;
         const danceBounce = Date.now() < danceUntilRef.current ? Math.sin(tick * 0.65) * 11 : 0;
-        const hoverY =
-          (st.activeVehicle === 'heli' && st.fuel > 0 ? -12 + Math.sin(tick * 0.25) * 4 : 0) + danceBounce;
+        const hoverY = (isFlyingVehicle ? -14 + Math.sin(tick * 0.25) * 4 : 0) + danceBounce;
+
+        // Draw Roblox Trail (Rainbow / Dragon Fire / Purple Lightning) behind hero!
+        if (st.activeTrailType && trailPointsRef.current.length > 1) {
+          trailPointsRef.current.forEach((pt, idx) => {
+            const alpha = ((idx + 1) / trailPointsRef.current.length) * 0.72;
+            const r = 4 + (idx / trailPointsRef.current.length) * 10;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+            ctx.fillStyle =
+              st.activeTrailType === 'rainbow'
+                ? `hsla(${pt.hue}, 95%, 60%, ${alpha})`
+                : st.activeTrailType === 'fire'
+                  ? `rgba(249, 115, 22, ${alpha})`
+                  : `rgba(192, 132, 252, ${alpha})`;
+            ctx.fill();
+          });
+        }
         ctx.beginPath();
         ctx.ellipse(p.x, p.y + 24, 22, 8, 0, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -1158,6 +1238,24 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.lineTo(26, 0);
           ctx.stroke();
           ctx.restore();
+        } else if (
+          (st.activeVehicle === 'convertible' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount') &&
+          st.fuel > 0
+        ) {
+          ctx.font = '24px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const vEmoji =
+            st.activeVehicle === 'convertible' ? '🏎️' : st.activeVehicle === 'ufo' ? '🛸' : '🐉';
+          ctx.fillText(vEmoji, p.x, p.y + hoverY + pRadius - 2);
+        }
+
+        // Mythic Floating Gold Crown above Hero!
+        if (st.hasFloatingCrown) {
+          ctx.font = '20px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('👑', p.x, p.y + hoverY - pRadius - 14 + Math.sin(tick * 0.18) * 3);
         }
 
         // Draw Rescued Pets following the hero (Roblox Pet Follow Train!)
@@ -1304,7 +1402,25 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
         }
         if (navTarget && Math.hypot(navTarget.x - p.x, navTarget.y - p.y) > 70) {
+          const distToTarget = Math.hypot(navTarget.x - p.x, navTarget.y - p.y);
           const ang = Math.atan2(navTarget.y - p.y, navTarget.x - p.x);
+
+          // 🌟 Roblox Glowing Ground Trail leading from Hero's feet straight to the objective!
+          const stepSpacing = 34;
+          const phase = (tick * 2.2) % stepSpacing;
+          const maxTrailDist = Math.min(distToTarget - 32, 340);
+          for (let d = 48 + phase; d < maxTrailDist; d += stepSpacing) {
+            const gx = p.x + Math.cos(ang) * d;
+            const gy = p.y + Math.sin(ang) * d;
+            const fade = Math.max(0.25, 1 - d / 360);
+            ctx.beginPath();
+            ctx.arc(gx, gy, 5.5, 0, Math.PI * 2);
+            ctx.fillStyle = navColor;
+            ctx.globalAlpha = fade;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+
           const ax = p.x + Math.cos(ang) * 44;
           const ay = p.y + hoverY + Math.sin(ang) * 44;
           ctx.save();
@@ -1831,6 +1947,66 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
       {/* Live 60fps 2.5D Canvas */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
+        {/* Ultra-Clear 2-Word Live Action Banner (Follow the Glowing Ground Trail!) */}
+        {!showStageBriefing && !stageClearBanner && countdownVal === null && (
+          <div
+            style={{
+              position: 'absolute',
+              top: '8px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 18,
+              background: portalUnlocked
+                ? 'linear-gradient(135deg, rgba(16,185,129,0.94), rgba(5,150,105,0.94))'
+                : 'rgba(15, 23, 42, 0.88)',
+              border: portalUnlocked ? '1.5px solid #6ee7b7' : '1.5px solid #facc15',
+              borderRadius: '999px',
+              padding: '4px 14px',
+              fontSize: '0.76rem',
+              fontWeight: 900,
+              color: '#ffffff',
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+              boxShadow: '0 6px 18px rgba(0,0,0,0.4)',
+            }}
+          >
+            {(() => {
+              const readyPet = stagePets.find(
+                (pt) => !rescuedPetIds.includes(pt.id) && pt.unlockMode === 'keys' && keysCollected >= pt.keysNeeded
+              );
+              if (portalUnlocked) return `🌀 כנס לשער הניצחון!`;
+              if (readyPet) return `➤ עקוב אחרי השביל ושחרר את ${readyPet.emoji} ${readyPet.name}!`;
+              if (keysCollected < stageDef.keysRequired) return `➤ עקוב אחרי השביל ואסוף מפתח 🗝️ (${keysCollected}/${stageDef.keysRequired})`;
+              return `➤ עקוב אחרי השביל והבס את הבוס 👑!`;
+            })()}
+          </div>
+        )}
+
+        {/* Dramatic Roblox 3-2-1 Mission Start Countdown! */}
+        {countdownVal !== null && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 30,
+              background: 'rgba(2, 6, 23, 0.72)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.4rem',
+              pointerEvents: 'none',
+            }}
+          >
+            <div style={{ fontSize: '4.5rem', fontWeight: 900, color: '#fde047', textShadow: '0 0 30px rgba(250,204,21,0.8)', lineHeight: 1 }}>
+              {countdownVal}
+            </div>
+            <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#ffffff', background: 'rgba(30,27,75,0.9)', padding: '6px 16px', borderRadius: '999px', border: '1.5px solid #38bdf8' }}>
+              🎯 המשימה: עקוב אחרי השביל הזוהר והצל {stagePets.length} חיות!
+            </div>
+          </div>
+        )}
+
         {isPortraitMobile && !landscapeTipDismissed && !showStageBriefing && (
           <div
             style={{
@@ -2050,7 +2226,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           myUid={resolvedUidRef.current}
           onOpenLiveLobby={() => setShowLiveLobby(true)}
           onOpenGarage={() => setShowGarage(true)}
-          onLaunchMission={() => setShowStageBriefing(false)}
+          onLaunchMission={startMissionCountdown}
           onExit={() => void handleExitAndSave()}
         />
       )}
@@ -2209,9 +2385,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', background: 'rgba(255,255,255,0.06)', padding: '0.2rem', borderRadius: '12px' }}>
               {[
-                { id: 'upgrades', label: '🚀 תוספות (5)' },
-                { id: 'vehicles', label: '🚙🚁 רכבים' },
-                { id: 'weapons', label: '⚡ נשקים' },
+                { id: 'upgrades', label: `🚀 תוספות (${ADVENTURE_UPGRADES.length})` },
+                { id: 'vehicles', label: `🏎️🛸 רכבים (${ADVENTURE_VEHICLES.length})` },
+                { id: 'weapons', label: `⚡🌌 נשקים (${ADVENTURE_WEAPONS.length})` },
               ].map((t) => (
                 <button
                   key={t.id}
@@ -2237,6 +2413,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 {ADVENTURE_UPGRADES.map((u) => {
                   const owned = unlockedUpgrades.includes(u.id);
+                  const rMeta = ADVENTURE_RARITY_META[u.rarity];
                   return (
                     <button
                       key={u.id}
@@ -2248,7 +2425,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                         const nextUpgrades = [...unlockedUpgrades, u.id];
                         setCoins(nextCoins);
                         setUnlockedUpgrades(nextUpgrades);
-                        if (u.id === 'plasma_bumper') setShieldHitsLeft(3);
+                        if (u.id === 'galaxy_shield') setShieldHitsLeft(8);
+                        else if (u.id === 'fire_shield') setShieldHitsLeft((s) => Math.max(s, 6));
+                        else if (u.id === 'diamond_shield') setShieldHitsLeft((s) => Math.max(s, 5));
+                        else if (u.id === 'plasma_bumper') setShieldHitsLeft((s) => Math.max(s, 3));
                         playVictoryFanfareSound();
                         persistPurchaseImmediately(
                           nextCoins,
@@ -2263,15 +2443,20 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                         gap: '0.5rem',
                         padding: '0.62rem 0.75rem',
                         borderRadius: '14px',
-                        border: owned ? '1.5px solid #4ade80' : '1px solid rgba(255,255,255,0.16)',
-                        background: owned ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.06)',
+                        border: owned ? '1.5px solid #4ade80' : `1.5px solid ${rMeta.border}`,
+                        background: owned ? 'rgba(16,185,129,0.18)' : rMeta.bg,
                         color: '#ffffff',
                         cursor: owned || coins < u.costCoins ? 'default' : 'pointer',
                         textAlign: 'right',
                       }}
                     >
                       <div>
-                        <div style={{ fontWeight: 900, fontSize: '0.84rem' }}>{u.name}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 900, fontSize: '0.84rem' }}>{u.name}</span>
+                          <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', border: `1px solid ${rMeta.border}`, color: rMeta.color }}>
+                            {rMeta.label}
+                          </span>
+                        </div>
                         <div style={{ fontSize: '0.68rem', color: '#cbd5e1', marginTop: '2px' }}>{u.description}</div>
                       </div>
                       <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
@@ -2288,6 +2473,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 {ADVENTURE_VEHICLES.map((v) => {
                   const owned = unlockedVehicles.includes(v.id);
                   const equipped = activeVehicle === v.id;
+                  const rMeta = ADVENTURE_RARITY_META[v.rarity];
                   return (
                     <button
                       key={v.id}
@@ -2322,8 +2508,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                         justifyContent: 'space-between',
                         padding: '0.6rem 0.75rem',
                         borderRadius: '14px',
-                        border: equipped ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
-                        background: equipped ? 'rgba(250,204,21,0.18)' : 'rgba(255,255,255,0.06)',
+                        border: equipped ? '2px solid #facc15' : `1.5px solid ${rMeta.border}`,
+                        background: equipped ? 'rgba(250,204,21,0.18)' : rMeta.bg,
                         color: '#ffffff',
                         cursor: 'pointer',
                       }}
@@ -2331,13 +2517,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                         <span style={{ fontSize: '1.4rem' }}>{v.emoji}</span>
                         <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontWeight: 900, fontSize: '0.86rem' }}>{v.name}</div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 900, fontSize: '0.86rem' }}>{v.name}</span>
+                            <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', border: `1px solid ${rMeta.border}`, color: rMeta.color }}>
+                              {rMeta.label}
+                            </span>
+                          </div>
                           <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>
                             מהירות ×{v.speedMultiplier} {v.canFlyOverWater ? '• עף מעל נהרות! ✈️' : ''}
                           </div>
                         </div>
                       </div>
-                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047' }}>
+                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
                         {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${v.unlockCostCoins}`}
                       </span>
                     </button>
@@ -2351,6 +2542,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 {ADVENTURE_WEAPONS.map((w) => {
                   const owned = unlockedWeapons.includes(w.id);
                   const equipped = activeWeapon === w.id;
+                  const rMeta = ADVENTURE_RARITY_META[w.rarity];
                   return (
                     <button
                       key={w.id}
@@ -2385,17 +2577,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                         justifyContent: 'space-between',
                         padding: '0.6rem 0.75rem',
                         borderRadius: '14px',
-                        border: equipped ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
-                        background: equipped ? 'rgba(250,204,21,0.18)' : 'rgba(255,255,255,0.06)',
+                        border: equipped ? '2px solid #facc15' : `1.5px solid ${rMeta.border}`,
+                        background: equipped ? 'rgba(250,204,21,0.18)' : rMeta.bg,
                         color: '#ffffff',
                         cursor: 'pointer',
                       }}
                     >
                       <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: 900, fontSize: '0.86rem' }}>{w.name}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 900, fontSize: '0.86rem' }}>{w.name}</span>
+                          <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', border: `1px solid ${rMeta.border}`, color: rMeta.color }}>
+                            {rMeta.label}
+                          </span>
+                        </div>
                         <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>עוצמה: {w.damage} 💥 • טווח: {w.range}</div>
                       </div>
-                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047' }}>
+                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
                         {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${w.unlockCostCoins}`}
                       </span>
                     </button>
