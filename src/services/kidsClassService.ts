@@ -78,6 +78,66 @@ export function normalizeSchoolKey(schoolName?: string, cityName?: string): stri
   return clean;
 }
 
+export interface SchoolDirectoryEntry {
+  schoolKey: string;
+  name: string;
+  city: string;
+  createdAt?: string;
+}
+
+const DEFAULT_SEED_SCHOOLS: SchoolDirectoryEntry[] = [
+  { schoolKey: normalizeSchoolKey('הדקל', 'תל אביב'), name: 'הדקל', city: 'תל אביב' },
+  { schoolKey: normalizeSchoolKey('אוסישקין', 'רמת השרון'), name: 'אוסישקין', city: 'רמת השרון' },
+  { schoolKey: normalizeSchoolKey('אילן רמון', 'ראשון לציון'), name: 'אילן רמון', city: 'ראשון לציון' },
+  { schoolKey: normalizeSchoolKey('רמז', 'פתח תקווה'), name: 'רמז', city: 'פתח תקווה' },
+  { schoolKey: normalizeSchoolKey('היובל', 'הוד השרון'), name: 'היובל', city: 'הוד השרון' },
+  { schoolKey: normalizeSchoolKey('אופקים', 'חיפה'), name: 'אופקים', city: 'חיפה' },
+  { schoolKey: normalizeSchoolKey('יפה נוף', 'ירושלים'), name: 'יפה נוף', city: 'ירושלים' },
+  { schoolKey: normalizeSchoolKey('נעמי שמר', 'מודיעין'), name: 'נעמי שמר', city: 'מודיעין' },
+  { schoolKey: normalizeSchoolKey('הארזים', 'באר שבע'), name: 'הארזים', city: 'באר שבע' },
+  { schoolKey: normalizeSchoolKey('בן גוריון', 'נתניה'), name: 'בן גוריון', city: 'נתניה' },
+];
+
+export async function fetchSchoolsDirectory(): Promise<SchoolDirectoryEntry[]> {
+  const byKey = new Map<string, SchoolDirectoryEntry>();
+  DEFAULT_SEED_SCHOOLS.forEach((s) => byKey.set(s.schoolKey, s));
+  try {
+    const snap = await getDocs(query(collection(db, 'schools'), limit(200)));
+    snap.docs.forEach((d) => {
+      const data = d.data() as SchoolDirectoryEntry;
+      if (data?.name && data?.schoolKey) {
+        byKey.set(data.schoolKey, data);
+      }
+    });
+  } catch (err) {
+    console.warn('[KidsClassService] fetchSchoolsDirectory warning:', err);
+  }
+  return Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+}
+
+export async function registerSchoolInDirectory(
+  name: string,
+  city: string
+): Promise<SchoolDirectoryEntry | null> {
+  const cleanName = name.trim();
+  const cleanCity = city.trim();
+  if (!cleanName) return null;
+  const schoolKey = normalizeSchoolKey(cleanName, cleanCity);
+  if (!schoolKey) return null;
+  const entry: SchoolDirectoryEntry = {
+    schoolKey,
+    name: cleanName,
+    city: cleanCity,
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'schools', schoolKey), entry, { merge: true });
+  } catch (err) {
+    console.warn('[KidsClassService] registerSchoolInDirectory warning:', err);
+  }
+  return entry;
+}
+
 export interface KidsClassDoc {
   id: string;
   name: string; // e.g. "כיתה ב׳ תפוז" or "כיתה ה׳2"

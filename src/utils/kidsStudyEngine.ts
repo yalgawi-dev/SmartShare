@@ -654,19 +654,32 @@ const GRAMMAR_STOP_WORDS = new Set([
 ]);
 
 /**
+ * Single Source of Truth validator: ensures ONLY clean English vocabulary words/phrases
+ * (never fill-in-the-blank grammar sentences with `___`, never Hebrew translations) enter mastered/weak word lists!
+ */
+export function isCleanEnglishVocabWord(word: string): boolean {
+  if (!word) return false;
+  const trimmed = word.trim();
+  if (trimmed.length < 2 || trimmed.length > 28) return false;
+  if (trimmed.includes('___') || trimmed.includes('.') || trimmed.includes('?')) return false;
+  if (/[\u0590-\u05FF]/.test(trimmed)) return false;
+  if (!/^[A-Za-z][A-Za-z\s'-]{1,27}$/.test(trimmed)) return false;
+  if (trimmed.split(/\s+/).length > 3) return false;
+  return !GRAMMAR_STOP_WORDS.has(trimmed.toLowerCase());
+}
+
+/**
  * Single Source of Truth: extracts the target English vocabulary word from a study/arena question
  * for Spaced Repetition (`weakWords` / `masteredWords`). Returns null for grammar fill-in-the-blank items.
  */
 export function extractEnglishVocabWord(prompt: string, correctOption?: string): string | null {
   if (!prompt || prompt.includes('___')) return null;
   const quoted = prompt.match(/["״]([^"״]{2,30})["״]/);
-  if (quoted && /^[A-Za-z][A-Za-z\s'-]{1,28}$/.test(quoted[1].trim())) {
-    const w = quoted[1].trim();
-    if (!GRAMMAR_STOP_WORDS.has(w.toLowerCase())) return w;
+  if (quoted && isCleanEnglishVocabWord(quoted[1])) {
+    return quoted[1].trim();
   }
-  if (correctOption && /^[A-Za-z][A-Za-z\s'-]{1,28}$/.test(correctOption.trim())) {
-    const w = correctOption.trim();
-    if (!GRAMMAR_STOP_WORDS.has(w.toLowerCase())) return w;
+  if (correctOption && isCleanEnglishVocabWord(correctOption)) {
+    return correctOption.trim();
   }
   return null;
 }

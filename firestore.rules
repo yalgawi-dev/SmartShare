@@ -167,6 +167,11 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
 
+    // Shared Schools Directory for Grade/School/National Tournaments (ADR-023)
+    match /schools/{schoolKey} {
+      allow read, write: if isSignedIn();
+    }
+
     // Class / Multi-Teacher / Parent Observer Architecture (ADR-023)
     match /classes/{classId} {
       allow read: if isSignedIn();

@@ -7,7 +7,9 @@ import {
 } from '@/services/calendarAnalyticsService';
 import type { KidsLayerProgress, StudyAttemptRecord } from '@/services/calendarLayerService';
 import { HEBREW_MONTHS, parseYMD } from '@/utils/calendarCustodyEngine';
-import { StudyPromptDisplay } from './StudyPromptDisplay';
+import { speakEnglish, StudyPromptDisplay } from './StudyPromptDisplay';
+import { isCleanEnglishVocabWord } from '@/utils/kidsStudyEngine';
+import { lookupEnglishWordHe } from '@/utils/kidsEnglishGlossary';
 
 interface CalendarKidParentReportTabProps {
   kidUserId: string;
@@ -212,8 +214,36 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
     return parts.join(' • ') + '.';
   }, [daysBack, engagement, attempts, kidName, skillLevel, overallAccuracy, weakestSubject]);
 
+  const cleanMasteredWords = useMemo(() => {
+    const raw = Array.isArray(progress.masteredWords) ? progress.masteredWords : [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const w of raw) {
+      if (!isCleanEnglishVocabWord(w)) continue;
+      const key = w.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(w.trim());
+    }
+    return out;
+  }, [progress.masteredWords]);
+
+  const cleanWeakWords = useMemo(() => {
+    const raw = Array.isArray(progress.weakWords) ? progress.weakWords : [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const w of raw) {
+      if (!isCleanEnglishVocabWord(w)) continue;
+      const key = w.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(w.trim());
+    }
+    return out;
+  }, [progress.weakWords]);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingBottom: '4.5rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingTop: '0.45rem', paddingBottom: '4.5rem' }}>
       {/* Range Selector */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
         <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#64748b' }}>
@@ -272,9 +302,8 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
         </div>
       </div>
 
-      {/* CARD 1B: ENGLISH VOCABULARY MASTERY & SPACED REPETITION */}
-      {((Array.isArray(progress.masteredWords) && progress.masteredWords.length > 0) ||
-        (Array.isArray(progress.weakWords) && progress.weakWords.length > 0)) && (
+      {/* CARD 1B: CLEAN ENGLISH VOCABULARY MASTERY & SPACED REPETITION (Zero sentence/Hebrew pollution!) */}
+      {(cleanMasteredWords.length > 0 || cleanWeakWords.length > 0) && (
         <div
           style={{
             background: '#ffffff',
@@ -283,77 +312,99 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
             boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.6rem',
+            gap: '0.65rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#1c1c1e' }}>
-              🇬🇧 שליטה באוצר מילים באנגלית
+              🇬🇧 אוצר מילים באנגלית
             </span>
             <span
               style={{
                 background: '#dcfce7',
                 color: '#15803d',
                 borderRadius: '999px',
-                padding: '2px 9px',
+                padding: '3px 10px',
                 fontSize: '0.72rem',
                 fontWeight: 900,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
               }}
             >
-              ✅ {Array.isArray(progress.masteredWords) ? progress.masteredWords.length : 0} מילים נשלטו
+              ✅ {cleanMasteredWords.length} מילים תורגלו בהצלחה
             </span>
           </div>
 
-          {Array.isArray(progress.weakWords) && progress.weakWords.length > 0 && (
+          {cleanWeakWords.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#b45309' }}>
-                🔁 מילים לחיזוק (חוזרות אוטומטית בזירה ובאתגר היומי):
+                🔁 מילים לחיזוק (חוזרות אוטומטית במשחקים ובאתגר):
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
-                {progress.weakWords.slice(0, 14).map((w) => (
-                  <span
-                    key={w}
-                    dir="ltr"
-                    style={{
-                      background: '#fef3c7',
-                      border: '1px solid #fde68a',
-                      color: '#92400e',
-                      borderRadius: '999px',
-                      padding: '2px 9px',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                    }}
-                  >
-                    {w}
-                  </span>
-                ))}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {cleanWeakWords.slice(0, 14).map((w) => {
+                  const he = lookupEnglishWordHe(w);
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => speakEnglish(w)}
+                      style={{
+                        background: '#fef3c7',
+                        border: '1px solid #fde68a',
+                        color: '#92400e',
+                        borderRadius: '999px',
+                        padding: '3px 10px',
+                        fontSize: '0.73rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <span>🔊</span>
+                      <span dir="ltr" style={{ fontWeight: 900 }}>{w}</span>
+                      {he && <span>— {he}</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {Array.isArray(progress.masteredWords) && progress.masteredWords.length > 0 && (
+          {cleanMasteredWords.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803d' }}>
-                🌟 מילים אחרונות שנלמדו בהצלחה:
+                🌟 מילים אחרונות שתורגלו בהצלחה (לחץ לשמוע):
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                {progress.masteredWords.slice(-12).reverse().map((w) => (
-                  <span
-                    key={w}
-                    dir="ltr"
-                    style={{
-                      background: '#f0fdf4',
-                      border: '1px solid #bbf7d0',
-                      color: '#166534',
-                      borderRadius: '999px',
-                      padding: '2px 9px',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                    }}
-                  >
-                    {w}
-                  </span>
-                ))}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {cleanMasteredWords.slice(-12).reverse().map((w) => {
+                  const he = lookupEnglishWordHe(w);
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => speakEnglish(w)}
+                      style={{
+                        background: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        color: '#166534',
+                        borderRadius: '999px',
+                        padding: '3px 10px',
+                        fontSize: '0.73rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <span>🔊</span>
+                      <span dir="ltr" style={{ fontWeight: 900 }}>{w}</span>
+                      {he && <span>— {he}</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

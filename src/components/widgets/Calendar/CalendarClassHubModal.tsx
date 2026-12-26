@@ -9,7 +9,9 @@ import {
   createClassAssignment,
   createKidsClass,
   EXACT_GRADE_LEVELS,
+  fetchSchoolsDirectory,
   joinKidsClassByCode,
+  registerSchoolInDirectory,
   sendClassBehaviorFeedback,
   setClassWeeklyChallenge,
   subscribeClassAssignments,
@@ -23,6 +25,7 @@ import {
   type KidsClassBehaviorLog,
   type KidsClassDoc,
   type KidsClassMember,
+  type SchoolDirectoryEntry,
 } from '@/services/kidsClassService';
 import type { KidsGradeBand } from '@/utils/kidsStudyEngine';
 
@@ -61,6 +64,8 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
   const [classSection, setClassSection] = useState('1');
   const [schoolName, setSchoolName] = useState('');
   const [cityName, setCityName] = useState('');
+  const [schoolsList, setSchoolsList] = useState<SchoolDirectoryEntry[]>([]);
+  const [showSchoolSuggestions, setShowSchoolSuggestions] = useState(false);
   const [gradeBand, setGradeBand] = useState<KidsGradeBand>('g5_6');
   const [teacherSubject, setTeacherSubject] = useState<ClassSubjectId>('homeroom');
 
@@ -155,6 +160,18 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
     return assignments.filter((a) => a.subject === subjectFilter);
   }, [assignments, subjectFilter]);
 
+  useEffect(() => {
+    void fetchSchoolsDirectory().then(setSchoolsList);
+  }, []);
+
+  const filteredSchools = useMemo(() => {
+    const q = schoolName.trim().toLowerCase();
+    if (!q) return schoolsList.slice(0, 6);
+    return schoolsList
+      .filter((s) => s.name.toLowerCase().includes(q) || s.city.toLowerCase().includes(q))
+      .slice(0, 6);
+  }, [schoolsList, schoolName]);
+
   const composedClassName = `כיתה ${gradeLevel}${classSection.trim() ? ` ${classSection.trim()}` : ''}`;
 
   const handleCreateClass = async () => {
@@ -162,6 +179,9 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
     setBusy(true);
     setStatusMsg(null);
     try {
+      if (schoolName.trim()) {
+        await registerSchoolInDirectory(schoolName, cityName);
+      }
       const created = await createKidsClass({
         name: composedClassName,
         gradeLevel,
@@ -453,21 +473,87 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-                <input
-                  type="text"
-                  placeholder="שם בית הספר (אופציונלי)"
-                  value={schoolName}
-                  onChange={(e) => setSchoolName(e.target.value)}
-                  style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 600 }}
-                />
-                <input
-                  type="text"
-                  placeholder="עיר / יישוב (לטורניר)"
-                  value={cityName}
-                  onChange={(e) => setCityName(e.target.value)}
-                  style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 600 }}
-                />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569' }}>
+                  3. בחר בית ספר מהרשימה (או הוסף אם אינו קיים עדיין):
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: '0.45rem' }}>
+                  <input
+                    type="text"
+                    placeholder="חפש / הקלד שם בית ספר..."
+                    value={schoolName}
+                    onFocus={() => setShowSchoolSuggestions(true)}
+                    onChange={(e) => {
+                      setSchoolName(e.target.value);
+                      setShowSchoolSuggestions(true);
+                    }}
+                    style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 700 }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="עיר / יישוב"
+                    value={cityName}
+                    onChange={(e) => setCityName(e.target.value)}
+                    style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 600 }}
+                  />
+                </div>
+                {showSchoolSuggestions && (
+                  <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', maxHeight: '150px', overflowY: 'auto' }}>
+                    {filteredSchools.map((s) => (
+                      <button
+                        key={s.schoolKey}
+                        type="button"
+                        onClick={() => {
+                          setSchoolName(s.name);
+                          setCityName(s.city);
+                          setShowSchoolSuggestions(false);
+                        }}
+                        style={{
+                          textAlign: 'right',
+                          border: 'none',
+                          background: '#ffffff',
+                          borderRadius: '9px',
+                          padding: '0.42rem 0.6rem',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          color: '#0f172a',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <span>🏫 בי״ס {s.name}</span>
+                        <span style={{ color: '#64748b', fontWeight: 700 }}>{s.city}</span>
+                      </button>
+                    ))}
+                    {schoolName.trim() &&
+                      !filteredSchools.some((s) => s.name.trim() === schoolName.trim()) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const added = await registerSchoolInDirectory(schoolName, cityName);
+                            if (added) {
+                              setSchoolsList((prev) => [added, ...prev.filter((x) => x.schoolKey !== added.schoolKey)]);
+                            }
+                            setShowSchoolSuggestions(false);
+                          }}
+                          style={{
+                            textAlign: 'right',
+                            border: '1px dashed #10b981',
+                            background: '#ecfdf5',
+                            borderRadius: '9px',
+                            padding: '0.45rem 0.6rem',
+                            fontSize: '0.78rem',
+                            fontWeight: 900,
+                            color: '#047857',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ➕ הוסף את &quot;בי״ס {schoolName.trim()}&quot; לרשימת בתי הספר
+                        </button>
+                      )}
+                  </div>
+                )}
               </div>
               <div>
                 <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569', marginBottom: '0.35rem' }}>

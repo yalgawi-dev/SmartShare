@@ -27,6 +27,7 @@ import {
 } from '@/utils/kidsAdventureEngine';
 import { ARENA_HEROES, getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import {
+  extractEnglishVocabWord,
   generateAdaptiveQuestionBatch,
   type KidsGradeBand,
   type KidsStudyQuestion,
@@ -1342,10 +1343,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setQuizSelectedOpt(optIdx);
     const q = activeQuizModal.question;
     const isCorrect = optIdx === q.correctIndex;
+    const vocabWord = extractEnglishVocabWord(q.prompt, q.options[q.correctIndex]);
     if (isCorrect) {
       playDragonFireMatchSound(2);
-      const m = q.prompt.match(/"([^"]+)"/);
-      if (m?.[1]) correctWordsRef.current.add(m[1]);
+      if (vocabWord) correctWordsRef.current.add(vocabWord);
       setQuizStreak((prev) => {
         const next = prev + 1;
         if (next >= 3) {
@@ -1358,8 +1359,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     } else {
       playMatchWrongSound();
       setQuizStreak(0);
-      const m = q.prompt.match(/"([^"]+)"/);
-      if (m?.[1]) wrongWordsRef.current.add(m[1]);
+      if (vocabWord) wrongWordsRef.current.add(vocabWord);
     }
 
     window.setTimeout(() => {
