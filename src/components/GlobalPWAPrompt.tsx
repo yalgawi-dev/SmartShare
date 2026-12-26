@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../app/context/AuthContext';
+import { useAssistant } from './common/AssistantEngine/AssistantContext';
 import { openCalendarAppWithSso, openMainAppInChromeWithSso } from '../services/calendarSsoHandoff';
 import {
   detectPwaEnvironment,
@@ -21,6 +22,10 @@ import {
  */
 export default function GlobalPWAPrompt() {
   const { user } = useAuth();
+  // Single Source of Truth Audio Engine (DRY — Rule 2 & 4):
+  // NEVER spawn a second audio player! Uses the exact same Dana AssistantContext speech engine
+  // so muting/closing ANYWHERE stops speech in 0ms with zero double-agent overlap.
+  const { speakText, stopSpeaking, isSpeaking } = useAssistant();
   const calendarInstalledRef = useRef(false);
   calendarInstalledRef.current = Boolean((user as any)?.calendarIconInstalled);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -32,11 +37,9 @@ export default function GlobalPWAPrompt() {
   const [visionAnswer, setVisionAnswer] = useState<string | null>(null);
   const [analyzingShot, setAnalyzingShot] = useState(false);
   const [showIosHelp, setShowIosHelp] = useState(false);
-  const [isSpeakingGuide, setIsSpeakingGuide] = useState(false);
   const [coachOffset, setCoachOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [bubbleOffset, setBubbleOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [installing, setInstalling] = useState(false);
-  const coachAudioRef = useRef<HTMLAudioElement | null>(null);
   const [menuOpened, setMenuOpened] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showCalendarInstallOffer, setShowCalendarInstallOffer] = useState(false);
@@ -175,6 +178,7 @@ export default function GlobalPWAPrompt() {
   }, []);
 
   const dismiss = () => {
+    stopSpeaking();
     try { localStorage.setItem('pwa_dismissed_at', new Date().toISOString()); } catch (e) {}
     setPwaEnv(null);
   };
@@ -406,56 +410,8 @@ export default function GlobalPWAPrompt() {
     );
   }
 
-  const speakCoachLine = async (scriptText: string) => {
-    // CRITICAL iOS SAFARI FIX: Create & unlock Audio element SYNCHRONOUSLY inside the tap gesture
-    // BEFORE awaiting fetch(), otherwise iOS Safari blocks autoplay after the async boundary!
-    if (typeof window === 'undefined') return;
-    let audio = coachAudioRef.current;
-    if (!audio) {
-      audio = new Audio();
-      (audio as any).playsInline = true;
-      coachAudioRef.current = audio;
-    }
-    try {
-      audio.pause();
-      // Unlock audio playback within the synchronous user tap gesture on iOS Safari
-      audio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-      await audio.play().catch(() => {});
-      audio.pause();
-    } catch {}
-
-    setIsSpeakingGuide(true);
-    window.dispatchEvent(new CustomEvent('smartshare:assistant_speaking', { detail: { speaking: true } }));
-
-    const finishSpeaking = () => {
-      setIsSpeakingGuide(false);
-      window.dispatchEvent(new CustomEvent('smartshare:assistant_speaking', { detail: { speaking: false } }));
-    };
-    try {
-      const res = await fetch('/api/assistant/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: scriptText }),
-      });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        audio.src = url;
-        audio.onended = () => {
-          URL.revokeObjectURL(url);
-          finishSpeaking();
-        };
-        audio.onerror = () => {
-          URL.revokeObjectURL(url);
-          finishSpeaking();
-        };
-        await audio.play();
-        return;
-      }
-    } catch {
-      // Silent fallback
-    }
-    finishSpeaking();
+  const speakCoachLine = (scriptText: string) => {
+    void speakText(scriptText);
   };
 
   // Dedicated Install-Only Screenshot Analyzer right inside the compact Siri bar (ZERO giant drawer!)
@@ -669,42 +625,48 @@ export default function GlobalPWAPrompt() {
                   justifyContent: 'center',
                   fontSize: '0.95rem',
                   flexShrink: 0,
-                  boxShadow: isSpeakingGuide ? '0 0 0 4px rgba(6, 182, 212, 0.35)' : 'none',
-                  animation: isSpeakingGuide ? 'pwaBounceDown 0.8s infinite' : 'none',
+                  boxShadow: isSpeaking ? '0 0 0 4px rgba(6, 182, 212, 0.35)' : 'none',
+                  animation: isSpeaking ? 'pwaBounceDown 0.8s infinite' : 'none',
                 }}>
                   🤖
                 </div>
                 <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#1e3a8a', background: '#eff6ff', padding: '2px 8px', borderRadius: '999px' }}>
                   {currentStepObj.badge}
                 </span>
-                {isSpeakingGuide && (
-                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#0284c7' }}>🔊 מדבר...</span>
-                )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                 <button
                   type="button"
-                  onClick={() => void speakCoachLine(visionAnswer || currentStepObj.voice)}
-                  title="הקרא שוב"
+                  onClick={() => {
+                    if (isSpeaking) {
+                      stopSpeaking();
+                    } else {
+                      speakCoachLine(visionAnswer || currentStepObj.voice);
+                    }
+                  }}
+                  title={isSpeaking ? 'השתק קריינות' : 'הקרא שוב'}
                   style={{
-                    background: '#eff6ff',
-                    color: '#1d4ed8',
-                    border: '1px solid #bfdbfe',
+                    backgroundColor: isSpeaking ? '#fee2e2' : '#eff6ff',
+                    color: isSpeaking ? '#b91c1c' : '#1d4ed8',
+                    border: isSpeaking ? '1px solid #fca5a5' : '1px solid #bfdbfe',
                     borderRadius: '999px',
-                    padding: '3px 7px',
+                    padding: '3px 8px',
                     fontSize: '0.7rem',
                     fontWeight: 800,
                     cursor: 'pointer',
                   }}
                 >
-                  🔊
+                  {isSpeaking ? '🔇 עצור' : '🔊'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setGuideMinimized(true)}
+                  onClick={() => {
+                    stopSpeaking();
+                    setGuideMinimized(true);
+                  }}
                   title="מזער לבועה צפה"
                   style={{
-                    background: '#f1f5f9',
+                    backgroundColor: '#f1f5f9',
                     color: '#334155',
                     border: '1px solid #cbd5e1',
                     borderRadius: '999px',
@@ -721,7 +683,7 @@ export default function GlobalPWAPrompt() {
                   onClick={dismiss}
                   aria-label="סגור"
                   style={{
-                    background: '#f1f5f9',
+                    backgroundColor: '#f1f5f9',
                     border: 'none',
                     borderRadius: '50%',
                     width: '24px',
@@ -738,7 +700,7 @@ export default function GlobalPWAPrompt() {
             </div>
           </div>
 
-          {/* Toolbar-Matching Selector ONLY for Real Safari on Step 1 (iOS 26 ••• vs Classic ⬆️ vs WhatsApp SFSafariViewController) */}
+          {/* Toolbar-Matching Selector ONLY for Real Safari on Step 1 (iOS 26 ≡ / ••• vs Classic ⬆️ vs WhatsApp SFSafariViewController) */}
           {iosStep === 1 && plan.showSafariBarToggle && !visionAnswer && (
             <div style={{ marginBottom: '7px' }}>
               <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b', marginBottom: '4px' }}>
@@ -746,7 +708,7 @@ export default function GlobalPWAPrompt() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px' }}>
                 {([
-                  { id: 'dots', label: '••• (אייפון חדש)' },
+                  { id: 'dots', label: '≡ / ••• (חדש)' },
                   { id: 'share', label: '⬆️ סמל שיתוף' },
                   { id: 'whatsapp', label: '💬 מוואטסאפ' },
                 ] as const).map((opt) => {

@@ -264,7 +264,9 @@ export function getIosInteractiveInstallPlan(
   env: PwaEnvironment,
   safariBarVariant: IosSafariBarVariant
 ): IosInteractiveInstallPlan {
-  const versionSuffix = env.iosMajorVersion ? ` (iOS ${env.iosMajorVersion})` : '';
+  // Note: Apple intentionally freezes Safari's UA version (e.g. "OS 18_6" on iOS 26),
+  // so we never print a misleading frozen iOS number in the badge (Rule 9: engineering truth).
+  const versionSuffix = '';
 
   // Case 1: In-App WebViews & iOS Google Search App (CANNOT install directly — must open Safari!)
   if (!env.canInstallDirectly) {
@@ -470,31 +472,31 @@ export function getIosInteractiveInstallPlan(
     };
   }
 
-  // Case 6: Real Apple Safari on iOS (supports iOS 26 Compact `•••`, Classic `⬆️`, and WhatsApp SFSafariViewController!)
+  // Case 6: Real Apple Safari on iOS (supports iOS 26 Page Menu `≡` / `•••`, Classic `⬆️`, and WhatsApp SFSafariViewController!)
   const step1Text =
     safariBarVariant === 'dots'
-      ? 'לחץ על ••• (3 נקודות) בסרגל של Safari למטה ← בחר "שתף" ⬆️.'
+      ? 'לחץ על ≡ (3 קווים בתוך שורת הכתובת למטה) או על ••• ← בחר "שתף" ⬆️.'
       : safariBarVariant === 'share'
       ? 'לחץ על סמל השיתוף ⬆️ (ריבוע עם חץ למעלה) בסרגל של Safari.'
       : 'נפתחת מתוך וואטסאפ (שם אפל חוסמת התקנה). לחץ על 🧭 בפינה לפתיחה ב-Safari, או העתק את הקישור והדבק ב-Safari:';
 
   const step1Voice =
     safariBarVariant === 'dots'
-      ? 'שלב ראשון בספארי: לחץ על כפתור שלוש הנקודות בסרגל התחתון, ואז בחר שתף.'
+      ? 'שלב ראשון בספארי: לחץ על כפתור שלושת הקווים בתוך שורת הכתובת למטה, או על שלוש הנקודות, ואז בחר שתף.'
       : safariBarVariant === 'share'
       ? 'שלב ראשון בספארי: לחץ על סמל השיתוף, ריבוע עם חץ למעלה, בסרגל של ספארי.'
       : 'נראה שנפתחת מתוך וואטסאפ. לחץ על סמל המצפן בפינה כדי לפתוח בספארי, או העתק את הקישור והדבק בספארי.';
 
   return {
-    detectedBadge: `📱 זוהה: Safari${versionSuffix}`,
+    detectedBadge: `📱 זוהה: Safari באייפון${versionSuffix}`,
     requiresSafariEscape: false,
     showSafariBarToggle: true,
     showCopyToSafariHelper: safariBarVariant === 'whatsapp',
     steps: {
       0: {
-        badge: `🤖 מדריך Safari${versionSuffix}`,
+        badge: `🤖 מדריך Safari באייפון`,
         text: 'שלום! זיהיתי שאתה ב-Safari באייפון. רוצה שאלווה אותך שלב אחרי שלב בהתקנה?',
-        voice: 'שלום! אני הסוכן האישי שלך. זיהיתי שאתה בספארי באייפון. האם תרצה שאלווה אותך שלב אחרי שלב בהתקנה?',
+        voice: 'שלום! זיהיתי שאתה בספארי באייפון. האם תרצה שאלווה אותך שלב אחרי שלב בהתקנה?',
         nextLabel: '✅ כן, בוא נתחיל',
       },
       1: {
@@ -517,9 +519,9 @@ export function getIosInteractiveInstallPlan(
       },
     },
     helpLines: [
-      '• באייפון חדש (iOS 26): לחץ ••• בפינה למטה ← שתף ⬆️ ← עוד ← הוסף למסך הבית.',
-      '• ב-Safari קלאסי (iOS 17/18): לחץ ישירות על ⬆️ למטה ← גלול ← הוסף למסך הבית.',
-      '• סרגל הוסתר בגלילה? גע קלות בשורת הכתובת. עדיין תקוע? שלח 📸 צילום מסך והסוכן יזהה!',
+      '• באייפון חדש (iOS 26): לחץ על ≡ (3 קווים בתוך שורת הכתובת) או ••• ← שתף ⬆️ ← עוד ← הוסף למסך הבית.',
+      '• ב-Safari קלאסי: לחץ ישירות על ⬆️ למטה ← גלול ← הוסף למסך הבית.',
+      '• טיפ מהיר: ניתן גם ללחוץ לחיצה ארוכה על שורת הכתובת או לשלוח 📸 צילום מסך לזיהוי מיידי!',
     ],
   };
 }
@@ -593,12 +595,12 @@ export function getInstallFallbackGuide(env: PwaEnvironment, appName = 'MySpace'
         note: `אם ${env.browserLabel} אינו מציג ״הוסף למסך הבית״, העתק את הקישור ופתח ב-Safari.`,
       };
     }
-    // Default iOS Safari (supports BOTH iOS 26 Compact Bar `•••` AND classic Safari Share `⬆️`)
+    // Default iOS Safari (supports iOS 26 Page Menu `≡` / `•••` AND classic Safari Share `⬆️`)
     return {
-      badge: `📱 אייפון / אייפד — Safari${env.iosMajorVersion ? ` (iOS ${env.iosMajorVersion})` : ''}`,
+      badge: '📱 אייפון / אייפד — Safari',
       title: `הוספת ${appName} למסך הבית`,
       steps: [
-        'בסרגל של Safari למטה: לחץ על ••• (3 נקודות) ← ״שתף״ ⬆️ — או ישירות על סמל השיתוף ⬆️ אם הוא גלוי אצלך.',
+        'בסרגל של Safari למטה: לחץ על ≡ (3 קווים בתוך שורת הכתובת) או ••• ← ״שתף״ ⬆️ — או ישירות על ⬆️ אם הוא גלוי אצלך.',
         'בתפריט שנפתח לחץ על ״עוד״ (או גלול למטה) ובחר ➕ ״הוסף למסך הבית״ (Add to Home Screen).',
         'לחץ על ״הוסף״ (Add) בפינה העליונה — והאייקון יופיע במסך הבית.',
       ],
