@@ -6,16 +6,48 @@ import { Auth, RecaptchaVerifier } from 'firebase/auth';
  */
 
 /**
+ * Automatically detects the user's real browser environment so we never show
+ * misleading "WhatsApp browser" warnings to users already in real Safari/Chrome!
+ */
+export function detectAuthBrowserEnv(): {
+  isInAppBrowser: boolean;
+  inAppName: string | null;
+  isIos: boolean;
+  isAndroid: boolean;
+} {
+  if (typeof navigator === 'undefined') {
+    return { isInAppBrowser: false, inAppName: null, isIos: false, isAndroid: false };
+  }
+  const ua = navigator.userAgent || '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+  if (/WhatsApp/i.test(ua)) return { isInAppBrowser: true, inAppName: 'WhatsApp', isIos, isAndroid };
+  if (/FBAN|FBAV|FB_IAB/i.test(ua)) return { isInAppBrowser: true, inAppName: 'Facebook', isIos, isAndroid };
+  if (/Instagram/i.test(ua)) return { isInAppBrowser: true, inAppName: 'Instagram', isIos, isAndroid };
+  if (/TikTok|musical_ly|Line\/|Snapchat/i.test(ua)) {
+    return { isInAppBrowser: true, inAppName: 'אפליקציה פנימית', isIos, isAndroid };
+  }
+  // iOS WebView (in-app browser inside WhatsApp/Telegram often omits "Safari/" from UA)
+  const isIosWebView = isIos && /AppleWebKit/i.test(ua) && !/Safari\//i.test(ua) && !/CriOS|FxiOS/i.test(ua);
+  if (isIosWebView) {
+    return { isInAppBrowser: true, inAppName: 'דפדפן פנימי', isIos, isAndroid };
+  }
+  return { isInAppBrowser: false, inAppName: null, isIos, isAndroid };
+}
+
+/**
  * DRY Single Source of Truth: Creates a Firebase RecaptchaVerifier mounted inside a BRAND-NEW
  * child slot `<div id="recaptcha-slot-...">` inside `containerId`.
  * Eliminates the classic Google reCAPTCHA infinite loop
  * ("reCAPTCHA has already been rendered in this element") on retry after any SMS failure!
+ * When `size === 'normal'`, explicitly calls `.render()` so the visible checkbox actually appears!
  */
 export function createFreshRecaptchaVerifier(params: {
   auth: Auth;
   containerId: string;
   windowKey: string;
   size?: 'invisible' | 'normal';
+  onSolved?: () => void;
   onExpired?: () => void;
 }): RecaptchaVerifier | null {
   if (typeof window === 'undefined') return null;
@@ -36,14 +68,24 @@ export function createFreshRecaptchaVerifier(params: {
     slot.id = `recaptcha-slot-${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     host.appendChild(slot);
 
+    const resolvedSize = params.size || 'invisible';
     const verifier = new RecaptchaVerifier(params.auth, slot, {
-      size: params.size || 'invisible',
-      callback: () => {},
+      size: resolvedSize,
+      callback: () => {
+        params.onSolved?.();
+      },
       'expired-callback': () => {
         params.onExpired?.();
       },
     });
     win[params.windowKey] = verifier;
+
+    // CRITICAL: Firebase only paints a 'normal' checkbox when `.render()` is explicitly invoked!
+    if (resolvedSize === 'normal') {
+      void verifier.render().catch((renderErr) => {
+        console.warn('[otpPolicy] normal reCAPTCHA render error:', renderErr);
+      });
+    }
     return verifier;
   } catch (e) {
     console.error('[otpPolicy] createFreshRecaptchaVerifier error:', e);

@@ -7,7 +7,7 @@ import { auth } from '@/lib/firebase';
 import { COUNTRIES } from '@/utils/countries';
 import { APP_VERSION } from '@/constants/version';
 import OtpCodeField from '@/components/auth/otp/OtpCodeField';
-import { createFreshRecaptchaVerifier, markOtpRejected } from '@/components/auth/otp/otpPolicy';
+import { createFreshRecaptchaVerifier, detectAuthBrowserEnv, markOtpRejected } from '@/components/auth/otp/otpPolicy';
 
 export default function AuthWall() {
   const { loginWithPhone, loginWithGoogle, loginWithApple, isLoaded, user, updateProfile } = useAuth();
@@ -23,6 +23,17 @@ export default function AuthWall() {
   const [errorMsg, setErrorMsg] = useState('');
   const [isSmsBlockedError, setIsSmsBlockedError] = useState(false);
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [browserEnv, setBrowserEnv] = useState(() => ({
+    isInAppBrowser: false,
+    inAppName: null as string | null,
+    isIos: false,
+    isAndroid: false,
+  }));
+  const [copiedInAppUrl, setCopiedInAppUrl] = useState(false);
+
+  useEffect(() => {
+    setBrowserEnv(detectAuthBrowserEnv());
+  }, []);
 
   // Ultimate safety net: if AuthWall is somehow STILL mounted 5.5s after Firebase Auth confirmed the OTP,
   // reload cleanly so the authenticated session hydrates immediately. Cancelled on unmount!
@@ -52,14 +63,15 @@ export default function AuthWall() {
   }, [user]);
 
 
-  const initRecaptcha = (size: 'invisible' | 'normal' = 'invisible') => {
+  const initRecaptcha = (size: 'invisible' | 'normal' = 'invisible', onSolved?: () => void) => {
     return createFreshRecaptchaVerifier({
       auth,
       containerId: 'recaptcha-container',
       windowKey: 'recaptchaVerifier',
       size,
+      onSolved,
       onExpired: () => {
-        initRecaptcha(size);
+        initRecaptcha(size, onSolved);
       },
     });
   };
@@ -157,8 +169,15 @@ export default function AuthWall() {
         errCode === 'auth/quota-exceeded' ||
         errCode === 'auth/captcha-check-failed';
 
-      // Mount a brand-new DOM slot (visible checkbox on anti-abuse block so human user can pass!)
-      initRecaptcha(isBlocked ? 'normal' : 'invisible');
+      // Mount AND visibly render a fresh 'normal' checkbox when Google blocks invisible reCAPTCHA!
+      if (isBlocked) {
+        initRecaptcha('normal', () => {
+          // User solved the checkbox — clear error so they can tap Continue immediately!
+          setErrorMsg('');
+        });
+      } else {
+        initRecaptcha('invisible');
+      }
       setIsSmsBlockedError(isBlocked);
       
       if (errCode === 'auth/argument-error' || errMsg.includes('already been rendered')) {
@@ -170,7 +189,7 @@ export default function AuthWall() {
       } else if (errCode === 'auth/quota-exceeded') {
         setErrorMsg('מכסת ה-SMS היומית הסתיימה. ניתן להתחבר מיידית דרך Google למטה ללא SMS.');
       } else if (errCode === 'auth/captcha-check-failed') {
-        setErrorMsg('אימות האבטחה האוטומטי נכשל. סמן "אני לא רובוט" למעלה או התחבר מיידית עם Google.');
+        setErrorMsg('סמן למעלה "אני לא רובוט" ולחץ שוב המשך — או התחבר מיידית ב-1 קליק עם Google למטה.');
       } else if (errCode === 'auth/app-not-authorized' || errCode === 'auth/unauthorized-domain') {
         setErrorMsg('הדומיין הנוכחי אינו מורשה במסוף Firebase Authentication. (קוד: ' + errCode + ')');
       } else if (errCode === 'auth/billing-not-enabled' || errCode === 'auth/operation-not-allowed') {
@@ -178,7 +197,11 @@ export default function AuthWall() {
       } else if (errCode === 'auth/network-request-failed') {
         setErrorMsg('שגיאת תקשורת. בדוק את החיבור לאינטרנט ונסה שוב. (קוד: ' + errCode + ')');
       } else if (errCode.includes('-39') || errMsg.includes('-39')) {
-        setErrorMsg('חסימת אבטחה של Google SMS (שגיאה 39-) — נפוץ בכניסה מתוך הדפדפן של וואטסאפ או Wi-Fi ציבורי. התחבר מיידית עם Google למטה או פתח ב-Chrome/Safari.');
+        if (browserEnv.isInAppBrowser) {
+          setErrorMsg('זיהינו שהקישור נפתח בתוך דפדפן פנימי שחוסם SMS. פתח ב-Safari/Chrome או התחבר מיידית עם Google.');
+        } else {
+          setErrorMsg('אימות ה-SMS האוטומטי של Google נחסם במכשיר זה (קוד 39-). סמן למעלה "אני לא רובוט" ולחץ שוב המשך — או התחבר מיידית עם Google ללא SMS.');
+        }
       } else {
         const displayCode = errCode ? ` [${errCode}]` : '';
         setErrorMsg(`שגיאה בשליחת קוד: ${errMsg || 'נסה שוב'}${displayCode}`);
@@ -327,6 +350,61 @@ export default function AuthWall() {
       </div>
 
       <div className="auth-card">
+        {/* Auto-detected In-App Browser Helper (only shown when actually inside WhatsApp/FB/IG WebView!) */}
+        {step === 1 && browserEnv.isInAppBrowser && (
+          <div
+            style={{
+              marginBottom: '14px',
+              padding: '0.7rem 0.85rem',
+              borderRadius: '14px',
+              background: '#fff7ed',
+              border: '1px solid #fdba74',
+              color: '#9a3412',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.45rem',
+              textAlign: 'right',
+            }}
+          >
+            <div>
+              🧭 זיהינו שנכנסת מתוך {browserEnv.inAppName || 'דפדפן פנימי'}. להתחברות חלקה, מומלץ לפתוח ב-{browserEnv.isIos ? 'Safari' : 'Chrome'}:
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                if (typeof window === 'undefined') return;
+                if (browserEnv.isAndroid) {
+                  const cleanUrl = window.location.href.replace(/^https?:\/\//, '');
+                  window.location.href = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end`;
+                  return;
+                }
+                try {
+                  await navigator.clipboard.writeText(window.location.href);
+                  setCopiedInAppUrl(true);
+                  window.setTimeout(() => setCopiedInAppUrl(false), 2500);
+                } catch {}
+              }}
+              style={{
+                border: 'none',
+                borderRadius: '10px',
+                padding: '0.45rem 0.7rem',
+                background: '#ea580c',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.76rem',
+                cursor: 'pointer',
+              }}
+            >
+              {browserEnv.isAndroid
+                ? '🚀 פתח ישירות ב-Chrome'
+                : copiedInAppUrl
+                  ? '✅ הקישור הועתק! הדבק ב-Safari'
+                  : '📋 העתק קישור לפתיחה ב-Safari (או לחץ 🧭 למטה)'}
+            </button>
+          </div>
+        )}
         <div style={{ display: step === 1 ? 'block' : 'none' }}>
           <div id="recaptcha-container" style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}></div>
         </div>
