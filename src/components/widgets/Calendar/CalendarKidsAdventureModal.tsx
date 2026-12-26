@@ -50,7 +50,17 @@ import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { CalendarKidsLiveLobbyModal } from './CalendarKidsLiveLobbyModal';
 import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
 import { CalendarKidsPetEggsModal } from './CalendarKidsPetEggsModal';
+import { CalendarKidsDailyQuestsModal } from './CalendarKidsDailyQuestsModal';
 import { getCompanionPetById } from '@/utils/kidsPetEggsEngine';
+import {
+  countClaimableDailyQuests,
+  getItemUpgradeCost,
+  getVehicleSpeedAtLevel,
+  getWeaponDamageAtLevel,
+  MAX_ITEM_LEVEL,
+  normalizeDailyQuestsState,
+  type KidsDailyQuestsState,
+} from '@/utils/kidsDailyQuestsEngine';
 import {
   joinLiveAdventureRoom,
   leaveLiveAdventureRoom,
@@ -174,6 +184,27 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   );
   const [showPetEggs, setShowPetEggs] = useState(false);
   const activePetDef = useMemo(() => getCompanionPetById(equippedPetId), [equippedPetId]);
+  const [itemLevels, setItemLevels] = useState<Record<string, number>>(() =>
+    initialAdventureProgress?.itemLevels ? { ...initialAdventureProgress.itemLevels } : {}
+  );
+  const [dailyQuests, setDailyQuests] = useState<KidsDailyQuestsState>(() =>
+    normalizeDailyQuestsState(initialAdventureProgress?.dailyQuests)
+  );
+  const [showDailyQuests, setShowDailyQuests] = useState(false);
+  const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
+
+  const bumpDailyQuest = (questId: 'q_chests' | 'q_enemies' | 'q_pets', delta = 1) => {
+    setDailyQuests((prev) => {
+      const base = normalizeDailyQuestsState(prev);
+      return {
+        ...base,
+        progress: {
+          ...base.progress,
+          [questId]: Number(base.progress[questId] || 0) + delta,
+        },
+      };
+    });
+  };
 
   const hasNitro = unlockedUpgrades.includes('nitro');
   const hasPlasmaBumper = unlockedUpgrades.includes('plasma_bumper');
@@ -323,6 +354,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     stageBossDefeated,
     stageDef,
     activePetDef,
+    activeVehicleLevel: Math.max(1, Number(itemLevels[activeVehicle] || 1)),
+    activeWeaponLevel: Math.max(1, Number(itemLevels[activeWeapon] || 1)),
     paused: false,
   });
   stateRef.current = {
@@ -349,11 +382,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     stageBossDefeated,
     stageDef,
     activePetDef,
+    activeVehicleLevel: Math.max(1, Number(itemLevels[activeVehicle] || 1)),
+    activeWeaponLevel: Math.max(1, Number(itemLevels[activeWeapon] || 1)),
     paused: Boolean(
       activeQuizModal ||
         showGarage ||
         showSkins ||
         showPetEggs ||
+        showDailyQuests ||
         showLiveLobby ||
         stageClearBanner ||
         showStageBriefing ||
@@ -627,6 +663,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setAmmo((a) => Math.min(MAX_AMMO, a + aGain));
     setFuel((f) => Math.min(MAX_FUEL, f + fGain));
     setChestsOpened((n) => n + 1);
+    bumpDailyQuest('q_chests', 1);
     if (chest.hasStageKey) {
       setKeysCollected((k) => k + 1);
       addFloat(chest.x, chest.y - 34, `🗝️ מפתח זהב! +${cGain} 🪙`, '#fde047');
@@ -660,6 +697,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         : [baseAngle];
     const speed = isAutoTurret ? 12 : isSuperActive ? 13 : 11;
 
+    const leveledDamage = getWeaponDamageAtLevel(wDef.damage, st.activeWeaponLevel);
     angles.forEach((ang, idx) => {
       projectilesRef.current.push({
         id: `pr_${Date.now()}_${idx}_${Math.random()}`,
@@ -667,8 +705,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         y: p.y,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
-        color: isAutoTurret ? '#facc15' : isSuperActive ? '#fb923c' : wDef.color,
-        damage: isAutoTurret ? 1 : isSuperActive ? wDef.damage + 1 : wDef.damage,
+        color: isAutoTurret ? '#facc15' : st.activeWeaponLevel >= MAX_ITEM_LEVEL ? '#f472b6' : isSuperActive ? '#fb923c' : wDef.color,
+        damage: isAutoTurret ? 1 : isSuperActive ? leveledDamage + 1 : leveledDamage,
         life: 40,
       });
     });
@@ -779,7 +817,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
             const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0);
             const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
-            const speed = 3.2 * (usingFuelVehicle ? vDef.speedMultiplier : 1) * nitroMult * petSpeedMult * freezeMult;
+            const leveledVehicleSpeed = getVehicleSpeedAtLevel(vDef.speedMultiplier, st.activeVehicleLevel);
+            const speed = 3.2 * (usingFuelVehicle ? leveledVehicleSpeed : 1) * nitroMult * petSpeedMult * freezeMult;
             const nextX = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + (dx / len) * speed));
             const nextY = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + (dy / len) * speed));
 
@@ -853,6 +892,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               setSessionCoinsEarned((s) => s + 15);
               setSessionXpEarned((x) => x + 6);
               setRescuedPetIds((prev) => (prev.includes(pet.id) ? prev : [...prev, pet.id]));
+              bumpDailyQuest('q_pets', 1);
               if (liveRoomRef.current?.roomId) {
                 void syncLiveRescuedPet(liveRoomRef.current.roomId, pet.id, resolvedUidRef.current);
               }
@@ -937,6 +977,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   setSessionCoinsEarned((s) => s + cGain);
                   setSessionXpEarned((x) => x + e.rewardXp);
                   setEnemiesDefeated((n) => n + 1);
+                  bumpDailyQuest('q_enemies', 1);
                   if (e.isStageBoss) {
                     setStageBossDefeated(true);
                     addFloat(e.x, e.y - 40, `👑 הבסת את ${e.name}! שער הניצחון נפתח!`, '#fde047');
@@ -1309,6 +1350,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.fillText('👑', p.x, p.y + hoverY - pRadius - 14 + Math.sin(tick * 0.18) * 3);
         }
 
+        // Lv.10 MAX Rainbow Prestige Aura!
+        if (st.activeVehicleLevel >= MAX_ITEM_LEVEL || st.activeWeaponLevel >= MAX_ITEM_LEVEL) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y + hoverY, pRadius + 10 + Math.sin(tick * 0.15) * 2.5, 0, Math.PI * 2);
+          ctx.strokeStyle = `hsl(${(tick * 6) % 360}, 95%, 62%)`;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
         // Equipped Hatched Companion Pet orbiting beside Hero!
         if (st.activePetDef) {
           const orbitX = p.x + Math.cos(tick * 0.08) * (pRadius + 24);
@@ -1629,6 +1681,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     unlockedUpgrades,
     ownedPetIds,
     ...(equippedPetId ? { equippedPetId } : {}),
+    itemLevels,
+    dailyQuests,
   });
 
   const handleExitAndSave = async () => {
@@ -1807,6 +1861,27 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 🔥 SUPER!
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowDailyQuests(true);
+              }}
+              style={{
+                border: claimableDailyQuestsCount > 0 ? '1.5px solid #facc15' : '1px solid #38bdf8',
+                background: claimableDailyQuestsCount > 0
+                  ? 'linear-gradient(135deg, rgba(250,204,21,0.35), rgba(245,158,11,0.3))'
+                  : 'rgba(56,189,248,0.2)',
+                color: claimableDailyQuestsCount > 0 ? '#fef08a' : '#bae6fd',
+                borderRadius: '999px',
+                padding: '2px 9px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              📋 משימות{claimableDailyQuestsCount > 0 ? ` (${claimableDailyQuestsCount} 🎁)` : ''}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -2565,64 +2640,118 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   const owned = unlockedVehicles.includes(v.id);
                   const equipped = activeVehicle === v.id;
                   const rMeta = ADVENTURE_RARITY_META[v.rarity];
+                  const lv = Math.max(1, Number(itemLevels[v.id] || 1));
+                  const isMaxLv = lv >= MAX_ITEM_LEVEL;
+                  const upgCost = getItemUpgradeCost(v.unlockCostCoins, lv);
+                  const effSpeed = getVehicleSpeedAtLevel(v.speedMultiplier, lv);
                   return (
-                    <button
+                    <div
                       key={v.id}
-                      type="button"
-                      onClick={() => {
-                        if (owned) {
-                          setActiveVehicle(v.id);
-                          persistPurchaseImmediately(
-                            coins,
-                            { ...buildProgressSnapshot(), activeVehicle: v.id },
-                            v.name
-                          );
-                          setShowGarage(false);
-                        } else if (coins >= v.unlockCostCoins) {
-                          const nextCoins = coins - v.unlockCostCoins;
-                          const nextVehicles = [...unlockedVehicles, v.id];
-                          setCoins(nextCoins);
-                          setUnlockedVehicles(nextVehicles);
-                          setActiveVehicle(v.id);
-                          playVictoryFanfareSound();
-                          persistPurchaseImmediately(
-                            nextCoins,
-                            { ...buildProgressSnapshot(), unlockedVehicles: nextVehicles, activeVehicle: v.id },
-                            v.name
-                          );
-                          setShowGarage(false);
-                        }
-                      }}
                       style={{
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
+                        flexDirection: 'column',
+                        gap: '0.35rem',
                         padding: '0.6rem 0.75rem',
                         borderRadius: '14px',
                         border: equipped ? '2px solid #facc15' : `1.5px solid ${rMeta.border}`,
                         background: equipped ? 'rgba(250,204,21,0.18)' : rMeta.bg,
                         color: '#ffffff',
-                        cursor: 'pointer',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <span style={{ fontSize: '1.4rem' }}>{v.emoji}</span>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 900, fontSize: '0.86rem' }}>{v.name}</span>
-                            <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', border: `1px solid ${rMeta.border}`, color: rMeta.color }}>
-                              {rMeta.label}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>
-                            מהירות ×{v.speedMultiplier} {v.canFlyOverWater ? '• עף מעל נהרות! ✈️' : ''}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (owned) {
+                            setActiveVehicle(v.id);
+                            persistPurchaseImmediately(
+                              coins,
+                              { ...buildProgressSnapshot(), activeVehicle: v.id },
+                              v.name
+                            );
+                            setShowGarage(false);
+                          } else if (coins >= v.unlockCostCoins) {
+                            const nextCoins = coins - v.unlockCostCoins;
+                            const nextVehicles = [...unlockedVehicles, v.id];
+                            setCoins(nextCoins);
+                            setUnlockedVehicles(nextVehicles);
+                            setActiveVehicle(v.id);
+                            playVictoryFanfareSound();
+                            persistPurchaseImmediately(
+                              nextCoins,
+                              { ...buildProgressSnapshot(), unlockedVehicles: nextVehicles, activeVehicle: v.id },
+                              v.name
+                            );
+                            setShowGarage(false);
+                          }
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          width: '100%',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <span style={{ fontSize: '1.4rem' }}>{v.emoji}</span>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 900, fontSize: '0.86rem' }}>{v.name}</span>
+                              <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', border: `1px solid ${rMeta.border}`, color: rMeta.color }}>
+                                {rMeta.label}
+                              </span>
+                              {owned && v.id !== 'walk' && (
+                                <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: isMaxLv ? 'linear-gradient(90deg,#ec4899,#facc15)' : 'rgba(56,189,248,0.22)', color: isMaxLv ? '#0f172a' : '#7dd3fc' }}>
+                                  {isMaxLv ? 'Lv.10 MAX 🌈' : `Lv.${lv}`}
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>
+                              מהירות ×{effSpeed} {v.canFlyOverWater ? '• עף מעל נהרות! ✈️' : ''}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
-                        {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${v.unlockCostCoins}`}
-                      </span>
-                    </button>
+                        <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
+                          {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${v.unlockCostCoins.toLocaleString('he-IL')}`}
+                        </span>
+                      </button>
+                      {owned && v.id !== 'walk' && !isMaxLv && (
+                        <button
+                          type="button"
+                          disabled={coins < upgCost}
+                          onClick={() => {
+                            if (coins < upgCost) return;
+                            const nextCoins = coins - upgCost;
+                            const nextLevels = { ...itemLevels, [v.id]: lv + 1 };
+                            setCoins(nextCoins);
+                            setItemLevels(nextLevels);
+                            playVictoryFanfareSound();
+                            persistPurchaseImmediately(
+                              nextCoins,
+                              { ...buildProgressSnapshot(), itemLevels: nextLevels },
+                              `${v.name} Lv.${lv + 1}`
+                            );
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '9px',
+                            padding: '0.32rem 0.6rem',
+                            background: coins >= upgCost ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.45)',
+                            color: coins >= upgCost ? '#bae6fd' : '#64748b',
+                            fontSize: '0.7rem',
+                            fontWeight: 900,
+                            cursor: coins >= upgCost ? 'pointer' : 'not-allowed',
+                            alignSelf: 'flex-end',
+                          }}
+                        >
+                          ⬆️ שדרג ל-Lv.{lv + 1} (🪙 {upgCost.toLocaleString('he-IL')})
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -2634,59 +2763,113 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   const owned = unlockedWeapons.includes(w.id);
                   const equipped = activeWeapon === w.id;
                   const rMeta = ADVENTURE_RARITY_META[w.rarity];
+                  const lv = Math.max(1, Number(itemLevels[w.id] || 1));
+                  const isMaxLv = lv >= MAX_ITEM_LEVEL;
+                  const upgCost = getItemUpgradeCost(w.unlockCostCoins, lv);
+                  const effDmg = getWeaponDamageAtLevel(w.damage, lv);
                   return (
-                    <button
+                    <div
                       key={w.id}
-                      type="button"
-                      onClick={() => {
-                        if (owned) {
-                          setActiveWeapon(w.id);
-                          persistPurchaseImmediately(
-                            coins,
-                            { ...buildProgressSnapshot(), activeWeapon: w.id },
-                            w.name
-                          );
-                          setShowGarage(false);
-                        } else if (coins >= w.unlockCostCoins) {
-                          const nextCoins = coins - w.unlockCostCoins;
-                          const nextWeapons = [...unlockedWeapons, w.id];
-                          setCoins(nextCoins);
-                          setUnlockedWeapons(nextWeapons);
-                          setActiveWeapon(w.id);
-                          playVictoryFanfareSound();
-                          persistPurchaseImmediately(
-                            nextCoins,
-                            { ...buildProgressSnapshot(), unlockedWeapons: nextWeapons, activeWeapon: w.id },
-                            w.name
-                          );
-                          setShowGarage(false);
-                        }
-                      }}
                       style={{
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
+                        flexDirection: 'column',
+                        gap: '0.35rem',
                         padding: '0.6rem 0.75rem',
                         borderRadius: '14px',
                         border: equipped ? '2px solid #facc15' : `1.5px solid ${rMeta.border}`,
                         background: equipped ? 'rgba(250,204,21,0.18)' : rMeta.bg,
                         color: '#ffffff',
-                        cursor: 'pointer',
                       }}
                     >
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                          <span style={{ fontWeight: 900, fontSize: '0.86rem' }}>{w.name}</span>
-                          <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', border: `1px solid ${rMeta.border}`, color: rMeta.color }}>
-                            {rMeta.label}
-                          </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (owned) {
+                            setActiveWeapon(w.id);
+                            persistPurchaseImmediately(
+                              coins,
+                              { ...buildProgressSnapshot(), activeWeapon: w.id },
+                              w.name
+                            );
+                            setShowGarage(false);
+                          } else if (coins >= w.unlockCostCoins) {
+                            const nextCoins = coins - w.unlockCostCoins;
+                            const nextWeapons = [...unlockedWeapons, w.id];
+                            setCoins(nextCoins);
+                            setUnlockedWeapons(nextWeapons);
+                            setActiveWeapon(w.id);
+                            playVictoryFanfareSound();
+                            persistPurchaseImmediately(
+                              nextCoins,
+                              { ...buildProgressSnapshot(), unlockedWeapons: nextWeapons, activeWeapon: w.id },
+                              w.name
+                            );
+                            setShowGarage(false);
+                          }
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          width: '100%',
+                        }}
+                      >
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 900, fontSize: '0.86rem' }}>{w.name}</span>
+                            <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', border: `1px solid ${rMeta.border}`, color: rMeta.color }}>
+                              {rMeta.label}
+                            </span>
+                            {owned && (
+                              <span style={{ fontSize: '0.6rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: isMaxLv ? 'linear-gradient(90deg,#ec4899,#facc15)' : 'rgba(56,189,248,0.22)', color: isMaxLv ? '#0f172a' : '#7dd3fc' }}>
+                                {isMaxLv ? 'Lv.10 MAX 🌈' : `Lv.${lv}`}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>עוצמה: {effDmg} 💥 • טווח: {w.range}</div>
                         </div>
-                        <div style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>עוצמה: {w.damage} 💥 • טווח: {w.range}</div>
-                      </div>
-                      <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
-                        {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${w.unlockCostCoins}`}
-                      </span>
-                    </button>
+                        <span style={{ fontWeight: 900, fontSize: '0.78rem', color: owned ? '#4ade80' : '#fde047', whiteSpace: 'nowrap' }}>
+                          {equipped ? '✅ מצויד' : owned ? 'בחר' : `🪙 ${w.unlockCostCoins.toLocaleString('he-IL')}`}
+                        </span>
+                      </button>
+                      {owned && !isMaxLv && (
+                        <button
+                          type="button"
+                          disabled={coins < upgCost}
+                          onClick={() => {
+                            if (coins < upgCost) return;
+                            const nextCoins = coins - upgCost;
+                            const nextLevels = { ...itemLevels, [w.id]: lv + 1 };
+                            setCoins(nextCoins);
+                            setItemLevels(nextLevels);
+                            playVictoryFanfareSound();
+                            persistPurchaseImmediately(
+                              nextCoins,
+                              { ...buildProgressSnapshot(), itemLevels: nextLevels },
+                              `${w.name} Lv.${lv + 1}`
+                            );
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '9px',
+                            padding: '0.32rem 0.6rem',
+                            background: coins >= upgCost ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.45)',
+                            color: coins >= upgCost ? '#bae6fd' : '#64748b',
+                            fontSize: '0.7rem',
+                            fontWeight: 900,
+                            cursor: coins >= upgCost ? 'pointer' : 'not-allowed',
+                            alignSelf: 'flex-end',
+                          }}
+                        >
+                          ⬆️ שדרג ל-Lv.{lv + 1} (🪙 {upgCost.toLocaleString('he-IL')})
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -2825,6 +3008,30 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             </button>
           </div>
         </div>
+      )}
+
+      {/* ROBLOX DAILY QUESTS MODAL */}
+      {showDailyQuests && (
+        <CalendarKidsDailyQuestsModal
+          questsState={dailyQuests}
+          onClaimQuest={(q) => {
+            const nextQuests: KidsDailyQuestsState = {
+              ...normalizeDailyQuestsState(dailyQuests),
+              claimedIds: Array.from(new Set([...dailyQuests.claimedIds, q.id])),
+            };
+            const nextCoins = coins + q.rewardCoins;
+            setDailyQuests(nextQuests);
+            setCoins(nextCoins);
+            setSessionCoinsEarned((s) => s + q.rewardCoins);
+            setSessionXpEarned((x) => x + q.rewardXp);
+            persistPurchaseImmediately(
+              nextCoins,
+              { ...buildProgressSnapshot(), dailyQuests: nextQuests },
+              `🎁 ${q.title} (+${q.rewardCoins.toLocaleString('he-IL')}🪙)`
+            );
+          }}
+          onClose={() => setShowDailyQuests(false)}
+        />
       )}
 
       {/* ROBLOX PET EGGS HATCHERY & COMPANION PETS MODAL */}
