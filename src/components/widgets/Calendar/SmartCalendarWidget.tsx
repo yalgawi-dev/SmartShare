@@ -2741,70 +2741,79 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 />
               )}
               {kidMembers.length > 0 && (
-                <div style={{ display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '2px' }}>
-                  {kidMembers.map((km) => {
-                    const prog = parentKidsLayer.kidsProgressByUser?.[km.id];
-                    const xpVal = Number(prog?.xp || 0);
-                    const gXp = Number(parentKidsLayer.kidsOverridesByUser?.[km.id]?.goalXp || parentKidsLayer.kidsRewardGoalXp || 200);
-                    const av = prog?.avatarEmoji || '🥷';
-                    return (
-                      <button
-                        key={km.id}
-                        type="button"
-                        onClick={() =>
-                          setKidProfileModalState({
-                            layer: parentKidsLayer,
-                            kidUserId: km.id,
-                            kidName: km.name || 'הילד/ה',
-                            isParent: true,
-                          })
-                        }
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.45rem',
-                          padding: '0.42rem 0.78rem',
-                          borderRadius: '14px',
-                          border: '1px solid #e2e8f0',
-                          background: '#ffffff',
-                          color: '#1c1c1e',
-                          fontSize: '0.76rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span style={{ fontSize: '1rem' }}>{av}</span>
-                        <span>{km.name || 'הילד/ה'}</span>
-                        <span dir="ltr" style={{ color: xpVal >= gXp ? '#16a34a' : '#007AFF', fontWeight: 900 }}>
-                          {xpVal}/{gXp} ⭐
-                        </span>
-                        <span style={{ color: '#8e8e93', fontSize: '0.72rem' }}>פרופיל ›</span>
-                      </button>
-                    );
-                  })}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
+                  <div style={{ display: 'flex', gap: '0.4rem', flex: 1, minWidth: 0, overflowX: 'auto' }}>
+                    {kidMembers.map((km) => {
+                      const prog = parentKidsLayer.kidsProgressByUser?.[km.id];
+                      const xpVal = Number(prog?.xp || 0);
+                      const gXp = Number(parentKidsLayer.kidsOverridesByUser?.[km.id]?.goalXp || parentKidsLayer.kidsRewardGoalXp || 200);
+                      const av = prog?.avatarEmoji || '🥷';
+                      return (
+                        <button
+                          key={km.id}
+                          type="button"
+                          onClick={() =>
+                            setKidProfileModalState({
+                              layer: parentKidsLayer,
+                              kidUserId: km.id,
+                              kidName: km.name || 'הילד/ה',
+                              isParent: true,
+                            })
+                          }
+                          style={{
+                            flex: kidMembers.length === 1 ? 1 : undefined,
+                            minWidth: 0,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.35rem',
+                            padding: '0.42rem 0.65rem',
+                            borderRadius: '14px',
+                            border: '1px solid #e2e8f0',
+                            background: '#ffffff',
+                            color: '#1c1c1e',
+                            fontSize: '0.75rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <span style={{ fontSize: '0.96rem', flexShrink: 0 }}>{av}</span>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{km.name || 'הילד/ה'}</span>
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                            <span dir="ltr" style={{ color: xpVal >= gXp ? '#16a34a' : '#007AFF', fontWeight: 900 }}>
+                              {xpVal}/{gXp} ⭐
+                            </span>
+                            <span style={{ color: '#8e8e93', fontSize: '0.72rem' }}>›</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setKidsLeaderboardLayer(parentKidsLayer)}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.3rem',
-                      padding: '0.42rem 0.72rem',
+                      gap: '0.25rem',
+                      padding: '0.42rem 0.65rem',
                       borderRadius: '14px',
                       border: '1px solid #f59e0b',
                       background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
                       color: '#92400e',
-                      fontSize: '0.74rem',
+                      fontSize: '0.73rem',
                       fontWeight: 900,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
                       flexShrink: 0,
+                      boxShadow: '0 1px 3px rgba(245, 158, 11, 0.2)',
                     }}
                   >
-                    🏆 טופ 10 ארצי
+                    🏆 טופ 10
                   </button>
                 </div>
               )}
@@ -2969,17 +2978,45 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             kidsStreakDates={(() => {
               if (!user?.id) return [];
               const dates = new Set<string>();
+              const addProgressDates = (prog?: any) => {
+                if (!prog) return;
+                if (prog.lastActiveDate) {
+                  dates.add(prog.lastActiveDate);
+                  // Backfill all consecutive streak days ending on lastActiveDate so 🔥 shows on every active streak day!
+                  const streakLen = Math.min(60, Math.max(0, Number(prog.streakDays || 0)));
+                  if (streakLen > 1 && /^\d{4}-\d{2}-\d{2}$/.test(prog.lastActiveDate)) {
+                    const [yy, mm, dd] = prog.lastActiveDate.split('-').map(Number);
+                    for (let i = 1; i < streakLen; i++) {
+                      const d = new Date(yy, (mm || 1) - 1, (dd || 1) - i);
+                      dates.add(toYMD(d));
+                    }
+                  }
+                }
+                if (Array.isArray(prog.xpHistory)) {
+                  prog.xpHistory.forEach((h: any) => {
+                    if (h?.date && Number(h.delta || 0) > 0) dates.add(h.date);
+                  });
+                }
+              };
+
               standaloneLayers
                 .filter((l) => l.isKidsLayer && selectedLayerIds.includes(`layer:${l.id}`))
                 .forEach((l) => {
-                  const prog = l.kidsProgressByUser?.[user.id];
-                  if (!prog) return;
-                  if (prog.lastActiveDate) dates.add(prog.lastActiveDate);
-                  if (Array.isArray(prog.xpHistory)) {
-                    prog.xpHistory.forEach((h) => {
-                      if (h?.date && Number(h.delta || 0) > 0) dates.add(h.date);
-                    });
+                  const isParentViewer = l.ownerId === user.id;
+                  if (isParentViewer) {
+                    // Parent sees the child(ren)'s active streak flames on the calendar!
+                    const kidIds = (l.members || []).filter((m) => m.role !== 'owner').map((m) => m.id);
+                    kidIds.forEach((kidId) => addProgressDates(l.kidsProgressByUser?.[kidId]));
+                  } else {
+                    addProgressDates(l.kidsProgressByUser?.[user.id]);
                   }
+                  // Also mark any calendar day where a kids task was completed/approved
+                  const layerEvents = eventsByStandaloneLayerId[l.id] || [];
+                  layerEvents.forEach((ev) => {
+                    if (ev && !ev.deletedAt && ev.date && ev.kidsCompletionStatus === 'approved') {
+                      dates.add(ev.date);
+                    }
+                  });
                 });
               return Array.from(dates);
             })()}
