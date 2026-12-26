@@ -40,10 +40,36 @@ export interface AdventureUpgradeDef {
   costCoins: number;
 }
 
+export type AdventureEmoteId =
+  | 'victory_dance'
+  | 'super_charge'
+  | 'rock_star'
+  | 'ninja_flip'
+  | 'royal_salute';
+
+export interface AdventureEmoteDef {
+  id: AdventureEmoteId;
+  name: string;
+  emoji: string;
+  particles: string;
+  cssAnimation: 'bounce' | 'spin' | 'shake' | 'pulse' | 'float';
+}
+
+export const ADVENTURE_EMOTES: AdventureEmoteDef[] = [
+  { id: 'victory_dance', name: 'ריקוד ניצחון', emoji: '🕺', particles: '✨🎶🔥', cssAnimation: 'bounce' },
+  { id: 'super_charge', name: 'טעינת סופר', emoji: '⚡', particles: '⚡💥🌟', cssAnimation: 'pulse' },
+  { id: 'rock_star', name: 'כוכב רוק', emoji: '🎸', particles: '🎸🎵⚡', cssAnimation: 'shake' },
+  { id: 'ninja_flip', name: 'סלטת נינג׳ה', emoji: '🤸', particles: '💨⭐🥷', cssAnimation: 'spin' },
+  { id: 'royal_salute', name: 'הצדעה מלכותית', emoji: '👑', particles: '👑💎✨', cssAnimation: 'float' },
+];
+
 export interface AdventureStageDef {
   stage: number;
   difficultyLabel: string;
   difficultyColor: string;
+  isChallengeStage?: boolean;
+  timeLimitSeconds?: number;
+  enemyDamageMultiplier: number;
   title: string;
   rescueTargetName: string;
   rescueEmoji: string;
@@ -331,27 +357,50 @@ const STAGE_THEMES = [
 export function getStageDef(stageNum: number): AdventureStageDef {
   const safeStage = Math.max(1, Math.floor(stageNum || 1));
   const theme = STAGE_THEMES[(safeStage - 1) % STAGE_THEMES.length];
-  const tier = Math.floor((safeStage - 1) / 3); // 0 = Normal, 1 = Hard, 2 = Epic, 3+ = Master
-  const difficultyLabel =
-    tier === 0 ? 'רמה רגילה 🌲' : tier === 1 ? 'רמה מתקדמת 🔥' : tier === 2 ? 'רמה אגדית ⚡' : `רמת מאסטר 👑 ×${tier}`;
-  const difficultyColor =
-    tier === 0 ? '#4ade80' : tier === 1 ? '#fb923c' : tier === 2 ? '#c084fc' : '#facc15';
+  const isChallengeStage = safeStage % 5 === 0;
+  const tier = Math.floor((safeStage - 1) / 5);
 
-  const keysRequired = Math.min(6, 3 + Math.floor((safeStage - 1) / 2));
-  const bossHp = 5 + safeStage * 3 + tier * 4;
-  const rewardCoins = 35 + safeStage * 12;
-  const rewardXp = 25 + safeStage * 8;
+  let difficultyLabel = 'רמה רגילה 🌲';
+  let difficultyColor = '#4ade80';
+  if (isChallengeStage) {
+    difficultyLabel = tier === 0 ? '💀 אתגר אגדי (קשה מאוד!)' : `💀 אתגר אגדי ×${tier + 1}`;
+    difficultyColor = '#f43f5e';
+  } else if (safeStage === 2) {
+    difficultyLabel = 'רמה בינונית 🏜️';
+    difficultyColor = '#facc15';
+  } else if (safeStage === 3) {
+    difficultyLabel = 'רמה קשה 🔥';
+    difficultyColor = '#fb923c';
+  } else if (safeStage === 4) {
+    difficultyLabel = 'רמת מומחים ⚡';
+    difficultyColor = '#c084fc';
+  } else if (safeStage > 5) {
+    difficultyLabel = `רמת מאסטר 👑 (${safeStage})`;
+    difficultyColor = '#f59e0b';
+  }
+
+  const keysRequired = isChallengeStage ? 5 : Math.min(5, 3 + Math.floor((safeStage - 1) / 2));
+  const bossHp = isChallengeStage
+    ? 22 + safeStage * 3
+    : 5 + safeStage * 3 + tier * 5;
+  const rewardCoins = isChallengeStage ? 160 + safeStage * 18 : 35 + safeStage * 12;
+  const rewardXp = isChallengeStage ? 110 + safeStage * 12 : 25 + safeStage * 8;
 
   return {
     stage: safeStage,
     difficultyLabel,
     difficultyColor,
-    title: `שלב ${safeStage}: ${theme.zoneTitle}`,
-    rescueTargetName: theme.rescueTargetName,
+    isChallengeStage,
+    timeLimitSeconds: isChallengeStage ? 180 : undefined,
+    enemyDamageMultiplier: isChallengeStage ? 2 : 1,
+    title: isChallengeStage
+      ? `שלב ${safeStage}: 💀 פרק האתגר — ${theme.zoneTitle}`
+      : `שלב ${safeStage}: ${theme.zoneTitle}`,
+    rescueTargetName: isChallengeStage ? `${theme.rescueTargetName} האגדי` : theme.rescueTargetName,
     rescueEmoji: theme.rescueEmoji,
     keysRequired,
     bossId: `boss_stage_${safeStage}`,
-    bossName: theme.bossName,
+    bossName: isChallengeStage ? `💀 ${theme.bossName} (אולטרה)` : theme.bossName,
     bossHp,
     bossImageUrl: theme.bossImageUrl,
     bossX: theme.bossX,
@@ -519,6 +568,50 @@ export function createAdventureWorldForStage(stageNum: number): {
       hitFlashUntil: 0,
     },
   ];
+
+  // In Nightmare Challenge Stages (Stage 5, 10, 15...), spawn 2 Elite Mini-Boss Guards!
+  if (stageDef.isChallengeStage) {
+    enemies.push(
+      {
+        id: `elite_guard_1_${stageNum}`,
+        kind: 'king_boss',
+        name: '💀 שומר הצללים (עילית)',
+        emoji: '💀',
+        imageUrl: '/kids-arena/boss-shadow.jpg',
+        x: 680,
+        y: 440,
+        homeX: 680,
+        homeY: 440,
+        hp: 8 + stageNum,
+        maxHp: 8 + stageNum,
+        speed: 1.75,
+        radius: 28,
+        rewardCoins: 45,
+        rewardXp: 24,
+        defeated: false,
+        hitFlashUntil: 0,
+      },
+      {
+        id: `elite_guard_2_${stageNum}`,
+        kind: 'king_boss',
+        name: '🔥 סגן הלבה (עילית)',
+        emoji: '🔥',
+        imageUrl: '/kids-arena/boss-lava.jpg',
+        x: 1120,
+        y: 740,
+        homeX: 1120,
+        homeY: 740,
+        hp: 8 + stageNum,
+        maxHp: 8 + stageNum,
+        speed: 1.8,
+        radius: 28,
+        rewardCoins: 45,
+        rewardXp: 24,
+        defeated: false,
+        hitFlashUntil: 0,
+      }
+    );
+  }
 
   // Build 3 to 5 multi-rescue pets per stage (Roblox Silhouette Collection + Pet Follow!)
   const totalPets = stageNum <= 2 ? 3 : stageNum <= 5 ? 4 : 5;

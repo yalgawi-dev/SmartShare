@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ADVENTURE_EMOTES,
   ADVENTURE_STAGES,
   ADVENTURE_UPGRADES,
   ADVENTURE_VEHICLES,
@@ -14,6 +15,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
   type AdventureChest,
+  type AdventureEmoteId,
   type AdventureEnemy,
   type AdventureFloatingText,
   type AdventureProjectile,
@@ -44,6 +46,7 @@ import { StudyPromptDisplay } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { CalendarKidsLiveLobbyModal } from './CalendarKidsLiveLobbyModal';
+import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
 import {
   joinLiveAdventureRoom,
   leaveLiveAdventureRoom,
@@ -119,9 +122,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [currentStage, setCurrentStage] = useState<number>(() =>
     Math.max(1, initialAdventureProgress?.stage || 1)
   );
+  const [maxUnlockedStage, setMaxUnlockedStage] = useState<number>(() =>
+    Math.max(1, initialAdventureProgress?.stage || 1)
+  );
   const stageDef = useMemo(() => getStageDef(currentStage), [currentStage]);
-  // Visual 2-second Mission Briefing Card on stage start so child IMMEDIATELY knows the rescue goal!
+  // Roblox Avatar Stage Hub opens first so child chooses Skin, Emote/Dance, Stage/Challenge & Party!
   const [showStageBriefing, setShowStageBriefing] = useState<boolean>(true);
+  const [activeEmoteId, setActiveEmoteId] = useState<AdventureEmoteId>('victory_dance');
+  const danceUntilRef = useRef<number>(0);
+  const [challengeTimeLeft, setChallengeTimeLeft] = useState<number | null>(() =>
+    stageDef.timeLimitSeconds ?? null
+  );
+  const [challengeFailedReason, setChallengeFailedReason] = useState<string | null>(null);
 
   const [coins, setCoins] = useState(() => Math.max(0, Number(initialCoins ?? 25)));
   const [purchaseToast, setPurchaseToast] = useState<string>('');
@@ -259,9 +271,33 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     stageBossDefeated,
     stageDef,
     paused: Boolean(
-      activeQuizModal || showGarage || showSkins || showLiveLobby || stageClearBanner || showStageBriefing
+      activeQuizModal ||
+        showGarage ||
+        showSkins ||
+        showLiveLobby ||
+        stageClearBanner ||
+        showStageBriefing ||
+        challengeFailedReason
     ),
   };
+
+  // Challenge Stage (Stage 5, 10, 15...) live countdown timer!
+  useEffect(() => {
+    if (!stageDef.timeLimitSeconds || stateRef.current.paused) return;
+    const timer = window.setInterval(() => {
+      if (stateRef.current.paused) return;
+      setChallengeTimeLeft((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          playMatchWrongSound();
+          setChallengeFailedReason('⏱️ נגמר הזמן בפרק האתגר! שדרג את הרכב/נשק או צרף חבר ונסה שוב!');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [stageDef.timeLimitSeconds, showStageBriefing, stageClearBanner, challengeFailedReason, activeQuizModal, showGarage, showSkins, showLiveLobby]);
 
   // Auto-join Live Room when opened from a Roblox WhatsApp Invite Link (?adventureRoom=4821)!
   useEffect(() => {
@@ -356,8 +392,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const mapPetsRescued = stagePets.filter((pt) => pt.unlockMode === 'keys' && rescuedPetIds.includes(pt.id)).length;
   const portalUnlocked = keysCollected >= stageDef.keysRequired && stageBossDefeated && mapPetsRescued >= mapPetsNeeded;
 
-  // Reset world cleanly when advancing to next Stage
-  const loadStageWorld = (nextStageNum: number) => {
+  // Reset world cleanly when advancing to or picking a Stage
+  const loadStageWorld = (nextStageNum: number, openStageHub = true) => {
     const nextWorld = createAdventureWorldForStage(nextStageNum);
     worldRef.current = nextWorld;
     playerRef.current = {
@@ -378,16 +414,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     projectilesRef.current = [];
     floatsRef.current = [];
     setCurrentStage(nextStageNum);
+    setMaxUnlockedStage((prev) => Math.max(prev, nextStageNum));
     setKeysCollected(0);
     setRescuedPetIds([]);
     setStageBossDefeated(false);
     setStageClearBanner(false);
-    setShowStageBriefing(true);
+    setChallengeFailedReason(null);
+    setChallengeTimeLeft(nextWorld.stageDef.timeLimitSeconds ?? null);
+    setShowStageBriefing(openStageHub);
     setAmmo(MAX_AMMO);
     setFuel(MAX_FUEL);
     setHp(5);
     setShieldHitsLeft(unlockedUpgrades.includes('plasma_bumper') ? 3 : 0);
-    setZoneBanner({ name: nextWorld.stageDef.title, color: '#4ade80' });
+    setZoneBanner({
+      name: nextWorld.stageDef.title,
+      color: nextWorld.stageDef.isChallengeStage ? '#f43f5e' : '#4ade80',
+    });
   };
 
   // Preload 3D portraits & jeep image
@@ -792,8 +834,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 addFloat(p.x, p.y - 32, '🛡️ פגוש הפלזמה הגן עליך!', '#38bdf8');
               } else {
                 playMatchWrongSound();
-                setHp((h) => Math.max(1, h - 1));
-                addFloat(p.x, p.y - 30, 'אאוץ׳! ירה בו ⚡', '#f87171');
+                const dmg = sDef.enemyDamageMultiplier || 1;
+                setHp((h) => {
+                  const nextHp = sDef.isChallengeStage ? Math.max(0, h - dmg) : Math.max(1, h - dmg);
+                  if (sDef.isChallengeStage && nextHp <= 0) {
+                    setChallengeFailedReason('💔 האויבים בפרק האתגר ניצחו אותך! שדרג מגן/נשק או צרף חבר ונסה שוב!');
+                  }
+                  return nextHp;
+                });
+                addFloat(p.x, p.y - 30, dmg > 1 ? `אאוץ׳! -${dmg} ❤️` : 'אאוץ׳! ירה בו ⚡', '#f87171');
               }
             } else {
               const dHome = Math.hypot(e.homeX - e.x, e.homeY - e.y);
@@ -1000,8 +1049,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.stroke();
         }
 
-        // Player (3D Portrait + Nitro Flame + Plasma Shield + Helicopter Rotor!)
-        const hoverY = st.activeVehicle === 'heli' && st.fuel > 0 ? -12 + Math.sin(tick * 0.25) * 4 : 0;
+        // Player (3D Portrait + Nitro Flame + Plasma Shield + Helicopter Rotor + Roblox Dance Emote!)
+        const danceBounce = Date.now() < danceUntilRef.current ? Math.sin(tick * 0.65) * 11 : 0;
+        const hoverY =
+          (st.activeVehicle === 'heli' && st.fuel > 0 ? -12 + Math.sin(tick * 0.25) * 4 : 0) + danceBounce;
         ctx.beginPath();
         ctx.ellipse(p.x, p.y + 24, 22, 8, 0, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -1435,6 +1486,62 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+            {challengeTimeLeft !== null && (
+              <span
+                style={{
+                  background: challengeTimeLeft <= 30 ? 'rgba(225,29,72,0.55)' : 'rgba(244,63,94,0.28)',
+                  border: '1px solid #fb7185',
+                  borderRadius: '999px',
+                  padding: '2px 8px',
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  color: '#ffe4e6',
+                }}
+              >
+                ⏱️ {Math.floor(challengeTimeLeft / 60)}:{String(challengeTimeLeft % 60).padStart(2, '0')}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowStageBriefing(true);
+              }}
+              style={{
+                border: '1px solid rgba(250,204,21,0.55)',
+                background: 'rgba(250,204,21,0.18)',
+                color: '#fde047',
+                borderRadius: '999px',
+                padding: '2px 8px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🎭 במה
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                unlockKidsAudio();
+                playDragonFireMatchSound(2);
+                const em = ADVENTURE_EMOTES.find((e) => e.id === activeEmoteId) || ADVENTURE_EMOTES[0];
+                danceUntilRef.current = Date.now() + 2600;
+                addFloat(playerRef.current.x, playerRef.current.y - 36, `${em.emoji} ${em.name}! ${em.particles}`, '#fde047');
+              }}
+              style={{
+                border: '1px solid rgba(255,255,255,0.25)',
+                background: 'rgba(255,255,255,0.12)',
+                color: '#ffffff',
+                borderRadius: '999px',
+                padding: '2px 8px',
+                fontSize: '0.7rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🕺
+            </button>
             {Date.now() < superModeUntil && (
               <span style={{ background: 'linear-gradient(135deg, #f97316, #eab308)', borderRadius: '999px', padding: '2px 8px', fontSize: '0.7rem', fontWeight: 900, color: '#ffffff' }}>
                 🔥 SUPER!
@@ -1745,140 +1852,82 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         </button>
       </div>
 
-      {/* VISUAL MISSION BRIEFING CARD (2-Second Roblox Intro so the child IMMEDIATELY knows the goal!) */}
+      {/* ROBLOX 3D AVATAR STAGE HUB (Skins, Dance Emotes, Chapters & Nightmare Challenge, Live Party!) */}
       {showStageBriefing && (
+        <CalendarKidsRobloxStageHub
+          kidName={kidName}
+          coins={coins}
+          maxUnlockedStage={maxUnlockedStage}
+          selectedStage={currentStage}
+          onSelectStage={(stNum) => loadStageWorld(stNum, true)}
+          activeHeroId={activeHeroId}
+          ownedHeroIds={ownedHeroIds}
+          onSelectHero={(heroId) => setActiveHeroId(heroId)}
+          activeEmoteId={activeEmoteId}
+          onSelectEmote={(emoteId) => setActiveEmoteId(emoteId)}
+          activeVehicle={activeVehicle}
+          activeWeapon={activeWeapon}
+          aiPartnerEnabled={aiPartnerEnabled}
+          onToggleAiPartner={() => setAiPartnerEnabled((v) => !v)}
+          liveRoom={liveRoom}
+          myUid={resolvedUidRef.current}
+          onOpenLiveLobby={() => setShowLiveLobby(true)}
+          onOpenGarage={() => setShowGarage(true)}
+          onLaunchMission={() => setShowStageBriefing(false)}
+          onExit={() => void handleExitAndSave()}
+        />
+      )}
+
+      {/* CHALLENGE STAGE FAILED / RETRY OVERLAY (Real Stakes in Nightmare Stage!) */}
+      {challengeFailedReason && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 1000003, background: 'rgba(2,6,23,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+          style={{ position: 'fixed', inset: 0, zIndex: 1000004, background: 'rgba(2,6,23,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
         >
           <div
-            style={{ width: '100%', maxWidth: '400px', borderRadius: '24px', background: 'linear-gradient(180deg, #1e1b4b, #0f172a)', border: '2px solid #facc15', padding: '1.2rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.75rem', boxShadow: '0 20px 50px rgba(0,0,0,0.65)' }}
+            style={{ width: '100%', maxWidth: '390px', borderRadius: '24px', background: 'linear-gradient(180deg, #4c0519, #0f172a)', border: '2px solid #f43f5e', padding: '1.25rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}
           >
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 900, background: 'rgba(250,204,21,0.2)', color: '#fde047', padding: '3px 10px', borderRadius: '999px' }}>
-                שלב {currentStage}
-              </span>
-              <span style={{ fontSize: '0.74rem', fontWeight: 900, background: 'rgba(255,255,255,0.1)', color: stageDef.difficultyColor, padding: '3px 10px', borderRadius: '999px' }}>
-                {stageDef.difficultyLabel}
-              </span>
+            <div style={{ fontSize: '3rem' }}>💀🔥</div>
+            <div style={{ fontSize: '1.16rem', fontWeight: 900, color: '#fda4af' }}>
+              פרק האתגר קשה במיוחד!
             </div>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              {stagePets.map((pet) => (
-                <div
-                  key={pet.id}
-                  style={{
-                    background: 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(250,204,21,0.35)',
-                    borderRadius: '14px',
-                    padding: '0.35rem 0.55rem',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '2px',
-                  }}
-                >
-                  <span style={{ fontSize: '1.7rem', lineHeight: 1 }}>{pet.emoji}</span>
-                  <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#cbd5e1' }}>{pet.name}</span>
-                </div>
-              ))}
-            </div>
-            <div style={{ fontSize: '1.12rem', fontWeight: 900, color: '#ffffff' }}>
-              המשימה שלך: הצל {stagePets.length} חיות קסומות!
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', textAlign: 'right', background: 'rgba(255,255,255,0.06)', borderRadius: '14px', padding: '0.7rem 0.85rem', fontSize: '0.8rem', fontWeight: 800, color: '#e2e8f0' }}>
-              <div>1️⃣ עקוב אחרי החץ הצהוב ➤ ואסוף <strong style={{ color: '#fde047' }}>{stageDef.keysRequired} מפתחות 🗝️</strong></div>
-              <div>2️⃣ שחרר את החיות מהכלובים (<strong style={{ color: '#6ee7b7' }}>הן יצטרפו ויעופו אחריך!</strong>)</div>
-              <div>3️⃣ הבס את <strong style={{ color: '#fca5a5' }}>{stageDef.bossName}</strong> וכנס לשער <strong style={{ color: '#6ee7b7' }}>🌀 הניצחון</strong>!</div>
+            <div style={{ fontSize: '0.84rem', color: '#e2e8f0', fontWeight: 800 }}>
+              {challengeFailedReason}
             </div>
             <button
               type="button"
-              onClick={() => {
-                playUiTapSound();
-                setShowLiveLobby(true);
-              }}
-              style={{
-                border: liveRoomId ? '1.5px solid #4ade80' : '1px solid #38bdf8',
-                background: liveRoomId ? 'rgba(34,197,94,0.28)' : 'rgba(56,189,248,0.22)',
-                color: liveRoomId ? '#86efac' : '#bae6fd',
-                borderRadius: '999px',
-                padding: '2px 9px',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              {liveRoomId
-                ? `🟢 חדר #${liveRoomId} (${liveRoom?.players ? Object.keys(liveRoom.players).length : 1})`
-                : '👥 הזמן חבר חי'}
-            </button>
-            {liveRoom?.mode === 'race' &&
-              liveRoom.players &&
-              Object.values(liveRoom.players).some((pl) => pl.uid !== resolvedUidRef.current) && (
-                <button
-                  type="button"
-                  disabled={Date.now() < freezeCooldownUntil}
-                  onClick={() => {
-                    const opp = Object.values(liveRoom.players || {}).find(
-                      (pl) => pl.uid !== resolvedUidRef.current
-                    );
-                    if (!opp || !liveRoomId) return;
-                    playUiTapSound();
-                    setFreezeCooldownUntil(Date.now() + 8000);
-                    void sendLiveFreezeBubble(liveRoomId, opp.uid);
-                    addFloat(playerRef.current.x, playerRef.current.y - 36, `❄️ הקפאת את ${opp.name}!`, '#38bdf8');
-                  }}
-                  style={{
-                    border: '1px solid #7dd3fc',
-                    background: Date.now() < freezeCooldownUntil ? 'rgba(148,163,184,0.2)' : 'rgba(14,165,233,0.35)',
-                    color: '#e0f2fe',
-                    borderRadius: '999px',
-                    padding: '2px 8px',
-                    fontSize: '0.68rem',
-                    fontWeight: 900,
-                    cursor: Date.now() < freezeCooldownUntil ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  ❄️ הקפא יריב
-                </button>
-              )}
-            <button
-              type="button"
-              onClick={() => {
-                playUiTapSound();
-                setAiPartnerEnabled((v) => !v);
-              }}
-              style={{
-                border: aiPartnerEnabled ? '1.5px solid #c084fc' : '1px solid rgba(255,255,255,0.2)',
-                background: aiPartnerEnabled ? 'rgba(168,85,247,0.22)' : 'rgba(255,255,255,0.06)',
-                color: aiPartnerEnabled ? '#e9d5ff' : '#cbd5e1',
-                borderRadius: '12px',
-                padding: '0.45rem 0.7rem',
-                fontSize: '0.78rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              {aiPartnerEnabled ? '🤖 שותף AI (CyberFox) מצטרף אליך לקרב! ✅' : '🤖 לחץ לצרף שותף AI שיעזור לך בקרב'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                unlockKidsAudio();
-                playUiTapSound();
-                setShowStageBriefing(false);
-              }}
+              onClick={() => loadStageWorld(currentStage, false)}
               style={{
                 border: 'none',
-                borderBottom: '4px solid #047857',
-                borderRadius: '16px',
-                padding: '0.82rem',
-                background: 'linear-gradient(135deg, #10b981, #059669)',
+                borderBottom: '4px solid #9f1239',
+                borderRadius: '15px',
+                padding: '0.8rem',
+                background: 'linear-gradient(135deg, #f43f5e, #e11d48)',
                 color: '#ffffff',
                 fontWeight: 900,
-                fontSize: '1rem',
+                fontSize: '0.96rem',
                 cursor: 'pointer',
               }}
             >
-              🚀 צא למשימה!
+              🔄 נסה שוב את שלב {currentStage}!
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setChallengeFailedReason(null);
+                setShowStageBriefing(true);
+              }}
+              style={{
+                border: '1px solid rgba(255,255,255,0.22)',
+                borderRadius: '13px',
+                padding: '0.62rem',
+                background: 'rgba(255,255,255,0.08)',
+                color: '#e2e8f0',
+                fontWeight: 800,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+              }}
+            >
+              🎭 חזור לבמה (לשדרג או להזמין חבר)
             </button>
           </div>
         </div>
