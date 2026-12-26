@@ -352,6 +352,7 @@ interface StaticBankItem {
   prompt: string;
   options: [string, string, string, string];
   correctIndex: number;
+  hint?: string;
   explanation: string;
   difficulty: number;
 }
@@ -378,13 +379,34 @@ const ENGLISH_BANK: Record<KidsGradeBand, StaticBankItem[]> = {
     { prompt: 'השלם: "I ___ got a new bike."', options: ['has', 'have', 'am', 'is'], correctIndex: 1, explanation: 'עם I/You/We/They משתמשים ב-have.', difficulty: 2 },
   ],
   g5_6: [
-    { prompt: 'השלם בזמן עבר: "Yesterday I ___ to the park."', options: ['go', 'went', 'going', 'goes'], correctIndex: 1, explanation: 'צורת העבר של go היא went.', difficulty: 2 },
+    {
+      prompt: 'השלם בזמן עבר: "Yesterday I ___ to the park."',
+      options: ['go', 'went', 'going', 'goes'],
+      correctIndex: 1,
+      hint: 'שים לב למילה Yesterday (אתמול) — היא מספרת שהפעולה קרתה בעבר! לכן הפועל go (הולך) הופך לצורת העבר שלו.',
+      explanation: 'תרגום מלא: "אתמול הלכתי לפארק." • go = ללכת, went = הלכתי (צורת העבר של go).',
+      difficulty: 2,
+    },
     { prompt: 'מה הפירוש של "Environment"?', options: ['סביבה', 'ממשלה', 'הרפתקה', 'תערוכה'], correctIndex: 0, explanation: 'Environment = סביבה 🌍.', difficulty: 3 },
-    { prompt: 'השלם: "He ___ his homework every afternoon."', options: ['do', 'doing', 'does', 'done'], correctIndex: 2, explanation: 'ב-Present Simple עם He מוסיפים es → does.', difficulty: 2 },
+    {
+      prompt: 'השלם: "He ___ his homework every afternoon."',
+      options: ['do', 'doing', 'does', 'done'],
+      correctIndex: 2,
+      hint: 'שים לב למילים every afternoon (כל אחר הצהריים) = הרגל קבוע! עם He / She / It הפועל do מקבל es.',
+      explanation: 'תרגום מלא: "הוא מכין את שיעורי הבית שלו כל אחר הצהריים." • עם He/She/It כותבים does.',
+      difficulty: 2,
+    },
     { prompt: 'מה הפירוש של "Excited"?', options: ['עייף', 'נרגש', 'משועמם', 'כועס'], correctIndex: 1, explanation: 'Excited = נרגש / מתלהב.', difficulty: 2 },
     { prompt: 'איזו מילה היא ההפך מ-"Polite"?', options: ['Kind', 'Smart', 'Rude', 'Brave'], correctIndex: 2, explanation: 'ההפך ממנומס (Polite) הוא גס רוח (Rude).', difficulty: 3 },
     { prompt: 'מה הפירוש של "Dangerous"?', options: ['בטוח', 'מסוכן', 'יקר', 'מפורסם'], correctIndex: 1, explanation: 'Dangerous = מסוכן ⚠️.', difficulty: 2 },
-    { prompt: 'השלם: "This book is ___ than that one."', options: ['good', 'better', 'best', 'more good'], correctIndex: 1, explanation: 'השוואה בין שניים של good היא better.', difficulty: 3 },
+    {
+      prompt: 'השלם: "This book is ___ than that one."',
+      options: ['good', 'better', 'best', 'more good'],
+      correctIndex: 1,
+      hint: 'שים לב למילה than (מאשר) — משווים פה בין שני ספרים (הספר הזה מול ההוא). כשמשווים בין שניים אומרים "טוב יותר" (לא "הכי טוב" ולא more good!).',
+      explanation: 'תרגום מלא: "הספר הזה טוב יותר מאשר הספר ההוא." • good = טוב, better = טוב יותר, than = מאשר.',
+      difficulty: 3,
+    },
     { prompt: 'מה הפירוש של "Decision"?', options: ['שאלה', 'החלטה', 'הזמנה', 'הסבר'], correctIndex: 1, explanation: 'Decision = החלטה.', difficulty: 3 },
   ],
   g7_9: [
@@ -617,6 +639,7 @@ function pickFromBank(
     prompt: item.prompt,
     options: mixed.map((m) => m.text),
     correctIndex: mixed.findIndex((m) => m.isCorrect),
+    ...(item.hint ? { hint: item.hint } : {}),
     explanation: item.explanation,
     difficulty: item.difficulty,
   };

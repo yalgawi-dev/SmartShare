@@ -15,8 +15,9 @@ import type { StudyAttemptRecord, StudySessionResult } from '@/services/calendar
 import { fetchCommunityVocabForGrade } from '@/services/kidsCommunityVocabService';
 import { playVictoryFanfareSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
-import { StudyPromptDisplay } from './StudyPromptDisplay';
+import { speakEnglish, StudyPromptDisplay } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
+import { extractSentenceTutorVocab } from '@/utils/kidsEnglishGlossary';
 
 interface CalendarKidsStudyModalProps {
   grade: KidsGradeBand;
@@ -383,7 +384,10 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
                 boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
               }}
             >
-              <StudyPromptDisplay prompt={q.prompt} />
+              <StudyPromptDisplay
+                prompt={q.prompt}
+                filledAnswer={answered ? q.options[q.correctIndex] : undefined}
+              />
               {q.hint && (
                 <div style={{ marginTop: '0.7rem' }}>
                   <SmartRuleHintBox
@@ -482,9 +486,45 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
                 <div style={{ fontSize: '0.84rem', fontWeight: 900, color: isCorrect ? '#15803d' : '#c2410c' }}>
                   {isCorrect ? '✅ תשובה נכונה! אלוף!' : '💡 כמעט! הנה ההסבר:'}
                 </div>
-                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', lineHeight: 1.4 }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155', lineHeight: 1.45 }}>
                   {q.explanation}
                 </div>
+                {(() => {
+                  const quoteMatch = q.prompt.match(/"([^"]+)"/);
+                  if (!quoteMatch || !/[A-Za-z]/.test(quoteMatch[1])) return null;
+                  const completed = quoteMatch[1].replace(/___+/g, q.options[q.correctIndex] || '');
+                  const chips = extractSentenceTutorVocab(completed, q.options[q.correctIndex]);
+                  if (chips.length === 0) return null;
+                  return (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem', marginTop: '0.45rem' }}>
+                      {chips.map((ch) => (
+                        <button
+                          key={ch.en}
+                          type="button"
+                          onClick={() => speakEnglish(ch.en)}
+                          style={{
+                            border: ch.isAnswer ? '1.5px solid #22c55e' : '1px solid #cbd5e1',
+                            background: ch.isAnswer ? '#dcfce7' : '#ffffff',
+                            color: ch.isAnswer ? '#14532d' : '#1e293b',
+                            borderRadius: '999px',
+                            padding: '2px 9px',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <span>🔊</span>
+                          <span dir="ltr" style={{ fontWeight: 900 }}>{ch.en}</span>
+                          <span>=</span>
+                          <span>{ch.he}</span>
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { lookupEnglishWordHe } from '@/utils/kidsEnglishGlossary';
 
 interface StudyPromptDisplayProps {
   prompt: string;
+  /** Optional: when answered, fills `___` live in green and lets the speaker read the full completed sentence! */
+  filledAnswer?: string;
 }
 
 let sharedTtsAudio: HTMLAudioElement | null = null;
@@ -19,7 +22,7 @@ export const speakEnglish = (text: string, onDone?: () => void) => {
     onDone?.();
     return;
   }
-  const clean = text.replace(/___+/g, 'blank').trim();
+  const clean = text.replace(/___+/g, '... ').trim();
   if (!clean) {
     onDone?.();
     return;
@@ -59,8 +62,14 @@ export const speakEnglish = (text: string, onDone?: () => void) => {
   }
 };
 
-export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }) => {
+export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt, filledAnswer }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [tappedWord, setTappedWord] = useState<{ en: string; he: string | null } | null>(null);
+
+  useEffect(() => {
+    setTappedWord(null);
+  }, [prompt]);
+
   // 1. Check for a quoted English sentence inside `"..."`
   const quoteMatch = prompt.match(/^(.*?)\s*"([^"]+)"\s*(.*)$/);
   if (quoteMatch) {
@@ -70,9 +79,14 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }
     const isEnglishQuote = /[A-Za-z]/.test(quoted);
 
     if (isEnglishQuote) {
+      const hasBlank = /___+/.test(quoted);
+      const sentenceForAudio =
+        hasBlank && filledAnswer ? quoted.replace(/___+/g, filledAnswer) : quoted;
       const parts = quoted.split(/(___+)/g);
+      const isMultiWord = quoted.trim().split(/\s+/).length >= 2;
+
       return (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.55rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
           {before && (
             <div dir="rtl" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#64748b', lineHeight: 1.35 }}>
               {before}
@@ -85,37 +99,119 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }
               fontSize: '1.14rem',
               fontWeight: 900,
               color: '#0f172a',
-              lineHeight: 1.5,
+              lineHeight: 1.65,
               textAlign: 'center',
               letterSpacing: '0.01em',
             }}
           >
             {parts.map((part, idx) =>
               /^___+$/.test(part) ? (
-                <span
-                  key={idx}
-                  style={{
-                    display: 'inline-block',
-                    minWidth: '52px',
-                    borderBottom: '2.5px solid #007AFF',
-                    margin: '0 4px',
-                    verticalAlign: 'baseline',
-                  }}
-                >
-                  &nbsp;
-                </span>
+                filledAnswer ? (
+                  <span
+                    key={idx}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const he = lookupEnglishWordHe(filledAnswer);
+                      setTappedWord({ en: filledAnswer, he });
+                      speakEnglish(filledAnswer);
+                    }}
+                    style={{
+                      display: 'inline-block',
+                      padding: '0 8px',
+                      margin: '0 3px',
+                      borderRadius: '8px',
+                      background: '#dcfce7',
+                      color: '#15803d',
+                      border: '1.5px solid #22c55e',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {filledAnswer}
+                  </span>
+                ) : (
+                  <span
+                    key={idx}
+                    style={{
+                      display: 'inline-block',
+                      minWidth: '52px',
+                      borderBottom: '2.5px solid #007AFF',
+                      margin: '0 4px',
+                      verticalAlign: 'baseline',
+                    }}
+                  >
+                    &nbsp;
+                  </span>
+                )
               ) : (
-                <React.Fragment key={idx}>{part}</React.Fragment>
+                <React.Fragment key={idx}>
+                  {part.split(/(\s+)/).map((tok, tIdx) => {
+                    if (!tok || /^\s+$/.test(tok)) return <React.Fragment key={tIdx}>{tok}</React.Fragment>;
+                    const cleanWord = tok.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+                    if (!cleanWord) return <React.Fragment key={tIdx}>{tok}</React.Fragment>;
+                    const he = lookupEnglishWordHe(cleanWord);
+                    const isSelected = tappedWord?.en.toLowerCase() === cleanWord.toLowerCase();
+                    return (
+                      <button
+                        key={tIdx}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTappedWord({ en: cleanWord, he });
+                          speakEnglish(cleanWord);
+                        }}
+                        title={he ? `${cleanWord} = ${he}` : `השמע ${cleanWord}`}
+                        style={{
+                          display: 'inline',
+                          border: 'none',
+                          background: isSelected ? '#fef08a' : 'transparent',
+                          color: isSelected ? '#854d0e' : 'inherit',
+                          font: 'inherit',
+                          padding: '0 2px',
+                          borderRadius: '5px',
+                          borderBottom: he && isMultiWord ? '1.5px dashed #94a3b8' : 'none',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {tok}
+                      </button>
+                    );
+                  })}
+                </React.Fragment>
               )
             )}
           </div>
-          {!quoted.includes('___') && (
+
+          {/* Duolingo-style Tap-to-Translate Bubble */}
+          {tappedWord && (
+            <div
+              dir="rtl"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '4px 12px',
+                borderRadius: '999px',
+                background: '#fef9c3',
+                border: '1.5px solid #facc15',
+                color: '#713f12',
+                fontSize: '0.78rem',
+                fontWeight: 900,
+              }}
+            >
+              <span>🔊</span>
+              <span dir="ltr" style={{ fontWeight: 900 }}>{tappedWord.en}</span>
+              <span>=</span>
+              <span>{tappedWord.he || 'מוקרא באנגלית'}</span>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'center' }}>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setIsSpeaking(true);
-                speakEnglish(quoted, () => setIsSpeaking(false));
+                speakEnglish(sentenceForAudio, () => setIsSpeaking(false));
               }}
               style={{
                 border: isSpeaking ? '1.5px solid #2563eb' : '1px solid #bfdbfe',
@@ -132,9 +228,22 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt }
               }}
             >
               <span>{isSpeaking ? '🗣️' : '🔊'}</span>
-              <span>{isSpeaking ? 'משמיע...' : 'השמע באנגלית'}</span>
+              <span>
+                {isSpeaking
+                  ? 'משמיע...'
+                  : hasBlank && filledAnswer
+                    ? 'השמע משפט מלא'
+                    : isMultiWord
+                      ? 'השמע משפט'
+                      : 'השמע באנגלית'}
+              </span>
             </button>
-          )}
+            {isMultiWord && !tappedWord && (
+              <span dir="rtl" style={{ fontSize: '0.67rem', color: '#64748b', fontWeight: 700 }}>
+                👆 לחץ על כל מילה לתרגום והקראה
+              </span>
+            )}
+          </div>
           {after && (
             <div dir="rtl" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b' }}>
               {after}
