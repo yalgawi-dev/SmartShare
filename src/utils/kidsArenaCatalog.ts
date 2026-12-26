@@ -1,4 +1,4 @@
-export type ArenaRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type ArenaRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 export type ArenaPowerUpId = 'shield' | 'freeze' | 'rage';
 
 export interface ArenaHeroDef {
@@ -64,6 +64,12 @@ export const ARENA_RARITY_STYLES: Record<
     bg: 'rgba(250, 204, 21, 0.26)',
     border: '#facc15',
     text: '#fef08a',
+  },
+  mythic: {
+    label: 'מיתי 🔥',
+    bg: 'linear-gradient(135deg, rgba(244, 63, 94, 0.3), rgba(245, 158, 11, 0.26))',
+    border: '#f43f5e',
+    text: '#fda4af',
   },
 };
 
@@ -197,6 +203,58 @@ export const ARENA_HEROES: ArenaHeroDef[] = [
     glowColor: 'rgba(253, 224, 71, 0.7)',
     attackVerb: 'קרן כוכבים 🌌',
     superVerb: 'פיצוץ סופרנובה קוסמי 🌌💥',
+  },
+  {
+    id: 'hero-samurai',
+    name: 'סמוראי ניאון',
+    title: 'להב הסייבר',
+    rarity: 'epic',
+    rarityLabel: 'אפי ⚡',
+    costCoins: 1800,
+    imageUrl: '/kids-arena/hero-samurai.jpg',
+    accentColor: '#22d3ee',
+    glowColor: 'rgba(34, 211, 238, 0.6)',
+    attackVerb: 'חיתוך קטאנה ⚔️',
+    superVerb: 'סופת ניאון סמוראית ⚡⚔️',
+  },
+  {
+    id: 'hero-frostqueen',
+    name: 'מלכת הקרח',
+    title: 'שליטת הקריסטל',
+    rarity: 'legendary',
+    rarityLabel: 'אגדי 👑',
+    costCoins: 3600,
+    imageUrl: '/kids-arena/hero-frostqueen.jpg',
+    accentColor: '#38bdf8',
+    glowColor: 'rgba(56, 189, 248, 0.65)',
+    attackVerb: 'חץ קרח ❄️',
+    superVerb: 'סופת שלג מלכותית ❄️👑',
+  },
+  {
+    id: 'hero-cyberwolf',
+    name: 'זאב הסייבר',
+    title: 'אלפא של אש',
+    rarity: 'mythic',
+    rarityLabel: 'מיתי 🔥',
+    costCoins: 7500,
+    imageUrl: '/kids-arena/hero-cyberwolf.jpg',
+    accentColor: '#f43f5e',
+    glowColor: 'rgba(244, 63, 94, 0.72)',
+    attackVerb: 'ציפורן פלזמה 🐺',
+    superVerb: 'שאגת אלפא מיתית 🐺🔥',
+  },
+  {
+    id: 'hero-omega',
+    name: 'אומגה מלך הדרקונים',
+    title: 'קיסר הכוכבים',
+    rarity: 'mythic',
+    rarityLabel: 'מיתי 🔥',
+    costCoins: 10000,
+    imageUrl: '/kids-arena/hero-omega.jpg',
+    accentColor: '#f59e0b',
+    glowColor: 'rgba(245, 158, 11, 0.8)',
+    attackVerb: 'להבת אומגה 🐉',
+    superVerb: 'פיצוץ קיסר הגלקסיה 🐉🔥👑',
   },
 ];
 

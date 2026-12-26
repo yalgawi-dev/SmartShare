@@ -138,6 +138,8 @@ export interface KidsLayerProgress {
   studyAttemptLog?: StudyAttemptRecord[];
   /** Streak day milestones already rewarded (e.g. [3, 7, 14]) so each milestone awards its bonus once per streak cycle */
   streakMilestonesClaimed?: number[];
+  /** Claimed tiered exam vocab milestone chests (e.g. ['2026-12-28::50', '2026-12-28::80', '2026-12-28::100']) */
+  claimedExamMilestones?: string[];
   /** Kids Brain Arena (Boss Battle & Skin Shop) separate coin currency — NEVER spends parent reward XP! */
   arenaCoins?: number;
   ownedHeroIds?: string[];
@@ -1574,4 +1576,91 @@ export async function consumeKidsArenaPowerUp(
     }));
   }
   return { ok: true, nextPowerUps };
+}
+
+/**
+ * Claims a 1-time Tiered Exam Vocab Milestone Chest (50% Bronze / 80% Silver / 100% Gold)
+ * Idempotent per examKey::percent so each exam milestone can only be claimed once.
+ */
+export async function claimKidsExamMilestoneChest(
+  layer: StandaloneCalendarLayer,
+  userId: string,
+  params: {
+    milestoneKey: string;
+    tierTitle: string;
+    examTitle: string;
+    xpReward: number;
+    coinsReward: number;
+  }
+): Promise<{
+  ok: boolean;
+  alreadyClaimed?: boolean;
+  xpAwarded: number;
+  coinsAwarded: number;
+  nextXp: number;
+  nextCoins: number;
+}> {
+  const prev: KidsLayerProgress = layer.kidsProgressByUser?.[userId] || {
+    xp: 0,
+    streakDays: 0,
+    lastActiveDate: '',
+    completedCount: 0,
+    streakFreezes: 1,
+    challengesWon: 0,
+    arenaCoins: 0,
+    ownedHeroIds: ['hero-ninja'],
+    equippedHeroId: 'hero-ninja',
+  };
+
+  const prevClaimed = Array.isArray(prev.claimedExamMilestones) ? prev.claimedExamMilestones : [];
+  if (prevClaimed.includes(params.milestoneKey)) {
+    return {
+      ok: false,
+      alreadyClaimed: true,
+      xpAwarded: 0,
+      coinsAwarded: 0,
+      nextXp: prev.xp || 0,
+      nextCoins: prev.arenaCoins || 0,
+    };
+  }
+
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const xpAwarded = Math.max(0, Math.round(params.xpReward));
+  const coinsAwarded = Math.max(0, Math.round(params.coinsReward));
+  const nextXp = (prev.xp || 0) + xpAwarded;
+  const nextCoins = (prev.arenaCoins || 0) + coinsAwarded;
+  const nextClaimed = [...prevClaimed, params.milestoneKey].slice(-60);
+
+  const historyEntry: KidsXpHistoryEntry = {
+    id: `exam_chest_${Date.now()}`,
+    date: todayIso,
+    delta: xpAwarded,
+    source: 'chest',
+    label: `🎁 ${params.tierTitle} — ${params.examTitle} (+${coinsAwarded} 🪙)`,
+    createdAt: now.toISOString(),
+  };
+
+  const nextProgress: KidsLayerProgress = {
+    ...prev,
+    xp: nextXp,
+    arenaCoins: nextCoins,
+    claimedExamMilestones: nextClaimed,
+    xpHistory: [historyEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60),
+  };
+
+  if (layer?.id && userId) {
+    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+      [`kidsProgressByUser.${userId}`]: nextProgress,
+      updatedAt: now.toISOString(),
+    }));
+  }
+
+  return {
+    ok: true,
+    xpAwarded,
+    coinsAwarded,
+    nextXp,
+    nextCoins,
+  };
 }

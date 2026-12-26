@@ -53,6 +53,7 @@ import {
   addDirectPartnerToCalendarLayer,
   awardKidsLayerXp,
   claimKidsDailyChest,
+  claimKidsExamMilestoneChest,
   completeCurriculumUnit,
   completeKidsArenaBattle,
   completeKidsStudySession,
@@ -3929,6 +3930,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         );
         const kidDisplayName =
           liveBankLayer.members?.find((m) => m.id !== liveBankLayer.ownerId)?.name || liveBankLayer.title || 'הילד';
+        const myBankProg = liveBankLayer.kidsProgressByUser?.[user.id];
         return (
           <CalendarKidsVocabBankModal
             kidName={kidDisplayName}
@@ -3937,6 +3939,26 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             customVocab={liveBankLayer.kidsCustomVocab || []}
             masteredWords={aggMastered}
             weakWords={aggWeak}
+            claimedExamMilestones={myBankProg?.claimedExamMilestones || []}
+            onClaimMilestoneChest={async (ms, examTitle) => {
+              const res = await claimKidsExamMilestoneChest(liveBankLayer, user.id, {
+                milestoneKey: ms.milestoneKey,
+                tierTitle: ms.tier.title,
+                examTitle,
+                xpReward: ms.tier.xpReward,
+                coinsReward: ms.tier.coinsReward,
+              });
+              if (res.ok) {
+                void syncKidsLeaderboardStats(user.id, {
+                  gradeBand: liveBankLayer.kidsStudyGrade || 'g5_6',
+                  heroId: myBankProg?.equippedHeroId || 'hero-ninja',
+                  globalOptIn: Boolean(liveBankLayer.kidsLeaderboardGlobalOptIn),
+                  xpDelta: res.xpAwarded,
+                });
+                showToast(`🎁 פתחת ${ms.tier.title}! +${res.xpAwarded} ⭐ וגם +${res.coinsAwarded} 🪙!`);
+              }
+              return res.ok;
+            }}
             defaultExamDate={kidsVocabBankState.examDate}
             defaultExamTitle={kidsVocabBankState.examTitle}
             defaultExamEventId={kidsVocabBankState.examEventId}

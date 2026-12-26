@@ -3,10 +3,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  evaluateExamMilestones,
+  ExamMilestoneState,
   formatHebrewExamDate,
   KidsCustomVocabItem,
   partitionVocabByExamDate,
 } from '@/utils/kidsExamPriorityEngine';
+import { playVictoryFanfareSound } from '@/utils/kidsSoundEngine';
 import {
   contributeWordsToCommunityBank,
   deduplicateVocabPairs,
@@ -22,6 +25,10 @@ interface CalendarKidsVocabBankModalProps {
   customVocab: KidsCustomVocabItem[];
   masteredWords?: string[];
   weakWords?: string[];
+  /** Already claimed exam milestone chest keys (e.g. '2026-12-28::50') */
+  claimedExamMilestones?: string[];
+  /** Called when the child taps an unlocked 50%/80%/100% Exam Milestone Chest */
+  onClaimMilestoneChest?: (milestone: ExamMilestoneState, examTitle: string) => Promise<boolean>;
   /** Optional default exam date/title when opened from a specific exam calendar event */
   defaultExamDate?: string;
   defaultExamTitle?: string;
@@ -47,6 +54,8 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
   customVocab,
   masteredWords = [],
   weakWords = [],
+  claimedExamMilestones = [],
+  onClaimMilestoneChest,
   defaultExamDate = '',
   defaultExamTitle = '',
   defaultExamEventId = '',
@@ -70,6 +79,13 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
   const [editHe, setEditHe] = useState('');
   const [editDate, setEditDate] = useState('');
   const [speakingWord, setSpeakingWord] = useState<string | null>(null);
+  const [claimingKey, setClaimingKey] = useState<string | null>(null);
+  const [localClaimedKeys, setLocalClaimedKeys] = useState<string[]>([]);
+
+  const effectiveClaimedKeys = useMemo(
+    () => Array.from(new Set([...(claimedExamMilestones || []), ...localClaimedKeys])),
+    [claimedExamMilestones, localClaimedKeys]
+  );
 
   const masteredSet = useMemo(
     () => new Set((masteredWords || []).map((w) => String(w || '').trim().toLowerCase())),
@@ -90,6 +106,16 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
         (w.examTitle || '').toLowerCase().includes(q)
     );
   }, [customVocab, searchQuery]);
+
+  const fullPartition = useMemo(
+    () => partitionVocabByExamDate(customVocab, masteredWords, weakWords),
+    [customVocab, masteredWords, weakWords]
+  );
+
+  const examMilestones = useMemo(
+    () => evaluateExamMilestones(fullPartition.nearestExam, effectiveClaimedKeys),
+    [fullPartition.nearestExam, effectiveClaimedKeys]
+  );
 
   const partition = useMemo(
     () => partitionVocabByExamDate(filteredVocab, masteredWords, weakWords),
@@ -394,6 +420,156 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
             gap: '0.8rem',
           }}
         >
+          {/* Roblox-Grade Tiered Exam Milestone Chests (50% / 80% / 100%) */}
+          {examMilestones && (
+            <div
+              style={{
+                flexShrink: 0,
+                background: 'linear-gradient(145deg, #1e1b4b, #312e81)',
+                borderRadius: '20px',
+                padding: '0.85rem',
+                color: '#ffffff',
+                border: examMilestones.claimableCount > 0 ? '2px solid #facc15' : '1px solid rgba(129, 140, 248, 0.35)',
+                boxShadow: examMilestones.claimableCount > 0
+                  ? '0 8px 24px rgba(250, 204, 21, 0.28)'
+                  : '0 6px 18px rgba(15, 23, 42, 0.16)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.6rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <div>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#fef08a' }}>
+                    🎁 תיבות אוצר למבחן הקרוב
+                  </div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#cbd5e1' }}>
+                    שליטה נוכחית: {examMilestones.masteredCount}/{examMilestones.totalWords} מילים ({examMilestones.masteryPercent}%)
+                  </div>
+                </div>
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    background: examMilestones.claimableCount > 0 ? '#facc15' : 'rgba(255,255,255,0.12)',
+                    color: examMilestones.claimableCount > 0 ? '#0f172a' : '#e2e8f0',
+                  }}
+                >
+                  {examMilestones.claimableCount > 0
+                    ? `✨ ${examMilestones.claimableCount} תיבות לפתיחה!`
+                    : examMilestones.nextLockedTier
+                      ? `היעד הבא: ${examMilestones.nextLockedTier.percent}%`
+                      : '🏆 הושלם 100%!'}
+                </span>
+              </div>
+
+              {/* Animated Mastery Progress Bar */}
+              <div
+                style={{
+                  position: 'relative',
+                  height: '10px',
+                  borderRadius: '999px',
+                  background: 'rgba(255,255,255,0.14)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${Math.min(100, Math.max(4, examMilestones.masteryPercent))}%`,
+                    borderRadius: '999px',
+                    background:
+                      examMilestones.masteryPercent >= 100
+                        ? 'linear-gradient(90deg, #facc15, #4ade80)'
+                        : 'linear-gradient(90deg, #38bdf8, #a855f7, #facc15)',
+                    transition: 'width 0.4s ease',
+                  }}
+                />
+              </div>
+
+              {/* 3 Tiered Milestone Chests: 50% Bronze / 80% Silver / 100% Gold */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
+                {examMilestones.tiers.map((ms) => {
+                  const isClaimable = ms.status === 'claimable';
+                  const isClaimed = ms.status === 'claimed';
+                  const isBusy = claimingKey === ms.milestoneKey;
+                  return (
+                    <button
+                      key={ms.milestoneKey}
+                      type="button"
+                      disabled={!isClaimable || isBusy || !onClaimMilestoneChest}
+                      onClick={async () => {
+                        if (!isClaimable || !onClaimMilestoneChest || isBusy) return;
+                        setClaimingKey(ms.milestoneKey);
+                        try {
+                          const ok = await onClaimMilestoneChest(ms, examMilestones.examTitle);
+                          if (ok) {
+                            playVictoryFanfareSound();
+                            setLocalClaimedKeys((prev) => [...prev, ms.milestoneKey]);
+                            setStatusBanner({
+                              ok: true,
+                              text: `🎉 פתחת את ${ms.tier.title}! קיבלת +${ms.tier.xpReward} ⭐ וגם +${ms.tier.coinsReward} 🪙!`,
+                            });
+                          }
+                        } finally {
+                          setClaimingKey(null);
+                        }
+                      }}
+                      style={{
+                        borderRadius: '14px',
+                        padding: '0.5rem 0.35rem',
+                        border: isClaimable
+                          ? '2px solid #facc15'
+                          : isClaimed
+                            ? '1px solid rgba(74, 222, 128, 0.5)'
+                            : '1px solid rgba(255,255,255,0.14)',
+                        background: isClaimable
+                          ? 'linear-gradient(145deg, rgba(250, 204, 21, 0.28), rgba(245, 158, 11, 0.22))'
+                          : isClaimed
+                            ? 'rgba(34, 197, 94, 0.16)'
+                            : 'rgba(15, 23, 42, 0.42)',
+                        color: '#ffffff',
+                        cursor: isClaimable && onClaimMilestoneChest ? 'pointer' : 'default',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '0.18rem',
+                        textAlign: 'center',
+                        opacity: ms.status === 'locked' ? 0.78 : 1,
+                        boxShadow: isClaimable ? '0 0 14px rgba(250, 204, 21, 0.42)' : 'none',
+                      }}
+                    >
+                      <span style={{ fontSize: '1.25rem', lineHeight: 1.1 }}>
+                        {isClaimed ? '✅' : isClaimable ? '🎁' : ms.tier.emoji}
+                      </span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 900, color: isClaimable ? '#fef08a' : '#ffffff' }}>
+                        {ms.tier.percent}%
+                      </span>
+                      <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#cbd5e1' }}>
+                        +{ms.tier.xpReward}⭐ +{ms.tier.coinsReward}🪙
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.6rem',
+                          fontWeight: 900,
+                          marginTop: '2px',
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          background: isClaimable ? '#facc15' : isClaimed ? 'rgba(74,222,128,0.25)' : 'rgba(255,255,255,0.1)',
+                          color: isClaimable ? '#0f172a' : isClaimed ? '#86efac' : '#94a3b8',
+                        }}
+                      >
+                        {isBusy ? 'פותח...' : isClaimable ? 'פתח תיבה!' : isClaimed ? 'נפתחה' : '🔒 נעול'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Quick Play Word Match Blitz + Dictation Spelling CTAs */}
           {(onLaunchWordMatch || onLaunchSpelling) && customVocab.length >= 4 && (
             <div style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: onLaunchWordMatch && onLaunchSpelling ? '1fr 1fr' : '1fr', gap: '0.5rem' }}>

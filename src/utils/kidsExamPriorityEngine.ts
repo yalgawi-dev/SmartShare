@@ -478,3 +478,99 @@ export function buildSmartRuleHint(
   // Hebrew language / grammar
   return `כלל בלשון: קרא את המילה בקול, מצא את [[השורש]] (3 אותיות היסוד) או את הזמן ([[עבר / הווה / עתיד]]) לפני שאתה בוחר!`;
 }
+
+// ---------------------------------------------------------------------------
+// Roblox-Grade Tiered Exam Vocab Milestone Chests (50% / 80% / 100%)
+// Single Source of Truth for Vocab Bank, Word Match, Spelling & Adventure World
+// ---------------------------------------------------------------------------
+export interface ExamMilestoneTierDef {
+  percent: 50 | 80 | 100;
+  id: 'bronze_50' | 'silver_80' | 'gold_100';
+  emoji: string;
+  title: string;
+  xpReward: number;
+  coinsReward: number;
+  accentColor: string;
+  bgGradient: string;
+}
+
+export const EXAM_MILESTONE_TIERS: ExamMilestoneTierDef[] = [
+  {
+    percent: 50,
+    id: 'bronze_50',
+    emoji: '🥉',
+    title: 'תיבת ארד (50%)',
+    xpReward: 30,
+    coinsReward: 100,
+    accentColor: '#d97706',
+    bgGradient: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+  },
+  {
+    percent: 80,
+    id: 'silver_80',
+    emoji: '🥈',
+    title: 'תיבת כסף (80%)',
+    xpReward: 60,
+    coinsReward: 250,
+    accentColor: '#0284c7',
+    bgGradient: 'linear-gradient(135deg, #e0f2fe, #bae6fd)',
+  },
+  {
+    percent: 100,
+    id: 'gold_100',
+    emoji: '🏆',
+    title: 'תיבת זהב אגדית (100%)',
+    xpReward: 120,
+    coinsReward: 500,
+    accentColor: '#ca8a04',
+    bgGradient: 'linear-gradient(135deg, #fef08a, #facc15)',
+  },
+];
+
+export interface ExamMilestoneState {
+  tier: ExamMilestoneTierDef;
+  milestoneKey: string;
+  status: 'locked' | 'claimable' | 'claimed';
+}
+
+export interface ExamMilestoneEvaluation {
+  examKey: string;
+  examTitle: string;
+  masteryPercent: number;
+  masteredCount: number;
+  totalWords: number;
+  tiers: ExamMilestoneState[];
+  claimableCount: number;
+  nextLockedTier: ExamMilestoneTierDef | null;
+}
+
+export function evaluateExamMilestones(
+  group: ExamVocabGroup | null | undefined,
+  claimedKeys?: string[]
+): ExamMilestoneEvaluation | null {
+  if (!group || group.words.length < 4) return null;
+  const claimedSet = new Set(Array.isArray(claimedKeys) ? claimedKeys : []);
+  const tiers: ExamMilestoneState[] = EXAM_MILESTONE_TIERS.map((tier) => {
+    const milestoneKey = `${group.key}::${tier.percent}`;
+    const isClaimed = claimedSet.has(milestoneKey);
+    const isReached = group.masteryPercent >= tier.percent;
+    const status: ExamMilestoneState['status'] = isClaimed
+      ? 'claimed'
+      : isReached
+        ? 'claimable'
+        : 'locked';
+    return { tier, milestoneKey, status };
+  });
+  const claimableCount = tiers.filter((t) => t.status === 'claimable').length;
+  const nextLockedTier = tiers.find((t) => t.status === 'locked')?.tier || null;
+  return {
+    examKey: group.key,
+    examTitle: group.examTitle,
+    masteryPercent: group.masteryPercent,
+    masteredCount: group.masteredCount,
+    totalWords: group.words.length,
+    tiers,
+    claimableCount,
+    nextLockedTier,
+  };
+}
