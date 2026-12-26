@@ -49,6 +49,8 @@ import { SmartRuleHintBox } from './SmartRuleHintBox';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { CalendarKidsLiveLobbyModal } from './CalendarKidsLiveLobbyModal';
 import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
+import { CalendarKidsPetEggsModal } from './CalendarKidsPetEggsModal';
+import { getCompanionPetById } from '@/utils/kidsPetEggsEngine';
 import {
   joinLiveAdventureRoom,
   leaveLiveAdventureRoom,
@@ -164,6 +166,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [unlockedUpgrades, setUnlockedUpgrades] = useState<AdventureUpgradeId[]>(() =>
     (initialAdventureProgress?.unlockedUpgrades as AdventureUpgradeId[] | undefined) || []
   );
+  const [ownedPetIds, setOwnedPetIds] = useState<string[]>(() =>
+    Array.isArray(initialAdventureProgress?.ownedPetIds) ? initialAdventureProgress.ownedPetIds : []
+  );
+  const [equippedPetId, setEquippedPetId] = useState<string | null>(() =>
+    initialAdventureProgress?.equippedPetId || null
+  );
+  const [showPetEggs, setShowPetEggs] = useState(false);
+  const activePetDef = useMemo(() => getCompanionPetById(equippedPetId), [equippedPetId]);
 
   const hasNitro = unlockedUpgrades.includes('nitro');
   const hasPlasmaBumper = unlockedUpgrades.includes('plasma_bumper');
@@ -312,6 +322,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     superModeUntil,
     stageBossDefeated,
     stageDef,
+    activePetDef,
     paused: false,
   });
   stateRef.current = {
@@ -337,10 +348,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     superModeUntil,
     stageBossDefeated,
     stageDef,
+    activePetDef,
     paused: Boolean(
       activeQuizModal ||
         showGarage ||
         showSkins ||
+        showPetEggs ||
         showLiveLobby ||
         stageClearBanner ||
         showStageBriefing ||
@@ -602,7 +615,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     if (chest.opened) return;
     chest.opened = true;
     const magnetMult = stateRef.current.hasMagnet ? 1.5 : 1;
-    const cGain = Math.round(chest.rewardCoins * multiplier * magnetMult);
+    const petCoinMult = 1 + (stateRef.current.activePetDef?.coinBonus || 0);
+    const cGain = Math.round(chest.rewardCoins * multiplier * magnetMult * petCoinMult);
     const aGain = Math.min(MAX_AMMO, chest.rewardAmmo);
     const fGain = chest.rewardFuel;
 
@@ -763,8 +777,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const len = Math.hypot(dx, dy) || 1;
             const usingFuelVehicle = st.activeVehicle !== 'walk' && st.fuel > 0;
             const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
+            const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0);
             const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
-            const speed = 3.2 * (usingFuelVehicle ? vDef.speedMultiplier : 1) * nitroMult * freezeMult;
+            const speed = 3.2 * (usingFuelVehicle ? vDef.speedMultiplier : 1) * nitroMult * petSpeedMult * freezeMult;
             const nextX = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + (dx / len) * speed));
             const nextY = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + (dy / len) * speed));
 
@@ -789,6 +804,33 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           // 2. Auto-Turret Vehicle Upgrade: fires automatically at nearby enemies while driving/flying!
           if (st.hasAutoTurret && st.activeVehicle !== 'walk' && st.fuel > 0 && tick % 75 === 0) {
             fireProjectileVolley(true);
+          }
+
+          // 2b. Equipped Companion Pet Auto-Attack Bolt!
+          if (st.activePetDef && st.activePetDef.autoAttackDamage > 0 && tick % 88 === 0) {
+            let nearest: AdventureEnemy | null = null;
+            let bestDist = 360;
+            for (const en of worldRef.current.enemies) {
+              if (en.defeated) continue;
+              const d = Math.hypot(en.x - p.x, en.y - p.y);
+              if (d < bestDist) {
+                bestDist = d;
+                nearest = en;
+              }
+            }
+            if (nearest) {
+              const ang = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+              projectilesRef.current.push({
+                id: `pet_bolt_${Date.now()}_${Math.random()}`,
+                x: p.x + 28,
+                y: p.y - 18,
+                vx: Math.cos(ang) * 9.2,
+                vy: Math.sin(ang) * 9.2,
+                color: st.activePetDef.auraColor,
+                damage: st.activePetDef.autoAttackDamage,
+                life: 44,
+              });
+            }
           }
 
           // 3. Auto-open common chests when walking/magnetizing near them
@@ -1267,6 +1309,25 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.fillText('👑', p.x, p.y + hoverY - pRadius - 14 + Math.sin(tick * 0.18) * 3);
         }
 
+        // Equipped Hatched Companion Pet orbiting beside Hero!
+        if (st.activePetDef) {
+          const orbitX = p.x + Math.cos(tick * 0.08) * (pRadius + 24);
+          const orbitY = p.y - 14 + Math.sin(tick * 0.14) * 8;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(orbitX, orbitY, 16, 0, Math.PI * 2);
+          ctx.fillStyle = `${st.activePetDef.auraColor}44`;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = st.activePetDef.auraColor;
+          ctx.stroke();
+          ctx.font = '20px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(st.activePetDef.emoji, orbitX, orbitY + 1);
+          ctx.restore();
+        }
+
         // Draw Rescued Pets following the hero (Roblox Pet Follow Train!)
         worldRef.current.rescuePets
           .filter((pt) => pt.rescued)
@@ -1566,6 +1627,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     unlockedWeapons,
     activeWeapon,
     unlockedUpgrades,
+    ownedPetIds,
+    ...(equippedPetId ? { equippedPetId } : {}),
   });
 
   const handleExitAndSave = async () => {
@@ -1744,6 +1807,25 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 🔥 SUPER!
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowPetEggs(true);
+              }}
+              style={{
+                border: '1.5px solid #f472b6',
+                background: 'linear-gradient(135deg, rgba(236,72,153,0.32), rgba(245,158,11,0.28))',
+                color: '#fef08a',
+                borderRadius: '999px',
+                padding: '2px 9px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🥚 ביצים {activePetDef ? `(${activePetDef.emoji})` : ''}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -2743,6 +2825,40 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             </button>
           </div>
         </div>
+      )}
+
+      {/* ROBLOX PET EGGS HATCHERY & COMPANION PETS MODAL */}
+      {showPetEggs && (
+        <CalendarKidsPetEggsModal
+          coins={coins}
+          ownedPetIds={ownedPetIds}
+          equippedPetId={equippedPetId}
+          onHatchComplete={({ nextCoins, nextOwnedPetIds, nextEquippedPetId, petName }) => {
+            setCoins(nextCoins);
+            setOwnedPetIds(nextOwnedPetIds);
+            setEquippedPetId(nextEquippedPetId);
+            persistPurchaseImmediately(
+              nextCoins,
+              {
+                ...buildProgressSnapshot(),
+                ownedPetIds: nextOwnedPetIds,
+                equippedPetId: nextEquippedPetId,
+              },
+              `🥚 ${petName}`
+            );
+          }}
+          onEquipPet={(nextId) => {
+            setEquippedPetId(nextId);
+            const snap = buildProgressSnapshot();
+            if (nextId) {
+              snap.equippedPetId = nextId;
+            } else {
+              delete snap.equippedPetId;
+            }
+            persistPurchaseImmediately(coins, snap, nextId ? 'חיה מלווה צוידה' : 'חיה מלווה הוסרה');
+          }}
+          onClose={() => setShowPetEggs(false)}
+        />
       )}
 
       {/* ROBLOX-STYLE LIVE MULTIPLAYER PARTY / INVITE LOBBY */}

@@ -151,7 +151,7 @@ export interface KidsLayerProgress {
     freeze?: number;
     rage?: number;
   };
-  /** Cloud-synced 2.5D Adventure World progression (stages, unlocked vehicles, weapons & car upgrades — 0 extra writes!) */
+  /** Cloud-synced 2.5D Adventure World progression (stages, unlocked vehicles, weapons, upgrades, companion pets, item levels & daily quests) */
   adventureProgress?: {
     stage: number;
     unlockedVehicles: string[];
@@ -159,6 +159,17 @@ export interface KidsLayerProgress {
     unlockedWeapons: string[];
     activeWeapon?: string;
     unlockedUpgrades: string[];
+    /** Companion pets hatched from Roblox Pet Eggs */
+    ownedPetIds?: string[];
+    equippedPetId?: string;
+    /** Upgrade levels (Lv.1..Lv.10) for vehicles & weapons (Phase C) */
+    itemLevels?: Record<string, number>;
+    /** Daily quests state keyed by YYYY-MM-DD (Phase C) */
+    dailyQuests?: {
+      date: string;
+      progress: Record<string, number>;
+      claimedIds: string[];
+    };
   };
 }
 
