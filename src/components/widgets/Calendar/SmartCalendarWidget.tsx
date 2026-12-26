@@ -92,6 +92,7 @@ import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
 import { CalendarKidsQuickSetupModal } from './CalendarKidsQuickSetupModal';
+import { CalendarClassHubModal } from './CalendarClassHubModal';
 import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
 import {
   dismissKidsDuelChallenge,
@@ -1932,6 +1933,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsQuickSetupStep, setKidsQuickSetupStep] = useState<'choose' | 'kid_form' | null>(null);
+  const [classHubState, setClassHubState] = useState<{ open: boolean; joinCode?: string }>({ open: false });
   const [kidsDuelState, setKidsDuelState] = useState<{
     layer?: StandaloneCalendarLayer | null;
     initialDuel?: KidsDuelChallenge | null;
@@ -1960,7 +1962,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
 
   // One-time Apple-style Welcome Setup prompt for brand-new parents who have no Kids Layer yet
   useEffect(() => {
-    if (typeof window === 'undefined' || !user?.id || space?.id) return;
+    if (typeof window === 'undefined' || !user?.id) return;
+    const joinClassCode = new URLSearchParams(window.location.search).get('joinClass');
+    if (joinClassCode) {
+      setClassHubState({ open: true, joinCode: joinClassCode });
+      return;
+    }
+    if (space?.id) return;
     const seenKey = `smartshare_kids_wizard_seen_v1_${user.id}`;
     if (window.localStorage.getItem(seenKey)) return;
     const timer = window.setTimeout(() => {
@@ -3423,6 +3431,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             setShowLayersDrawer(false);
             setKidsQuickSetupStep('kid_form');
           }}
+          onOpenClassHub={() => {
+            setShowLayersDrawer(false);
+            setClassHubState({ open: true });
+          }}
           defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
           onSetDefaultOpenMode={!space?.id ? handleChangeDefaultOpenMode : undefined}
           onClose={() => setShowLayersDrawer(false)}
@@ -4085,7 +4097,20 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             }
             setKidsQuickSetupStep(null);
           }}
+          onOpenClassHub={() => {
+            setKidsQuickSetupStep(null);
+            setClassHubState({ open: true });
+          }}
           onClose={() => setKidsQuickSetupStep(null)}
+        />
+      )}
+
+      {classHubState.open && user?.id && (
+        <CalendarClassHubModal
+          userId={user.id}
+          userName={user.realName || user.email || 'משתמש'}
+          initialJoinCode={classHubState.joinCode}
+          onClose={() => setClassHubState({ open: false })}
         />
       )}
 

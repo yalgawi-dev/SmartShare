@@ -1,0 +1,409 @@
+'use client';
+
+import {
+  collection,
+  doc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  arrayUnion,
+  limit,
+} from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import type { KidsGradeBand } from '@/utils/kidsStudyEngine';
+import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
+
+export type ClassSubjectId =
+  | 'homeroom'
+  | 'english'
+  | 'math'
+  | 'science'
+  | 'hebrew'
+  | 'bible';
+
+export const CLASS_SUBJECT_META: Record<
+  ClassSubjectId,
+  { label: string; emoji: string; color: string; bg: string }
+> = {
+  homeroom: { label: 'מחנך/ת', emoji: '🏫', color: '#4f46e5', bg: '#eef2ff' },
+  english: { label: 'אנגלית', emoji: '🇬🇧', color: '#2563eb', bg: '#eff6ff' },
+  math: { label: 'חשבון', emoji: '🔢', color: '#ea580c', bg: '#fff7ed' },
+  science: { label: 'מדעים', emoji: '🔬', color: '#059669', bg: '#ecfdf5' },
+  hebrew: { label: 'עברית', emoji: '📖', color: '#0891b2', bg: '#ecfeff' },
+  bible: { label: 'תנ״ך', emoji: '📜', color: '#7c3aed', bg: '#f5f3ff' },
+};
+
+export interface ClassTeacherInfo {
+  uid: string;
+  name: string;
+  subject: ClassSubjectId;
+  role: 'homeroom' | 'subject';
+  joinedAt: string;
+}
+
+export interface ClassWeeklyChallenge {
+  id: string;
+  title: string;
+  subject: ClassSubjectId;
+  dueDate: string; // YYYY-MM-DD
+  focusWeight: number; // default 0.90 (90% focus in games!)
+  rewardLabel?: string; // e.g. "שעה במגרש ל-3 המובילים!"
+  vocab?: KidsCustomVocabItem[];
+  createdByUid: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface KidsClassDoc {
+  id: string;
+  name: string; // e.g. "כיתה ה׳2"
+  schoolName?: string; // e.g. "בי״ס הדקל"
+  regionName?: string; // e.g. "מרכז"
+  gradeBand: KidsGradeBand;
+  joinCode: string; // e.g. "CLS4821"
+  teacherInviteCode: string; // e.g. "TCH9312"
+  ownerTeacherUid: string;
+  teachers: Record<string, ClassTeacherInfo>;
+  teacherUids: string[];
+  studentUids: string[];
+  parentUids: string[];
+  /** Unified query array so subscribeMyClasses runs in 1 single indexed Firestore query! */
+  allParticipantUids: string[];
+  activeWeeklyChallenge?: ClassWeeklyChallenge | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KidsClassMember {
+  uid: string;
+  displayName: string;
+  gamerTag?: string;
+  heroId?: string;
+  /** Strictly decoupled from familyXp so home chores NEVER skew Class League! */
+  classXp: number;
+  /** Anti-Superman daily capped contribution to Class/Grade/School tournament (max 300/day) */
+  dailyCappedXp: number;
+  cappedDateKey: string;
+  weeklyTournamentXp: number;
+  completedAssignmentIds: string[];
+  parentUids: string[];
+  joinedAt: string;
+  updatedAt: string;
+}
+
+export interface KidsClassAssignment {
+  id: string;
+  title: string;
+  description?: string;
+  subject: ClassSubjectId;
+  kind: 'homework' | 'exam' | 'challenge';
+  dueDate: string; // YYYY-MM-DD
+  teacherUid: string;
+  teacherName: string;
+  createdAt: string;
+}
+
+export const DAILY_TOURNAMENT_XP_CAP_PER_STUDENT = 300;
+
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function makeCode(prefix: string): string {
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}${num}`;
+}
+
+export function buildClassJoinUrl(joinCode: string): string {
+  return `https://smart-share-tvwn-delta.vercel.app/calendar?joinClass=${encodeURIComponent(joinCode)}`;
+}
+
+/**
+ * ADR-023 Anti-Superman Fairness Formula for Class / Grade / School Tournaments:
+ * ClassScore = AvgCappedXp * (0.5 + 0.5 * ParticipationRate)
+ * Ensures one genius student or a larger class NEVER wins alone!
+ */
+export function computeFairClassTournamentScore(members: KidsClassMember[]): {
+  fairScore: number;
+  avgCappedXp: number;
+  participationRate: number;
+  activeCount: number;
+  totalCount: number;
+} {
+  const totalCount = members.length;
+  if (totalCount === 0) {
+    return { fairScore: 0, avgCappedXp: 0, participationRate: 0, activeCount: 0, totalCount: 0 };
+  }
+  const activeCount = members.filter((m) => (m.weeklyTournamentXp || 0) > 0 || (m.classXp || 0) > 0).length;
+  const totalCapped = members.reduce((sum, m) => sum + Math.max(0, Number(m.weeklyTournamentXp || 0)), 0);
+  const avgCappedXp = totalCapped / totalCount;
+  const participationRate = activeCount / totalCount;
+  const fairScore = Math.round(avgCappedXp * (0.5 + 0.5 * participationRate));
+  return {
+    fairScore,
+    avgCappedXp: Math.round(avgCappedXp),
+    participationRate: Math.round(participationRate * 100),
+    activeCount,
+    totalCount,
+  };
+}
+
+/**
+ * Create a brand-new Class in 10 seconds with Student/Parent code (CLS-XXXX) & Multi-Teacher code (TCH-XXXX).
+ */
+export async function createKidsClass(params: {
+  name: string;
+  schoolName?: string;
+  gradeBand: KidsGradeBand;
+  teacherUid: string;
+  teacherName: string;
+  teacherSubject: ClassSubjectId;
+}): Promise<KidsClassDoc> {
+  const id = `cls_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const now = new Date().toISOString();
+  const joinCode = makeCode('CLS');
+  const teacherInviteCode = makeCode('TCH');
+
+  const teacherInfo: ClassTeacherInfo = {
+    uid: params.teacherUid,
+    name: params.teacherName || 'מורה',
+    subject: params.teacherSubject,
+    role: params.teacherSubject === 'homeroom' ? 'homeroom' : 'subject',
+    joinedAt: now,
+  };
+
+  const docData: KidsClassDoc = {
+    id,
+    name: params.name.trim(),
+    ...(params.schoolName?.trim() ? { schoolName: params.schoolName.trim() } : {}),
+    gradeBand: params.gradeBand,
+    joinCode,
+    teacherInviteCode,
+    ownerTeacherUid: params.teacherUid,
+    teachers: { [params.teacherUid]: teacherInfo },
+    teacherUids: [params.teacherUid],
+    studentUids: [],
+    parentUids: [],
+    allParticipantUids: [params.teacherUid],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await setDoc(doc(db, 'classes', id), docData);
+  return docData;
+}
+
+/**
+ * Join a class by code as:
+ * - Student (`CLSxxxx`) -> creates isolated doc in `classes/{id}/members/{uid}`
+ * - Parent Observer (`CLSxxxx`) -> links to specific child (or class overview) with strict privacy
+ * - Co-Teacher (`TCHxxxx`) -> adds subject teacher (English/Math/Science/Bible) to `teachers` map!
+ */
+export async function joinKidsClassByCode(params: {
+  code: string;
+  uid: string;
+  displayName: string;
+  role: 'student' | 'parent' | 'teacher';
+  teacherSubject?: ClassSubjectId;
+  linkedChildUid?: string;
+}): Promise<{ ok: true; classDoc: KidsClassDoc } | { ok: false; error: string }> {
+  const clean = params.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!clean) {
+    return { ok: false, error: 'נא להזין קוד כיתה תקין.' };
+  }
+
+  const field = params.role === 'teacher' ? 'teacherInviteCode' : 'joinCode';
+  const q = query(collection(db, 'classes'), where(field, '==', clean), limit(1));
+  const snap = await getDocs(q);
+  if (snap.empty) {
+    return {
+      ok: false,
+      error:
+        params.role === 'teacher'
+          ? `קוד מורים "${clean}" לא נמצא. בקש מהמחנך את קוד ה־TCH.`
+          : `קוד כיתה "${clean}" לא נמצא. בדוק את הקוד מול המורה.`,
+    };
+  }
+
+  const classSnap = snap.docs[0];
+  const classData = classSnap.data() as KidsClassDoc;
+  const now = new Date().toISOString();
+
+  if (params.role === 'teacher') {
+    const subj = params.teacherSubject || 'english';
+    const nextTeachers = {
+      ...(classData.teachers || {}),
+      [params.uid]: {
+        uid: params.uid,
+        name: params.displayName || 'מורה',
+        subject: subj,
+        role: subj === 'homeroom' ? 'homeroom' : 'subject',
+        joinedAt: now,
+      } as ClassTeacherInfo,
+    };
+    await updateDoc(doc(db, 'classes', classData.id), {
+      teachers: nextTeachers,
+      teacherUids: arrayUnion(params.uid),
+      allParticipantUids: arrayUnion(params.uid),
+      updatedAt: now,
+    });
+    return {
+      ok: true,
+      classDoc: { ...classData, teachers: nextTeachers },
+    };
+  }
+
+  if (params.role === 'parent') {
+    await updateDoc(doc(db, 'classes', classData.id), {
+      parentUids: arrayUnion(params.uid),
+      allParticipantUids: arrayUnion(params.uid),
+      updatedAt: now,
+    });
+    if (params.linkedChildUid) {
+      try {
+        await updateDoc(doc(db, 'classes', classData.id, 'members', params.linkedChildUid), {
+          parentUids: arrayUnion(params.uid),
+          updatedAt: now,
+        });
+      } catch {
+        // child doc may be created when child joins
+      }
+    }
+    return { ok: true, classDoc: classData };
+  }
+
+  // Student join -> create isolated student member doc in Subcollection!
+  const memberRef = doc(db, 'classes', classData.id, 'members', params.uid);
+  const memberDoc: KidsClassMember = {
+    uid: params.uid,
+    displayName: params.displayName || 'תלמיד/ה',
+    classXp: 0,
+    dailyCappedXp: 0,
+    cappedDateKey: todayKey(),
+    weeklyTournamentXp: 0,
+    completedAssignmentIds: [],
+    parentUids: [],
+    joinedAt: now,
+    updatedAt: now,
+  };
+  await setDoc(memberRef, memberDoc, { merge: true });
+  await updateDoc(doc(db, 'classes', classData.id), {
+    studentUids: arrayUnion(params.uid),
+    allParticipantUids: arrayUnion(params.uid),
+    updatedAt: now,
+  });
+
+  return { ok: true, classDoc: classData };
+}
+
+export function subscribeMyClasses(
+  uid: string,
+  onUpdate: (classes: KidsClassDoc[]) => void
+): () => void {
+  if (!uid) return () => {};
+  const q = query(
+    collection(db, 'classes'),
+    where('allParticipantUids', 'array-contains', uid),
+    limit(20)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as KidsClassDoc);
+      list.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      onUpdate(list);
+    },
+    (err) => {
+      console.warn('[KidsClassService] subscribeMyClasses warning:', err);
+    }
+  );
+}
+
+export function subscribeClassAssignments(
+  classId: string,
+  onUpdate: (assignments: KidsClassAssignment[]) => void
+): () => void {
+  if (!classId) return () => {};
+  const q = query(
+    collection(db, 'classes', classId, 'assignments'),
+    orderBy('dueDate', 'asc'),
+    limit(80)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(snap.docs.map((d) => d.data() as KidsClassAssignment));
+    },
+    (err) => {
+      console.warn('[KidsClassService] subscribeClassAssignments warning:', err);
+    }
+  );
+}
+
+export function subscribeClassMembers(
+  classId: string,
+  onUpdate: (members: KidsClassMember[]) => void
+): () => void {
+  if (!classId) return () => {};
+  const q = query(collection(db, 'classes', classId, 'members'), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as KidsClassMember);
+      list.sort((a, b) => (b.classXp || 0) - (a.classXp || 0));
+      onUpdate(list);
+    },
+    (err) => {
+      console.warn('[KidsClassService] subscribeClassMembers warning:', err);
+    }
+  );
+}
+
+export async function createClassAssignment(
+  classId: string,
+  params: {
+    title: string;
+    description?: string;
+    subject: ClassSubjectId;
+    kind: 'homework' | 'exam' | 'challenge';
+    dueDate: string;
+    teacherUid: string;
+    teacherName: string;
+  }
+): Promise<KidsClassAssignment> {
+  const id = `asg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const now = new Date().toISOString();
+  const payload: KidsClassAssignment = {
+    id,
+    title: params.title.trim(),
+    ...(params.description?.trim() ? { description: params.description.trim() } : {}),
+    subject: params.subject,
+    kind: params.kind,
+    dueDate: params.dueDate,
+    teacherUid: params.teacherUid,
+    teacherName: params.teacherName,
+    createdAt: now,
+  };
+  await setDoc(doc(db, 'classes', classId, 'assignments', id), payload);
+  return payload;
+}
+
+export async function toggleStudentAssignmentDone(
+  classId: string,
+  studentUid: string,
+  assignmentId: string,
+  currentlyDone: boolean,
+  currentCompletedIds: string[]
+): Promise<void> {
+  const nextIds = currentlyDone
+    ? currentCompletedIds.filter((id) => id !== assignmentId)
+    : Array.from(new Set([...currentCompletedIds, assignmentId]));
+  await updateDoc(doc(db, 'classes', classId, 'members', studentUid), {
+    completedAssignmentIds: nextIds,
+    updatedAt: new Date().toISOString(),
+  });
+}

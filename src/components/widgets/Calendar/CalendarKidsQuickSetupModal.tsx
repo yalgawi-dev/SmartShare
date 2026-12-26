@@ -16,6 +16,7 @@ interface CalendarKidsQuickSetupModalProps {
   initialStep?: 'choose' | 'kid_form';
   onLayerCreated: (layer: StandaloneCalendarLayer) => void;
   onFinishAndOpenLayer: (layer: StandaloneCalendarLayer | null) => void;
+  onOpenClassHub?: () => void;
   onClose: () => void;
 }
 
@@ -40,6 +41,7 @@ export const CalendarKidsQuickSetupModal: React.FC<CalendarKidsQuickSetupModalPr
   initialStep = 'choose',
   onLayerCreated,
   onFinishAndOpenLayer,
+  onOpenClassHub,
   onClose,
 }) => {
   const [step, setStep] = useState<'choose' | 'kid_form' | 'created_loop'>(initialStep);
@@ -243,28 +245,36 @@ export const CalendarKidsQuickSetupModal: React.FC<CalendarKidsQuickSetupModalPr
               </div>
             </button>
 
-            <div
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenClassHub) onOpenClassHub();
+                else onClose();
+              }}
               style={{
-                padding: '0.75rem 0.9rem',
-                borderRadius: '16px',
-                border: '1px dashed #cbd5e1',
-                background: '#f8fafc',
+                width: '100%',
+                textAlign: 'right',
+                padding: '0.82rem 0.95rem',
+                borderRadius: '18px',
+                border: '1.5px solid #10b981',
+                background: 'linear-gradient(135deg, #ecfdf5, #f0fdf4)',
+                cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.7rem',
-                opacity: 0.85,
+                gap: '0.75rem',
               }}
             >
-              <span style={{ fontSize: '1.6rem' }}>🏫</span>
-              <div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#334155' }}>
-                  יומן כיתה / מורה (שלב 2 — בקרוב!)
+              <span style={{ fontSize: '1.8rem' }}>🏫</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#064e3b' }}>
+                  יומן כיתה / מורה (הקמה ב־15 שניות!)
                 </div>
-                <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>
-                  הקמת כיתה שלמה עם קוד הצטרפות אחד, לוח מבחנים ומורים מקצועיים
+                <div style={{ fontSize: '0.72rem', color: '#047857', fontWeight: 600, marginTop: '2px' }}>
+                  קוד הצטרפות אחד לתלמידים ולהורים, ריבוי מורים ולוח מבחנים משותף
                 </div>
               </div>
-            </div>
+              <span style={{ fontSize: '1.1rem', color: '#059669', fontWeight: 900 }}>‹</span>
+            </button>
           </div>
         )}
 

@@ -166,5 +166,41 @@ service cloud.firestore {
     match /system/{docId} {
       allow read, write: if isSignedIn();
     }
+
+    // Class / Multi-Teacher / Parent Observer Architecture (ADR-023)
+    match /classes/{classId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && resource.data.ownerTeacherUid == request.auth.uid;
+
+      match /assignments/{assignmentId} {
+        allow read: if isSignedIn();
+        allow write: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.teacherUids;
+      }
+
+      match /members/{studentUid} {
+        allow read: if isSignedIn();
+        allow write: if isSignedIn()
+          && (
+            request.auth.uid == studentUid
+            || request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.teacherUids
+            || (resource != null && request.auth.uid in resource.data.parentUids)
+          );
+      }
+
+      // Strictly private behavior/discipline feedback (ONLY class teachers, the student, or their linked parent!)
+      match /behaviorLogs/{logId} {
+        allow read: if isSignedIn()
+          && (
+            request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.teacherUids
+            || request.auth.uid == resource.data.studentUid
+            || (resource.data.parentUids is list && request.auth.uid in resource.data.parentUids)
+          );
+        allow create, update: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.teacherUids;
+      }
+    }
   }
 }

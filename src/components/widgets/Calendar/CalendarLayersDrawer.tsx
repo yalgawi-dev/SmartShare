@@ -66,6 +66,7 @@ interface CalendarLayersDrawerProps {
   onDeleteStandaloneLayer?: (standaloneLayerId: string) => Promise<void>;
   onOpenLayerSettings?: (layerId: string) => void;
   onOpenKidsQuickSetup?: () => void;
+  onOpenClassHub?: () => void;
   defaultOpenMode?: string;
   onSetDefaultOpenMode?: (mode: string) => void;
   onClose: () => void;
@@ -94,6 +95,7 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
   onDeleteStandaloneLayer,
   onOpenLayerSettings,
   onOpenKidsQuickSetup,
+  onOpenClassHub,
   defaultOpenMode,
   onSetDefaultOpenMode,
   onClose,
@@ -253,31 +255,56 @@ export const CalendarLayersDrawer: React.FC<CalendarLayersDrawerProps> = ({
           </button>
         </div>
 
-        {/* Apple 20-Second Family Kids Setup Wizard Shortcut */}
-        {onOpenKidsQuickSetup && (
-          <div style={{ padding: '0.65rem 1rem 0' }}>
-            <button
-              type="button"
-              onClick={onOpenKidsQuickSetup}
-              style={{
-                width: '100%',
-                padding: '0.68rem 0.85rem',
-                borderRadius: '13px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '0.84rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 6px 16px rgba(79,70,229,0.25)',
-              }}
-            >
-              <span>🎓 הוסף יומן למידה ומשחק לילד (20 שנ׳)</span>
-              <span>➕</span>
-            </button>
+        {/* Apple 20-Second Family Kids Setup + Class Hub Shortcuts */}
+        {(onOpenKidsQuickSetup || onOpenClassHub) && (
+          <div style={{ padding: '0.65rem 1rem 0', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            {onOpenKidsQuickSetup && (
+              <button
+                type="button"
+                onClick={onOpenKidsQuickSetup}
+                style={{
+                  width: '100%',
+                  padding: '0.66rem 0.85rem',
+                  borderRadius: '13px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.83rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  boxShadow: '0 6px 16px rgba(79,70,229,0.22)',
+                }}
+              >
+                <span>🎓 הוסף יומן למידה ומשחק לילד (20 שנ׳)</span>
+                <span>➕</span>
+              </button>
+            )}
+            {onOpenClassHub && (
+              <button
+                type="button"
+                onClick={onOpenClassHub}
+                style={{
+                  width: '100%',
+                  padding: '0.62rem 0.85rem',
+                  borderRadius: '13px',
+                  border: '1.5px solid #10b981',
+                  background: 'linear-gradient(135deg, #ecfdf5, #f0fdf4)',
+                  color: '#065f46',
+                  fontWeight: 900,
+                  fontSize: '0.83rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>🏫 מרכז כיתות ומורים (קוד כיתה / לוח מבחנים)</span>
+                <span>‹</span>
+              </button>
+            )}
           </div>
         )}
 
