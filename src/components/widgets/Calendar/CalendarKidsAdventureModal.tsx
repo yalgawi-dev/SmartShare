@@ -1239,14 +1239,23 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.stroke();
           ctx.restore();
         } else if (
-          (st.activeVehicle === 'convertible' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount') &&
+          (st.activeVehicle === 'convertible' ||
+            st.activeVehicle === 'ufo' ||
+            st.activeVehicle === 'dragon_mount' ||
+            st.activeVehicle === 'quantum_jet') &&
           st.fuel > 0
         ) {
           ctx.font = '24px system-ui';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           const vEmoji =
-            st.activeVehicle === 'convertible' ? '🏎️' : st.activeVehicle === 'ufo' ? '🛸' : '🐉';
+            st.activeVehicle === 'convertible'
+              ? '🏎️'
+              : st.activeVehicle === 'ufo'
+                ? '🛸'
+                : st.activeVehicle === 'quantum_jet'
+                  ? '⚡'
+                  : '🐉';
           ctx.fillText(vEmoji, p.x, p.y + hoverY + pRadius - 2);
         }
 
