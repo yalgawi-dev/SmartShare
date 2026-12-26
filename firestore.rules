@@ -167,9 +167,15 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
 
-    // Shared Schools Directory for Grade/School/National Tournaments (ADR-023)
+    // Shared Schools Directory — Admin-controlled by default; teachers may create ONLY if Admin enables allowUsersToAddSchools!
     match /schools/{schoolKey} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true
+        || get(/databases/$(database)/documents/system_settings/schools_policy).data.allowUsersToAddSchools == true
+      );
+      allow update, delete: if isSignedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
     }
 
     // Class / Multi-Teacher / Parent Observer Architecture (ADR-023)

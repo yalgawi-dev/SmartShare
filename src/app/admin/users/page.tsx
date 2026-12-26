@@ -60,6 +60,7 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { formatTokenCostIls } from '@/components/common/AssistantEngine/assistantTokenTelemetry';
 import { CalendarAnalyticsPanel } from '@/components/admin/CalendarAnalyticsPanel';
+import { AdminSchoolsManagerSection } from '@/components/admin/AdminSchoolsManagerSection';
 import VersionBadge from '@/components/common/VersionBadge';
 import { SpaceAnnouncementSettingsCard } from '../../../components/common/SpaceAnnouncementBanner';
 import { useSpaces } from '../../context/SpacesContext';
@@ -1419,6 +1420,7 @@ export default function AdminUsersPage() {
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {/* Dedicated Calendar Engagement & Peak-Hours Analytics Report */}
+              <AdminSchoolsManagerSection />
               <CalendarAnalyticsPanel />
 
               {/* Macro KPI Cards */}

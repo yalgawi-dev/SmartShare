@@ -3,6 +3,8 @@
 import {
   collection,
   doc,
+  deleteDoc,
+  getDoc,
   getDocs,
   onSnapshot,
   orderBy,
@@ -82,42 +84,100 @@ export interface SchoolDirectoryEntry {
   schoolKey: string;
   name: string;
   city: string;
+  /** Admin can enable/disable any school (e.g. only active/paying schools can operate!) */
+  isActive?: boolean;
+  /** Marks paying B2B licensed schools vs free pilot schools */
+  isPaidLicense?: boolean;
   createdAt?: string;
 }
 
+export interface SchoolsPolicySettings {
+  /** Default false: ONLY Super Admin can add schools so the list stays clean with zero typos! */
+  allowUsersToAddSchools: boolean;
+  /** Default false: when true, teachers can ONLY pick schools with isPaidLicense === true */
+  restrictToLicensedOnly: boolean;
+  updatedAt?: string;
+}
+
+const DEFAULT_SCHOOLS_POLICY: SchoolsPolicySettings = {
+  allowUsersToAddSchools: false,
+  restrictToLicensedOnly: false,
+};
+
 const DEFAULT_SEED_SCHOOLS: SchoolDirectoryEntry[] = [
-  { schoolKey: normalizeSchoolKey('הדקל', 'תל אביב'), name: 'הדקל', city: 'תל אביב' },
-  { schoolKey: normalizeSchoolKey('אוסישקין', 'רמת השרון'), name: 'אוסישקין', city: 'רמת השרון' },
-  { schoolKey: normalizeSchoolKey('אילן רמון', 'ראשון לציון'), name: 'אילן רמון', city: 'ראשון לציון' },
-  { schoolKey: normalizeSchoolKey('רמז', 'פתח תקווה'), name: 'רמז', city: 'פתח תקווה' },
-  { schoolKey: normalizeSchoolKey('היובל', 'הוד השרון'), name: 'היובל', city: 'הוד השרון' },
-  { schoolKey: normalizeSchoolKey('אופקים', 'חיפה'), name: 'אופקים', city: 'חיפה' },
-  { schoolKey: normalizeSchoolKey('יפה נוף', 'ירושלים'), name: 'יפה נוף', city: 'ירושלים' },
-  { schoolKey: normalizeSchoolKey('נעמי שמר', 'מודיעין'), name: 'נעמי שמר', city: 'מודיעין' },
-  { schoolKey: normalizeSchoolKey('הארזים', 'באר שבע'), name: 'הארזים', city: 'באר שבע' },
-  { schoolKey: normalizeSchoolKey('בן גוריון', 'נתניה'), name: 'בן גוריון', city: 'נתניה' },
+  { schoolKey: normalizeSchoolKey('הדקל', 'תל אביב'), name: 'הדקל', city: 'תל אביב', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('אוסישקין', 'רמת השרון'), name: 'אוסישקין', city: 'רמת השרון', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('אילן רמון', 'ראשון לציון'), name: 'אילן רמון', city: 'ראשון לציון', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('רמז', 'פתח תקווה'), name: 'רמז', city: 'פתח תקווה', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('היובל', 'הוד השרון'), name: 'היובל', city: 'הוד השרון', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('אופקים', 'חיפה'), name: 'אופקים', city: 'חיפה', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('יפה נוף', 'ירושלים'), name: 'יפה נוף', city: 'ירושלים', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('נעמי שמר', 'מודיעין'), name: 'נעמי שמר', city: 'מודיעין', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('הארזים', 'באר שבע'), name: 'הארזים', city: 'באר שבע', isActive: true, isPaidLicense: false },
+  { schoolKey: normalizeSchoolKey('בן גוריון', 'נתניה'), name: 'בן גוריון', city: 'נתניה', isActive: true, isPaidLicense: false },
 ];
 
-export async function fetchSchoolsDirectory(): Promise<SchoolDirectoryEntry[]> {
+export async function fetchSchoolsPolicy(): Promise<SchoolsPolicySettings> {
+  try {
+    const snap = await getDoc(doc(db, 'system_settings', 'schools_policy'));
+    if (snap.exists()) {
+      const data = snap.data() as Partial<SchoolsPolicySettings>;
+      return {
+        allowUsersToAddSchools: Boolean(data.allowUsersToAddSchools),
+        restrictToLicensedOnly: Boolean(data.restrictToLicensedOnly),
+        updatedAt: data.updatedAt,
+      };
+    }
+  } catch (err) {
+    console.warn('[KidsClassService] fetchSchoolsPolicy warning:', err);
+  }
+  return DEFAULT_SCHOOLS_POLICY;
+}
+
+export async function updateSchoolsPolicy(
+  patch: Partial<SchoolsPolicySettings>
+): Promise<void> {
+  await setDoc(
+    doc(db, 'system_settings', 'schools_policy'),
+    {
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  );
+}
+
+export async function fetchSchoolsDirectory(options?: {
+  includeDisabled?: boolean;
+  licensedOnly?: boolean;
+}): Promise<SchoolDirectoryEntry[]> {
   const byKey = new Map<string, SchoolDirectoryEntry>();
   DEFAULT_SEED_SCHOOLS.forEach((s) => byKey.set(s.schoolKey, s));
   try {
-    const snap = await getDocs(query(collection(db, 'schools'), limit(200)));
+    const snap = await getDocs(query(collection(db, 'schools'), limit(250)));
     snap.docs.forEach((d) => {
       const data = d.data() as SchoolDirectoryEntry;
       if (data?.name && data?.schoolKey) {
-        byKey.set(data.schoolKey, data);
+        byKey.set(data.schoolKey, {
+          ...data,
+          isActive: data.isActive !== false,
+          isPaidLicense: Boolean(data.isPaidLicense),
+        });
       }
     });
   } catch (err) {
     console.warn('[KidsClassService] fetchSchoolsDirectory warning:', err);
   }
-  return Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  return Array.from(byKey.values())
+    .filter((s) => (options?.includeDisabled ? true : s.isActive !== false))
+    .filter((s) => (options?.licensedOnly ? Boolean(s.isPaidLicense) : true))
+    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
 }
 
 export async function registerSchoolInDirectory(
   name: string,
-  city: string
+  city: string,
+  extra?: { isActive?: boolean; isPaidLicense?: boolean }
 ): Promise<SchoolDirectoryEntry | null> {
   const cleanName = name.trim();
   const cleanCity = city.trim();
@@ -128,14 +188,23 @@ export async function registerSchoolInDirectory(
     schoolKey,
     name: cleanName,
     city: cleanCity,
+    isActive: extra?.isActive ?? true,
+    isPaidLicense: extra?.isPaidLicense ?? false,
     createdAt: new Date().toISOString(),
   };
-  try {
-    await setDoc(doc(db, 'schools', schoolKey), entry, { merge: true });
-  } catch (err) {
-    console.warn('[KidsClassService] registerSchoolInDirectory warning:', err);
-  }
+  await setDoc(doc(db, 'schools', schoolKey), entry, { merge: true });
   return entry;
+}
+
+export async function updateSchoolEntry(
+  schoolKey: string,
+  patch: Partial<Pick<SchoolDirectoryEntry, 'isActive' | 'isPaidLicense' | 'name' | 'city'>>
+): Promise<void> {
+  await setDoc(doc(db, 'schools', schoolKey), patch, { merge: true });
+}
+
+export async function deleteSchoolFromDirectory(schoolKey: string): Promise<void> {
+  await deleteDoc(doc(db, 'schools', schoolKey));
 }
 
 export interface KidsClassDoc {

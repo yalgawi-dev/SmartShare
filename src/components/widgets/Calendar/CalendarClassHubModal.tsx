@@ -10,6 +10,7 @@ import {
   createKidsClass,
   EXACT_GRADE_LEVELS,
   fetchSchoolsDirectory,
+  fetchSchoolsPolicy,
   joinKidsClassByCode,
   registerSchoolInDirectory,
   sendClassBehaviorFeedback,
@@ -26,6 +27,7 @@ import {
   type KidsClassDoc,
   type KidsClassMember,
   type SchoolDirectoryEntry,
+  type SchoolsPolicySettings,
 } from '@/services/kidsClassService';
 import type { KidsGradeBand } from '@/utils/kidsStudyEngine';
 
@@ -65,6 +67,10 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
   const [schoolName, setSchoolName] = useState('');
   const [cityName, setCityName] = useState('');
   const [schoolsList, setSchoolsList] = useState<SchoolDirectoryEntry[]>([]);
+  const [schoolsPolicy, setSchoolsPolicy] = useState<SchoolsPolicySettings>({
+    allowUsersToAddSchools: false,
+    restrictToLicensedOnly: false,
+  });
   const [showSchoolSuggestions, setShowSchoolSuggestions] = useState(false);
   const [gradeBand, setGradeBand] = useState<KidsGradeBand>('g5_6');
   const [teacherSubject, setTeacherSubject] = useState<ClassSubjectId>('homeroom');
@@ -161,7 +167,10 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
   }, [assignments, subjectFilter]);
 
   useEffect(() => {
-    void fetchSchoolsDirectory().then(setSchoolsList);
+    void fetchSchoolsPolicy().then((pol) => {
+      setSchoolsPolicy(pol);
+      return fetchSchoolsDirectory({ licensedOnly: pol.restrictToLicensedOnly }).then(setSchoolsList);
+    });
   }, []);
 
   const filteredSchools = useMemo(() => {
@@ -179,7 +188,7 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
     setBusy(true);
     setStatusMsg(null);
     try {
-      if (schoolName.trim()) {
+      if (schoolName.trim() && schoolsPolicy.allowUsersToAddSchools) {
         await registerSchoolInDirectory(schoolName, cityName);
       }
       const created = await createKidsClass({
@@ -527,7 +536,8 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                       </button>
                     ))}
                     {schoolName.trim() &&
-                      !filteredSchools.some((s) => s.name.trim() === schoolName.trim()) && (
+                      !filteredSchools.some((s) => s.name.trim() === schoolName.trim()) &&
+                      (schoolsPolicy.allowUsersToAddSchools ? (
                         <button
                           type="button"
                           onClick={async () => {
@@ -551,7 +561,22 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                         >
                           ➕ הוסף את &quot;בי״ס {schoolName.trim()}&quot; לרשימת בתי הספר
                         </button>
-                      )}
+                      ) : (
+                        <div
+                          style={{
+                            textAlign: 'right',
+                            background: '#fffbeb',
+                            border: '1px solid #fde68a',
+                            borderRadius: '9px',
+                            padding: '0.42rem 0.6rem',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            color: '#92400e',
+                          }}
+                        >
+                          🔒 רשימת בתי הספר מנוהלת ע״י מנהל המערכת — בחר בית ספר מהרשימה או פנה לאדמין להוספה.
+                        </div>
+                      ))}
                   </div>
                 )}
               </div>
