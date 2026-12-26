@@ -510,7 +510,7 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
                 boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
               }}
             >
-              <StudyPromptDisplay prompt={q.prompt} />
+              <StudyPromptDisplay prompt={q.prompt} autoSpeak />
             </div>
 
             {q.hint && (

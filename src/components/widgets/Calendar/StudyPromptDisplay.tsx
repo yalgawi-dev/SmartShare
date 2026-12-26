@@ -67,7 +67,7 @@ export const speakEnglish = (text: string, onDone?: () => void) => {
 export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({
   prompt,
   filledAnswer,
-  autoSpeak = true,
+  autoSpeak = false,
 }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [tappedWord, setTappedWord] = useState<{ en: string; he: string | null } | null>(null);

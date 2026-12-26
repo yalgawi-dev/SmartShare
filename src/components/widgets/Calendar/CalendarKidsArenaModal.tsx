@@ -933,7 +933,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
                       ? '🇬🇧 אנגלית'
                       : '📖 עברית'}
                 </div>
-                <StudyPromptDisplay prompt={currentQuestion.prompt} />
+                <StudyPromptDisplay prompt={currentQuestion.prompt} autoSpeak />
                 {currentQuestion.hint && (
                   <SmartRuleHintBox
                     hint={currentQuestion.hint}

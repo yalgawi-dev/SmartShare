@@ -387,6 +387,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
               <StudyPromptDisplay
                 prompt={q.prompt}
                 filledAnswer={answered ? q.options[q.correctIndex] : undefined}
+                autoSpeak
               />
               {q.hint && (
                 <div style={{ marginTop: '0.7rem' }}>

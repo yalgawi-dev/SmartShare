@@ -2474,7 +2474,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             </div>
 
             <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: '16px', padding: '0.85rem', textAlign: 'center' }}>
-              <StudyPromptDisplay prompt={activeQuizModal.question.prompt} />
+              <StudyPromptDisplay prompt={activeQuizModal.question.prompt} autoSpeak />
             </div>
 
             {activeQuizModal.question.hint && (
