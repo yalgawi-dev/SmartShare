@@ -864,7 +864,9 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                           {myVal} {metricUnit}
                         </div>
                         <div style={{ fontSize: '0.64rem', color: '#cbd5e1', fontWeight: 800 }}>
-                          🔥 {Math.max(1, Number(fallbackStreakDays || 1))} ימים
+                          {rankCategory === 'streak'
+                            ? `⭐ ${Math.max(Number(myProfile?.allTimeXp || 0), Number(myProfile?.weeklyXp || 0), Number(fallbackXp || 0))} נק׳`
+                            : `🔥 ${Math.max(1, Number(fallbackStreakDays || 1))} ימים`}
                         </div>
                       </div>
                     </div>

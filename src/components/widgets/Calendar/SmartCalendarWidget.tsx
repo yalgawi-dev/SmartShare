@@ -106,6 +106,7 @@ import {
   CUSTOM_PARENT_VOCAB_UNIT_ID,
   normalizeFocusUnitIds,
 } from '@/utils/kidsExamPriorityEngine';
+import { isCleanEnglishVocabWord } from '@/utils/kidsStudyEngine';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -4202,14 +4203,62 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         const targetUid = primaryKidMember?.id || user.id;
         const targetDisplayName = primaryKidMember?.name || resolveKidDisplayName(liveBoardLayer);
         const prog = liveBoardLayer.kidsProgressByUser?.[targetUid];
+        // Single Source of Truth: compute TRUE consecutive streak days (matching 🔥 flames on the calendar!)
+        const trueStreakDays = (() => {
+          const activeSet = new Set<string>();
+          if (prog?.lastActiveDate) {
+            activeSet.add(prog.lastActiveDate);
+            const sLen = Math.min(60, Math.max(0, Number(prog.streakDays || 0)));
+            if (sLen > 1 && /^\d{4}-\d{2}-\d{2}$/.test(prog.lastActiveDate)) {
+              const [sy, sm, sd] = prog.lastActiveDate.split('-').map(Number);
+              for (let i = 1; i < sLen; i++) {
+                activeSet.add(toYMD(new Date(sy, (sm || 1) - 1, (sd || 1) - i)));
+              }
+            }
+          }
+          if (Array.isArray(prog?.xpHistory)) {
+            prog.xpHistory.forEach((h: any) => {
+              if (h?.date && Number(h.delta || 0) > 0) activeSet.add(h.date);
+            });
+          }
+          const layerEvents = eventsByStandaloneLayerId[liveBoardLayer.id] || [];
+          layerEvents.forEach((ev) => {
+            if (ev && !ev.deletedAt && ev.date && ev.kidsCompletionStatus === 'approved') {
+              activeSet.add(ev.date);
+            }
+          });
+          const anchorYmd =
+            prog?.lastActiveDate && /^\d{4}-\d{2}-\d{2}$/.test(prog.lastActiveDate)
+              ? prog.lastActiveDate
+              : toYMD(new Date());
+          const [yy, mm, dd] = anchorYmd.split('-').map(Number);
+          let count = 0;
+          for (let i = 0; i < 90; i++) {
+            const d = new Date(yy, (mm || 1) - 1, (dd || 1) - i);
+            if (activeSet.has(toYMD(d))) count++;
+            else break;
+          }
+          return Math.max(1, Number(prog?.streakDays || 0), count);
+        })();
+
+        // Single Source of Truth: count ONLY clean unique English vocabulary words (matching Parent Report!)
+        const cleanMasteredCount = (() => {
+          const raw = Array.isArray(prog?.masteredWords) ? prog.masteredWords : [];
+          const seen = new Set<string>();
+          for (const w of raw) {
+            if (isCleanEnglishVocabWord(w)) seen.add(w.trim().toLowerCase());
+          }
+          return seen.size;
+        })();
+
         return (
           <CalendarKidsLeaderboardModal
             userId={targetUid}
             playerDisplayName={targetDisplayName}
             fallbackXp={Number(prog?.xp || 0)}
             fallbackWins={Number(prog?.arenaWins || 0)}
-            fallbackStreakDays={Number(prog?.streakDays || 1)}
-            fallbackMasteredWords={Array.isArray(prog?.masteredWords) ? prog.masteredWords.length : 0}
+            fallbackStreakDays={trueStreakDays}
+            fallbackMasteredWords={cleanMasteredCount}
             isParent={isParentOwner}
             gradeBand={liveBoardLayer.kidsStudyGrade || 'g5_6'}
             equippedHeroId={prog?.equippedHeroId || 'cyber_ninja'}
