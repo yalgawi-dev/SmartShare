@@ -62,10 +62,14 @@ import {
   type KidsDailyQuestsState,
 } from '@/utils/kidsDailyQuestsEngine';
 import {
+  healLivePvpPlayer,
   joinLiveAdventureRoom,
   leaveLiveAdventureRoom,
+  LIVE_PVP_MAX_HP,
+  resetLivePvpRematch,
   SAFE_QUICK_CHAT_PRESETS,
   sendLiveFreezeBubble,
+  sendLivePvpHit,
   sendLiveQuickChat,
   subscribeLiveAdventureRoom,
   syncLivePlayerTransform,
@@ -324,6 +328,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     enemiesHit: 0,
   });
   const playerBossDamageRef = useRef<number>(0);
+  const lastPvpHitSentRef = useRef<number>(0);
+  const pvpRewardedRoundRef = useRef<number>(0);
   const projectilesRef = useRef<AdventureProjectile[]>([]);
   const floatsRef = useRef<AdventureFloatingText[]>([]);
   const keysRef = useRef<Set<string>>(new Set());
@@ -462,6 +468,21 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRoomCode]);
+
+  // Award Live 1v1 PvP Victory / Participation bonus once per round!
+  useEffect(() => {
+    if (liveRoom?.mode !== 'pvp' || !liveRoom.pvpWinnerUid) return;
+    const roundNum = liveRoom.pvpRound || 1;
+    if (pvpRewardedRoundRef.current === roundNum) return;
+    pvpRewardedRoundRef.current = roundNum;
+    const iWon = liveRoom.pvpWinnerUid === resolvedUidRef.current;
+    playVictoryFanfareSound();
+    const rewardCoins = iWon ? 250 : 60;
+    const rewardXp = iWon ? 35 : 10;
+    setCoins((c) => c + rewardCoins);
+    setSessionCoinsEarned((s) => s + rewardCoins);
+    setSessionXpEarned((x) => x + rewardXp);
+  }, [liveRoom?.mode, liveRoom?.pvpWinnerUid, liveRoom?.pvpRound]);
 
   // Subscribe to Firebase RTDB Live Room updates (players positions, rescued pets, freeze bubble)
   useEffect(() => {
@@ -677,19 +698,39 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const st = stateRef.current;
     const wDef = ADVENTURE_WEAPONS.find((w) => w.id === st.activeWeapon) || ADVENTURE_WEAPONS[0];
     const enemies = worldRef.current.enemies.filter((e) => !e.defeated);
-    let nearest: AdventureEnemy | null = null;
+    let targetX: number | null = null;
+    let targetY: number | null = null;
     let bestDist = isAutoTurret ? 250 : wDef.range + 130;
-    for (const e of enemies) {
-      const d = Math.hypot(e.x - p.x, e.y - p.y);
-      if (d < bestDist) {
-        bestDist = d;
-        nearest = e;
+
+    // In Live 1v1 PvP mode, prioritize aiming at the live opponent!
+    const activeLr = liveRoomRef.current;
+    if (activeLr?.mode === 'pvp' && !activeLr.pvpWinnerUid && activeLr.players) {
+      const opp = Object.values(activeLr.players).find((pl) => pl.uid !== resolvedUidRef.current);
+      if (opp) {
+        const oppPos = remoteSmoothPosRef.current[opp.uid] || { x: opp.x, y: opp.y };
+        const dOpp = Math.hypot(oppPos.x - p.x, oppPos.y - p.y);
+        if (dOpp < bestDist + 80) {
+          bestDist = dOpp;
+          targetX = oppPos.x;
+          targetY = oppPos.y;
+        }
       }
     }
-    if (isAutoTurret && !nearest) return;
+
+    if (targetX === null) {
+      for (const e of enemies) {
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < bestDist) {
+          bestDist = d;
+          targetX = e.x;
+          targetY = e.y;
+        }
+      }
+    }
+    if (isAutoTurret && targetX === null) return;
 
     const isSuperActive = Date.now() < st.superModeUntil;
-    const baseAngle = nearest ? Math.atan2(nearest.y - p.y, nearest.x - p.x) : 0;
+    const baseAngle = targetX !== null && targetY !== null ? Math.atan2(targetY - p.y, targetX - p.x) : 0;
     const angles = !isAutoTurret && st.hasTripleShot
       ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24]
       : !isAutoTurret && isSuperActive
@@ -959,6 +1000,35 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             pr.y += pr.vy;
             pr.life -= 1;
             let hit = false;
+
+            // Live 1v1 PvP hit detection against connected opponent!
+            const lrNow = liveRoomRef.current;
+            if (lrNow?.mode === 'pvp' && !lrNow.pvpWinnerUid && lrNow.players && !pr.id.startsWith('ai_pr_')) {
+              const opp = Object.values(lrNow.players).find((pl) => pl.uid !== resolvedUidRef.current);
+              if (opp) {
+                const oppPos = remoteSmoothPosRef.current[opp.uid] || { x: opp.x, y: opp.y };
+                if (Math.hypot(oppPos.x - pr.x, oppPos.y - pr.y) < 34) {
+                  hit = true;
+                  const nowMs = Date.now();
+                  if (nowMs - lastPvpHitSentRef.current >= 360) {
+                    lastPvpHitSentRef.current = nowMs;
+                    const pvpDmg = Math.max(1, Math.min(2, Math.round(pr.damage >= 4 ? 2 : 1)));
+                    const curOppHp = typeof opp.pvpHp === 'number' ? opp.pvpHp : LIVE_PVP_MAX_HP;
+                    playHeroAttackSound(pvpDmg);
+                    addFloat(oppPos.x, oppPos.y - 28, `-${pvpDmg} ⚡ פגיעה!`, '#f43f5e');
+                    void sendLivePvpHit({
+                      roomId: lrNow.roomId,
+                      targetUid: opp.uid,
+                      attackerUid: resolvedUidRef.current,
+                      currentTargetHp: curOppHp,
+                      damage: pvpDmg,
+                    });
+                  }
+                }
+              }
+            }
+
+            if (!hit) {
             for (const e of worldRef.current.enemies) {
               if (e.defeated) continue;
               if (Math.hypot(e.x - pr.x, e.y - pr.y) < e.radius + 11) {
@@ -987,6 +1057,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 }
                 break;
               }
+            }
             }
             if (!hit && pr.life > 0) nextProjs.push(pr);
           }
@@ -1464,8 +1535,24 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             ctx.beginPath();
             ctx.arc(smooth.x, smooth.y + rHoverY, 24, 0, Math.PI * 2);
             ctx.lineWidth = 3;
-            ctx.strokeStyle = activeLiveRoom.mode === 'race' ? '#facc15' : '#4ade80';
+            ctx.strokeStyle =
+              activeLiveRoom.mode === 'pvp'
+                ? '#f43f5e'
+                : activeLiveRoom.mode === 'race'
+                  ? '#facc15'
+                  : '#4ade80';
             ctx.stroke();
+
+            // Live 1v1 PvP HP Bar above opponent!
+            if (activeLiveRoom.mode === 'pvp') {
+              const rHp = typeof rp.pvpHp === 'number' ? rp.pvpHp : LIVE_PVP_MAX_HP;
+              const rMax = rp.pvpMaxHp || LIVE_PVP_MAX_HP;
+              const bw = 48;
+              ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+              ctx.fillRect(smooth.x - bw / 2, smooth.y + rHoverY - 46, bw, 6);
+              ctx.fillStyle = rHp > rMax * 0.4 ? '#f43f5e' : '#ef4444';
+              ctx.fillRect(smooth.x - bw / 2, smooth.y + rHoverY - 46, bw * Math.max(0, Math.min(1, rHp / rMax)), 6);
+            }
 
             if (rp.frozenUntil && Date.now() < rp.frozenUntil) {
               ctx.beginPath();
@@ -1475,10 +1562,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             }
 
             ctx.font = 'bold 11px system-ui';
-            ctx.fillStyle = activeLiveRoom.mode === 'race' ? '#fef08a' : '#86efac';
+            ctx.fillStyle =
+              activeLiveRoom.mode === 'pvp'
+                ? '#fda4af'
+                : activeLiveRoom.mode === 'race'
+                  ? '#fef08a'
+                  : '#86efac';
             ctx.textAlign = 'center';
             ctx.fillText(
-              `${activeLiveRoom.mode === 'race' ? '🏁' : '🟢'} ${rp.name}`,
+              `${activeLiveRoom.mode === 'pvp' ? '⚔️' : activeLiveRoom.mode === 'race' ? '🏁' : '🟢'} ${rp.name}`,
               smooth.x,
               smooth.y + rHoverY - 31
             );
@@ -1643,7 +1735,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           setCoins((c) => c + 15);
           setSessionCoinsEarned((s) => s + 15);
           setSessionXpEarned((x) => x + 4);
-          addFloat(playerRef.current.x, playerRef.current.y - 30, '⚡ נשק + דלק מלא! +15 🪙', '#4ade80');
+          if (liveRoomRef.current?.mode === 'pvp' && liveRoomId) {
+            const myCurHp =
+              typeof liveRoomRef.current.players?.[resolvedUidRef.current]?.pvpHp === 'number'
+                ? liveRoomRef.current.players[resolvedUidRef.current].pvpHp!
+                : LIVE_PVP_MAX_HP;
+            void healLivePvpPlayer(liveRoomId, resolvedUidRef.current, myCurHp, 2);
+            addFloat(playerRef.current.x, playerRef.current.y - 30, '⚡ נשק מלא + ❤️ +2 אנרגיה!', '#4ade80');
+          } else {
+            addFloat(playerRef.current.x, playerRef.current.y - 30, '⚡ נשק + דלק מלא! +15 🪙', '#4ade80');
+          }
         } else if (activeQuizModal.chestId) {
           const ch = worldRef.current.chests.find((x) => x.id === activeQuizModal.chestId);
           if (ch) grantChestRewards(ch, 2);
@@ -1922,6 +2023,47 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 ? `🟢 חדר #${liveRoomId} (${liveRoom?.players ? Object.keys(liveRoom.players).length : 1})`
                 : '👥 הזמן חבר חי'}
             </button>
+            {liveRoom?.mode === 'pvp' && liveRoom.players && (() => {
+              const myPl = liveRoom.players[resolvedUidRef.current];
+              const oppPl = Object.values(liveRoom.players).find((pl) => pl.uid !== resolvedUidRef.current);
+              const myHpVal = typeof myPl?.pvpHp === 'number' ? myPl.pvpHp : LIVE_PVP_MAX_HP;
+              const oppHpVal = typeof oppPl?.pvpHp === 'number' ? oppPl.pvpHp : LIVE_PVP_MAX_HP;
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      background: 'linear-gradient(135deg, rgba(244,63,94,0.34), rgba(15,23,42,0.85))',
+                      border: '1.5px solid #f43f5e',
+                      borderRadius: '999px',
+                      padding: '2px 9px',
+                      fontSize: '0.7rem',
+                      fontWeight: 900,
+                      color: '#fda4af',
+                    }}
+                  >
+                    ⚔️ PvP: אתה ❤️{myHpVal} vs {oppPl ? `${oppPl.name} ❤️${oppHpVal}` : 'ממתין ליריב...'}
+                  </span>
+                  {myHpVal < LIVE_PVP_MAX_HP && !liveRoom.pvpWinnerUid && (
+                    <button
+                      type="button"
+                      onClick={() => openRechargeModal()}
+                      style={{
+                        border: '1px solid #4ade80',
+                        background: 'rgba(34,197,94,0.28)',
+                        color: '#86efac',
+                        borderRadius: '999px',
+                        padding: '2px 8px',
+                        fontSize: '0.68rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ❤️ רפא בשאלה (+2)
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             {liveRoom?.mode === 'race' &&
               liveRoom.players &&
               Object.values(liveRoom.players).some((pl) => pl.uid !== resolvedUidRef.current) && (
@@ -3009,6 +3151,95 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         </div>
       )}
+
+      {/* LIVE 1v1 PVP VICTORY / REMATCH OVERLAY */}
+      {liveRoom?.mode === 'pvp' && liveRoom.pvpWinnerUid && (() => {
+        const iWon = liveRoom.pvpWinnerUid === resolvedUidRef.current;
+        const winnerName = liveRoom.players?.[liveRoom.pvpWinnerUid]?.name || 'האלוף';
+        const allUids = Object.keys(liveRoom.players || {});
+        return (
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1000095,
+              background: 'rgba(2, 6, 23, 0.86)',
+              backdropFilter: 'blur(8px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+            }}
+          >
+            <div
+              style={{
+                width: '100%',
+                maxWidth: '390px',
+                borderRadius: '26px',
+                background: iWon
+                  ? 'linear-gradient(155deg, #422006, #1e1b4b)'
+                  : 'linear-gradient(155deg, #1e1b4b, #0f172a)',
+                border: iWon ? '2px solid #facc15' : '2px solid #f43f5e',
+                padding: '1.3rem',
+                textAlign: 'center',
+                color: '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.7rem',
+                boxShadow: '0 24px 60px rgba(0,0,0,0.75)',
+              }}
+            >
+              <div style={{ fontSize: '3.2rem' }}>{iWon ? '🏆👑' : '⚔️🔥'}</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: iWon ? '#fef08a' : '#fda4af' }}>
+                {iWon ? 'ניצחת את הקרב החי 1v1!' : `${winnerName} ניצח הפעם!`}
+              </div>
+              <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#cbd5e1' }}>
+                {iWon
+                  ? 'קיבלת בונוס אלוף: +35 ⭐ וגם +250 🪙!'
+                  : 'קיבלת בונוס השתתפות: +10 ⭐ וגם +60 🪙 — בוא לקרב גומלין!'}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  setAmmo(MAX_AMMO);
+                  setFuel(MAX_FUEL);
+                  void resetLivePvpRematch(liveRoom.roomId, allUids, (liveRoom.pvpRound || 1) + 1);
+                }}
+                style={{
+                  border: 'none',
+                  borderBottom: '4px solid #b45309',
+                  borderRadius: '14px',
+                  padding: '0.78rem',
+                  background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+                  color: '#0f172a',
+                  fontWeight: 900,
+                  fontSize: '0.96rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🔁 קרב חוזר בלייב!
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLiveLobby(true)}
+                style={{
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  borderRadius: '12px',
+                  padding: '0.55rem',
+                  background: 'rgba(255,255,255,0.08)',
+                  color: '#e2e8f0',
+                  fontWeight: 800,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                }}
+              >
+                חזור ללובי / צא מהחדר
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ROBLOX DAILY QUESTS MODAL */}
       {showDailyQuests && (

@@ -88,7 +88,12 @@ export const CalendarKidsLiveLobbyModal: React.FC<CalendarKidsLiveLobbyModalProp
   const handleShareWhatsApp = (roomId: string, mode: LiveAdventureMode) => {
     playUiTapSound();
     const url = buildRobloxInviteUrl(roomId);
-    const modeLabel = mode === 'coop' ? 'משימת הצלה משותפת 🤝' : 'מירוץ הצלה 1v1 🏁';
+    const modeLabel =
+      mode === 'coop'
+        ? 'משימת הצלה משותפת 🤝'
+        : mode === 'pvp'
+          ? 'קרב 1v1 לייב PvP ⚔️'
+          : 'מירוץ הצלה 1v1 🏁';
     const text = `🎮 ${myName} מזמין אותך למשחק חי בעולם ההרפתקאות (${modeLabel})!\nקוד חדר: ${roomId}\nלחץ להצטרף ישירות למפה:\n${url}`;
     const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -181,7 +186,11 @@ export const CalendarKidsLiveLobbyModal: React.FC<CalendarKidsLiveLobbyModalProp
               }}
             >
               <div style={{ fontSize: '0.72rem', color: '#bae6fd', fontWeight: 800 }}>
-                {activeRoom.mode === 'coop' ? '🤝 משימה משותפת (Co-op)' : '🏁 מירוץ הצלה 1v1'} • קוד החדר שלך:
+                {activeRoom.mode === 'coop'
+                  ? '🤝 משימה משותפת (Co-op)'
+                  : activeRoom.mode === 'pvp'
+                    ? '⚔️ קרב 1v1 לייב (PvP)'
+                    : '🏁 מירוץ הצלה 1v1'} • קוד החדר שלך:
               </div>
               <div
                 style={{
@@ -356,13 +365,33 @@ export const CalendarKidsLiveLobbyModal: React.FC<CalendarKidsLiveLobbyModalProp
 
             {tab === 'host' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMode('pvp')}
+                    style={{
+                      borderRadius: '14px',
+                      padding: '0.62rem 0.35rem',
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                      border: selectedMode === 'pvp' ? '2px solid #f43f5e' : '1px solid rgba(255,255,255,0.16)',
+                      background: selectedMode === 'pvp' ? 'rgba(244,63,94,0.24)' : 'rgba(255,255,255,0.05)',
+                      color: '#ffffff',
+                    }}
+                  >
+                    <div style={{ fontSize: '1.4rem' }}>⚔️</div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900 }}>קרב 1v1 לייב</div>
+                    <div style={{ fontSize: '0.62rem', color: '#fda4af', marginTop: '2px' }}>
+                      PvP בזמן אמת!
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setSelectedMode('coop')}
                     style={{
                       borderRadius: '14px',
-                      padding: '0.65rem 0.45rem',
+                      padding: '0.62rem 0.35rem',
                       textAlign: 'center',
                       cursor: 'pointer',
                       border: selectedMode === 'coop' ? '2px solid #34d399' : '1px solid rgba(255,255,255,0.16)',
@@ -370,10 +399,10 @@ export const CalendarKidsLiveLobbyModal: React.FC<CalendarKidsLiveLobbyModalProp
                       color: '#ffffff',
                     }}
                   >
-                    <div style={{ fontSize: '1.45rem' }}>🤝</div>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 900 }}>משימה משותפת</div>
-                    <div style={{ fontSize: '0.66rem', color: '#cbd5e1', marginTop: '2px' }}>
-                      מצילים יחד + 👑 MVP
+                    <div style={{ fontSize: '1.4rem' }}>🤝</div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900 }}>שיתוף פעולה</div>
+                    <div style={{ fontSize: '0.62rem', color: '#cbd5e1', marginTop: '2px' }}>
+                      מצילים יחד + 👑
                     </div>
                   </button>
 
@@ -382,7 +411,7 @@ export const CalendarKidsLiveLobbyModal: React.FC<CalendarKidsLiveLobbyModalProp
                     onClick={() => setSelectedMode('race')}
                     style={{
                       borderRadius: '14px',
-                      padding: '0.65rem 0.45rem',
+                      padding: '0.62rem 0.35rem',
                       textAlign: 'center',
                       cursor: 'pointer',
                       border: selectedMode === 'race' ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
@@ -390,10 +419,10 @@ export const CalendarKidsLiveLobbyModal: React.FC<CalendarKidsLiveLobbyModalProp
                       color: '#ffffff',
                     }}
                   >
-                    <div style={{ fontSize: '1.45rem' }}>🏁</div>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 900 }}>מירוץ 1v1</div>
-                    <div style={{ fontSize: '0.66rem', color: '#cbd5e1', marginTop: '2px' }}>
-                      מי מציל יותר + ❄️ הקפאה
+                    <div style={{ fontSize: '1.4rem' }}>🏁</div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900 }}>מירוץ 1v1</div>
+                    <div style={{ fontSize: '0.62rem', color: '#cbd5e1', marginTop: '2px' }}>
+                      הצלה + ❄️ הקפאה
                     </div>
                   </button>
                 </div>

@@ -13,7 +13,9 @@ import {
 import { getRealtimeDb } from '@/lib/firebase';
 import type { AdventureVehicleId } from '@/utils/kidsAdventureEngine';
 
-export type LiveAdventureMode = 'coop' | 'race';
+export type LiveAdventureMode = 'coop' | 'race' | 'pvp';
+
+export const LIVE_PVP_MAX_HP = 10;
 
 export interface LiveAdventurePlayerState {
   uid: string;
@@ -25,6 +27,10 @@ export interface LiveAdventurePlayerState {
   rescuesCount: number;
   bossDamage: number;
   frozenUntil: number;
+  /** Live 1v1 PvP Energy/HP (starts at 10) */
+  pvpHp?: number;
+  pvpMaxHp?: number;
+  lastHitAt?: number;
   quickChatText?: string;
   quickChatAt?: number;
   joinedAt: number;
@@ -38,6 +44,9 @@ export interface LiveAdventureRoom {
   hostUid: string;
   createdAt: number;
   bossHpDamageTotal: number;
+  /** Live 1v1 PvP winner UID once opponent reaches 0 HP */
+  pvpWinnerUid?: string | null;
+  pvpRound?: number;
   rescuedPetIds?: Record<string, string>; // petId -> uid who rescued it
   players?: Record<string, LiveAdventurePlayerState>;
 }
@@ -89,6 +98,8 @@ export async function createLiveAdventureRoom(params: {
     rescuesCount: 0,
     bossDamage: 0,
     frozenUntil: 0,
+    pvpHp: LIVE_PVP_MAX_HP,
+    pvpMaxHp: LIVE_PVP_MAX_HP,
     joinedAt: now,
     lastSeen: now,
   };
@@ -100,6 +111,8 @@ export async function createLiveAdventureRoom(params: {
     hostUid: params.uid,
     createdAt: now,
     bossHpDamageTotal: 0,
+    pvpWinnerUid: null,
+    pvpRound: 1,
     players: {
       [params.uid]: initialPlayer,
     },
@@ -167,6 +180,8 @@ export async function joinLiveAdventureRoom(params: {
       rescuesCount: 0,
       bossDamage: 0,
       frozenUntil: 0,
+      pvpHp: LIVE_PVP_MAX_HP,
+      pvpMaxHp: LIVE_PVP_MAX_HP,
       joinedAt: now,
       lastSeen: now,
     };
@@ -262,6 +277,81 @@ export async function sendLiveFreezeBubble(
     await update(ref(rtdb, `${ROOMS_ROOT}/${roomId}/players/${targetUid}`), {
       frozenUntil: Date.now() + 2400,
     });
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Live 1v1 PvP Energy Hit (Kid-Safe Roblox laser tag / energy duel — zero violence!).
+ */
+export async function sendLivePvpHit(params: {
+  roomId: string;
+  targetUid: string;
+  attackerUid: string;
+  currentTargetHp: number;
+  damage: number;
+}): Promise<void> {
+  const rtdb = getRealtimeDb();
+  if (!rtdb || !params.roomId || !params.targetUid) return;
+  const dmg = Math.max(1, Math.min(3, Math.round(params.damage)));
+  const nextHp = Math.max(0, Math.round(params.currentTargetHp) - dmg);
+  try {
+    const updates: Record<string, unknown> = {
+      [`players/${params.targetUid}/pvpHp`]: nextHp,
+      [`players/${params.targetUid}/lastHitAt`]: Date.now(),
+    };
+    if (nextHp <= 0) {
+      updates['pvpWinnerUid'] = params.attackerUid;
+    }
+    await update(ref(rtdb, `${ROOMS_ROOT}/${params.roomId}`), updates);
+  } catch {
+    // ignore transient hiccup
+  }
+}
+
+/**
+ * Study-to-Heal in Live 1v1 PvP: answering a quick quiz question restores +2 Energy HP!
+ */
+export async function healLivePvpPlayer(
+  roomId: string,
+  uid: string,
+  currentHp: number,
+  amount = 2
+): Promise<void> {
+  const rtdb = getRealtimeDb();
+  if (!rtdb || !roomId || !uid) return;
+  const nextHp = Math.min(LIVE_PVP_MAX_HP, Math.max(1, Math.round(currentHp) + amount));
+  try {
+    await update(ref(rtdb, `${ROOMS_ROOT}/${roomId}/players/${uid}`), {
+      pvpHp: nextHp,
+    });
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 1-Tap Live PvP Rematch: resets all connected players back to full 10 HP & increments round.
+ */
+export async function resetLivePvpRematch(
+  roomId: string,
+  playerUids: string[],
+  nextRound: number
+): Promise<void> {
+  const rtdb = getRealtimeDb();
+  if (!rtdb || !roomId) return;
+  const updates: Record<string, unknown> = {
+    pvpWinnerUid: null,
+    pvpRound: nextRound,
+  };
+  for (const uid of playerUids) {
+    updates[`players/${uid}/pvpHp`] = LIVE_PVP_MAX_HP;
+    updates[`players/${uid}/pvpMaxHp`] = LIVE_PVP_MAX_HP;
+    updates[`players/${uid}/frozenUntil`] = 0;
+  }
+  try {
+    await update(ref(rtdb, `${ROOMS_ROOT}/${roomId}`), updates);
   } catch {
     // ignore
   }
