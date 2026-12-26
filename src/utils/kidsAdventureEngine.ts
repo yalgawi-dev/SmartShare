@@ -42,6 +42,8 @@ export interface AdventureUpgradeDef {
 
 export interface AdventureStageDef {
   stage: number;
+  difficultyLabel: string;
+  difficultyColor: string;
   title: string;
   rescueTargetName: string;
   rescueEmoji: string;
@@ -228,69 +230,117 @@ export const ADVENTURE_UPGRADES: AdventureUpgradeDef[] = [
   },
 ];
 
-export const ADVENTURE_STAGES: AdventureStageDef[] = [
+const STAGE_THEMES = [
   {
-    stage: 1,
-    title: 'שלב 1: יער הזאבים 🌲',
+    zoneTitle: 'יער הזאבים 🌲',
     rescueTargetName: 'גור הדרקון',
     rescueEmoji: '🐲',
-    keysRequired: 3,
-    bossId: 'boss_stage_1',
     bossName: '🐺 מנהיג הזאבים',
-    bossHp: 6,
     bossImageUrl: '/kids-arena/boss-shadow.jpg',
     bossX: 620,
     bossY: 360,
     portalX: 700,
     portalY: 220,
-    rewardCoins: 40,
-    rewardXp: 30,
     spawnX: 200,
     spawnY: 220,
   },
   {
-    stage: 2,
-    title: 'שלב 2: מדבר הנחשים 🏜️',
+    zoneTitle: 'מדבר הנחשים 🏜️',
     rescueTargetName: 'קריסטל הכוח',
     rescueEmoji: '💎',
-    keysRequired: 4,
-    bossId: 'boss_stage_2',
     bossName: '🐍 קיסר הנחשים',
-    bossHp: 9,
     bossImageUrl: '/kids-arena/boss-glitch.jpg',
     bossX: 540,
     bossY: 840,
     portalX: 670,
     portalY: 720,
-    rewardCoins: 55,
-    rewardXp: 40,
     spawnX: 200,
     spawnY: 680,
   },
   {
-    stage: 3,
-    title: 'שלב 3: טירת מלך הבוסים 🌋',
+    zoneTitle: 'טירת מלך הבוסים 🌋',
     rescueTargetName: 'הכתר המלכותי',
     rescueEmoji: '👑',
-    keysRequired: 5,
-    bossId: 'boss_stage_3',
     bossName: '👑 מלך הלבה',
-    bossHp: 14,
     bossImageUrl: '/kids-arena/boss-lava.jpg',
     bossX: 1320,
     bossY: 880,
     portalX: 1430,
     portalY: 760,
-    rewardCoins: 85,
-    rewardXp: 55,
     spawnX: 980,
     spawnY: 260,
   },
+  {
+    zoneTitle: 'מבצר הקרח ❄️',
+    rescueTargetName: 'עוף החול',
+    rescueEmoji: '🦅',
+    bossName: '❄️ ענק הכפור',
+    bossImageUrl: '/kids-arena/boss-frost.jpg',
+    bossX: 1260,
+    bossY: 320,
+    portalX: 1410,
+    portalY: 210,
+    spawnX: 220,
+    spawnY: 260,
+  },
+  {
+    zoneTitle: 'עיר הרובוטים 🤖',
+    rescueTargetName: 'כוכב הגלקסיה',
+    rescueEmoji: '🌟',
+    bossName: '🤖 טיטאן הסייבר',
+    bossImageUrl: '/kids-arena/boss-mech.jpg',
+    bossX: 1290,
+    bossY: 820,
+    portalX: 1440,
+    portalY: 660,
+    spawnX: 880,
+    spawnY: 220,
+  },
 ];
 
+/**
+ * Infinite Roblox-style Stage & Difficulty Scaling Engine!
+ * Supports Stage 1, 2, 3, 4, 5... infinitely with escalating Boss HP, extra enemies,
+ * difficulty tiers (`רגיל` -> `מתקדם 🔥` -> `אגדי ⚡` -> `מאסטר 👑`), and richer rewards!
+ */
 export function getStageDef(stageNum: number): AdventureStageDef {
-  return ADVENTURE_STAGES.find((s) => s.stage === stageNum) || ADVENTURE_STAGES[0];
+  const safeStage = Math.max(1, Math.floor(stageNum || 1));
+  const theme = STAGE_THEMES[(safeStage - 1) % STAGE_THEMES.length];
+  const tier = Math.floor((safeStage - 1) / 3); // 0 = Normal, 1 = Hard, 2 = Epic, 3+ = Master
+  const difficultyLabel =
+    tier === 0 ? 'רמה רגילה 🌲' : tier === 1 ? 'רמה מתקדמת 🔥' : tier === 2 ? 'רמה אגדית ⚡' : `רמת מאסטר 👑 ×${tier}`;
+  const difficultyColor =
+    tier === 0 ? '#4ade80' : tier === 1 ? '#fb923c' : tier === 2 ? '#c084fc' : '#facc15';
+
+  const keysRequired = Math.min(6, 3 + Math.floor((safeStage - 1) / 2));
+  const bossHp = 5 + safeStage * 3 + tier * 4;
+  const rewardCoins = 35 + safeStage * 12;
+  const rewardXp = 25 + safeStage * 8;
+
+  return {
+    stage: safeStage,
+    difficultyLabel,
+    difficultyColor,
+    title: `שלב ${safeStage}: ${theme.zoneTitle}`,
+    rescueTargetName: theme.rescueTargetName,
+    rescueEmoji: theme.rescueEmoji,
+    keysRequired,
+    bossId: `boss_stage_${safeStage}`,
+    bossName: theme.bossName,
+    bossHp,
+    bossImageUrl: theme.bossImageUrl,
+    bossX: theme.bossX,
+    bossY: theme.bossY,
+    portalX: theme.portalX,
+    portalY: theme.portalY,
+    rewardCoins,
+    rewardXp,
+    spawnX: theme.spawnX,
+    spawnY: theme.spawnY,
+  };
 }
+
+export const ADVENTURE_STAGES: AdventureStageDef[] = [1, 2, 3, 4, 5].map((n) => getStageDef(n));
 
 export function getZoneNameAt(x: number, y: number): { name: string; color: string } {
   if (x < 800 && y < 560) return { name: '🌲 יער הזאבים', color: '#4ade80' };
@@ -335,15 +385,15 @@ export function createAdventureWorldForStage(stageNum: number): {
     { id: 'r3', kind: 'rock', x: 1120, y: 960, size: 38 },
   ];
 
-  // Stage-focused key chests + bonus treasure chests across the world
+  // Guarantee at least `keysRequired` chests carry a golden Stage Key!
   const baseChests: AdventureChest[] = [
     { id: 'ch1', x: 310, y: 270, rarity: 'common', requiresQuizKey: false, hasStageKey: true, coinCostToOpen: 0, rewardCoins: 20, rewardAmmo: 3, rewardFuel: 20, opened: false },
     { id: 'ch2', x: 500, y: 310, rarity: 'rare', requiresQuizKey: true, hasStageKey: true, coinCostToOpen: 10, rewardCoins: 35, rewardAmmo: 5, rewardFuel: 30, opened: false },
     { id: 'ch3', x: 390, y: 460, rarity: 'common', requiresQuizKey: false, hasStageKey: true, coinCostToOpen: 0, rewardCoins: 22, rewardAmmo: 3, rewardFuel: 25, opened: false },
-    { id: 'ch4', x: 960, y: 310, rarity: 'common', requiresQuizKey: false, hasStageKey: stageNum >= 2, coinCostToOpen: 0, rewardCoins: 25, rewardAmmo: 3, rewardFuel: 30, opened: false },
-    { id: 'ch5', x: 250, y: 820, rarity: 'rare', requiresQuizKey: true, hasStageKey: stageNum >= 2, coinCostToOpen: 12, rewardCoins: 38, rewardAmmo: 4, rewardFuel: 30, opened: false },
-    { id: 'ch6', x: 1380, y: 340, rarity: 'legendary', requiresQuizKey: true, hasStageKey: stageNum >= 3, coinCostToOpen: 15, rewardCoins: 55, rewardAmmo: 5, rewardFuel: 45, opened: false },
-    { id: 'ch7', x: 1100, y: 810, rarity: 'legendary', requiresQuizKey: true, hasStageKey: stageNum >= 3, coinCostToOpen: 15, rewardCoins: 60, rewardAmmo: 5, rewardFuel: 50, opened: false },
+    { id: 'ch4', x: 960, y: 310, rarity: 'common', requiresQuizKey: false, hasStageKey: stageDef.keysRequired >= 4, coinCostToOpen: 0, rewardCoins: 25, rewardAmmo: 3, rewardFuel: 30, opened: false },
+    { id: 'ch5', x: 250, y: 820, rarity: 'rare', requiresQuizKey: true, hasStageKey: stageDef.keysRequired >= 4, coinCostToOpen: 12, rewardCoins: 38, rewardAmmo: 4, rewardFuel: 30, opened: false },
+    { id: 'ch6', x: 1380, y: 340, rarity: 'legendary', requiresQuizKey: true, hasStageKey: stageDef.keysRequired >= 5, coinCostToOpen: 15, rewardCoins: 55, rewardAmmo: 5, rewardFuel: 45, opened: false },
+    { id: 'ch7', x: 1100, y: 810, rarity: 'legendary', requiresQuizKey: true, hasStageKey: stageDef.keysRequired >= 5, coinCostToOpen: 15, rewardCoins: 60, rewardAmmo: 5, rewardFuel: 50, opened: false },
   ];
 
   const enemies: AdventureEnemy[] = [

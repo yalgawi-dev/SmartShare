@@ -21,6 +21,8 @@ interface CalendarKidsLeaderboardModalProps {
   playerDisplayName?: string;
   fallbackXp?: number;
   fallbackWins?: number;
+  fallbackStreakDays?: number;
+  fallbackMasteredWords?: number;
   isParent: boolean;
   gradeBand: KidsGradeBand;
   equippedHeroId?: string;
@@ -31,6 +33,8 @@ interface CalendarKidsLeaderboardModalProps {
 
 interface DisplayLeaderboardRow extends KidsLeaderboardProfile {
   isBot?: boolean;
+  streakDays?: number;
+  masteredWordsCount?: number;
 }
 
 // Transparent Training League Bots (explicitly badged `🤖 בוט` — Rule 9 & 11!)
@@ -40,19 +44,22 @@ const TRAINING_LEAGUE_BOTS: Array<{
   gamerTag: string;
   heroId: string;
   weeklyXp: number;
+  allTimeXp: number;
   winsThisWeek: number;
+  streakDays: number;
+  masteredWordsCount: number;
   bestWordMatchScore: number;
 }> = [
-  { uid: 'bot_1', gamerTag: 'DragonKing_IL', heroId: 'hero-dragon', weeklyXp: 640, winsThisWeek: 9, bestWordMatchScore: 280 },
-  { uid: 'bot_2', gamerTag: 'CyberNinja_99', heroId: 'hero-ninja', weeklyXp: 510, winsThisWeek: 7, bestWordMatchScore: 240 },
-  { uid: 'bot_3', gamerTag: 'GalaxyHero_7', heroId: 'hero-galaxy', weeklyXp: 420, winsThisWeek: 6, bestWordMatchScore: 210 },
-  { uid: 'bot_4', gamerTag: 'PhoenixStar_22', heroId: 'hero-phoenix', weeklyXp: 340, winsThisWeek: 5, bestWordMatchScore: 190 },
-  { uid: 'bot_5', gamerTag: 'TurboRobo_88', heroId: 'hero-robo', weeklyXp: 270, winsThisWeek: 4, bestWordMatchScore: 165 },
-  { uid: 'bot_6', gamerTag: 'ShadowFox_15', heroId: 'hero-shadow', weeklyXp: 210, winsThisWeek: 3, bestWordMatchScore: 145 },
-  { uid: 'bot_7', gamerTag: 'AstroWiz_42', heroId: 'hero-astro', weeklyXp: 155, winsThisWeek: 2, bestWordMatchScore: 120 },
-  { uid: 'bot_8', gamerTag: 'TitanBlade_11', heroId: 'hero-titan', weeklyXp: 105, winsThisWeek: 2, bestWordMatchScore: 95 },
-  { uid: 'bot_9', gamerTag: 'RoyalSpark_5', heroId: 'hero-king', weeklyXp: 65, winsThisWeek: 1, bestWordMatchScore: 70 },
-  { uid: 'bot_10', gamerTag: 'PixelWizard_3', heroId: 'hero-wizard', weeklyXp: 35, winsThisWeek: 1, bestWordMatchScore: 50 },
+  { uid: 'bot_1', gamerTag: 'DragonKing_IL', heroId: 'hero-dragon', weeklyXp: 640, allTimeXp: 1450, winsThisWeek: 14, streakDays: 12, masteredWordsCount: 68, bestWordMatchScore: 280 },
+  { uid: 'bot_2', gamerTag: 'CyberNinja_99', heroId: 'hero-ninja', weeklyXp: 510, allTimeXp: 1180, winsThisWeek: 11, streakDays: 9, masteredWordsCount: 54, bestWordMatchScore: 240 },
+  { uid: 'bot_3', gamerTag: 'GalaxyHero_7', heroId: 'hero-galaxy', weeklyXp: 420, allTimeXp: 960, winsThisWeek: 9, streakDays: 7, masteredWordsCount: 45, bestWordMatchScore: 210 },
+  { uid: 'bot_4', gamerTag: 'PhoenixStar_22', heroId: 'hero-phoenix', weeklyXp: 340, allTimeXp: 780, winsThisWeek: 7, streakDays: 6, masteredWordsCount: 38, bestWordMatchScore: 190 },
+  { uid: 'bot_5', gamerTag: 'TurboRobo_88', heroId: 'hero-robo', weeklyXp: 270, allTimeXp: 610, winsThisWeek: 5, streakDays: 5, masteredWordsCount: 31, bestWordMatchScore: 165 },
+  { uid: 'bot_6', gamerTag: 'ShadowFox_15', heroId: 'hero-shadow', weeklyXp: 210, allTimeXp: 470, winsThisWeek: 4, streakDays: 4, masteredWordsCount: 25, bestWordMatchScore: 145 },
+  { uid: 'bot_7', gamerTag: 'AstroWiz_42', heroId: 'hero-astro', weeklyXp: 155, allTimeXp: 350, winsThisWeek: 3, streakDays: 3, masteredWordsCount: 19, bestWordMatchScore: 120 },
+  { uid: 'bot_8', gamerTag: 'TitanBlade_11', heroId: 'hero-titan', weeklyXp: 105, allTimeXp: 240, winsThisWeek: 2, streakDays: 2, masteredWordsCount: 14, bestWordMatchScore: 95 },
+  { uid: 'bot_9', gamerTag: 'RoyalSpark_5', heroId: 'hero-king', weeklyXp: 65, allTimeXp: 150, winsThisWeek: 1, streakDays: 2, masteredWordsCount: 10, bestWordMatchScore: 70 },
+  { uid: 'bot_10', gamerTag: 'PixelWizard_3', heroId: 'hero-wizard', weeklyXp: 35, allTimeXp: 85, winsThisWeek: 1, streakDays: 1, masteredWordsCount: 6, bestWordMatchScore: 50 },
 ];
 
 export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModalProps> = ({
@@ -60,6 +67,8 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
   playerDisplayName,
   fallbackXp = 0,
   fallbackWins = 0,
+  fallbackStreakDays = 1,
+  fallbackMasteredWords = 0,
   isParent,
   gradeBand,
   equippedHeroId = 'cyber_ninja',
@@ -68,6 +77,8 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<'global' | 'friends'>('global');
+  const [rankCategory, setRankCategory] = useState<'xp' | 'wins' | 'streak'>('xp');
+  const [timeframe, setTimeframe] = useState<'weekly' | 'alltime'>('alltime');
   const [myProfile, setMyProfile] = useState<KidsLeaderboardProfile | null>(null);
   const [top10, setTop10] = useState<KidsLeaderboardProfile[]>([]);
   const [friendsBoard, setFriendsBoard] = useState<KidsLeaderboardProfile[]>([]);
@@ -188,11 +199,18 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
     );
   };
 
-  const renderRow = (player: KidsLeaderboardProfile, idx: number) => {
+  const renderRow = (player: DisplayLeaderboardRow, idx: number, metricLabel?: string) => {
     const isMe = player.uid === userId;
     const hero = getArenaHeroById(player.heroId);
     const rankBadge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
     const alreadyCheered = cheeredUids.has(player.uid);
+    const primaryStat =
+      metricLabel ||
+      (rankCategory === 'wins'
+        ? `${player.winsThisWeek} 🏆`
+        : rankCategory === 'streak'
+          ? `${player.streakDays || 1} 🔥`
+          : `${timeframe === 'alltime' ? Math.max(player.allTimeXp || 0, player.weeklyXp || 0) : player.weeklyXp} ⭐`);
 
     return (
       <div
@@ -271,7 +289,7 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
             {isMe && (
               <span
                 style={{
-                  fontSize: '0.62rem',
+                  fontSize: '0.6rem',
                   fontWeight: 900,
                   padding: '1px 6px',
                   borderRadius: '999px',
@@ -282,17 +300,35 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                 אתה
               </span>
             )}
+            {player.isBot && (
+              <span
+                style={{
+                  fontSize: '0.58rem',
+                  fontWeight: 800,
+                  padding: '1px 6px',
+                  borderRadius: '999px',
+                  background: 'rgba(148,163,184,0.2)',
+                  color: '#94a3b8',
+                }}
+              >
+                🤖 בוט
+              </span>
+            )}
           </div>
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94a3b8' }}>
-            🔥 שיא מילים: {player.bestWordMatchScore} • 🏆 {player.winsThisWeek} ניצחונות • 👏 {player.cheersCount || 0}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginTop: '2px', fontSize: '0.67rem', fontWeight: 700, color: '#94a3b8' }}>
+            <span style={{ whiteSpace: 'nowrap' }}>🏆 {player.winsThisWeek} ניצחונות</span>
+            <span style={{ whiteSpace: 'nowrap' }}>🔥 {player.streakDays || 1} ימי רצף</span>
+            {Number(player.masteredWordsCount || 0) > 0 && (
+              <span style={{ whiteSpace: 'nowrap' }}>📚 {player.masteredWordsCount} מילים</span>
+            )}
           </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px', flexShrink: 0 }}>
-          <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#fde047' }}>
-            {player.weeklyXp} ⭐
+          <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#fde047', whiteSpace: 'nowrap' }}>
+            {primaryStat}
           </div>
-          {!isMe && (
+          {!isMe && !player.isBot && (
             <button
               type="button"
               disabled={alreadyCheered}
@@ -651,27 +687,38 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                 </div>
               )}
 
-              {/* Live Roblox 3D Podium + My Rank Card + Full Top-10 List */}
+              {/* Live Roblox 3D Podium + Category Tabs (XP / Wins / Streak) + Weekly/All-Time Switch */}
               {(() => {
                 const effectiveMyXp = Math.max(Number(myProfile?.weeklyXp || 0), Number(fallbackXp || 0));
+                const effectiveMyAllTimeXp = Math.max(Number(myProfile?.allTimeXp || 0), effectiveMyXp);
                 const effectiveMyWins = Math.max(Number(myProfile?.winsThisWeek || 0), Number(fallbackWins || 0));
+                const effectiveMyStreak = Math.max(1, Number(fallbackStreakDays || 1));
+                const effectiveMyWords = Math.max(0, Number(fallbackMasteredWords || 0));
 
                 const realRows: DisplayLeaderboardRow[] = top10.map((p) =>
                   p.uid === userId
-                    ? { ...p, weeklyXp: Math.max(p.weeklyXp, effectiveMyXp), winsThisWeek: Math.max(p.winsThisWeek, effectiveMyWins) }
-                    : p
+                    ? {
+                        ...p,
+                        weeklyXp: Math.max(p.weeklyXp, effectiveMyXp),
+                        allTimeXp: Math.max(p.allTimeXp || 0, effectiveMyAllTimeXp),
+                        winsThisWeek: Math.max(p.winsThisWeek, effectiveMyWins),
+                        streakDays: effectiveMyStreak,
+                        masteredWordsCount: effectiveMyWords,
+                      }
+                    : { ...p, streakDays: 1 }
                 );
 
-                // Always include the child's own card in the live ranking view so they immediately see where they stand!
                 if (myProfile && !realRows.some((r) => r.uid === userId)) {
                   realRows.push({
                     ...myProfile,
                     weeklyXp: effectiveMyXp,
+                    allTimeXp: effectiveMyAllTimeXp,
                     winsThisWeek: effectiveMyWins,
+                    streakDays: effectiveMyStreak,
+                    masteredWordsCount: effectiveMyWords,
                   });
                 }
 
-                // Fill remaining slots up to 10 with transparently badged 🤖 Training Bots until real kids displace them
                 const combined: DisplayLeaderboardRow[] = [...realRows];
                 for (const bot of TRAINING_LEAGUE_BOTS) {
                   if (combined.length >= 10) break;
@@ -682,8 +729,10 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                     gradeBand,
                     weekKey: myProfile?.weekKey || '',
                     weeklyXp: bot.weeklyXp,
-                    allTimeXp: bot.weeklyXp,
+                    allTimeXp: bot.allTimeXp,
                     winsThisWeek: bot.winsThisWeek,
+                    streakDays: bot.streakDays,
+                    masteredWordsCount: bot.masteredWordsCount,
                     bestWordMatchScore: bot.bestWordMatchScore,
                     bestSpellingStreak: 0,
                     cheersCount: 0,
@@ -695,21 +744,100 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                   });
                 }
 
-                combined.sort((a, b) => {
-                  if (b.weeklyXp !== a.weeklyXp) return b.weeklyXp - a.weeklyXp;
-                  return b.winsThisWeek - a.winsThisWeek;
-                });
+                const getScoreVal = (r: DisplayLeaderboardRow): number => {
+                  if (rankCategory === 'wins') return Number(r.winsThisWeek || 0);
+                  if (rankCategory === 'streak') return Number(r.streakDays || 1);
+                  return timeframe === 'alltime'
+                    ? Math.max(Number(r.allTimeXp || 0), Number(r.weeklyXp || 0))
+                    : Number(r.weeklyXp || 0);
+                };
+
+                const metricUnit = rankCategory === 'wins' ? '🏆' : rankCategory === 'streak' ? '🔥' : '⭐';
+                const metricWord = rankCategory === 'wins' ? 'ניצחונות' : rankCategory === 'streak' ? 'ימי רצף' : 'נק׳';
+
+                combined.sort((a, b) => getScoreVal(b) - getScoreVal(a));
 
                 const displayTop10 = combined.slice(0, 10);
                 const myRankIdx = combined.findIndex((r) => r.uid === userId);
                 const myRank = myRankIdx >= 0 ? myRankIdx + 1 : displayTop10.length + 1;
+                const myVal = myRankIdx >= 0 ? getScoreVal(combined[myRankIdx]) : 0;
                 const playerAbove = myRankIdx > 0 ? combined[myRankIdx - 1] : null;
-                const xpGap = playerAbove ? Math.max(1, playerAbove.weeklyXp - effectiveMyXp + 1) : 0;
-                const podium = [displayTop10[1], displayTop10[0], displayTop10[2]].filter(Boolean);
+                const gap = playerAbove ? Math.max(1, getScoreVal(playerAbove) - myVal + 1) : 0;
 
                 return (
                   <>
-                    {/* My Live Standing Banner (Always Visible — Zero Confusion!) */}
+                    {/* Roblox Category & Timeframe Controls */}
+                    <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.3rem', background: 'rgba(15,23,42,0.7)', padding: '0.22rem', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                        {[
+                          { id: 'xp', label: '⭐ נקודות' },
+                          { id: 'wins', label: '🏆 ניצחונות' },
+                          { id: 'streak', label: '🔥 רצף ימים' },
+                        ].map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setRankCategory(cat.id as any)}
+                            style={{
+                              border: 'none',
+                              borderRadius: '9px',
+                              padding: '0.38rem 0.25rem',
+                              fontSize: '0.74rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              background: rankCategory === cat.id ? 'linear-gradient(135deg, #3b82f6, #6366f1)' : 'transparent',
+                              color: rankCategory === cat.id ? '#ffffff' : '#94a3b8',
+                            }}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {rankCategory === 'xp' && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                          <div style={{ display: 'inline-flex', background: 'rgba(15,23,42,0.7)', padding: '2px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                            <button
+                              type="button"
+                              onClick={() => setTimeframe('alltime')}
+                              style={{
+                                border: 'none',
+                                borderRadius: '999px',
+                                padding: '3px 10px',
+                                fontSize: '0.68rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                                background: timeframe === 'alltime' ? '#eab308' : 'transparent',
+                                color: timeframe === 'alltime' ? '#0f172a' : '#94a3b8',
+                              }}
+                            >
+                              👑 כל הזמנים
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setTimeframe('weekly')}
+                              style={{
+                                border: 'none',
+                                borderRadius: '999px',
+                                padding: '3px 10px',
+                                fontSize: '0.68rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                                background: timeframe === 'weekly' ? '#f97316' : 'transparent',
+                                color: timeframe === 'weekly' ? '#ffffff' : '#94a3b8',
+                              }}
+                            >
+                              📅 ליגת השבוע
+                            </button>
+                          </div>
+                          <span style={{ fontSize: '0.64rem', color: '#94a3b8', fontWeight: 700 }}>
+                            {timeframe === 'alltime' ? 'היכל התהילה הקבוע' : 'מתאפס בראשון (הפרס לא מתאפס!)'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* My Live Standing Banner */}
                     <div
                       style={{
                         flexShrink: 0,
@@ -731,32 +859,36 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                         </div>
                         <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#bfdbfe', marginTop: '2px' }}>
                           {myRank === 1
-                            ? 'מוביל את הטבלה השבוע! המשך לשחק כדי לשמור על הכתר 🔥'
-                            : `עוד ${xpGap} ⭐ בלבד לעקוף את ${playerAbove?.gamerTag} (מקום #${myRank - 1})!`}
+                            ? 'מוביל את הקטגוריה! המשך לשחק כדי לשמור על הכתר 🔥'
+                            : `עוד ${gap} ${metricWord} לעקוף את ${playerAbove?.gamerTag} (מקום #${myRank - 1})!`}
                         </div>
                       </div>
                       <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#fde047' }}>{effectiveMyXp} ⭐</div>
-                        <div style={{ fontSize: '0.65rem', color: '#cbd5e1', fontWeight: 800 }}>🏆 {effectiveMyWins} ניצחונות</div>
+                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#fde047', whiteSpace: 'nowrap' }}>
+                          {myVal} {metricUnit}
+                        </div>
+                        <div style={{ fontSize: '0.64rem', color: '#cbd5e1', fontWeight: 800 }}>
+                          🔥 {effectiveMyStreak} ימים
+                        </div>
                       </div>
                     </div>
 
-                    {/* Roblox 3D Top-3 Podium */}
-                    {podium.length === 3 && (
+                    {/* Roblox 3D Top-3 Podium (#1 is ALWAYS strictly tallest!) */}
+                    {displayTop10.length >= 3 && (
                       <div
                         style={{
                           flexShrink: 0,
                           display: 'grid',
-                          gridTemplateColumns: '1fr 1.15fr 1fr',
+                          gridTemplateColumns: '1fr 1.18fr 1fr',
                           alignItems: 'flex-end',
                           gap: '0.45rem',
-                          padding: '0.5rem 0.2rem 0.2rem',
+                          padding: '0.45rem 0.15rem 0.15rem',
                         }}
                       >
                         {[
-                          { row: displayTop10[1], rank: 2, medal: '🥈', h: 102, border: '#cbd5e1', bg: 'rgba(148,163,184,0.18)' },
-                          { row: displayTop10[0], rank: 1, medal: '🥇', h: 122, border: '#facc15', bg: 'rgba(250,204,21,0.22)' },
-                          { row: displayTop10[2], rank: 3, medal: '🥉', h: 94, border: '#f97316', bg: 'rgba(249,115,22,0.18)' },
+                          { row: displayTop10[1], rank: 2, medal: '🥈', height: 118, border: '#cbd5e1', bg: 'rgba(148,163,184,0.18)' },
+                          { row: displayTop10[0], rank: 1, medal: '🥇', height: 146, border: '#facc15', bg: 'linear-gradient(180deg, rgba(250,204,21,0.3), rgba(234,179,8,0.16))' },
+                          { row: displayTop10[2], rank: 3, medal: '🥉', height: 104, border: '#f97316', bg: 'rgba(249,115,22,0.18)' },
                         ].map((slot) => {
                           const hDef = getArenaHeroById(slot.row.heroId);
                           const isMeSlot = slot.row.uid === userId;
@@ -764,26 +896,28 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                             <div
                               key={slot.row.uid}
                               style={{
-                                minHeight: `${slot.h}px`,
+                                height: `${slot.height}px`,
+                                boxSizing: 'border-box',
                                 borderRadius: '16px',
                                 border: `2px solid ${isMeSlot ? '#38bdf8' : slot.border}`,
                                 background: slot.bg,
-                                padding: '0.45rem 0.3rem',
+                                padding: '0.4rem 0.25rem',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 gap: '3px',
                                 textAlign: 'center',
+                                boxShadow: slot.rank === 1 ? '0 0 22px rgba(250,204,21,0.35)' : 'none',
                               }}
                             >
-                              <div style={{ fontSize: '0.95rem', lineHeight: 1 }}>{slot.medal}</div>
+                              <div style={{ fontSize: slot.rank === 1 ? '1.15rem' : '0.92rem', lineHeight: 1 }}>{slot.medal}</div>
                               <img
                                 src={hDef.imageUrl}
                                 alt={slot.row.gamerTag}
                                 style={{
-                                  width: slot.rank === 1 ? '48px' : '40px',
-                                  height: slot.rank === 1 ? '48px' : '40px',
+                                  width: slot.rank === 1 ? '50px' : '38px',
+                                  height: slot.rank === 1 ? '50px' : '38px',
                                   borderRadius: '12px',
                                   objectFit: 'cover',
                                   border: `2px solid ${slot.border}`,
@@ -792,7 +926,7 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                               <div
                                 dir="ltr"
                                 style={{
-                                  fontSize: '0.68rem',
+                                  fontSize: '0.67rem',
                                   fontWeight: 900,
                                   color: '#ffffff',
                                   maxWidth: '100%',
@@ -803,43 +937,18 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                               >
                                 {slot.row.gamerTag}
                               </div>
-                              <div style={{ fontSize: '0.74rem', fontWeight: 900, color: '#fde047' }}>
-                                {slot.row.weeklyXp} ⭐
+                              <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#fde047', whiteSpace: 'nowrap' }}>
+                                {getScoreVal(slot.row)} {metricUnit}
                               </div>
-                              {slot.row.isBot && (
-                                <span style={{ fontSize: '0.58rem', fontWeight: 800, color: '#94a3b8' }}>🤖 בוט</span>
-                              )}
                             </div>
                           );
                         })}
                       </div>
                     )}
 
-                    {/* Full Top-10 List */}
+                    {/* Clean Full Top-10 List (Zero overlapping badges, zero text wrapping!) */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                      {displayTop10.map((player, idx) => (
-                        <div key={player.uid} style={{ position: 'relative' }}>
-                          {renderRow(player, idx)}
-                          {player.isBot && (
-                            <span
-                              style={{
-                                position: 'absolute',
-                                top: '6px',
-                                left: '8px',
-                                fontSize: '0.58rem',
-                                fontWeight: 800,
-                                color: '#94a3b8',
-                                background: 'rgba(15,23,42,0.75)',
-                                padding: '1px 6px',
-                                borderRadius: '999px',
-                                pointerEvents: 'none',
-                              }}
-                            >
-                              🤖 בוט אימון
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                      {displayTop10.map((player, idx) => renderRow(player, idx, `${getScoreVal(player)} ${metricUnit}`))}
                     </div>
                   </>
                 );

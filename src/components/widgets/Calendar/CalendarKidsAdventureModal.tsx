@@ -99,9 +99,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const heroDef = useMemo(() => getArenaHeroById(activeHeroId), [activeHeroId]);
 
   const [currentStage, setCurrentStage] = useState<number>(() =>
-    Math.min(ADVENTURE_STAGES.length, Math.max(1, initialAdventureProgress?.stage || 1))
+    Math.max(1, initialAdventureProgress?.stage || 1)
   );
   const stageDef = useMemo(() => getStageDef(currentStage), [currentStage]);
+  // Visual 2-second Mission Briefing Card on stage start so child IMMEDIATELY knows the rescue goal!
+  const [showStageBriefing, setShowStageBriefing] = useState<boolean>(true);
 
   const [coins, setCoins] = useState(() => Math.max(0, Number(initialCoins ?? 25)));
   const [purchaseToast, setPurchaseToast] = useState<string>('');
@@ -208,7 +210,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     keysCollected,
     stageBossDefeated,
     stageDef,
-    paused: Boolean(activeQuizModal || showGarage || showSkins || stageClearBanner),
+    paused: Boolean(activeQuizModal || showGarage || showSkins || stageClearBanner || showStageBriefing),
   };
 
   const correctWordsRef = useRef<Set<string>>(new Set());
@@ -239,6 +241,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setKeysCollected(0);
     setStageBossDefeated(false);
     setStageClearBanner(false);
+    setShowStageBriefing(true);
     setAmmo(MAX_AMMO);
     setFuel(MAX_FUEL);
     setHp(5);
@@ -1031,11 +1034,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               style={{ width: '34px', height: '34px', borderRadius: '10px', objectFit: 'cover', border: '2px solid #facc15', cursor: 'pointer' }}
             />
             <div>
-              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: zoneBanner.color }}>
-                שלב {currentStage}/{ADVENTURE_STAGES.length} • {stageDef.rescueEmoji} {stageDef.rescueTargetName}
+              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: zoneBanner.color, display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span>שלב {currentStage} • {stageDef.rescueEmoji} הצל את {stageDef.rescueTargetName}</span>
+                <span style={{ fontSize: '0.62rem', background: 'rgba(255,255,255,0.12)', color: stageDef.difficultyColor, padding: '1px 6px', borderRadius: '999px' }}>
+                  {stageDef.difficultyLabel}
+                </span>
               </div>
-              <div style={{ fontSize: '0.66rem', color: '#cbd5e1', fontWeight: 700 }}>
-                {kidName} • 🗝️ {keysCollected}/{stageDef.keysRequired} • {stageBossDefeated ? '✅ בוס הובס' : '👑 בוס פעיל'}
+              <div style={{ fontSize: '0.65rem', color: '#cbd5e1', fontWeight: 700 }}>
+                {kidName} • {zoneBanner.name}
               </div>
             </div>
           </div>
@@ -1075,23 +1081,68 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         </div>
 
-        {/* Roblox Mission Objective Banner */}
-        <div
-          style={{
-            background: portalUnlocked
-              ? 'linear-gradient(90deg, rgba(16,185,129,0.32), rgba(52,211,153,0.28))'
-              : 'rgba(250, 204, 21, 0.14)',
-            border: portalUnlocked ? '1px solid #34d399' : '1px solid rgba(250, 204, 21, 0.4)',
-            borderRadius: '10px',
-            padding: '0.3rem 0.6rem',
-            fontSize: '0.74rem',
-            fontWeight: 900,
-            color: portalUnlocked ? '#a7f3d0' : '#fef08a',
-            textAlign: 'center',
-          }}
-        >
-          {purchaseToast || missionPromptText}
-        </div>
+        {/* Visual 3-Step Roblox Mission Checklist (instant clarity for kids!) */}
+        {purchaseToast ? (
+          <div
+            style={{
+              background: 'rgba(16,185,129,0.28)',
+              border: '1px solid #34d399',
+              borderRadius: '10px',
+              padding: '0.3rem 0.6rem',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              color: '#a7f3d0',
+              textAlign: 'center',
+            }}
+          >
+            {purchaseToast}
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.3rem' }}>
+            <div
+              style={{
+                borderRadius: '9px',
+                padding: '0.26rem 0.3rem',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                textAlign: 'center',
+                background: keysCollected >= stageDef.keysRequired ? 'rgba(16,185,129,0.28)' : 'rgba(250,204,21,0.16)',
+                border: keysCollected >= stageDef.keysRequired ? '1px solid #34d399' : '1px solid rgba(250,204,21,0.45)',
+                color: keysCollected >= stageDef.keysRequired ? '#86efac' : '#fef08a',
+              }}
+            >
+              {keysCollected >= stageDef.keysRequired ? '✅' : '1️⃣'} 🗝️ {keysCollected}/{stageDef.keysRequired} מפתחות
+            </div>
+            <div
+              style={{
+                borderRadius: '9px',
+                padding: '0.26rem 0.3rem',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                textAlign: 'center',
+                background: stageBossDefeated ? 'rgba(16,185,129,0.28)' : 'rgba(248,113,113,0.16)',
+                border: stageBossDefeated ? '1px solid #34d399' : '1px solid rgba(248,113,113,0.45)',
+                color: stageBossDefeated ? '#86efac' : '#fecaca',
+              }}
+            >
+              {stageBossDefeated ? '✅ בוס הובס' : '2️⃣ 👑 הבס בוס'}
+            </div>
+            <div
+              style={{
+                borderRadius: '9px',
+                padding: '0.26rem 0.3rem',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                textAlign: 'center',
+                background: portalUnlocked ? 'rgba(52,211,153,0.34)' : 'rgba(148,163,184,0.14)',
+                border: portalUnlocked ? '1.5px solid #34d399' : '1px solid rgba(148,163,184,0.3)',
+                color: portalUnlocked ? '#ffffff' : '#94a3b8',
+              }}
+            >
+              {portalUnlocked ? `🌀 כנס להציל ${stageDef.rescueEmoji}!` : `3️⃣ הצל ${stageDef.rescueEmoji}`}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Live 60fps 2.5D Canvas */}
@@ -1189,6 +1240,56 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         </button>
       </div>
 
+      {/* VISUAL MISSION BRIEFING CARD (2-Second Roblox Intro so the child IMMEDIATELY knows the goal!) */}
+      {showStageBriefing && (
+        <div
+          style={{ position: 'fixed', inset: 0, zIndex: 1000003, background: 'rgba(2,6,23,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+        >
+          <div
+            style={{ width: '100%', maxWidth: '400px', borderRadius: '24px', background: 'linear-gradient(180deg, #1e1b4b, #0f172a)', border: '2px solid #facc15', padding: '1.2rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.75rem', boxShadow: '0 20px 50px rgba(0,0,0,0.65)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 900, background: 'rgba(250,204,21,0.2)', color: '#fde047', padding: '3px 10px', borderRadius: '999px' }}>
+                שלב {currentStage}
+              </span>
+              <span style={{ fontSize: '0.74rem', fontWeight: 900, background: 'rgba(255,255,255,0.1)', color: stageDef.difficultyColor, padding: '3px 10px', borderRadius: '999px' }}>
+                {stageDef.difficultyLabel}
+              </span>
+            </div>
+            <div style={{ fontSize: '3.2rem', lineHeight: 1 }}>{stageDef.rescueEmoji}</div>
+            <div style={{ fontSize: '1.18rem', fontWeight: 900, color: '#ffffff' }}>
+              המשימה שלך: הצל את {stageDef.rescueTargetName}!
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', textAlign: 'right', background: 'rgba(255,255,255,0.06)', borderRadius: '14px', padding: '0.7rem 0.85rem', fontSize: '0.82rem', fontWeight: 800, color: '#e2e8f0' }}>
+              <div>1️⃣ עקוב אחרי החץ הצהוב ➤ ואסוף <strong style={{ color: '#fde047' }}>{stageDef.keysRequired} מפתחות 🗝️</strong></div>
+              <div>2️⃣ הבס את הבוס <strong style={{ color: '#fca5a5' }}>{stageDef.bossName}</strong> (HP {stageDef.bossHp})</div>
+              <div>3️⃣ כנס לשער <strong style={{ color: '#6ee7b7' }}>🌀 הניצחון</strong> לשחרר את {stageDef.rescueTargetName} ולעלות שלב!</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                unlockKidsAudio();
+                playUiTapSound();
+                setShowStageBriefing(false);
+              }}
+              style={{
+                border: 'none',
+                borderBottom: '4px solid #047857',
+                borderRadius: '16px',
+                padding: '0.82rem',
+                background: 'linear-gradient(135deg, #10b981, #059669)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '1rem',
+                cursor: 'pointer',
+              }}
+            >
+              🚀 צא למשימה!
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* STAGE CLEAR / RESCUE CELEBRATION OVERLAY */}
       {stageClearBanner && (
         <div
@@ -1204,47 +1305,43 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             <div style={{ fontSize: '0.86rem', color: '#a7f3d0', fontWeight: 800 }}>
               +{stageDef.rewardCoins} 🪙 מטבעות • +{stageDef.rewardXp} ⭐ XP נצברו!
             </div>
-            {currentStage < ADVENTURE_STAGES.length ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const nextStage = currentStage + 1;
-                  persistPurchaseImmediately(coins, buildProgressSnapshot(nextStage), `שלב ${nextStage}`);
-                  loadStageWorld(nextStage);
-                }}
-                style={{
-                  border: 'none',
-                  borderBottom: '4px solid #047857',
-                  borderRadius: '15px',
-                  padding: '0.8rem',
-                  background: 'linear-gradient(135deg, #10b981, #059669)',
-                  color: '#ffffff',
-                  fontWeight: 900,
-                  fontSize: '0.96rem',
-                  cursor: 'pointer',
-                }}
-              >
-                🚀 עבור לשלב {currentStage + 1}!
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleExitAndSave}
-                style={{
-                  border: 'none',
-                  borderBottom: '4px solid #b45309',
-                  borderRadius: '15px',
-                  padding: '0.8rem',
-                  background: 'linear-gradient(135deg, #f59e0b, #ea580c)',
-                  color: '#ffffff',
-                  fontWeight: 900,
-                  fontSize: '0.96rem',
-                  cursor: 'pointer',
-                }}
-              >
-                👑 סיימת את כל 3 השלבים! שמור פרסים
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                const nextStage = currentStage + 1;
+                persistPurchaseImmediately(coins, buildProgressSnapshot(nextStage), `שלב ${nextStage}`);
+                loadStageWorld(nextStage);
+              }}
+              style={{
+                border: 'none',
+                borderBottom: '4px solid #047857',
+                borderRadius: '15px',
+                padding: '0.8rem',
+                background: 'linear-gradient(135deg, #10b981, #059669)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.96rem',
+                cursor: 'pointer',
+              }}
+            >
+              🚀 עבור לשלב {currentStage + 1} ({getStageDef(currentStage + 1).difficultyLabel})!
+            </button>
+            <button
+              type="button"
+              onClick={handleExitAndSave}
+              style={{
+                border: '1px solid rgba(255,255,255,0.22)',
+                borderRadius: '13px',
+                padding: '0.58rem',
+                background: 'rgba(255,255,255,0.08)',
+                color: '#cbd5e1',
+                fontWeight: 800,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+              }}
+            >
+              שמור פרסים וחזור ליומן
+            </button>
           </div>
         </div>
       )}
