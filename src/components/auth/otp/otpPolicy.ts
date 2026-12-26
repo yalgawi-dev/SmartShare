@@ -1,4 +1,5 @@
 import { Auth, RecaptchaVerifier } from 'firebase/auth';
+import { detectPwaEnvironment } from '@/utils/pwaInstallEnvironment';
 
 /**
  * Single Source of Truth for SMS OTP behaviour across all phone-auth flows
@@ -6,8 +7,8 @@ import { Auth, RecaptchaVerifier } from 'firebase/auth';
  */
 
 /**
- * Automatically detects the user's real browser environment so we never show
- * misleading "WhatsApp browser" warnings to users already in real Safari/Chrome!
+ * Automatically detects the user's real browser environment via the unified
+ * `detectPwaEnvironment()` Single Source of Truth (DRY — Rules 2 & 4).
  */
 export function detectAuthBrowserEnv(): {
   isInAppBrowser: boolean;
@@ -15,24 +16,13 @@ export function detectAuthBrowserEnv(): {
   isIos: boolean;
   isAndroid: boolean;
 } {
-  if (typeof navigator === 'undefined') {
-    return { isInAppBrowser: false, inAppName: null, isIos: false, isAndroid: false };
-  }
-  const ua = navigator.userAgent || '';
-  const isIos = /iPhone|iPad|iPod/i.test(ua);
-  const isAndroid = /Android/i.test(ua);
-  if (/WhatsApp/i.test(ua)) return { isInAppBrowser: true, inAppName: 'WhatsApp', isIos, isAndroid };
-  if (/FBAN|FBAV|FB_IAB/i.test(ua)) return { isInAppBrowser: true, inAppName: 'Facebook', isIos, isAndroid };
-  if (/Instagram/i.test(ua)) return { isInAppBrowser: true, inAppName: 'Instagram', isIos, isAndroid };
-  if (/TikTok|musical_ly|Line\/|Snapchat/i.test(ua)) {
-    return { isInAppBrowser: true, inAppName: 'אפליקציה פנימית', isIos, isAndroid };
-  }
-  // iOS WebView (in-app browser inside WhatsApp/Telegram often omits "Safari/" from UA)
-  const isIosWebView = isIos && /AppleWebKit/i.test(ua) && !/Safari\//i.test(ua) && !/CriOS|FxiOS/i.test(ua);
-  if (isIosWebView) {
-    return { isInAppBrowser: true, inAppName: 'דפדפן פנימי', isIos, isAndroid };
-  }
-  return { isInAppBrowser: false, inAppName: null, isIos, isAndroid };
+  const env = detectPwaEnvironment();
+  return {
+    isInAppBrowser: env.isInAppBrowser,
+    inAppName: env.inAppHost,
+    isIos: env.os === 'ios',
+    isAndroid: env.os === 'android',
+  };
 }
 
 /**

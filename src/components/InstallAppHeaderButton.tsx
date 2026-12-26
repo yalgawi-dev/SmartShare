@@ -27,14 +27,11 @@ export default function InstallAppHeaderButton() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as any).standalone === true;
-    if (isStandalone) return;
+    const detectedEnv = detectPwaEnvironment();
+    if (detectedEnv.isStandalone || detectedEnv.isNativeWrapper) return;
 
     setShow(true);
-    const detectedEnv = detectPwaEnvironment();
-    if (detectedEnv.os === 'android' && (detectedEnv.browser === 'samsung' || detectedEnv.browser === 'webview')) {
+    if (detectedEnv.os === 'android' && (detectedEnv.browser === 'samsung' || detectedEnv.isInAppBrowser)) {
       prefetchSsoHandoffCode();
     }
     if ((window as any).deferredPWAInstallPrompt) {
@@ -74,7 +71,7 @@ export default function InstallAppHeaderButton() {
       (window.location.pathname === '/' || window.location.pathname.startsWith('/calendar'));
 
     // Android Samsung Internet or Android WebView (WhatsApp/FB/IG): seamless 1-tap Chrome SSO handoff
-    if (env.os === 'android' && (env.browser === 'samsung' || env.browser === 'webview') && !isCalendarOnlyPage && !isSamsungFallback) {
+    if (env.os === 'android' && (env.browser === 'samsung' || env.isInAppBrowser) && !isCalendarOnlyPage && !isSamsungFallback) {
       setHandingOff(true);
       try {
         await openMainAppInChromeWithSso({ autoInstall: true });

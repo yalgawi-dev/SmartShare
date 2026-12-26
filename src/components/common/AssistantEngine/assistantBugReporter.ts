@@ -3,6 +3,7 @@ import { db, uploadBlobToStorage } from '@/lib/firebase';
 import { APP_VERSION } from '@/constants/version';
 import { ScreenContext } from './assistantKnowledge';
 import { inspectLiveScreenDOM, LiveScreenDomInspection } from './assistantDomIntrospector';
+import { detectPwaEnvironment } from '@/utils/pwaInstallEnvironment';
 
 export const BUG_VIDEO_MAX_SECONDS = 35;
 
@@ -35,6 +36,7 @@ export interface BugReportRecord {
     activeWidget?: string;
     currentFolderName?: string;
     deviceOS: 'Android' | 'iOS' | 'Desktop';
+    detectedBrowser?: string;
     screenSize: string;
     userAgent: string;
     domSnapshot: LiveScreenDomInspection;
@@ -595,6 +597,11 @@ export async function submitBugReportToAdmin(params: {
       ...(screenContext.activeWidget ? { activeWidget: screenContext.activeWidget } : {}),
       ...(screenContext.currentFolderName ? { currentFolderName: screenContext.currentFolderName } : {}),
       deviceOS: detectDeviceOS(),
+      detectedBrowser: (() => {
+        const env = detectPwaEnvironment();
+        const ver = env.iosMajorVersion ? ` iOS ${env.iosMajorVersion}` : '';
+        return `${env.browserLabel}${ver}${env.isStandalone ? ' (PWA)' : ''}`;
+      })(),
       screenSize: typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : 'unknown',
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 180) : '',
       domSnapshot: (() => {

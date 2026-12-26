@@ -87,7 +87,7 @@ export const AdminBugReportsModal: React.FC<AdminBugReportsModalProps> = ({
       `- מיקום באפליקציה: ${rep.telemetry?.spaceTitle ? `מרחב "${rep.telemetry.spaceTitle}"` : rep.telemetry?.route} | כלי פעיל: ${rep.telemetry?.activeWidget || 'כללי'}`,
       videoLink ? `- קישור ישיר לסרטון מסך התקלה: ${videoLink}` : '',
       screenshotLink ? `- קישור ישיר לצילום מסך: ${screenshotLink}` : '',
-      `- מכשיר: ${rep.telemetry?.deviceOS} (${rep.telemetry?.screenSize})`,
+      `- מכשיר: ${rep.telemetry?.deviceOS}${rep.telemetry?.detectedBrowser ? ` • ${rep.telemetry.detectedBrowser}` : ''} (${rep.telemetry?.screenSize})`,
       `- כפתורים על המסך ברגע התקלה: ${(rep.telemetry?.domSnapshot?.visibleButtonsAndActions || []).slice(0, 15).join(', ')}`,
       `- שיחה אחרונה עם הסוכן: ${rep.chatContextSummary || 'ללא'}`
     ].filter(Boolean).join('\n');

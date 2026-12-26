@@ -3,29 +3,32 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../app/context/AuthContext';
 import { openCalendarAppWithSso, openMainAppInChromeWithSso } from '../services/calendarSsoHandoff';
-import { detectPwaEnvironment } from '../utils/pwaInstallEnvironment';
+import {
+  detectPwaEnvironment,
+  getIosInteractiveInstallPlan,
+  type IosSafariBarVariant,
+  type PwaEnvironment,
+} from '../utils/pwaInstallEnvironment';
 
 /**
- * GlobalPWAPrompt v4
- * 
- * ✅ Android Chrome/Samsung/Firefox: 1-tap native install
- * ✅ Android WhatsApp WebView: Button that auto-opens Chrome (1 tap!)
- * ✅ iOS Safari: 2-step guide (Apple's limit — no workaround)
- * ✅ iOS WhatsApp: Button to open in Safari (1 tap)
- * ✅ Already installed as PWA: Hidden
+ * GlobalPWAPrompt v5 — Unified Browser-Aware Installer (Rules 2, 4, 19, 22)
+ *
+ * ✅ Android Chrome/Edge/Brave: 1-tap native install (`beforeinstallprompt`)
+ * ✅ Android Samsung Internet / In-App WebView: 1-tap seamless SSO handoff to Chrome
+ * ✅ iOS: Exact browser-detected guidance (Safari iOS 26 vs Classic, Chrome, Edge, Firefox,
+ *    Opera, Brave, DuckDuckGo, Google App `GSA/`, and all In-App WebViews)
+ * ✅ Standalone PWA or Native Wrapper (Capacitor / TWA): Always hidden
  */
 export default function GlobalPWAPrompt() {
   const { user } = useAuth();
   const calendarInstalledRef = useRef(false);
   calendarInstalledRef.current = Boolean((user as any)?.calendarIconInstalled);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [platform, setPlatform] = useState<
-    'android-chrome' | 'android-webview' | 'ios-safari' | 'ios-chrome' | 'ios-webview' | 'other' | null
-  >(null);
+  const [pwaEnv, setPwaEnv] = useState<PwaEnvironment | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [guideMinimized, setGuideMinimized] = useState(false);
   const [iosStep, setIosStep] = useState<0 | 1 | 2 | 3>(0);
-  const [iosBarMode, setIosBarMode] = useState<'dots' | 'share' | 'whatsapp'>('dots');
+  const [iosBarMode, setIosBarMode] = useState<IosSafariBarVariant>('dots');
   const [visionAnswer, setVisionAnswer] = useState<string | null>(null);
   const [analyzingShot, setAnalyzingShot] = useState(false);
   const [showIosHelp, setShowIosHelp] = useState(false);
@@ -44,10 +47,10 @@ export default function GlobalPWAPrompt() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    // Already running as standalone PWA — never show
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches
-      || (window.navigator as any).standalone === true;
-    if (isStandalone) return;
+    const initialEnv = detectPwaEnvironment();
+    // Already running as standalone PWA or inside Native App Wrapper (Capacitor/TWA) — never show
+    if (initialEnv.isStandalone || initialEnv.isNativeWrapper) return;
+    setIosBarMode(initialEnv.defaultIosSafariBarVariant);
 
     // If arrived from Samsung Internet 1-tap Chrome SSO handoff (`?autoInstall=1`),
     // clear any prior cooldown and strip the param cleanly so the native Chrome install card pops immediately!
@@ -62,29 +65,19 @@ export default function GlobalPWAPrompt() {
       }
     } catch {}
 
-    const detectPlatform = (): 'android-chrome' | 'android-webview' | 'ios-safari' | 'ios-chrome' | 'ios-webview' | 'other' | null => {
-      const env = detectPwaEnvironment();
-      if (env.os === 'android' && env.browser === 'webview') return 'android-webview';
-      if (env.os === 'android') return 'android-chrome';
-      if (env.os === 'ios' && env.browser === 'webview') return 'ios-webview';
-      if (env.os === 'ios' && (env.browser === 'chrome' || env.browser === 'edge')) return 'ios-chrome';
-      if (env.os === 'ios') return 'ios-safari';
-      return 'other';
-    };
-
     // Grab Chrome's / Galaxy native install prompt
     const onPrompt = (e: any) => { 
       e.preventDefault(); 
       setDeferredPrompt(e); 
       (window as any).deferredPWAInstallPrompt = e;
-      setPlatform('android-chrome'); 
+      setPwaEnv(detectPwaEnvironment());
     };
     window.addEventListener('beforeinstallprompt', onPrompt);
 
     // If early listener on window already caught beforeinstallprompt:
     if (typeof window !== 'undefined' && (window as any).deferredPWAInstallPrompt) {
       setDeferredPrompt((window as any).deferredPWAInstallPrompt);
-      setPlatform('android-chrome');
+      setPwaEnv(initialEnv);
     }
 
     // Note: when `autoInstallRequested` is true, we intentionally cleared `pwa_dismissed_at` above
@@ -96,21 +89,21 @@ export default function GlobalPWAPrompt() {
       try { localStorage.removeItem('pwa_dismissed_at'); } catch (e) {}
       setMenuOpened(false);
       setCopiedLink(false);
-      const ua = navigator.userAgent;
-      const isSamsung = /SamsungBrowser/i.test(ua);
+      const env = detectPwaEnvironment();
+      if (env.isStandalone || env.isNativeWrapper) return;
+
       const isSamsungFallback = new URLSearchParams(window.location.search).get('samsungFallback') === '1';
       const isCalendarOnlyPage =
         isCalendarHost && (window.location.pathname === '/' || window.location.pathname.startsWith('/calendar'));
-      if (/Android/.test(ua) && isSamsung && !isCalendarOnlyPage && !isSamsungFallback) {
+      if (env.os === 'android' && env.browser === 'samsung' && !isCalendarOnlyPage && !isSamsungFallback) {
         void openMainAppInChromeWithSso({ autoInstall: true });
         return;
       }
       const promptEvent = deferredPrompt || (typeof window !== 'undefined' && (window as any).deferredPWAInstallPrompt);
-      const detected = detectPlatform() || 'android-chrome';
 
-      // On Android (Galaxy), if promptEvent is ready, trigger native 1-tap install directly!
-      if (detected === 'android-chrome' && promptEvent) {
-        setPlatform('android-chrome');
+      // On Android / Desktop Chromium, if promptEvent is ready, trigger native 1-tap install directly!
+      if (env.os !== 'ios' && promptEvent) {
+        setPwaEnv(env);
         setShowGuide(false);
         try {
           promptEvent.prompt();
@@ -131,11 +124,14 @@ export default function GlobalPWAPrompt() {
         return;
       }
 
-      setPlatform(detected);
-      // Scroll to top so mobile browsers (especially iOS Safari) expand and reveal their bottom toolbar!
+      setPwaEnv(env);
+      setIosBarMode(env.defaultIosSafariBarVariant);
+      // Scroll to top so mobile browsers (especially iOS Safari) expand and reveal their toolbar!
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
-      // ONLY on Apple (iOS Safari / iOS Chrome), open the visual iPhone guide cleanly from Step 1:
-      if (detected === 'ios-safari' || detected === 'ios-chrome') {
+      // On Apple iOS (any install-capable browser: Safari, Chrome, Edge, Firefox, Opera, Brave, DuckDuckGo):
+      // open the browser-specific visual iPhone guide cleanly from Step 1.
+      // (For iOS WebViews / Google App where `!env.canInstallDirectly`, the Escape-to-Safari sheet renders directly.)
+      if (env.os === 'ios' && env.canInstallDirectly) {
         setShowGuide(true);
         setGuideMinimized(false);
         setVisionAnswer(null);
@@ -158,22 +154,16 @@ export default function GlobalPWAPrompt() {
     } catch (e) {}
 
     if (!isOnCooldown) {
-      const ua = navigator.userAgent;
-      const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
-      const isAndroid = /Android/.test(ua);
-      const isWebView = ua.includes('WhatsApp') || ua.includes('FBAN') || ua.includes('FBAV')
-        || ua.includes('Instagram') || ua.includes('wv)');
-
-      if (isAndroid && isWebView) {
+      if (initialEnv.os === 'android' && initialEnv.isInAppBrowser) {
         // On Android inside WhatsApp / WebViews: NEVER show an automatic takeover popup!
         // All app features, reports, and file downloads work directly and smoothly inside WhatsApp.
-      } else if (isIOS) {
-        // Apple iOS devices: show iOS-specific flow
-        setPlatform(detectPlatform());
+      } else if (initialEnv.os === 'ios') {
+        // Apple iOS devices: show browser-matched iOS flow
+        setPwaEnv(initialEnv);
       }
       // CRITICAL FOR GALAXY / ANDROID CHROME:
-      // We do NOT setPlatform('android-chrome') immediately on mount if deferredPrompt is null!
-      // Instead, we wait for beforeinstallprompt (onPrompt), which sets deferredPrompt AND sets platform.
+      // We do NOT setPwaEnv immediately on mount if deferredPrompt is null!
+      // Instead, we wait for beforeinstallprompt (onPrompt), which sets deferredPrompt AND sets pwaEnv.
       // That guarantees when the banner appears on Galaxy, deferredPrompt is 100% ready,
       // showing "⬇️ התקן עכשיו" and installing natively in 1 tap without ever showing manual steps!
     }
@@ -186,17 +176,16 @@ export default function GlobalPWAPrompt() {
 
   const dismiss = () => {
     try { localStorage.setItem('pwa_dismissed_at', new Date().toISOString()); } catch (e) {}
-    setPlatform(null);
+    setPwaEnv(null);
   };
 
   const handleInstall = async () => {
+    const liveEnv = pwaEnv || detectPwaEnvironment();
     if (typeof window !== 'undefined') {
-      const ua = navigator.userAgent;
-      const isSamsung = /SamsungBrowser/i.test(ua);
       const isSamsungFallback = new URLSearchParams(window.location.search).get('samsungFallback') === '1';
       const isCalendarOnlyPage =
         isCalendarHost && (window.location.pathname === '/' || window.location.pathname.startsWith('/calendar'));
-      if (/Android/.test(ua) && isSamsung && !isCalendarOnlyPage && !isSamsungFallback) {
+      if (liveEnv.os === 'android' && liveEnv.browser === 'samsung' && !isCalendarOnlyPage && !isSamsungFallback) {
         setInstalling(true);
         try {
           await openMainAppInChromeWithSso({ autoInstall: true });
@@ -226,21 +215,20 @@ export default function GlobalPWAPrompt() {
       } catch (err) {
         console.error("Install prompt failed", err);
         setInstalling(false);
-        // Only fallback to guide on Apple iOS
-        if (platform === 'ios-safari' || platform === 'ios-chrome') {
+        if (liveEnv.os === 'ios' && liveEnv.canInstallDirectly) {
           setShowGuide(true);
         }
       }
     } else {
-      if (platform === 'android-chrome') {
+      if (liveEnv.os !== 'ios') {
         dismiss();
-      } else if (platform === 'ios-safari' || platform === 'ios-chrome') {
+      } else if (liveEnv.canInstallDirectly) {
+        const plan = getIosInteractiveInstallPlan(liveEnv, iosBarMode);
         setShowGuide(true);
         setGuideMinimized(false);
         setIosStep(0);
         setVisionAnswer(null);
-        // Warm conversational greeting (NOT dumping all 3 steps at once!)
-        void speakCoachLine('שלום! אני הסוכן האישי שלך ואני אלווה אותך לאורך כל הדרך. האם תרצה שאעזור לך שלב אחרי שלב בהתקנה באייפון?');
+        void speakCoachLine(plan.steps[0].voice);
       }
     }
   };
@@ -292,10 +280,10 @@ export default function GlobalPWAPrompt() {
     );
   }
 
-  if (!platform) return null;
+  if (!pwaEnv) return null;
 
-  // ── Android WebView (WhatsApp): Auto-open Chrome ─────────────────────────────
-  if (platform === 'android-webview') {
+  // ── Android WebView (WhatsApp/FB/IG): Auto-open Chrome ─────────────────────────────
+  if (pwaEnv.os === 'android' && pwaEnv.isInAppBrowser) {
     return (
       <>
         {menuOpened && (
@@ -365,15 +353,19 @@ export default function GlobalPWAPrompt() {
     }
   };
 
-  // ── iOS WebView (WhatsApp/Instagram/Facebook on iPhone): Open in Safari or Copy Link ──
-  if (platform === 'ios-webview') {
+  // ── iOS In-App Browser / Google Search App (`GSA/`): Apple blocks PWA install -> Escape to Safari ──
+  if (pwaEnv.os === 'ios' && !pwaEnv.canInstallDirectly) {
+    const hostName = pwaEnv.inAppHost || 'הדפדפן הפנימי';
     return (
       <Sheet>
         <div style={{ textAlign: 'center', marginBottom: '0.95rem', direction: 'rtl' }}>
           <div style={{ fontSize: '2.3rem', marginBottom: '0.3rem' }}>📲</div>
+          <div style={{ display: 'inline-block', fontSize: '0.72rem', fontWeight: 900, color: '#1d4ed8', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', padding: '2px 10px', borderRadius: '999px', marginBottom: '0.45rem' }}>
+            זוהה: {hostName} (אייפון)
+          </div>
           <h3 style={titleStyle}>התקנה באייפון — פתיחה ב-Safari</h3>
           <p style={subStyle}>
-            נפתחת כרגע בתוך הדפדפן הפנימי (וואטסאפ/פייסבוק) שבו אפל חוסמת את כפתור ההתקנה. עוברים ל-Safari ב-2 שניות:
+            נפתחת כרגע בתוך <strong>{hostName}</strong>, שבו אפל אינה מאפשרת התקנה למסך הבית. עוברים ל-Safari ב-2 שניות:
           </p>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '1rem', direction: 'rtl' }}>
@@ -393,7 +385,7 @@ export default function GlobalPWAPrompt() {
                 padding: '0.82rem',
                 borderRadius: '12px',
                 border: 'none',
-                background: copiedLink ? '#16a34a' : '#2563eb',
+                backgroundColor: copiedLink ? '#16a34a' : '#2563eb',
                 color: 'white',
                 fontWeight: 800,
                 fontSize: '0.94rem',
@@ -513,54 +505,10 @@ export default function GlobalPWAPrompt() {
     }
   };
 
-  // ── iOS Safari / iOS Chrome: Compact 1-Row Siri-Style Interactive Step Coach + Minimized Bubble ──
-  if ((platform === 'ios-safari' || platform === 'ios-chrome') && showGuide) {
-    const isChromeIOS = platform === 'ios-chrome';
-
-    const step1SafariText =
-      iosBarMode === 'dots'
-        ? 'לחץ על ••• (3 נקודות) בסרגל למטה ← בחר "שתף" ⬆️.'
-        : iosBarMode === 'share'
-        ? 'לחץ על סמל השיתוף ⬆️ (ריבוע עם חץ למעלה) בסרגל של Safari.'
-        : 'נפתחת מתוך וואטסאפ (שם אפל חוסמת התקנה). לחץ על 🧭 בפינה לפתיחה ב-Safari, או העתק את הקישור והדבק ב-Safari:';
-
-    const step1SafariVoice =
-      iosBarMode === 'dots'
-        ? 'שלב ראשון: לחץ על כפתור שלוש הנקודות בסרגל התחתון של ספארי, ואז בחר שתף. אם אתה רואה כפתור שיתוף ישירות, לחץ עליו.'
-        : iosBarMode === 'share'
-        ? 'שלב ראשון: לחץ על סמל השיתוף, ריבוע עם חץ למעלה, בסרגל של ספארי.'
-        : 'נראה שנפתחת מתוך וואטסאפ. לחץ על סמל המצפן בפינה כדי לפתוח בספארי, או העתק את הקישור והדבק אותו בדפדפן ספארי.';
-
-    const stepContent: Record<0 | 1 | 2 | 3, { badge: string; text: string; voice: string; nextLabel: string }> = {
-      0: {
-        badge: '🤖 הסוכן האישי',
-        text: 'שלום! אני הסוכן האישי שלך ואלווה אותך לאורך כל הדרך. רוצה שאעזור לך להתקין באייפון?',
-        voice: 'שלום! אני הסוכן האישי שלך ואני אלווה אותך לאורך כל הדרך. האם תרצה שאעזור לך שלב אחרי שלב בהתקנה באייפון?',
-        nextLabel: '✅ כן, בוא נתחיל'
-      },
-      1: {
-        badge: 'שלב 1 מתוך 3',
-        text: isChromeIOS
-          ? 'לחץ על סמל השיתוף ⬆️ למעלה בשורת הכתובת של Chrome. הצלחת?'
-          : step1SafariText,
-        voice: isChromeIOS
-          ? 'שלב ראשון: לחץ על סמל השיתוף למעלה בשורת הכתובת. הצלחת? לחץ המשך, או שלח לי צילום מסך.'
-          : step1SafariVoice,
-        nextLabel: iosBarMode === 'whatsapp' && !isChromeIOS ? '✅ פתחתי ב-Safari, המשך' : '✅ לחצתי, המשך'
-      },
-      2: {
-        badge: 'שלב 2 מתוך 3',
-        text: 'בתפריט השיתוף שנפתח: לחץ על "עוד" (•••) או גלול מעט למטה ← בחר ➕ "הוסף למסך הבית" (Add to Home Screen).',
-        voice: 'מצוין! שלב שני: בתפריט השיתוף שנפתח, לחץ על עוד או גלול מעט למטה ובחר הוסף למסך הבית עם סימן פלוס.',
-        nextLabel: '✅ מצאתי, מה הלאה?'
-      },
-      3: {
-        badge: 'שלב 3 ואחרון',
-        text: 'מעולה! במסך שנפתח לחץ על "הוסף" (Add) בפינה העליונה — והאפליקציה על מסך הבית שלך! 🎉',
-        voice: 'אתה בשלב האחרון! במסך שנפתח עכשיו, פשוט לחץ על הכפתור הכחול הוסף בפינה העליונה — והאפליקציה תופיע מיד על מסך הבית שלך!',
-        nextLabel: '🎉 הותקן, תודה!'
-      }
-    };
+  // ── iOS Browser-Matched Interactive Step Coach (Safari iOS 26/Classic, Chrome, Edge, Firefox, Opera, Brave, DuckDuckGo) ──
+  if (pwaEnv.os === 'ios' && pwaEnv.canInstallDirectly && showGuide) {
+    const plan = getIosInteractiveInstallPlan(pwaEnv, iosBarMode);
+    const stepContent = plan.steps;
 
     const currentStepObj = stepContent[iosStep];
     const goToNextStep = () => {
@@ -790,11 +738,11 @@ export default function GlobalPWAPrompt() {
             </div>
           </div>
 
-          {/* Toolbar-Matching Selector on Step 1 (Matches iOS 26 •••, Classic Safari ⬆️, and WhatsApp 100%!) */}
-          {iosStep === 1 && !isChromeIOS && !visionAnswer && (
+          {/* Toolbar-Matching Selector ONLY for Real Safari on Step 1 (iOS 26 ••• vs Classic ⬆️ vs WhatsApp SFSafariViewController) */}
+          {iosStep === 1 && plan.showSafariBarToggle && !visionAnswer && (
             <div style={{ marginBottom: '7px' }}>
               <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b', marginBottom: '4px' }}>
-                בחר מה מופיע אצלך בסרגל למטה:
+                {plan.detectedBadge} • בחר מה מופיע אצלך בסרגל למטה:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px' }}>
                 {([
@@ -828,6 +776,13 @@ export default function GlobalPWAPrompt() {
             </div>
           )}
 
+          {/* Non-Safari iOS browser transparent detection pill (Chrome / Edge / Firefox / Opera / Brave / DuckDuckGo) */}
+          {iosStep === 1 && !plan.showSafariBarToggle && !visionAnswer && (
+            <div style={{ fontSize: '0.69rem', fontWeight: 800, color: '#1d4ed8', marginBottom: '5px' }}>
+              {plan.detectedBadge}
+            </div>
+          )}
+
           {/* Single Clean Live Speech Line (current step OR AI screenshot vision reply) */}
           <div style={{
             backgroundColor: visionAnswer ? '#fef3c7' : '#f8fafc',
@@ -841,9 +796,9 @@ export default function GlobalPWAPrompt() {
             marginBottom: '7px',
           }}>
             {visionAnswer || currentStepObj.text}
-            {!isChromeIOS && !visionAnswer && (iosBarMode === 'whatsapp' || iosStep === 2) && (
+            {!visionAnswer && ((iosStep === 1 && plan.showSafariBarToggle && iosBarMode === 'whatsapp') || (iosStep === 2 && (plan.showCopyToSafariHelper || plan.showSafariBarToggle))) && (
               <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1', fontSize: '0.73rem', fontWeight: 600, color: '#475569', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                <span>{iosStep === 2 ? 'לא רואה "הוסף למסך הבית"? (נפתחת מוואטסאפ)' : 'או העתק והדבק ב-Safari:'}</span>
+                <span>{iosStep === 2 ? 'לא רואה "הוסף למסך הבית"?' : 'או העתק והדבק ב-Safari:'}</span>
                 <button
                   type="button"
                   onClick={copyCurrentUrl}
@@ -975,10 +930,10 @@ export default function GlobalPWAPrompt() {
           </div>
 
           {showIosHelp && (
-            <div style={{ marginTop: '6px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '7px 9px', fontSize: '0.72rem', color: '#92400e', lineHeight: 1.45 }}>
-              <div>• <strong>אייפון חדש (iOS 26):</strong> לחץ על <strong>•••</strong> בפינה למטה ← <strong>שתף ⬆️</strong> ← <strong>עוד</strong> ← <strong>הוסף למסך הבית</strong>.</div>
-              <div>• <strong>סרגל הוסתר בגלילה?</strong> גע קלות בשורת הכתובת למטה או למעלה.</div>
-              <div>• <strong>צילום מסך:</strong> לחץ על <strong>📸 צילום מסך</strong> והסוכן יזהה בדיוק איפה הכפתור אצלך!</div>
+            <div style={{ marginTop: '6px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '7px 9px', fontSize: '0.72rem', color: '#92400e', lineHeight: 1.45, display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              {plan.helpLines.map((line, idx) => (
+                <div key={idx}>{line}</div>
+              ))}
             </div>
           )}
         </div>
@@ -988,10 +943,10 @@ export default function GlobalPWAPrompt() {
 
 
 
-// ── Main banner (Android Chrome / iOS Safari) ─────────────────────────────────
-  const isAndroidChrome = platform === 'android-chrome';
+// ── Main banner (Android Chrome / iOS Browser-Matched) ─────────────────────────────────
+  const isAndroidNonWebView = pwaEnv.os === 'android' && !pwaEnv.isInAppBrowser;
   const effectivePrompt = deferredPrompt || (typeof window !== 'undefined' && (window as any).deferredPWAInstallPrompt);
-  const canOneTap = isAndroidChrome && !!effectivePrompt;
+  const canOneTap = isAndroidNonWebView && !!effectivePrompt;
 
   return (
     <Sheet>
@@ -1010,7 +965,9 @@ export default function GlobalPWAPrompt() {
               ? isCalendarHost
                 ? 'לחיצה אחת ואייקון היומן על מסך הבית!'
                 : 'לחיצה אחת והאפליקציה בטלפון!'
-              : 'הוסף למסך הבית'}
+              : pwaEnv.os === 'ios'
+                ? `הוספה למסך הבית (${pwaEnv.browserLabel})`
+                : 'הוסף למסך הבית'}
           </div>
         </div>
       </div>
@@ -1023,7 +980,7 @@ export default function GlobalPWAPrompt() {
           disabled={installing}
           style={{ ...primaryBtnStyle, flex: 2, opacity: installing ? 0.7 : 1 }}
         >
-          {installing ? '⏳ מתקין...' : (canOneTap || isAndroidChrome) ? '⬇️ התקן עכשיו' : '📱 התקן אפליקציה'}
+          {installing ? '⏳ מתקין...' : (canOneTap || isAndroidNonWebView) ? '⬇️ התקן עכשיו' : '📱 התקן אפליקציה'}
         </button>
       </div>
     </Sheet>
