@@ -44,7 +44,7 @@ export interface KidsDuelChallenge {
   challengerTimeSec: number;
   totalQuestions: number;
   questions: FrozenDuelQuestion[];
-  status: 'waiting_opponent' | 'completed';
+  status: 'waiting_opponent' | 'completed' | 'dismissed';
   opponentUid?: string;
   opponentName?: string;
   opponentHeroId?: string;
@@ -223,6 +223,25 @@ export async function submitOpponentDuelResult(
 
   await updateDoc(doc(db, DUELS_COLLECTION, duel.id), patch);
 
+  // Also clear any older duplicate waiting duels from the same challenger to this opponent
+  // so finishing the latest challenge immediately clears the banner cleanly!
+  try {
+    const staleQ = query(
+      collection(db, DUELS_COLLECTION),
+      where('targetUid', '==', opponent.uid),
+      where('status', '==', 'waiting_opponent'),
+      limit(10)
+    );
+    const staleSnap = await getDocs(staleQ);
+    await Promise.all(
+      staleSnap.docs
+        .filter((d) => d.id !== duel.id && d.data()?.challengerUid === duel.challengerUid)
+        .map((d) => updateDoc(doc(db, DUELS_COLLECTION, d.id), { status: 'dismissed' }))
+    );
+  } catch {
+    // non-fatal
+  }
+
   const updated: KidsDuelChallenge = { ...duel, ...patch };
 
   // Notify challenger via real-time Push!
@@ -243,6 +262,15 @@ export async function submitOpponentDuelResult(
   }
 
   return updated;
+}
+
+export async function dismissKidsDuelChallenge(duelId: string): Promise<void> {
+  if (!duelId) return;
+  try {
+    await updateDoc(doc(db, DUELS_COLLECTION, duelId), { status: 'dismissed' });
+  } catch (err) {
+    console.warn('[kidsDuelService] dismissKidsDuelChallenge warning:', err);
+  }
 }
 
 /**

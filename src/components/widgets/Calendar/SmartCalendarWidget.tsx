@@ -93,6 +93,7 @@ import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
 import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
 import {
+  dismissKidsDuelChallenge,
   fetchKidsDuelByIdOrCode,
   subscribeIncomingDuelsForUser,
   type KidsDuelChallenge,
@@ -2784,6 +2785,27 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => setKidsLeaderboardLayer(parentKidsLayer)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      padding: '0.42rem 0.72rem',
+                      borderRadius: '14px',
+                      border: '1px solid #f59e0b',
+                      background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+                      color: '#92400e',
+                      fontSize: '0.74rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    🏆 טופ 10 ארצי
+                  </button>
                 </div>
               )}
             </div>
@@ -2874,26 +2896,50 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           <div style={{ fontSize: '0.82rem', fontWeight: 900 }}>
             ⚔️ {incomingDuels[0].challengerName} הזמין אותך לקרב 1v1! ({incomingDuels[0].challengerScore}/{incomingDuels[0].totalQuestions})
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const duel = incomingDuels[0];
-              const matchedLayer = standaloneLayers.find((l) => l.id === duel.layerId) || null;
-              setKidsDuelState({ layer: matchedLayer, initialDuel: duel });
-            }}
-            style={{
-              border: 'none',
-              borderRadius: '10px',
-              padding: '0.38rem 0.8rem',
-              background: '#ffffff',
-              color: '#dc2626',
-              fontWeight: 900,
-              fontSize: '0.78rem',
-              cursor: 'pointer',
-            }}
-          >
-            קבל את האתגר! 🏆
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const duel = incomingDuels[0];
+                const matchedLayer = standaloneLayers.find((l) => l.id === duel.layerId) || null;
+                setKidsDuelState({ layer: matchedLayer, initialDuel: duel });
+              }}
+              style={{
+                border: 'none',
+                borderRadius: '10px',
+                padding: '0.38rem 0.8rem',
+                background: '#ffffff',
+                color: '#dc2626',
+                fontWeight: 900,
+                fontSize: '0.78rem',
+                cursor: 'pointer',
+              }}
+            >
+              קבל את האתגר! 🏆
+            </button>
+            <button
+              type="button"
+              title="סגור התראה"
+              onClick={() => {
+                const duelId = incomingDuels[0].id;
+                setIncomingDuels((prev) => prev.filter((d) => d.id !== duelId));
+                void dismissKidsDuelChallenge(duelId);
+              }}
+              style={{
+                border: '1px solid rgba(255,255,255,0.4)',
+                borderRadius: '50%',
+                width: '28px',
+                height: '28px',
+                background: 'rgba(255,255,255,0.16)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.76rem',
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+          </div>
         </div>
       )}
 
