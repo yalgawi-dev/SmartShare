@@ -128,6 +128,31 @@ export interface AdventureFloatingText {
   life: number;
 }
 
+export interface AdventureRescuePet {
+  id: string;
+  name: string;
+  emoji: string;
+  x: number;
+  y: number;
+  /** 'keys' = freed on map once player has >= keysNeeded; 'boss' = freed once Stage Boss is defeated */
+  unlockMode: 'keys' | 'boss';
+  keysNeeded: number;
+  rescued: boolean;
+  followX: number;
+  followY: number;
+}
+
+export interface AdventureAiPartner {
+  enabled: boolean;
+  name: string;
+  heroId: string;
+  imageUrl: string;
+  x: number;
+  y: number;
+  bossDamage: number;
+  enemiesHit: number;
+}
+
 export const WORLD_WIDTH = 1600;
 export const WORLD_HEIGHT = 1100;
 
@@ -358,11 +383,29 @@ export function isBlockedByRiver(x: number, y: number, canFly: boolean): boolean
   return false;
 }
 
+const RESCUE_PET_POOL: Array<{ name: string; emoji: string }> = [
+  { name: 'גור דרקון', emoji: '🐲' },
+  { name: 'שועל אש', emoji: '🦊' },
+  { name: 'ינשוף קסום', emoji: '🦉' },
+  { name: 'חד־קרן', emoji: '🦄' },
+  { name: 'פנדה נינג׳ה', emoji: '🐼' },
+  { name: 'עוף חול', emoji: '🦅' },
+  { name: 'זאב קרח', emoji: '🐺' },
+];
+
+const RESCUE_CAGE_SLOTS: Array<{ x: number; y: number }> = [
+  { x: 350, y: 390 },
+  { x: 1080, y: 370 },
+  { x: 430, y: 890 },
+  { x: 1260, y: 460 },
+];
+
 export function createAdventureWorldForStage(stageNum: number): {
   stageDef: AdventureStageDef;
   chests: AdventureChest[];
   enemies: AdventureEnemy[];
   landmarks: AdventureLandmark[];
+  rescuePets: AdventureRescuePet[];
 } {
   const stageDef = getStageDef(stageNum);
 
@@ -477,5 +520,41 @@ export function createAdventureWorldForStage(stageNum: number): {
     },
   ];
 
-  return { stageDef, chests: baseChests, enemies, landmarks };
+  // Build 3 to 5 multi-rescue pets per stage (Roblox Silhouette Collection + Pet Follow!)
+  const totalPets = stageNum <= 2 ? 3 : stageNum <= 5 ? 4 : 5;
+  const mapCageCount = totalPets - 1;
+  const rescuePets: AdventureRescuePet[] = [];
+
+  for (let i = 0; i < mapCageCount; i++) {
+    const petMeta = RESCUE_PET_POOL[(stageNum - 1 + i) % RESCUE_PET_POOL.length];
+    const slot = RESCUE_CAGE_SLOTS[i % RESCUE_CAGE_SLOTS.length];
+    rescuePets.push({
+      id: `pet_${stageNum}_${i}`,
+      name: petMeta.name,
+      emoji: petMeta.emoji,
+      x: slot.x,
+      y: slot.y,
+      unlockMode: 'keys',
+      keysNeeded: Math.min(stageDef.keysRequired, i + 1),
+      rescued: false,
+      followX: slot.x,
+      followY: slot.y,
+    });
+  }
+
+  // Final Legendary Pet is locked at the Boss / Portal until Stage Boss is defeated!
+  rescuePets.push({
+    id: `pet_${stageNum}_boss`,
+    name: stageDef.rescueTargetName,
+    emoji: stageDef.rescueEmoji,
+    x: stageDef.portalX,
+    y: stageDef.portalY,
+    unlockMode: 'boss',
+    keysNeeded: stageDef.keysRequired,
+    rescued: false,
+    followX: stageDef.portalX,
+    followY: stageDef.portalY,
+  });
+
+  return { stageDef, chests: baseChests, enemies, landmarks, rescuePets };
 }

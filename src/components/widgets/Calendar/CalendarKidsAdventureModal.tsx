@@ -17,6 +17,8 @@ import {
   type AdventureEnemy,
   type AdventureFloatingText,
   type AdventureProjectile,
+  type AdventureRescuePet,
+  type AdventureAiPartner,
   type AdventureUpgradeId,
   type AdventureVehicleId,
   type AdventureWeaponId,
@@ -139,6 +141,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
   const [shieldHitsLeft, setShieldHitsLeft] = useState(() => (hasPlasmaBumper ? 3 : 0));
   const [keysCollected, setKeysCollected] = useState(0);
+  const [rescuedPetIds, setRescuedPetIds] = useState<string[]>([]);
+  const [aiPartnerEnabled, setAiPartnerEnabled] = useState<boolean>(true);
+  const [quizStreak, setQuizStreak] = useState<number>(0);
+  const [superModeUntil, setSuperModeUntil] = useState<number>(0);
   const [stageBossDefeated, setStageBossDefeated] = useState(false);
   const [stageClearBanner, setStageClearBanner] = useState<boolean>(false);
 
@@ -170,6 +176,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     targetY: null as number | null,
     invulnUntil: 0,
   });
+  const aiPartnerRef = useRef<AdventureAiPartner>({
+    enabled: true,
+    name: 'CyberFox',
+    heroId: 'dragon_knight',
+    imageUrl: '/kids-arena/hero-dragon.jpg',
+    x: worldRef.current.stageDef.spawnX - 55,
+    y: worldRef.current.stageDef.spawnY + 30,
+    bossDamage: 0,
+    enemiesHit: 0,
+  });
+  const playerBossDamageRef = useRef<number>(0);
   const projectilesRef = useRef<AdventureProjectile[]>([]);
   const floatsRef = useRef<AdventureFloatingText[]>([]);
   const keysRef = useRef<Set<string>>(new Set());
@@ -190,6 +207,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     hasTripleShot,
     shieldHitsLeft,
     keysCollected,
+    rescuedPetCount: rescuedPetIds.length,
+    aiPartnerEnabled,
+    superModeUntil,
     stageBossDefeated,
     stageDef,
     paused: false,
@@ -208,6 +228,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     hasTripleShot,
     shieldHitsLeft,
     keysCollected,
+    rescuedPetCount: rescuedPetIds.length,
+    aiPartnerEnabled,
+    superModeUntil,
     stageBossDefeated,
     stageDef,
     paused: Boolean(activeQuizModal || showGarage || showSkins || stageClearBanner || showStageBriefing),
@@ -222,7 +245,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     [activeWeapon]
   );
 
-  const portalUnlocked = keysCollected >= stageDef.keysRequired && stageBossDefeated;
+  const stagePets: AdventureRescuePet[] = worldRef.current.rescuePets;
+  const mapPetsNeeded = stagePets.filter((pt) => pt.unlockMode === 'keys').length;
+  const mapPetsRescued = stagePets.filter((pt) => pt.unlockMode === 'keys' && rescuedPetIds.includes(pt.id)).length;
+  const portalUnlocked = keysCollected >= stageDef.keysRequired && stageBossDefeated && mapPetsRescued >= mapPetsNeeded;
 
   // Reset world cleanly when advancing to next Stage
   const loadStageWorld = (nextStageNum: number) => {
@@ -235,10 +261,19 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       targetY: null,
       invulnUntil: 0,
     };
+    aiPartnerRef.current = {
+      ...aiPartnerRef.current,
+      x: nextWorld.stageDef.spawnX - 55,
+      y: nextWorld.stageDef.spawnY + 30,
+      bossDamage: 0,
+      enemiesHit: 0,
+    };
+    playerBossDamageRef.current = 0;
     projectilesRef.current = [];
     floatsRef.current = [];
     setCurrentStage(nextStageNum);
     setKeysCollected(0);
+    setRescuedPetIds([]);
     setStageBossDefeated(false);
     setStageClearBanner(false);
     setShowStageBriefing(true);
@@ -368,11 +403,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     }
     if (isAutoTurret && !nearest) return;
 
+    const isSuperActive = Date.now() < st.superModeUntil;
     const baseAngle = nearest ? Math.atan2(nearest.y - p.y, nearest.x - p.x) : 0;
     const angles = !isAutoTurret && st.hasTripleShot
       ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24]
-      : [baseAngle];
-    const speed = isAutoTurret ? 12 : 11;
+      : !isAutoTurret && isSuperActive
+        ? [baseAngle - 0.14, baseAngle + 0.14]
+        : [baseAngle];
+    const speed = isAutoTurret ? 12 : isSuperActive ? 13 : 11;
 
     angles.forEach((ang, idx) => {
       projectilesRef.current.push({
@@ -381,8 +419,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         y: p.y,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
-        color: isAutoTurret ? '#facc15' : wDef.color,
-        damage: isAutoTurret ? 1 : wDef.damage,
+        color: isAutoTurret ? '#facc15' : isSuperActive ? '#fb923c' : wDef.color,
+        damage: isAutoTurret ? 1 : isSuperActive ? wDef.damage + 1 : wDef.damage,
         life: 40,
       });
     });
@@ -460,7 +498,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         const st = stateRef.current;
         const sDef = st.stageDef;
         const vDef = ADVENTURE_VEHICLES.find((v) => v.id === st.activeVehicle) || ADVENTURE_VEHICLES[0];
-        const isPortalOpen = st.keysCollected >= sDef.keysRequired && st.stageBossDefeated;
+        const allMapPets = worldRef.current.rescuePets.filter((pt) => pt.unlockMode === 'keys');
+        const allMapPetsRescued = allMapPets.every((pt) => pt.rescued);
+        const isPortalOpen = st.keysCollected >= sDef.keysRequired && st.stageBossDefeated && allMapPetsRescued;
 
         if (!st.paused) {
           // 1. Movement (Keys or Tap-Target)
@@ -520,8 +560,67 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             }
           }
 
+          // 3b. Multi-Rescue Pet Cages (Unlock when player walks near with enough golden keys!)
+          for (const pet of worldRef.current.rescuePets) {
+            if (pet.rescued || pet.unlockMode !== 'keys') continue;
+            if (st.keysCollected >= pet.keysNeeded && Math.hypot(pet.x - p.x, pet.y - p.y) < 58) {
+              pet.rescued = true;
+              pet.followX = pet.x;
+              pet.followY = pet.y;
+              playDragonFireMatchSound(4);
+              setCoins((c) => c + 15);
+              setSessionCoinsEarned((s) => s + 15);
+              setSessionXpEarned((x) => x + 12);
+              setRescuedPetIds((prev) => (prev.includes(pet.id) ? prev : [...prev, pet.id]));
+              addFloat(pet.x, pet.y - 34, `🎉 הצלת את ${pet.name}! +15 🪙 +12 ⭐`, '#4ade80');
+            }
+          }
+
+          // 3c. Roblox Pet Follow Train! Every rescued pet flies/runs behind the hero!
+          const rescuedList = worldRef.current.rescuePets.filter((pt) => pt.rescued);
+          rescuedList.forEach((pet, idx) => {
+            const targetFx = idx === 0 ? p.x - 36 : rescuedList[idx - 1].followX - 28;
+            const targetFy = idx === 0 ? p.y + 18 : rescuedList[idx - 1].followY + 12;
+            pet.followX += (targetFx - pet.followX) * 0.12;
+            pet.followY += (targetFy - pet.followY) * 0.12;
+          });
+
+          // 3d. Smart AI Partner (CyberFox): flies alongside hero & shoots nearby enemies!
+          if (st.aiPartnerEnabled) {
+            const ai = aiPartnerRef.current;
+            const desiredAiX = p.x + 56;
+            const desiredAiY = p.y - 38 + Math.sin(tick * 0.08) * 10;
+            ai.x += (desiredAiX - ai.x) * 0.09;
+            ai.y += (desiredAiY - ai.y) * 0.09;
+            if (tick % 88 === 0) {
+              const targetEnemy = worldRef.current.enemies.find(
+                (en) => !en.defeated && Math.hypot(en.x - ai.x, en.y - ai.y) < 290
+              );
+              if (targetEnemy) {
+                const ang = Math.atan2(targetEnemy.y - ai.y, targetEnemy.x - ai.x);
+                projectilesRef.current.push({
+                  id: `ai_pr_${Date.now()}_${Math.random()}`,
+                  x: ai.x,
+                  y: ai.y,
+                  vx: Math.cos(ang) * 11,
+                  vy: Math.sin(ang) * 11,
+                  color: '#c084fc',
+                  damage: 1,
+                  life: 36,
+                });
+                ai.enemiesHit += 1;
+                if (targetEnemy.isStageBoss) ai.bossDamage += 1;
+              }
+            }
+          }
+
           // 4. Victory Portal check (Finish Stage -> Rescue Celebration -> Next Stage!)
           if (isPortalOpen && Math.hypot(sDef.portalX - p.x, sDef.portalY - p.y) < 48) {
+            const bossPet = worldRef.current.rescuePets.find((pt) => pt.unlockMode === 'boss');
+            if (bossPet && !bossPet.rescued) {
+              bossPet.rescued = true;
+              setRescuedPetIds((prev) => (prev.includes(bossPet.id) ? prev : [...prev, bossPet.id]));
+            }
             playVictoryFanfareSound();
             setCoins((c) => c + sDef.rewardCoins);
             setSessionCoinsEarned((s) => s + sDef.rewardCoins);
@@ -541,6 +640,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               if (Math.hypot(e.x - pr.x, e.y - pr.y) < e.radius + 11) {
                 hit = true;
                 e.hp -= pr.damage;
+                if (e.isStageBoss && !pr.id.startsWith('ai_pr_')) {
+                  playerBossDamageRef.current += pr.damage;
+                }
                 e.hitFlashUntil = Date.now() + 180;
                 addFloat(e.x, e.y - 22, `-${pr.damage} 💥`, '#fb923c');
                 if (e.hp <= 0) {
@@ -678,6 +780,40 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           sDef.portalY - 40
         );
 
+        // Draw Multi-Rescue Pet Cages on the Map!
+        for (const pet of worldRef.current.rescuePets) {
+          if (pet.rescued || pet.unlockMode !== 'keys') continue;
+          const canUnlockNow = st.keysCollected >= pet.keysNeeded;
+          const cagePulse = Math.sin(tick * 0.14) * 3;
+          ctx.beginPath();
+          ctx.arc(pet.x, pet.y, 28 + cagePulse * 0.4, 0, Math.PI * 2);
+          ctx.fillStyle = canUnlockNow ? 'rgba(52, 211, 153, 0.34)' : 'rgba(148, 163, 184, 0.24)';
+          ctx.fill();
+          ctx.lineWidth = canUnlockNow ? 3 : 2;
+          ctx.strokeStyle = canUnlockNow ? '#34d399' : '#94a3b8';
+          ctx.stroke();
+
+          ctx.save();
+          if (!canUnlockNow) ctx.globalAlpha = 0.55;
+          ctx.font = '26px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pet.emoji, pet.x, pet.y + cagePulse * 0.2);
+          ctx.restore();
+
+          if (!canUnlockNow) {
+            ctx.font = '14px system-ui';
+            ctx.fillText('🔒', pet.x + 15, pet.y + 12);
+          }
+          ctx.font = 'bold 10px system-ui';
+          ctx.fillStyle = canUnlockNow ? '#6ee7b7' : '#cbd5e1';
+          ctx.fillText(
+            canUnlockNow ? `✨ התקרב להציל ${pet.name}!` : `🔒 צריך ${pet.keysNeeded} 🗝️`,
+            pet.x,
+            pet.y - 34
+          );
+        }
+
         // Chests
         for (const ch of worldRef.current.chests) {
           if (ch.opened) continue;
@@ -761,6 +897,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.fill();
 
+        // SUPER Mode golden fire aura (3 correct study answers in a row!)
+        if (Date.now() < st.superModeUntil) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y + hoverY, 39 + Math.sin(tick * 0.45) * 4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251, 146, 60, 0.34)';
+          ctx.fill();
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+
         // Nitro blue flame aura when driving/flying with Nitro upgrade
         if (st.hasNitro && st.activeVehicle !== 'walk' && st.fuel > 0) {
           ctx.beginPath();
@@ -817,17 +964,69 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.restore();
         }
 
-        // 🧭 Roblox Objective Compass Arrow around Hero (ALWAYS guides child to next key -> boss -> portal!)
+        // Draw Rescued Pets following the hero (Roblox Pet Follow Train!)
+        worldRef.current.rescuePets
+          .filter((pt) => pt.rescued)
+          .forEach((pet, idx) => {
+            const bob = Math.sin(tick * 0.22 + idx * 1.3) * 4;
+            ctx.beginPath();
+            ctx.arc(pet.followX, pet.followY + bob, 16, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.26)';
+            ctx.fill();
+            ctx.font = '20px system-ui';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(pet.emoji, pet.followX, pet.followY + bob);
+          });
+
+        // Draw Smart AI Partner (CyberFox) on map when enabled!
+        if (st.aiPartnerEnabled) {
+          const ai = aiPartnerRef.current;
+          const aiImg = imagesRef.current[ai.imageUrl];
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(ai.x, ai.y, 20, 0, Math.PI * 2);
+          ctx.clip();
+          if (aiImg && aiImg.complete && aiImg.naturalWidth > 0) {
+            ctx.drawImage(aiImg, ai.x - 20, ai.y - 20, 40, 40);
+          } else {
+            ctx.fillStyle = '#a855f7';
+            ctx.fill();
+          }
+          ctx.restore();
+          ctx.beginPath();
+          ctx.arc(ai.x, ai.y, 20, 0, Math.PI * 2);
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#c084fc';
+          ctx.stroke();
+          ctx.font = 'bold 10px system-ui';
+          ctx.fillStyle = '#e9d5ff';
+          ctx.textAlign = 'center';
+          ctx.fillText(`🤖 ${ai.name}`, ai.x, ai.y - 26);
+        }
+
+        // 🧭 Roblox Objective Compass Arrow around Hero (guides to ready pet -> key -> boss -> portal!)
         let navTarget: { x: number; y: number } | null = null;
+        let navColor = '#facc15';
+        const readyCagePet = worldRef.current.rescuePets.find(
+          (pt) => !pt.rescued && pt.unlockMode === 'keys' && st.keysCollected >= pt.keysNeeded
+        );
         if (isPortalOpen) {
           navTarget = { x: sDef.portalX, y: sDef.portalY };
+          navColor = '#34d399';
+        } else if (readyCagePet) {
+          navTarget = { x: readyCagePet.x, y: readyCagePet.y };
+          navColor = '#34d399';
         } else if (st.keysCollected < sDef.keysRequired) {
           const nextKeyChest = worldRef.current.chests.find((ch) => !ch.opened && ch.hasStageKey) ||
             worldRef.current.chests.find((ch) => !ch.opened);
           if (nextKeyChest) navTarget = { x: nextKeyChest.x, y: nextKeyChest.y };
         } else {
           const boss = worldRef.current.enemies.find((e) => e.isStageBoss && !e.defeated);
-          if (boss) navTarget = { x: boss.x, y: boss.y };
+          if (boss) {
+            navTarget = { x: boss.x, y: boss.y };
+            navColor = '#f87171';
+          }
         }
         if (navTarget && Math.hypot(navTarget.x - p.x, navTarget.y - p.y) > 70) {
           const ang = Math.atan2(navTarget.y - p.y, navTarget.x - p.x);
@@ -836,7 +1035,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.save();
           ctx.translate(ax, ay);
           ctx.rotate(ang);
-          ctx.fillStyle = isPortalOpen ? '#34d399' : '#facc15';
+          ctx.fillStyle = navColor;
           ctx.beginPath();
           ctx.moveTo(10, 0);
           ctx.lineTo(-6, -6);
@@ -904,8 +1103,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       playDragonFireMatchSound(2);
       const m = q.prompt.match(/"([^"]+)"/);
       if (m?.[1]) correctWordsRef.current.add(m[1]);
+      setQuizStreak((prev) => {
+        const next = prev + 1;
+        if (next >= 3) {
+          setSuperModeUntil(Date.now() + 15000);
+          addFloat(playerRef.current.x, playerRef.current.y - 48, '🔥 מצב SUPER! ירי כפול 15 שניות!', '#fb923c');
+          return 0;
+        }
+        return next;
+      });
     } else {
       playMatchWrongSound();
+      setQuizStreak(0);
       const m = q.prompt.match(/"([^"]+)"/);
       if (m?.[1]) wrongWordsRef.current.add(m[1]);
     }
@@ -1047,6 +1256,30 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+            {Date.now() < superModeUntil && (
+              <span style={{ background: 'linear-gradient(135deg, #f97316, #eab308)', borderRadius: '999px', padding: '2px 8px', fontSize: '0.7rem', fontWeight: 900, color: '#ffffff' }}>
+                🔥 SUPER!
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setAiPartnerEnabled((v) => !v);
+              }}
+              style={{
+                border: aiPartnerEnabled ? '1px solid #c084fc' : '1px solid rgba(255,255,255,0.2)',
+                background: aiPartnerEnabled ? 'rgba(168,85,247,0.28)' : 'rgba(255,255,255,0.08)',
+                color: aiPartnerEnabled ? '#e9d5ff' : '#94a3b8',
+                borderRadius: '999px',
+                padding: '2px 8px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🤖 {aiPartnerEnabled ? 'שותף AI פעיל' : 'צרף AI'}
+            </button>
             <span style={{ background: 'rgba(16,185,129,0.24)', border: '1px solid #34d399', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#6ee7b7' }}>
               ⭐ +{sessionXpEarned} נק׳
             </span>
@@ -1081,7 +1314,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         </div>
 
-        {/* Visual 3-Step Roblox Mission Checklist (instant clarity for kids!) */}
+        {/* Roblox Silhouette Multi-Rescue Collection Bar + 3-Step Mission Checklist */}
         {purchaseToast ? (
           <div
             style={{
@@ -1098,48 +1331,90 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             {purchaseToast}
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.3rem' }}>
-            <div
-              style={{
-                borderRadius: '9px',
-                padding: '0.26rem 0.3rem',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                textAlign: 'center',
-                background: keysCollected >= stageDef.keysRequired ? 'rgba(16,185,129,0.28)' : 'rgba(250,204,21,0.16)',
-                border: keysCollected >= stageDef.keysRequired ? '1px solid #34d399' : '1px solid rgba(250,204,21,0.45)',
-                color: keysCollected >= stageDef.keysRequired ? '#86efac' : '#fef08a',
-              }}
-            >
-              {keysCollected >= stageDef.keysRequired ? '✅' : '1️⃣'} 🗝️ {keysCollected}/{stageDef.keysRequired} מפתחות
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+            {/* Silhouette Rescue Tracker: Full Color + ✅ when rescued, Faded Grayscale Silhouette + 🔒 when still trapped! */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem', background: 'rgba(255,255,255,0.06)', borderRadius: '11px', padding: '0.24rem 0.5rem' }}>
+              <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#fde68a', whiteSpace: 'nowrap' }}>
+                הוצלו {rescuedPetIds.length}/{stagePets.length}:
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+                {stagePets.map((pet) => {
+                  const isSaved = rescuedPetIds.includes(pet.id);
+                  return (
+                    <div
+                      key={pet.id}
+                      title={isSaved ? `${pet.name} הוצל!` : `${pet.name} עדיין כלוא`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '2px',
+                        padding: '1px 6px',
+                        borderRadius: '999px',
+                        background: isSaved ? 'rgba(16,185,129,0.3)' : 'rgba(148,163,184,0.16)',
+                        border: isSaved ? '1px solid #34d399' : '1px dashed rgba(148,163,184,0.45)',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '0.92rem',
+                          filter: isSaved ? 'none' : 'grayscale(1) brightness(0.45)',
+                          opacity: isSaved ? 1 : 0.65,
+                        }}
+                      >
+                        {pet.emoji}
+                      </span>
+                      <span style={{ fontSize: '0.62rem', fontWeight: 900, color: isSaved ? '#86efac' : '#94a3b8' }}>
+                        {isSaved ? '✅' : '🔒'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            <div
-              style={{
-                borderRadius: '9px',
-                padding: '0.26rem 0.3rem',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                textAlign: 'center',
-                background: stageBossDefeated ? 'rgba(16,185,129,0.28)' : 'rgba(248,113,113,0.16)',
-                border: stageBossDefeated ? '1px solid #34d399' : '1px solid rgba(248,113,113,0.45)',
-                color: stageBossDefeated ? '#86efac' : '#fecaca',
-              }}
-            >
-              {stageBossDefeated ? '✅ בוס הובס' : '2️⃣ 👑 הבס בוס'}
-            </div>
-            <div
-              style={{
-                borderRadius: '9px',
-                padding: '0.26rem 0.3rem',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                textAlign: 'center',
-                background: portalUnlocked ? 'rgba(52,211,153,0.34)' : 'rgba(148,163,184,0.14)',
-                border: portalUnlocked ? '1.5px solid #34d399' : '1px solid rgba(148,163,184,0.3)',
-                color: portalUnlocked ? '#ffffff' : '#94a3b8',
-              }}
-            >
-              {portalUnlocked ? `🌀 כנס להציל ${stageDef.rescueEmoji}!` : `3️⃣ הצל ${stageDef.rescueEmoji}`}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.3rem' }}>
+              <div
+                style={{
+                  borderRadius: '9px',
+                  padding: '0.24rem 0.3rem',
+                  fontSize: '0.67rem',
+                  fontWeight: 900,
+                  textAlign: 'center',
+                  background: keysCollected >= stageDef.keysRequired ? 'rgba(16,185,129,0.28)' : 'rgba(250,204,21,0.16)',
+                  border: keysCollected >= stageDef.keysRequired ? '1px solid #34d399' : '1px solid rgba(250,204,21,0.45)',
+                  color: keysCollected >= stageDef.keysRequired ? '#86efac' : '#fef08a',
+                }}
+              >
+                {keysCollected >= stageDef.keysRequired ? '✅' : '1️⃣'} 🗝️ {keysCollected}/{stageDef.keysRequired} מפתחות
+              </div>
+              <div
+                style={{
+                  borderRadius: '9px',
+                  padding: '0.24rem 0.3rem',
+                  fontSize: '0.67rem',
+                  fontWeight: 900,
+                  textAlign: 'center',
+                  background: stageBossDefeated ? 'rgba(16,185,129,0.28)' : 'rgba(248,113,113,0.16)',
+                  border: stageBossDefeated ? '1px solid #34d399' : '1px solid rgba(248,113,113,0.45)',
+                  color: stageBossDefeated ? '#86efac' : '#fecaca',
+                }}
+              >
+                {stageBossDefeated ? '✅ בוס הובס' : '2️⃣ 👑 הבס בוס'}
+              </div>
+              <div
+                style={{
+                  borderRadius: '9px',
+                  padding: '0.24rem 0.3rem',
+                  fontSize: '0.67rem',
+                  fontWeight: 900,
+                  textAlign: 'center',
+                  background: portalUnlocked ? 'rgba(52,211,153,0.34)' : 'rgba(148,163,184,0.14)',
+                  border: portalUnlocked ? '1.5px solid #34d399' : '1px solid rgba(148,163,184,0.3)',
+                  color: portalUnlocked ? '#ffffff' : '#94a3b8',
+                }}
+              >
+                {portalUnlocked ? `🌀 שער ניצחון פתוח!` : `3️⃣ הצל ${rescuedPetIds.length}/${stagePets.length}`}
+              </div>
             </div>
           </div>
         )}
@@ -1256,15 +1531,53 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 {stageDef.difficultyLabel}
               </span>
             </div>
-            <div style={{ fontSize: '3.2rem', lineHeight: 1 }}>{stageDef.rescueEmoji}</div>
-            <div style={{ fontSize: '1.18rem', fontWeight: 900, color: '#ffffff' }}>
-              המשימה שלך: הצל את {stageDef.rescueTargetName}!
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {stagePets.map((pet) => (
+                <div
+                  key={pet.id}
+                  style={{
+                    background: 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(250,204,21,0.35)',
+                    borderRadius: '14px',
+                    padding: '0.35rem 0.55rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '2px',
+                  }}
+                >
+                  <span style={{ fontSize: '1.7rem', lineHeight: 1 }}>{pet.emoji}</span>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#cbd5e1' }}>{pet.name}</span>
+                </div>
+              ))}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', textAlign: 'right', background: 'rgba(255,255,255,0.06)', borderRadius: '14px', padding: '0.7rem 0.85rem', fontSize: '0.82rem', fontWeight: 800, color: '#e2e8f0' }}>
+            <div style={{ fontSize: '1.12rem', fontWeight: 900, color: '#ffffff' }}>
+              המשימה שלך: הצל {stagePets.length} חיות קסומות!
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', textAlign: 'right', background: 'rgba(255,255,255,0.06)', borderRadius: '14px', padding: '0.7rem 0.85rem', fontSize: '0.8rem', fontWeight: 800, color: '#e2e8f0' }}>
               <div>1️⃣ עקוב אחרי החץ הצהוב ➤ ואסוף <strong style={{ color: '#fde047' }}>{stageDef.keysRequired} מפתחות 🗝️</strong></div>
-              <div>2️⃣ הבס את הבוס <strong style={{ color: '#fca5a5' }}>{stageDef.bossName}</strong> (HP {stageDef.bossHp})</div>
-              <div>3️⃣ כנס לשער <strong style={{ color: '#6ee7b7' }}>🌀 הניצחון</strong> לשחרר את {stageDef.rescueTargetName} ולעלות שלב!</div>
+              <div>2️⃣ שחרר את החיות מהכלובים (<strong style={{ color: '#6ee7b7' }}>הן יצטרפו ויעופו אחריך!</strong>)</div>
+              <div>3️⃣ הבס את <strong style={{ color: '#fca5a5' }}>{stageDef.bossName}</strong> וכנס לשער <strong style={{ color: '#6ee7b7' }}>🌀 הניצחון</strong>!</div>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setAiPartnerEnabled((v) => !v);
+              }}
+              style={{
+                border: aiPartnerEnabled ? '1.5px solid #c084fc' : '1px solid rgba(255,255,255,0.2)',
+                background: aiPartnerEnabled ? 'rgba(168,85,247,0.22)' : 'rgba(255,255,255,0.06)',
+                color: aiPartnerEnabled ? '#e9d5ff' : '#cbd5e1',
+                borderRadius: '12px',
+                padding: '0.45rem 0.7rem',
+                fontSize: '0.78rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {aiPartnerEnabled ? '🤖 שותף AI (CyberFox) מצטרף אליך לקרב! ✅' : '🤖 לחץ לצרף שותף AI שיעזור לך בקרב'}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1298,9 +1611,35 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           <div
             style={{ width: '100%', maxWidth: '410px', borderRadius: '24px', background: 'linear-gradient(180deg, #1e1b4b, #0f172a)', border: '2px solid #facc15', padding: '1.25rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}
           >
-            <div style={{ fontSize: '3.2rem' }}>{stageDef.rescueEmoji}🏆</div>
-            <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#fde047' }}>
-              כל הכבוד {kidName}! הצלת את {stageDef.rescueTargetName}!
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.35rem', fontSize: '2.1rem' }}>
+              {stagePets.map((pt) => (
+                <span key={pt.id}>{pt.emoji}</span>
+              ))}
+            </div>
+            <div style={{ fontSize: '1.18rem', fontWeight: 900, color: '#fde047' }}>
+              כל הכבוד {kidName}! הצלת {stagePets.length}/{stagePets.length} חיות! 🏆
+            </div>
+            <div
+              style={{
+                background: 'rgba(255,255,255,0.07)',
+                border: '1px solid rgba(250,204,21,0.35)',
+                borderRadius: '14px',
+                padding: '0.6rem 0.75rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.3rem',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+              }}
+            >
+              <div style={{ color: '#fde047', fontWeight: 900 }}>
+                👑 MVP של המשימה: {playerBossDamageRef.current >= aiPartnerRef.current.bossDamage ? kidName : aiPartnerRef.current.name}!
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-around', color: '#cbd5e1', fontSize: '0.72rem' }}>
+                <span>🐲 הוצלו: {stagePets.length}</span>
+                <span>⚔️ נזק לבוס: {playerBossDamageRef.current}</span>
+                <span>⚡ מילים נכונות: {correctWordsRef.current.size}</span>
+              </div>
             </div>
             <div style={{ fontSize: '0.86rem', color: '#a7f3d0', fontWeight: 800 }}>
               +{stageDef.rewardCoins} 🪙 מטבעות • +{stageDef.rewardXp} ⭐ XP נצברו!
