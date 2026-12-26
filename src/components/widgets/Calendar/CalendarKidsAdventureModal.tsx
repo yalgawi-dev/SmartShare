@@ -334,6 +334,40 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const floatsRef = useRef<AdventureFloatingText[]>([]);
   const keysRef = useRef<Set<string>>(new Set());
   const imagesRef = useRef<Record<string, HTMLImageElement>>({});
+  const circleSpriteCacheRef = useRef<Record<string, HTMLCanvasElement>>({});
+
+  /**
+   * 60FPS Mobile Performance Engine:
+   * Lazily fetches an image only when needed (instead of 16MB upfront!) and caches
+   * a pre-clipped 72x72 circular offscreen canvas so 60fps drawImage NEVER runs
+   * heavy ctx.clip() or 1024->52 downscaling on mobile CPU/GPU!
+   */
+  const getCircularSprite = (src?: string): HTMLCanvasElement | null => {
+    if (!src) return null;
+    const cached = circleSpriteCacheRef.current[src];
+    if (cached) return cached;
+    let img = imagesRef.current[src];
+    if (!img) {
+      img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      imagesRef.current[src] = img;
+      return null;
+    }
+    if (!img.complete || img.naturalWidth === 0) return null;
+    const size = 72;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    if (!octx) return null;
+    octx.beginPath();
+    octx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+    octx.clip();
+    octx.drawImage(img, 0, 0, size, size);
+    circleSpriteCacheRef.current[src] = off;
+    return off;
+  };
 
   // Reactive snapshot for 60fps Canvas loop
   const stateRef = useRef({
@@ -487,12 +521,33 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   // Subscribe to Firebase RTDB Live Room updates (players positions, rescued pets, freeze bubble)
   useEffect(() => {
     if (!liveRoomId) {
+      liveRoomRef.current = null;
       setLiveRoom(null);
       return;
     }
+    let lastUiSig = '';
     const unsub = subscribeLiveAdventureRoom(liveRoomId, (room) => {
-      setLiveRoom(room);
-      if (!room) return;
+      // Always update ref at 0ms cost for 60fps Canvas interpolation!
+      liveRoomRef.current = room;
+      if (!room) {
+        if (lastUiSig !== 'null') {
+          lastUiSig = 'null';
+          setLiveRoom(null);
+        }
+        return;
+      }
+      // Only trigger React re-render when UI-visible room fields change (NOT on every 180ms x/y move!)
+      const playersSig = room.players
+        ? Object.values(room.players)
+            .map((pl) => `${pl.uid}:${pl.pvpHp ?? ''}:${pl.rescuesCount}:${pl.name}`)
+            .sort()
+            .join('|')
+        : '';
+      const uiSig = `${room.roomId}|${room.mode}|${room.stage}|${room.pvpWinnerUid || ''}|${room.pvpRound || 1}|${playersSig}`;
+      if (uiSig !== lastUiSig) {
+        lastUiSig = uiSig;
+        setLiveRoom(room);
+      }
       const me = room.players?.[resolvedUidRef.current];
       if (me && me.frozenUntil && me.frozenUntil > myFrozenUntilRef.current) {
         myFrozenUntilRef.current = me.frozenUntil;
@@ -500,14 +555,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       }
       if (room.rescuedPetIds) {
         const remotePetIds = Object.keys(room.rescuedPetIds);
+        let anyNew = false;
         for (const pet of worldRef.current.rescuePets) {
           if (remotePetIds.includes(pet.id) && !pet.rescued) {
             pet.rescued = true;
             pet.followX = pet.x;
             pet.followY = pet.y;
+            anyNew = true;
           }
         }
-        setRescuedPetIds((prev) => Array.from(new Set([...prev, ...remotePetIds])));
+        if (anyNew) {
+          setRescuedPetIds((prev) => Array.from(new Set([...prev, ...remotePetIds])));
+        }
       }
     });
     return () => unsub();
@@ -588,24 +647,24 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     });
   };
 
-  // Preload 3D portraits & jeep image
+  // Preload ONLY the active hero + active stage bosses + AI partner (~4 images instead of 22!)
   useEffect(() => {
+    const activeHeroUrl = getArenaHeroById(activeHeroId).imageUrl;
     const urls = [
-      ...ARENA_HEROES.map((h) => h.imageUrl),
+      activeHeroUrl,
+      '/kids-arena/hero-dragon.jpg',
       '/kids-adventure/vehicle-jeep.jpg',
+      stageDef.bossImageUrl,
       '/kids-arena/boss-shadow.jpg',
-      '/kids-arena/boss-frost.jpg',
-      '/kids-arena/boss-glitch.jpg',
-      '/kids-arena/boss-lava.jpg',
-      '/kids-arena/boss-mech.jpg',
     ];
     urls.forEach((src) => {
-      if (imagesRef.current[src]) return;
+      if (!src || imagesRef.current[src]) return;
       const img = new Image();
+      img.decoding = 'async';
       img.src = src;
       imagesRef.current[src] = img;
     });
-  }, []);
+  }, [activeHeroId, stageDef.bossImageUrl]);
 
   const addFloat = (x: number, y: number, text: string, color = '#fde047') => {
     floatsRef.current.push({ id: Date.now() + Math.random(), x, y, text, color, life: 54 });
@@ -872,8 +931,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 if (trailPointsRef.current.length > 22) trailPointsRef.current.shift();
               }
             }
-            if (usingFuelVehicle && tick % 26 === 0) {
-              setFuel((f) => Math.max(0, f - 1));
+            if (usingFuelVehicle && tick % 60 === 0) {
+              setFuel((f) => Math.max(0, f - 2));
             }
             if (tick % 20 === 0) {
               const z = getZoneNameAt(p.x, p.y);
@@ -1104,9 +1163,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
         }
 
+        // Skip expensive Canvas redraw when a modal (Garage/Skins/Eggs/Quiz/Lobby) is covering the screen!
+        if (st.paused && tick > 2) {
+          rafId = window.requestAnimationFrame(loop);
+          return;
+        }
+
         // 7. Camera & World Rendering
         const camX = Math.max(0, Math.min(WORLD_WIDTH - vw, p.x - vw / 2));
         const camY = Math.max(0, Math.min(WORLD_HEIGHT - vh, p.y - vh / 2));
+        const isOnScreen = (wx: number, wy: number, pad = 75) =>
+          wx >= camX - pad && wx <= camX + vw + pad && wy >= camY - pad && wy <= camY + vh + pad;
 
         ctx.save();
         ctx.clearRect(0, 0, vw, vh);
@@ -1143,8 +1210,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.lineWidth = 2;
         ctx.strokeRect(772, 745, 76, 80);
 
-        // Landmarks
+        // Landmarks (Viewport-culled so off-screen emojis NEVER waste mobile CPU!)
         for (const lm of worldRef.current.landmarks) {
+          if (!isOnScreen(lm.x, lm.y, 90)) continue;
           ctx.font = `${lm.size}px system-ui`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -1223,9 +1291,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           );
         }
 
-        // Chests
+        // Chests (Viewport-culled)
         for (const ch of worldRef.current.chests) {
-          if (ch.opened) continue;
+          if (ch.opened || !isOnScreen(ch.x, ch.y, 70)) continue;
           const pulse = Math.sin(tick * 0.1) * 3;
           ctx.beginPath();
           ctx.arc(ch.x, ch.y, 24 + pulse * 0.4, 0, Math.PI * 2);
@@ -1244,31 +1312,30 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.fillText(ch.hasStageKey ? '🗝️ מפתח!' : ch.requiresQuizKey ? '×2 Loot' : '🪙', ch.x, ch.y - 26);
         }
 
-        // Enemies (3D circular portraits!)
+        // Enemies (Pre-clipped 72px Circular Sprite Cache + Viewport Culling!)
         for (const e of worldRef.current.enemies) {
-          if (e.defeated) continue;
+          if (e.defeated || !isOnScreen(e.x, e.y, 80)) continue;
           const isFlashing = Date.now() < e.hitFlashUntil;
           ctx.beginPath();
           ctx.ellipse(e.x, e.y + e.radius - 2, e.radius * 0.8, 8, 0, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(0,0,0,0.4)';
           ctx.fill();
 
-          const img = e.imageUrl ? imagesRef.current[e.imageUrl] : null;
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
-          ctx.clip();
-          if (img && img.complete && img.naturalWidth > 0) {
-            ctx.drawImage(img, e.x - e.radius, e.y - e.radius, e.radius * 2, e.radius * 2);
+          const eSprite = getCircularSprite(e.imageUrl);
+          if (eSprite) {
+            ctx.drawImage(eSprite, e.x - e.radius, e.y - e.radius, e.radius * 2, e.radius * 2);
           } else {
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
             ctx.fillStyle = '#dc2626';
             ctx.fill();
           }
           if (isFlashing) {
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(255,255,255,0.65)';
             ctx.fill();
           }
-          ctx.restore();
 
           ctx.beginPath();
           ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
@@ -1360,20 +1427,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           st.activeVehicle === 'jeep' && st.fuel > 0
             ? '/kids-adventure/vehicle-jeep.jpg'
             : currentHero.imageUrl;
-        const pImg = imagesRef.current[avatarImgSrc];
+        const pSprite = getCircularSprite(avatarImgSrc);
         const pRadius = 26;
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(p.x, p.y + hoverY, pRadius, 0, Math.PI * 2);
-        ctx.clip();
-        if (pImg && pImg.complete && pImg.naturalWidth > 0) {
-          ctx.drawImage(pImg, p.x - pRadius, p.y + hoverY - pRadius, pRadius * 2, pRadius * 2);
+        if (pSprite) {
+          ctx.drawImage(pSprite, p.x - pRadius, p.y + hoverY - pRadius, pRadius * 2, pRadius * 2);
         } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y + hoverY, pRadius, 0, Math.PI * 2);
           ctx.fillStyle = '#3b82f6';
           ctx.fill();
         }
-        ctx.restore();
 
         ctx.beginPath();
         ctx.arc(p.x, p.y + hoverY, pRadius, 0, Math.PI * 2);
@@ -1469,18 +1533,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         // Draw Smart AI Partner (CyberFox) on map when enabled!
         if (st.aiPartnerEnabled) {
           const ai = aiPartnerRef.current;
-          const aiImg = imagesRef.current[ai.imageUrl];
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(ai.x, ai.y, 20, 0, Math.PI * 2);
-          ctx.clip();
-          if (aiImg && aiImg.complete && aiImg.naturalWidth > 0) {
-            ctx.drawImage(aiImg, ai.x - 20, ai.y - 20, 40, 40);
+          const aiSprite = getCircularSprite(ai.imageUrl);
+          if (aiSprite) {
+            ctx.drawImage(aiSprite, ai.x - 20, ai.y - 20, 40, 40);
           } else {
+            ctx.beginPath();
+            ctx.arc(ai.x, ai.y, 20, 0, Math.PI * 2);
             ctx.fillStyle = '#a855f7';
             ctx.fill();
           }
-          ctx.restore();
           ctx.beginPath();
           ctx.arc(ai.x, ai.y, 20, 0, Math.PI * 2);
           ctx.lineWidth = 2.5;
@@ -1518,19 +1579,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const rHoverY = rp.vehicle === 'heli' ? -10 + Math.sin(tick * 0.25) * 4 : 0;
             const rHero = getArenaHeroById(rp.heroId);
             const rImgSrc = rp.vehicle === 'jeep' ? '/kids-adventure/vehicle-jeep.jpg' : rHero.imageUrl;
-            const rImg = imagesRef.current[rImgSrc];
+            const rSprite = getCircularSprite(rImgSrc);
 
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(smooth.x, smooth.y + rHoverY, 24, 0, Math.PI * 2);
-            ctx.clip();
-            if (rImg && rImg.complete && rImg.naturalWidth > 0) {
-              ctx.drawImage(rImg, smooth.x - 24, smooth.y + rHoverY - 24, 48, 48);
+            if (rSprite) {
+              ctx.drawImage(rSprite, smooth.x - 24, smooth.y + rHoverY - 24, 48, 48);
             } else {
+              ctx.beginPath();
+              ctx.arc(smooth.x, smooth.y + rHoverY, 24, 0, Math.PI * 2);
               ctx.fillStyle = '#22c55e';
               ctx.fill();
             }
-            ctx.restore();
 
             ctx.beginPath();
             ctx.arc(smooth.x, smooth.y + rHoverY, 24, 0, Math.PI * 2);
