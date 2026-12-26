@@ -199,6 +199,26 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
     );
   };
 
+  // Single Source of Truth for the current child's live stats across BOTH Global Top-10 AND Friends tabs!
+  const enrichPlayerRow = (p: KidsLeaderboardProfile): DisplayLeaderboardRow => {
+    if (p.uid !== userId) {
+      return { ...p, streakDays: 1 };
+    }
+    const effectiveMyXp = Math.max(Number(p.weeklyXp || 0), Number(myProfile?.weeklyXp || 0), Number(fallbackXp || 0));
+    const effectiveMyAllTimeXp = Math.max(Number(p.allTimeXp || 0), Number(myProfile?.allTimeXp || 0), effectiveMyXp);
+    const effectiveMyWins = Math.max(Number(p.winsThisWeek || 0), Number(myProfile?.winsThisWeek || 0), Number(fallbackWins || 0));
+    const effectiveMyStreak = Math.max(1, Number(fallbackStreakDays || 1));
+    const effectiveMyWords = Math.max(0, Number(fallbackMasteredWords || 0));
+    return {
+      ...p,
+      weeklyXp: effectiveMyXp,
+      allTimeXp: effectiveMyAllTimeXp,
+      winsThisWeek: effectiveMyWins,
+      streakDays: effectiveMyStreak,
+      masteredWordsCount: effectiveMyWords,
+    };
+  };
+
   const renderRow = (player: DisplayLeaderboardRow, idx: number, metricLabel?: string) => {
     const isMe = player.uid === userId;
     const hero = getArenaHeroById(player.heroId);
@@ -689,34 +709,10 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
 
               {/* Live Roblox 3D Podium + Category Tabs (XP / Wins / Streak) + Weekly/All-Time Switch */}
               {(() => {
-                const effectiveMyXp = Math.max(Number(myProfile?.weeklyXp || 0), Number(fallbackXp || 0));
-                const effectiveMyAllTimeXp = Math.max(Number(myProfile?.allTimeXp || 0), effectiveMyXp);
-                const effectiveMyWins = Math.max(Number(myProfile?.winsThisWeek || 0), Number(fallbackWins || 0));
-                const effectiveMyStreak = Math.max(1, Number(fallbackStreakDays || 1));
-                const effectiveMyWords = Math.max(0, Number(fallbackMasteredWords || 0));
-
-                const realRows: DisplayLeaderboardRow[] = top10.map((p) =>
-                  p.uid === userId
-                    ? {
-                        ...p,
-                        weeklyXp: Math.max(p.weeklyXp, effectiveMyXp),
-                        allTimeXp: Math.max(p.allTimeXp || 0, effectiveMyAllTimeXp),
-                        winsThisWeek: Math.max(p.winsThisWeek, effectiveMyWins),
-                        streakDays: effectiveMyStreak,
-                        masteredWordsCount: effectiveMyWords,
-                      }
-                    : { ...p, streakDays: 1 }
-                );
+                const realRows: DisplayLeaderboardRow[] = top10.map((p) => enrichPlayerRow(p));
 
                 if (myProfile && !realRows.some((r) => r.uid === userId)) {
-                  realRows.push({
-                    ...myProfile,
-                    weeklyXp: effectiveMyXp,
-                    allTimeXp: effectiveMyAllTimeXp,
-                    winsThisWeek: effectiveMyWins,
-                    streakDays: effectiveMyStreak,
-                    masteredWordsCount: effectiveMyWords,
-                  });
+                  realRows.push(enrichPlayerRow(myProfile));
                 }
 
                 const combined: DisplayLeaderboardRow[] = [...realRows];
@@ -868,7 +864,7 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                           {myVal} {metricUnit}
                         </div>
                         <div style={{ fontSize: '0.64rem', color: '#cbd5e1', fontWeight: 800 }}>
-                          🔥 {effectiveMyStreak} ימים
+                          🔥 {Math.max(1, Number(fallbackStreakDays || 1))} ימים
                         </div>
                       </div>
                     </div>
@@ -886,9 +882,9 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
                         }}
                       >
                         {[
-                          { row: displayTop10[1], rank: 2, medal: '🥈', height: 118, border: '#cbd5e1', bg: 'rgba(148,163,184,0.18)' },
-                          { row: displayTop10[0], rank: 1, medal: '🥇', height: 146, border: '#facc15', bg: 'linear-gradient(180deg, rgba(250,204,21,0.3), rgba(234,179,8,0.16))' },
-                          { row: displayTop10[2], rank: 3, medal: '🥉', height: 104, border: '#f97316', bg: 'rgba(249,115,22,0.18)' },
+                          { row: displayTop10[1], rank: 2, medal: '🥈', height: 134, border: '#cbd5e1', bg: 'rgba(148,163,184,0.18)' },
+                          { row: displayTop10[0], rank: 1, medal: '🥇', height: 158, border: '#facc15', bg: 'linear-gradient(180deg, rgba(250,204,21,0.3), rgba(234,179,8,0.16))' },
+                          { row: displayTop10[2], rank: 3, medal: '🥉', height: 122, border: '#f97316', bg: 'rgba(249,115,22,0.18)' },
                         ].map((slot) => {
                           const hDef = getArenaHeroById(slot.row.heroId);
                           const isMeSlot = slot.row.uid === userId;
@@ -1086,7 +1082,12 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
               )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.48rem' }}>
-                {friendsBoard.map((player, idx) => renderRow(player, idx))}
+                {friendsBoard
+                  .map((p) => enrichPlayerRow(p))
+                  .sort((a, b) => Math.max(b.allTimeXp || 0, b.weeklyXp) - Math.max(a.allTimeXp || 0, a.weeklyXp))
+                  .map((player, idx) =>
+                    renderRow(player, idx, `${Math.max(player.allTimeXp || 0, player.weeklyXp)} ⭐`)
+                  )}
               </div>
             </>
           )}
