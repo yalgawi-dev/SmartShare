@@ -201,7 +201,7 @@ export const ADVENTURE_WEAPONS: AdventureWeaponDef[] = [
     range: 320,
     color: '#fb923c',
     glow: 'rgba(251, 146, 60, 0.75)',
-    unlockCostCoins: 45,
+    unlockCostCoins: 220,
   },
   {
     id: 'frost_cannon',
@@ -211,7 +211,7 @@ export const ADVENTURE_WEAPONS: AdventureWeaponDef[] = [
     range: 370,
     color: '#c084fc',
     glow: 'rgba(192, 132, 252, 0.8)',
-    unlockCostCoins: 90,
+    unlockCostCoins: 550,
   },
 ];
 
@@ -231,7 +231,7 @@ export const ADVENTURE_VEHICLES: AdventureVehicleDef[] = [
     imageUrl: '/kids-adventure/vehicle-jeep.jpg',
     speedMultiplier: 1.75,
     canFlyOverWater: false,
-    unlockCostCoins: 35,
+    unlockCostCoins: 180,
   },
   {
     id: 'heli',
@@ -239,7 +239,7 @@ export const ADVENTURE_VEHICLES: AdventureVehicleDef[] = [
     emoji: '🚁',
     speedMultiplier: 2.25,
     canFlyOverWater: true,
-    unlockCostCoins: 75,
+    unlockCostCoins: 450,
   },
 ];
 
@@ -249,35 +249,35 @@ export const ADVENTURE_UPGRADES: AdventureUpgradeDef[] = [
     name: '🚀 טורבו ניטרו לרכב',
     emoji: '🚀',
     description: 'שובל אש כחול מאחורי הג׳יפ/מסוק + 35% מהירות אקסטרה!',
-    costCoins: 25,
+    costCoins: 150,
   },
   {
     id: 'plasma_bumper',
     name: '🛡️ פגוש מגן פלזמה',
     emoji: '🛡️',
     description: 'הילה זוהרת שסופגת 3 מכות מאויבים בכל שלב בלי לאבד ❤️!',
-    costCoins: 30,
+    costCoins: 200,
   },
   {
     id: 'magnet',
     name: '🧲 מגנט אוצרות',
     emoji: '🧲',
     description: 'שואב תיבות אוצר ממרחק ומכפיל מטבעות ×1.5!',
-    costCoins: 35,
+    costCoins: 280,
   },
   {
     id: 'auto_turret',
     name: '🔫 תותח גג אוטומטי',
     emoji: '🔫',
     description: 'הג׳יפ/מסוק יורה אוטומטית קרן לייזר על אויב קרוב בזמן הנסיעה!',
-    costCoins: 50,
+    costCoins: 400,
   },
   {
     id: 'triple_shot',
     name: '⚡ ירייה משולשת',
     emoji: '⚡',
     description: 'יורה 3 כדורי קסם במניפה וממיס בוסים במהירות!',
-    costCoins: 60,
+    costCoins: 500,
   },
 ];
 
