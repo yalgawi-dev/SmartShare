@@ -5,6 +5,7 @@ import {
   initializeAuth,
   indexedDBLocalPersistence,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
 } from "firebase/auth";
 import {
   getFirestore,
@@ -58,14 +59,15 @@ export const auth = (() => {
     }
     return initializeAuth(app, {
       persistence: persistenceOrder,
+      popupRedirectResolver: browserPopupRedirectResolver,
     });
   } catch {
     return getAuth(app);
   }
 })();
-// Set default language for SMS verification codes to Hebrew so Israeli cellular networks deliver them cleanly
+// Set default language for SMS verification codes to Hebrew (BCP-47 'he') so Israeli cellular networks deliver them cleanly
 if (typeof window !== 'undefined') {
-  auth.languageCode = 'iw';
+  auth.languageCode = 'he';
 }
 // Fast in-memory Firestore cache + auto-detect long polling (prevents mobile WebChannel stalls
 // WITHOUT the heavy IndexedDB cross-tab serialization jank of persistentMultipleTabManager on large space docs!)

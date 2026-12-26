@@ -696,10 +696,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return result.user;
     } catch (e: any) {
       console.error('Google login failed', e);
-      if (e.code === 'auth/popup-blocked') {
-          
-        } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
-        alert('שגיאה בהתחברות: ' + (e.message || 'נסה שוב'));
+      if (
+        e.code === 'auth/popup-blocked' ||
+        e.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        // Automatic seamless redirect fallback for iOS Safari / PWA standalone where popups are blocked
+        await signInWithRedirect(auth, googleProvider);
+        return null;
       }
       throw e;
     }
@@ -730,11 +733,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return result.user;
     } catch (e: any) {
       console.error('Facebook login failed', e);
-      if (e.code === 'auth/popup-blocked') {
-          
-        } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
-        alert('שגיאה בהתחברות: ' + (e.message || 'נסה שוב'));
-      }
       throw e;
     }
   };
@@ -762,10 +760,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return result.user;
     } catch (e: any) {
       console.error('Apple login failed', e);
-      if (e.code === 'auth/operation-not-supported-in-this-environment' || e.code === 'auth/unauthorized-domain' || e.message?.includes('configuration')) {
-         alert('Apple Sign-In דורש הגדרות מיוחדות מול Firebase. אנא הכנס מזהה Apple Developer Service ID.');
-      } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
-        alert('שגיאה בהתחברות: ' + (e.message || 'נסה שוב'));
+      if (e.code === 'auth/popup-blocked') {
+        const provider = new OAuthProvider('apple.com');
+        await signInWithRedirect(auth, provider);
+        return null;
       }
       throw e;
     }
