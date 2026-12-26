@@ -4094,10 +4094,19 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         const liveBoardLayer =
           standaloneLayers.find((l) => l.id === kidsLeaderboardLayer.id) || kidsLeaderboardLayer;
         const isParentOwner = liveBoardLayer.ownerId === user.id;
-        const prog = liveBoardLayer.kidsProgressByUser?.[user.id];
+        // When a parent opens Top-10, show the CHILD'S real profile, XP & rank (not the parent's empty UID!)
+        const primaryKidMember = isParentOwner
+          ? (liveBoardLayer.members || []).find((m) => m.role !== 'owner')
+          : null;
+        const targetUid = primaryKidMember?.id || user.id;
+        const targetDisplayName = primaryKidMember?.name || resolveKidDisplayName(liveBoardLayer);
+        const prog = liveBoardLayer.kidsProgressByUser?.[targetUid];
         return (
           <CalendarKidsLeaderboardModal
-            userId={user.id}
+            userId={targetUid}
+            playerDisplayName={targetDisplayName}
+            fallbackXp={Number(prog?.xp || 0)}
+            fallbackWins={Number(prog?.arenaWins || 0)}
             isParent={isParentOwner}
             gradeBand={liveBoardLayer.kidsStudyGrade || 'g5_6'}
             equippedHeroId={prog?.equippedHeroId || 'cyber_ninja'}
