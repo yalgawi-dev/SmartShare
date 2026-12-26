@@ -58,10 +58,34 @@ export interface ClassWeeklyChallenge {
   createdAt: string;
 }
 
+export type ExactGradeLevel = 'א׳' | 'ב׳' | 'ג׳' | 'ד׳' | 'ה׳' | 'ו׳';
+
+export const EXACT_GRADE_LEVELS: Array<{ level: ExactGradeLevel; band: KidsGradeBand }> = [
+  { level: 'א׳', band: 'g1_2' },
+  { level: 'ב׳', band: 'g1_2' },
+  { level: 'ג׳', band: 'g3_4' },
+  { level: 'ד׳', band: 'g3_4' },
+  { level: 'ה׳', band: 'g5_6' },
+  { level: 'ו׳', band: 'g5_6' },
+];
+
+export function normalizeSchoolKey(schoolName?: string, cityName?: string): string {
+  const clean = `${schoolName || ''} ${cityName || ''}`
+    .replace(/בית\s*ספר|בי״ס|בי"ס|ביה״ס|ביה"ס/g, '')
+    .replace(/[^\u0590-\u05FFA-Za-z0-9]/g, '')
+    .toLowerCase()
+    .trim();
+  return clean;
+}
+
 export interface KidsClassDoc {
   id: string;
-  name: string; // e.g. "כיתה ה׳2"
-  schoolName?: string; // e.g. "בי״ס הדקל"
+  name: string; // e.g. "כיתה ב׳ תפוז" or "כיתה ה׳2"
+  gradeLevel?: ExactGradeLevel; // Exact grade for Grade-Level Tournaments (א׳..ו׳)
+  classSection?: string; // e.g. "1", "2", "תפוז", "אננס"
+  schoolName?: string; // e.g. "הדקל"
+  cityName?: string; // e.g. "תל אביב"
+  schoolKey?: string; // Normalized school+city key for School-vs-School Tournaments
   regionName?: string; // e.g. "מרכז"
   gradeBand: KidsGradeBand;
   joinCode: string; // e.g. "CLS4821"
@@ -157,7 +181,10 @@ export function computeFairClassTournamentScore(members: KidsClassMember[]): {
  */
 export async function createKidsClass(params: {
   name: string;
+  gradeLevel?: ExactGradeLevel;
+  classSection?: string;
   schoolName?: string;
+  cityName?: string;
   gradeBand: KidsGradeBand;
   teacherUid: string;
   teacherName: string;
@@ -176,10 +203,16 @@ export async function createKidsClass(params: {
     joinedAt: now,
   };
 
+  const normalizedSchoolKey = normalizeSchoolKey(params.schoolName, params.cityName);
+
   const docData: KidsClassDoc = {
     id,
     name: params.name.trim(),
+    ...(params.gradeLevel ? { gradeLevel: params.gradeLevel } : {}),
+    ...(params.classSection?.trim() ? { classSection: params.classSection.trim() } : {}),
     ...(params.schoolName?.trim() ? { schoolName: params.schoolName.trim() } : {}),
+    ...(params.cityName?.trim() ? { cityName: params.cityName.trim() } : {}),
+    ...(normalizedSchoolKey ? { schoolKey: normalizedSchoolKey } : {}),
     gradeBand: params.gradeBand,
     joinCode,
     teacherInviteCode,

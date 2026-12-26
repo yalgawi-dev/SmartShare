@@ -8,6 +8,7 @@ import {
   computeFairClassTournamentScore,
   createClassAssignment,
   createKidsClass,
+  EXACT_GRADE_LEVELS,
   joinKidsClassByCode,
   sendClassBehaviorFeedback,
   setClassWeeklyChallenge,
@@ -17,6 +18,7 @@ import {
   subscribeMyClasses,
   toggleStudentAssignmentDone,
   type ClassSubjectId,
+  type ExactGradeLevel,
   type KidsClassAssignment,
   type KidsClassBehaviorLog,
   type KidsClassDoc,
@@ -28,6 +30,7 @@ interface CalendarClassHubModalProps {
   userId: string;
   userName: string;
   initialJoinCode?: string;
+  initialClassId?: string;
   onClose: () => void;
 }
 
@@ -44,17 +47,20 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
   userId,
   userName,
   initialJoinCode,
+  initialClassId,
   onClose,
 }) => {
   const [myClasses, setMyClasses] = useState<KidsClassDoc[]>([]);
-  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+  const [selectedClassId, setSelectedClassId] = useState<string | null>(initialClassId || null);
   const [viewMode, setViewMode] = useState<'list' | 'create' | 'join'>(
     initialJoinCode ? 'join' : 'list'
   );
 
-  // Create class form
-  const [className, setClassName] = useState('');
+  // Create class form (Exact Grade א׳..ו׳ + Section 1/2/תפוז/אננס + School & City!)
+  const [gradeLevel, setGradeLevel] = useState<ExactGradeLevel>('ה׳');
+  const [classSection, setClassSection] = useState('1');
   const [schoolName, setSchoolName] = useState('');
+  const [cityName, setCityName] = useState('');
   const [gradeBand, setGradeBand] = useState<KidsGradeBand>('g5_6');
   const [teacherSubject, setTeacherSubject] = useState<ClassSubjectId>('homeroom');
 
@@ -149,14 +155,19 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
     return assignments.filter((a) => a.subject === subjectFilter);
   }, [assignments, subjectFilter]);
 
+  const composedClassName = `כיתה ${gradeLevel}${classSection.trim() ? ` ${classSection.trim()}` : ''}`;
+
   const handleCreateClass = async () => {
-    if (!className.trim() || busy) return;
+    if (!classSection.trim() || busy) return;
     setBusy(true);
     setStatusMsg(null);
     try {
       const created = await createKidsClass({
-        name: className,
+        name: composedClassName,
+        gradeLevel,
+        classSection: classSection.trim(),
         schoolName,
+        cityName,
         gradeBand,
         teacherUid: userId,
         teacherName: userName,
@@ -164,9 +175,10 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
       });
       setSelectedClassId(created.id);
       setViewMode('list');
-      setClassName('');
+      setClassSection('1');
       setSchoolName('');
-      setStatusMsg({ ok: true, text: `🏫 הכיתה "${created.name}" נפתחה! קוד הצטרפות: ${created.joinCode}` });
+      setCityName('');
+      setStatusMsg({ ok: true, text: `🏫 ${created.name} נפתחה! קוד הצטרפות: ${created.joinCode}` });
     } catch (err) {
       console.error('[ClassHub] Create failed:', err);
       setStatusMsg({ ok: false, text: 'שגיאה בפתיחת הכיתה. נסה שוב.' });
@@ -394,42 +406,68 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
           {viewMode === 'create' && (
             <div style={{ background: '#ffffff', borderRadius: '18px', padding: '1rem', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div style={{ fontSize: '0.95rem', fontWeight: 900 }}>🏫 פתיחת כיתה חדשה ב־15 שניות</div>
-              <input
-                type="text"
-                placeholder="שם הכיתה (למשל: כיתה ה׳2)"
-                value={className}
-                onChange={(e) => setClassName(e.target.value)}
-                style={{ padding: '0.7rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 700 }}
-              />
-              <input
-                type="text"
-                placeholder="שם בית הספר (אופציונלי — לטורניר בתי ספר)"
-                value={schoolName}
-                onChange={(e) => setSchoolName(e.target.value)}
-                style={{ padding: '0.7rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.88rem', fontWeight: 600 }}
-              />
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
-                {[
-                  { id: 'g1_2' as KidsGradeBand, label: 'א׳–ב׳' },
-                  { id: 'g3_4' as KidsGradeBand, label: 'ג׳–ד׳' },
-                  { id: 'g5_6' as KidsGradeBand, label: 'ה׳–ו׳' },
-                ].map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => setGradeBand(g.id)}
-                    style={{
-                      padding: '0.5rem',
-                      borderRadius: '11px',
-                      border: gradeBand === g.id ? '2px solid #4f46e5' : '1px solid #cbd5e1',
-                      background: gradeBand === g.id ? '#eef2ff' : '#ffffff',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    שכבת {g.label}
-                  </button>
-                ))}
+
+              <div>
+                <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', marginBottom: '0.3rem' }}>
+                  1. בחר שכבה מדויקת (לטורניר השכבתי):
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.35rem' }}>
+                  {EXACT_GRADE_LEVELS.map((item) => (
+                    <button
+                      key={item.level}
+                      type="button"
+                      onClick={() => {
+                        setGradeLevel(item.level);
+                        setGradeBand(item.band);
+                      }}
+                      style={{
+                        padding: '0.48rem 0.2rem',
+                        borderRadius: '10px',
+                        border: gradeLevel === item.level ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                        background: gradeLevel === item.level ? '#eef2ff' : '#ffffff',
+                        color: gradeLevel === item.level ? '#312e81' : '#334155',
+                        fontWeight: 900,
+                        fontSize: '0.86rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {item.level}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', marginBottom: '0.3rem' }}>
+                  2. מספר או שם הכיתה (למשל: 1, 2, תפוז, אננס, אלון):
+                </div>
+                <input
+                  type="text"
+                  placeholder="1 / 2 / תפוז / אננס..."
+                  value={classSection}
+                  onChange={(e) => setClassSection(e.target.value)}
+                  style={{ width: '100%', padding: '0.68rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 700 }}
+                />
+                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#4f46e5', marginTop: '4px' }}>
+                  תצוגה: {composedClassName}
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                <input
+                  type="text"
+                  placeholder="שם בית הספר (אופציונלי)"
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                  style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 600 }}
+                />
+                <input
+                  type="text"
+                  placeholder="עיר / יישוב (לטורניר)"
+                  value={cityName}
+                  onChange={(e) => setCityName(e.target.value)}
+                  style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 600 }}
+                />
               </div>
               <div>
                 <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569', marginBottom: '0.35rem' }}>
@@ -463,7 +501,7 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
               </div>
               <button
                 type="button"
-                disabled={busy || !className.trim()}
+                disabled={busy || !classSection.trim()}
                 onClick={() => void handleCreateClass()}
                 style={{
                   border: 'none',

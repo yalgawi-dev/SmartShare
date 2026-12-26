@@ -11,6 +11,9 @@ interface CalendarQuickToolbarProps {
   defaultOpenMode?: string;
   events: CalendarEventItem[];
   layerMetaMap: Record<string, { title: string; color: string; icon: string }>;
+  /** 1-Tap Apple-style Class pills shown ONLY when user belongs to >= 1 class (Teacher/Student/Parent) */
+  myClasses?: Array<{ id: string; name: string }>;
+  onOpenClass?: (classId: string) => void;
   onSelectSingleLayer: (layerId: string) => void;
   onToggleLayer: (layerId: string) => void;
   onSelectAllLayers: () => void;
@@ -29,6 +32,8 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
   defaultOpenMode,
   events,
   layerMetaMap,
+  myClasses = [],
+  onOpenClass,
   onSelectSingleLayer,
   onToggleLayer,
   onSelectAllLayers,
@@ -213,6 +218,34 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
               </button>
             );
           })}
+
+          {/* 1-Tap Class Pills (shown ONLY to Teachers / Students / Parents who belong to a Class!) */}
+          {myClasses.length > 0 && onOpenClass && myClasses.map((cls) => (
+            <button
+              key={cls.id}
+              type="button"
+              onClick={() => onOpenClass(cls.id)}
+              title={`פתח את ${cls.name}`}
+              style={{
+                flexShrink: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+                padding: '0.34rem 0.68rem',
+                borderRadius: '999px',
+                border: '1.5px solid #10b981',
+                background: 'linear-gradient(135deg, #ecfdf5, #d1fae5)',
+                color: '#065f46',
+                fontSize: '0.74rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span>🏫</span>
+              <span>{cls.name.replace(/^כיתה\s+/, '')}</span>
+            </button>
+          ))}
 
           {/* 1-Tap Add / Manage Layers Pill (always visible for every user & invited partner!) */}
           <button

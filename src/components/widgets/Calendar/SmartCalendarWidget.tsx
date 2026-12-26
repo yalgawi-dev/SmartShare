@@ -93,6 +93,7 @@ import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
 import { CalendarKidsQuickSetupModal } from './CalendarKidsQuickSetupModal';
 import { CalendarClassHubModal } from './CalendarClassHubModal';
+import { subscribeMyClasses, type KidsClassDoc } from '@/services/kidsClassService';
 import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
 import {
   dismissKidsDuelChallenge,
@@ -1933,7 +1934,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsQuickSetupStep, setKidsQuickSetupStep] = useState<'choose' | 'kid_form' | null>(null);
-  const [classHubState, setClassHubState] = useState<{ open: boolean; joinCode?: string }>({ open: false });
+  const [classHubState, setClassHubState] = useState<{ open: boolean; joinCode?: string; classId?: string }>({ open: false });
+  const [myClasses, setMyClasses] = useState<KidsClassDoc[]>([]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setMyClasses([]);
+      return;
+    }
+    const unsub = subscribeMyClasses(user.id, setMyClasses);
+    return () => unsub();
+  }, [user?.id]);
   const [kidsDuelState, setKidsDuelState] = useState<{
     layer?: StandaloneCalendarLayer | null;
     initialDuel?: KidsDuelChallenge | null;
@@ -2729,6 +2740,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
           events={events}
           layerMetaMap={layerMetaMap}
+          myClasses={myClasses.map((c) => ({ id: c.id, name: c.name }))}
+          onOpenClass={(classId) => setClassHubState({ open: true, classId })}
           onSelectSingleLayer={(layerId) => updateSelectedLayers([layerId])}
           onToggleLayer={(layerId) =>
             updateSelectedLayers((prev) =>
@@ -4110,6 +4123,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           userId={user.id}
           userName={user.realName || user.email || 'משתמש'}
           initialJoinCode={classHubState.joinCode}
+          initialClassId={classHubState.classId}
           onClose={() => setClassHubState({ open: false })}
         />
       )}
