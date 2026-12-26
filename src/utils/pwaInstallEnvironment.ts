@@ -147,14 +147,16 @@ export function getInstallFallbackGuide(env: PwaEnvironment, appName = 'MySpace'
         note: 'לחוויה הטובה ביותר באייפון מומלץ לפתוח בדפדפן Safari.',
       };
     }
-    // Default iOS Safari
+    // Default iOS Safari (supports BOTH iOS 26 Compact Bar `•••` AND classic Safari Share `⬆️`)
     return {
       badge: '📱 אייפון / אייפד — Safari',
-      title: `הוספת ${appName} למסך הבית (2 לחיצות)`,
+      title: `הוספת ${appName} למסך הבית`,
       steps: [
-        'לחץ על סמל השיתוף ⬆️ (ריבוע עם חץ למעלה) בתחתית מסך Safari.',
-        'גלול ובחר ״הוסף למסך הבית״ (Add to Home Screen) ← ״הוסף״.',
+        'בסרגל של Safari למטה: לחץ על ••• (3 נקודות) ← ״שתף״ ⬆️ — או ישירות על סמל השיתוף ⬆️ אם הוא גלוי אצלך.',
+        'בתפריט שנפתח לחץ על ״עוד״ (או גלול למטה) ובחר ➕ ״הוסף למסך הבית״ (Add to Home Screen).',
+        'לחץ על ״הוסף״ (Add) בפינה העליונה — והאייקון יופיע במסך הבית.',
       ],
+      note: 'נפתחת מקישור בוואטסאפ? לחץ קודם על 🧭 בפינת המסך כדי לעבור ל-Safari.',
     };
   }
 

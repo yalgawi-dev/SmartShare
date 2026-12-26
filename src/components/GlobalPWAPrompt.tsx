@@ -25,6 +25,7 @@ export default function GlobalPWAPrompt() {
   const [showGuide, setShowGuide] = useState(false);
   const [guideMinimized, setGuideMinimized] = useState(false);
   const [iosStep, setIosStep] = useState<0 | 1 | 2 | 3>(0);
+  const [iosBarMode, setIosBarMode] = useState<'dots' | 'share' | 'whatsapp'>('dots');
   const [visionAnswer, setVisionAnswer] = useState<string | null>(null);
   const [analyzingShot, setAnalyzingShot] = useState(false);
   const [showIosHelp, setShowIosHelp] = useState(false);
@@ -133,9 +134,13 @@ export default function GlobalPWAPrompt() {
       setPlatform(detected);
       // Scroll to top so mobile browsers (especially iOS Safari) expand and reveal their bottom toolbar!
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
-      // ONLY on Apple (iOS Safari / iOS Chrome), open the visual iPhone guide immediately:
+      // ONLY on Apple (iOS Safari / iOS Chrome), open the visual iPhone guide cleanly from Step 1:
       if (detected === 'ios-safari' || detected === 'ios-chrome') {
         setShowGuide(true);
+        setGuideMinimized(false);
+        setVisionAnswer(null);
+        setShowIosHelp(false);
+        setIosStep(1);
       } else {
         setShowGuide(false);
       }
@@ -512,6 +517,20 @@ export default function GlobalPWAPrompt() {
   if ((platform === 'ios-safari' || platform === 'ios-chrome') && showGuide) {
     const isChromeIOS = platform === 'ios-chrome';
 
+    const step1SafariText =
+      iosBarMode === 'dots'
+        ? 'לחץ על ••• (3 נקודות) בסרגל למטה ← בחר "שתף" ⬆️.'
+        : iosBarMode === 'share'
+        ? 'לחץ על סמל השיתוף ⬆️ (ריבוע עם חץ למעלה) בסרגל של Safari.'
+        : 'נפתחת מתוך וואטסאפ (שם אפל חוסמת התקנה). לחץ על 🧭 בפינה לפתיחה ב-Safari, או העתק את הקישור והדבק ב-Safari:';
+
+    const step1SafariVoice =
+      iosBarMode === 'dots'
+        ? 'שלב ראשון: לחץ על כפתור שלוש הנקודות בסרגל התחתון של ספארי, ואז בחר שתף. אם אתה רואה כפתור שיתוף ישירות, לחץ עליו.'
+        : iosBarMode === 'share'
+        ? 'שלב ראשון: לחץ על סמל השיתוף, ריבוע עם חץ למעלה, בסרגל של ספארי.'
+        : 'נראה שנפתחת מתוך וואטסאפ. לחץ על סמל המצפן בפינה כדי לפתוח בספארי, או העתק את הקישור והדבק אותו בדפדפן ספארי.';
+
     const stepContent: Record<0 | 1 | 2 | 3, { badge: string; text: string; voice: string; nextLabel: string }> = {
       0: {
         badge: '🤖 הסוכן האישי',
@@ -523,21 +542,21 @@ export default function GlobalPWAPrompt() {
         badge: 'שלב 1 מתוך 3',
         text: isChromeIOS
           ? 'לחץ על סמל השיתוף ⬆️ למעלה בשורת הכתובת של Chrome. הצלחת?'
-          : 'לחץ על סמל השיתוף הכחול ⬆️ למטה באמצע הסרגל של Safari. הצלחת?',
+          : step1SafariText,
         voice: isChromeIOS
           ? 'שלב ראשון: לחץ על סמל השיתוף למעלה בשורת הכתובת. הצלחת? לחץ המשך, או שלח לי צילום מסך.'
-          : 'שלב ראשון: לחץ על סמל השיתוף הכחול למטה באמצע המסך. הצלחת? לחץ המשך, ואם הסתבכת שלח לי צילום מסך.',
-        nextLabel: '✅ לחצתי, המשך'
+          : step1SafariVoice,
+        nextLabel: iosBarMode === 'whatsapp' && !isChromeIOS ? '✅ פתחתי ב-Safari, המשך' : '✅ לחצתי, המשך'
       },
       2: {
         badge: 'שלב 2 מתוך 3',
-        text: 'שים אצבע על האייקונים הירוקים בחלונית הלבנה ומשוך למעלה ☝️ ← בחר ➕ "הוסף למסך הבית".',
-        voice: 'מצוין! שלב שני: שים אצבע על האייקונים הירוקים בחלונית הלבנה ומשוך כלפי מעלה. תראה שורה בשם הוסף למסך הבית עם סימן פלוס — לחץ עליה!',
+        text: 'בתפריט השיתוף שנפתח: לחץ על "עוד" (•••) או גלול מעט למטה ← בחר ➕ "הוסף למסך הבית" (Add to Home Screen).',
+        voice: 'מצוין! שלב שני: בתפריט השיתוף שנפתח, לחץ על עוד או גלול מעט למטה ובחר הוסף למסך הבית עם סימן פלוס.',
         nextLabel: '✅ מצאתי, מה הלאה?'
       },
       3: {
         badge: 'שלב 3 ואחרון',
-        text: 'מעולה! במסך שנפתח לחץ על "הוסף" (Add) בפינה העליונה והאפליקציה על מסך הבית שלך! 🎉',
+        text: 'מעולה! במסך שנפתח לחץ על "הוסף" (Add) בפינה העליונה — והאפליקציה על מסך הבית שלך! 🎉',
         voice: 'אתה בשלב האחרון! במסך שנפתח עכשיו, פשוט לחץ על הכפתור הכחול הוסף בפינה העליונה — והאפליקציה תופיע מיד על מסך הבית שלך!',
         nextLabel: '🎉 הותקן, תודה!'
       }
@@ -771,32 +790,70 @@ export default function GlobalPWAPrompt() {
             </div>
           </div>
 
+          {/* Toolbar-Matching Selector on Step 1 (Matches iOS 26 •••, Classic Safari ⬆️, and WhatsApp 100%!) */}
+          {iosStep === 1 && !isChromeIOS && !visionAnswer && (
+            <div style={{ marginBottom: '7px' }}>
+              <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b', marginBottom: '4px' }}>
+                בחר מה מופיע אצלך בסרגל למטה:
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px' }}>
+                {([
+                  { id: 'dots', label: '••• (אייפון חדש)' },
+                  { id: 'share', label: '⬆️ סמל שיתוף' },
+                  { id: 'whatsapp', label: '💬 מוואטסאפ' },
+                ] as const).map((opt) => {
+                  const active = iosBarMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setIosBarMode(opt.id)}
+                      style={{
+                        border: active ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                        backgroundColor: active ? '#eff6ff' : '#ffffff',
+                        color: active ? '#1d4ed8' : '#475569',
+                        borderRadius: '9px',
+                        padding: '5px 4px',
+                        fontSize: '0.69rem',
+                        fontWeight: active ? 900 : 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Single Clean Live Speech Line (current step OR AI screenshot vision reply) */}
           <div style={{
-            background: visionAnswer ? '#fef3c7' : '#f8fafc',
+            backgroundColor: visionAnswer ? '#fef3c7' : '#f8fafc',
             border: visionAnswer ? '1.5px solid #f59e0b' : '1px solid #e2e8f0',
             borderRadius: '12px',
             padding: '8px 10px',
             fontSize: '0.82rem',
             fontWeight: 800,
             color: '#0f172a',
-            lineHeight: 1.4,
+            lineHeight: 1.42,
             marginBottom: '7px',
           }}>
             {visionAnswer || currentStepObj.text}
-            {(iosStep === 1 || iosStep === 2) && !visionAnswer && (
+            {!isChromeIOS && !visionAnswer && (iosBarMode === 'whatsapp' || iosStep === 2) && (
               <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1', fontSize: '0.73rem', fontWeight: 600, color: '#475569', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                <span>לא רואה &quot;הוסף למסך הבית&quot;? (נפתחת מוואטסאפ)</span>
+                <span>{iosStep === 2 ? 'לא רואה "הוסף למסך הבית"? (נפתחת מוואטסאפ)' : 'או העתק והדבק ב-Safari:'}</span>
                 <button
                   type="button"
                   onClick={copyCurrentUrl}
                   style={{
                     border: 'none',
                     borderRadius: '8px',
-                    padding: '4px 8px',
-                    background: copiedLink ? '#16a34a' : '#0f172a',
+                    padding: '5px 9px',
+                    backgroundColor: copiedLink ? '#16a34a' : '#0f172a',
                     color: '#ffffff',
-                    fontSize: '0.7rem',
+                    fontSize: '0.71rem',
                     fontWeight: 800,
                     cursor: 'pointer',
                     whiteSpace: 'nowrap',
@@ -808,18 +865,19 @@ export default function GlobalPWAPrompt() {
             )}
           </div>
 
-          {/* 1-Row Interactive Action Bar: Next Step + Built-in Screenshot Vision (Zero Drawer!) */}
+          {/* 1-Row Interactive Action Bar: Next Step + Built-in Screenshot Vision (Solid fallback backgrounds!) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button
               type="button"
               onClick={goToNextStep}
               style={{
                 flex: 1.4,
-                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                backgroundColor: '#2563eb',
+                backgroundImage: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '10px',
-                padding: '7px 10px',
+                padding: '8px 10px',
                 fontSize: '0.78rem',
                 fontWeight: 900,
                 cursor: 'pointer',
@@ -835,11 +893,11 @@ export default function GlobalPWAPrompt() {
                 onClick={dismiss}
                 style={{
                   flex: 0.9,
-                  background: '#f1f5f9',
+                  backgroundColor: '#f1f5f9',
                   color: '#475569',
                   border: '1px solid #cbd5e1',
                   borderRadius: '10px',
-                  padding: '7px 8px',
+                  padding: '8px 8px',
                   fontSize: '0.74rem',
                   fontWeight: 800,
                   cursor: 'pointer',
@@ -851,11 +909,11 @@ export default function GlobalPWAPrompt() {
               <label
                 style={{
                   flex: 1,
-                  background: analyzingShot ? '#cbd5e1' : '#eef2ff',
+                  backgroundColor: analyzingShot ? '#cbd5e1' : '#eef2ff',
                   color: '#3730a3',
                   border: '1.5px solid #c7d2fe',
                   borderRadius: '10px',
-                  padding: '7px 8px',
+                  padding: '8px 8px',
                   fontSize: '0.74rem',
                   fontWeight: 800,
                   cursor: analyzingShot ? 'wait' : 'pointer',
@@ -896,7 +954,7 @@ export default function GlobalPWAPrompt() {
                 textDecoration: 'underline',
               }}
             >
-              {showIosHelp ? 'הסתר ▴' : 'לא רואה סמל שיתוף?'}
+              {showIosHelp ? 'הסתר עזרה ▴' : 'המסך אצלי נראה אחרת?'}
             </button>
             {iosStep > 0 && (
               <div style={{ display: 'flex', gap: '4px' }}>
@@ -907,7 +965,7 @@ export default function GlobalPWAPrompt() {
                       width: iosStep === s ? '16px' : '6px',
                       height: '6px',
                       borderRadius: '999px',
-                      background: iosStep >= s ? '#2563eb' : '#cbd5e1',
+                      backgroundColor: iosStep >= s ? '#2563eb' : '#cbd5e1',
                       transition: 'all 0.2s ease',
                     }}
                   />
@@ -917,60 +975,13 @@ export default function GlobalPWAPrompt() {
           </div>
 
           {showIosHelp && (
-            <div style={{ marginTop: '6px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '7px 9px', fontSize: '0.72rem', color: '#92400e', lineHeight: 1.4 }}>
-              <div>• גע קלות בשורת הכתובת למטה אם הסרגל הוסתר בגלילה.</div>
-              <div>• נכנסת מוואטסאפ? לחץ על <strong>🧭</strong> למטה או העתק ל-Safari:</div>
-              <button
-                type="button"
-                onClick={copyCurrentUrl}
-                style={{
-                  marginTop: '5px',
-                  width: '100%',
-                  padding: '5px',
-                  borderRadius: '8px',
-                  border: '1px solid #f59e0b',
-                  background: copiedLink ? '#16a34a' : '#ffffff',
-                  color: copiedLink ? '#ffffff' : '#b45309',
-                  fontWeight: 800,
-                  fontSize: '0.74rem',
-                  cursor: 'pointer',
-                }}
-              >
-                {copiedLink ? '✅ הועתק! הדבק ב-Safari' : '📋 העתק קישור ל-Safari'}
-              </button>
+            <div style={{ marginTop: '6px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '7px 9px', fontSize: '0.72rem', color: '#92400e', lineHeight: 1.45 }}>
+              <div>• <strong>אייפון חדש (iOS 26):</strong> לחץ על <strong>•••</strong> בפינה למטה ← <strong>שתף ⬆️</strong> ← <strong>עוד</strong> ← <strong>הוסף למסך הבית</strong>.</div>
+              <div>• <strong>סרגל הוסתר בגלילה?</strong> גע קלות בשורת הכתובת למטה או למעלה.</div>
+              <div>• <strong>צילום מסך:</strong> לחץ על <strong>📸 צילום מסך</strong> והסוכן יזהה בדיוק איפה הכפתור אצלך!</div>
             </div>
           )}
         </div>
-
-        {/* Non-blocking Bouncing Bottom Pointer directly above Safari's Share Icon */}
-        {!isChromeIOS && (
-          <div
-            style={{
-              position: 'fixed',
-              bottom: '8px',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              zIndex: 9999999,
-              background: '#2563eb',
-              color: '#ffffff',
-              padding: '6px 15px',
-              borderRadius: '999px',
-              fontWeight: 800,
-              fontSize: '0.8rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 4px 16px rgba(37,99,235,0.5)',
-              whiteSpace: 'nowrap',
-              direction: 'rtl',
-              pointerEvents: 'none',
-            }}
-          >
-            <span style={{ display: 'inline-block', animation: 'pwaBounceDown 1s infinite' }}>⬇️</span>
-            <span>לחץ כאן למטה על סמל השיתוף ⬆️</span>
-            <span style={{ display: 'inline-block', animation: 'pwaBounceDown 1s infinite' }}>⬇️</span>
-          </div>
-        )}
       </>
     );
   }
