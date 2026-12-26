@@ -33,15 +33,31 @@ const firebaseConfig = {
 // Initialize Firebase (avoid re-initializing in Next.js dev mode)
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 
-// Explicit durable persistence chain (IndexedDB -> localStorage) so mobile browsers/WebViews
-// NEVER silently fall back to inMemoryPersistence and force repeated phone OTP re-verification!
+// Explicit durable persistence chain:
+// - On Apple iOS (iPhone/iPad Standalone PWA), WebKit has a well-known IndexedDB cold-resume bug
+//   where `indexedDBLocalPersistence` stalls or drops the session when reopening from Home Screen!
+//   Therefore on iOS we MUST prioritize synchronous `browserLocalPersistence` (localStorage) FIRST
+//   so the user NEVER gets forced into repeated SMS OTP verification on every icon launch!
+// - On Android/Desktop, keep `indexedDBLocalPersistence` first with `browserLocalPersistence` fallback.
 export const auth = (() => {
   if (typeof window === 'undefined') {
     return getAuth(app);
   }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isIOS =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const persistenceOrder = isIOS
+    ? [browserLocalPersistence, indexedDBLocalPersistence]
+    : [indexedDBLocalPersistence, browserLocalPersistence];
+
   try {
+    // Ask iOS/Browser for durable persistent storage so Home Screen PWA tokens are never evicted
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage.persist().catch(() => {});
+    }
     return initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      persistence: persistenceOrder,
     });
   } catch {
     return getAuth(app);
