@@ -9,12 +9,16 @@ import {
   createClassAssignment,
   createKidsClass,
   joinKidsClassByCode,
+  sendClassBehaviorFeedback,
+  setClassWeeklyChallenge,
   subscribeClassAssignments,
+  subscribeClassBehaviorLogs,
   subscribeClassMembers,
   subscribeMyClasses,
   toggleStudentAssignmentDone,
   type ClassSubjectId,
   type KidsClassAssignment,
+  type KidsClassBehaviorLog,
   type KidsClassDoc,
   type KidsClassMember,
 } from '@/services/kidsClassService';
@@ -62,8 +66,10 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
   const [joinTeacherSubject, setJoinTeacherSubject] = useState<ClassSubjectId>('english');
 
   // Active class details
+  const [classTab, setClassTab] = useState<'schedule' | 'challenge' | 'behavior'>('schedule');
   const [assignments, setAssignments] = useState<KidsClassAssignment[]>([]);
   const [members, setMembers] = useState<KidsClassMember[]>([]);
+  const [behaviorLogs, setBehaviorLogs] = useState<KidsClassBehaviorLog[]>([]);
   const [subjectFilter, setSubjectFilter] = useState<ClassSubjectId | 'all'>('all');
   const [showAddAssignment, setShowAddAssignment] = useState(false);
   const [newAsgTitle, setNewAsgTitle] = useState('');
@@ -73,6 +79,19 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
     d.setDate(d.getDate() + 2);
     return d.toISOString().slice(0, 10);
   });
+
+  // Stage 3: Weekly Challenge Form (90% focus + Teacher Reward!)
+  const [challengeTitle, setChallengeTitle] = useState('');
+  const [challengeReward, setChallengeReward] = useState('⚽ שעה במגרש ל־3 המובילים!');
+  const [challengeDueDate, setChallengeDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 5);
+    return d.toISOString().slice(0, 10);
+  });
+
+  // Stage 4: Private Note Draft for a selected student
+  const [noteTargetMember, setNoteTargetMember] = useState<KidsClassMember | null>(null);
+  const [privateNoteText, setPrivateNoteText] = useState('');
 
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -94,21 +113,25 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
     [myClasses, selectedClassId]
   );
 
+  const isTeacherInActive = Boolean(activeClass?.teacherUids?.includes(userId));
+
   useEffect(() => {
     if (!activeClass?.id) {
       setAssignments([]);
       setMembers([]);
+      setBehaviorLogs([]);
       return;
     }
     const u1 = subscribeClassAssignments(activeClass.id, setAssignments);
     const u2 = subscribeClassMembers(activeClass.id, setMembers);
+    const u3 = subscribeClassBehaviorLogs(activeClass.id, userId, isTeacherInActive, setBehaviorLogs);
     return () => {
       u1();
       u2();
+      u3();
     };
-  }, [activeClass?.id]);
+  }, [activeClass?.id, userId, isTeacherInActive]);
 
-  const isTeacherInActive = Boolean(activeClass?.teacherUids?.includes(userId));
   const myTeacherMeta = activeClass?.teachers?.[userId];
   const myStudentMember = members.find((m) => m.uid === userId) || null;
   const fairStats = useMemo(() => computeFairClassTournamentScore(members), [members]);
@@ -686,6 +709,36 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                         )}
                       </div>
 
+                      {/* 3 Clean Class Sub-Tabs (Schedule | Weekly Challenge & Top-10 | Behavior & Private Parent Notes) */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', background: '#e2e8f0', padding: '4px', borderRadius: '13px' }}>
+                        {[
+                          { id: 'schedule' as const, label: '📅 לוח ומטלות' },
+                          { id: 'challenge' as const, label: '🏆 אתגר וטופ 10' },
+                          { id: 'behavior' as const, label: '⭐ משוב והורים' },
+                        ].map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setClassTab(t.id)}
+                            style={{
+                              border: 'none',
+                              borderRadius: '10px',
+                              padding: '0.46rem 0.25rem',
+                              fontSize: '0.74rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              background: classTab === t.id ? '#ffffff' : 'transparent',
+                              color: classTab === t.id ? '#1e1b4b' : '#475569',
+                              boxShadow: classTab === t.id ? '0 2px 6px rgba(15,23,42,0.08)' : 'none',
+                            }}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {classTab === 'schedule' && (
+                        <>
                       {/* Subject Filter Pills (Apple 3D Multi-Subject Clarity!) */}
                       <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '2px' }}>
                         <button
@@ -920,6 +973,301 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                           })
                         )}
                       </div>
+                        </>
+                      )}
+
+                      {/* STAGE 3 TAB: WEEKLY CHALLENGE (90% FOCUS) + CLASS TOP-10 LEADERBOARD */}
+                      {classTab === 'challenge' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                          {activeClass.activeWeeklyChallenge ? (
+                            <div style={{ background: 'linear-gradient(135deg, #fef3c7, #fde68a)', border: '1.5px solid #f59e0b', borderRadius: '16px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                              <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#92400e' }}>
+                                🎯 אתגר השבוע הפעיל (90% מיקוד במשחקים!) • עד {activeClass.activeWeeklyChallenge.dueDate}
+                              </div>
+                              <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#0f172a' }}>
+                                {CLASS_SUBJECT_META[activeClass.activeWeeklyChallenge.subject]?.emoji}{' '}
+                                {activeClass.activeWeeklyChallenge.title}
+                              </div>
+                              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#b45309' }}>
+                                🎁 פרס המורה: {activeClass.activeWeeklyChallenge.rewardLabel}
+                              </div>
+                            </div>
+                          ) : (
+                            <div style={{ background: '#ffffff', borderRadius: '14px', padding: '0.8rem', border: '1px dashed #cbd5e1', fontSize: '0.78rem', color: '#64748b', textAlign: 'center' }}>
+                              טרם הוגדר אתגר שבועי לכיתה.
+                            </div>
+                          )}
+
+                          {isTeacherInActive && (
+                            <div style={{ background: '#ffffff', borderRadius: '15px', padding: '0.8rem', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#1e1b4b' }}>
+                                🏆 הגדר/עדכן אתגר שבועי לכיתה (90% מיקוד):
+                              </div>
+                              <input
+                                type="text"
+                                placeholder="נושא האתגר (למשל: 25 מילים באנגלית ליום חמישי)"
+                                value={challengeTitle}
+                                onChange={(e) => setChallengeTitle(e.target.value)}
+                                style={{ padding: '0.6rem', borderRadius: '10px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 700 }}
+                              />
+                              <input
+                                type="text"
+                                placeholder="פרס למובילים / לכיתה (למשל: שעה במגרש ל־3 המובילים!)"
+                                value={challengeReward}
+                                onChange={(e) => setChallengeReward(e.target.value)}
+                                style={{ padding: '0.6rem', borderRadius: '10px', border: '1.5px solid #cbd5e1', fontSize: '0.82rem', fontWeight: 700 }}
+                              />
+                              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                                <input
+                                  type="date"
+                                  value={challengeDueDate}
+                                  onChange={(e) => setChallengeDueDate(e.target.value)}
+                                  style={{ flex: 1, padding: '0.5rem', borderRadius: '10px', border: '1.5px solid #cbd5e1', fontSize: '0.8rem', fontWeight: 700 }}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={busy || !challengeTitle.trim()}
+                                  onClick={async () => {
+                                    setBusy(true);
+                                    try {
+                                      await setClassWeeklyChallenge(activeClass.id, {
+                                        title: challengeTitle,
+                                        subject: myTeacherMeta?.subject || 'english',
+                                        dueDate: challengeDueDate,
+                                        rewardLabel: challengeReward,
+                                        teacherUid: userId,
+                                        teacherName: userName,
+                                      });
+                                      setChallengeTitle('');
+                                      setStatusMsg({ ok: true, text: '🏆 אתגר השבוע הופעל לכל הכיתה במיקוד 90%!' });
+                                    } finally {
+                                      setBusy(false);
+                                    }
+                                  }}
+                                  style={{
+                                    border: 'none',
+                                    borderRadius: '10px',
+                                    padding: '0.55rem 0.9rem',
+                                    background: '#f59e0b',
+                                    color: '#ffffff',
+                                    fontWeight: 900,
+                                    fontSize: '0.8rem',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  🚀 הפעל אתגר
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Positive Class Top-10 Leaderboard (classXp ONLY — separated from familyXp!) */}
+                          <div style={{ background: '#ffffff', borderRadius: '16px', padding: '0.85rem', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                            <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
+                              🥇 מובילי הכיתה השבוע (ניקוד כיתתי בלבד):
+                            </div>
+                            {members.length === 0 ? (
+                              <div style={{ fontSize: '0.76rem', color: '#64748b', textAlign: 'center', padding: '0.5rem' }}>
+                                עדיין אין תלמידים בכיתה — שלח את הקוד {activeClass.joinCode} לוואטסאפ!
+                              </div>
+                            ) : (
+                              members.slice(0, 10).map((m, idx) => (
+                                <div
+                                  key={m.uid}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    padding: '0.5rem 0.65rem',
+                                    borderRadius: '12px',
+                                    background: idx === 0 ? '#fef9c3' : idx < 3 ? '#f0fdf4' : '#f8fafc',
+                                    border: idx === 0 ? '1px solid #facc15' : '1px solid #e2e8f0',
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                    <span style={{ fontSize: '1rem', fontWeight: 900 }}>
+                                      {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                                    </span>
+                                    <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
+                                      {m.displayName}
+                                    </span>
+                                  </div>
+                                  <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#4f46e5' }}>
+                                    ⭐ {m.classXp || 0}
+                                  </span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* STAGE 4 TAB: TEACHER BONUSES & PRIVATE PARENT REFLECTION NOTES */}
+                      {classTab === 'behavior' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                          {isTeacherInActive && (
+                            <div style={{ background: '#ffffff', borderRadius: '16px', padding: '0.85rem', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                              <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
+                                👩‍🏫 מתן בונוס התנהגות / הערה פרטית להורים:
+                              </div>
+                              <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
+                                בונוסים מקדמים בליגה הכיתתית. הערות משמעת נשלחות בפרטיות מוחלטת להורה ולילד בלבד!
+                              </div>
+                              {members.map((m) => (
+                                <div
+                                  key={m.uid}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '0.4rem',
+                                    padding: '0.5rem 0.65rem',
+                                    borderRadius: '12px',
+                                    background: '#f8fafc',
+                                    border: '1px solid #e2e8f0',
+                                  }}
+                                >
+                                  <span style={{ fontSize: '0.84rem', fontWeight: 900 }}>{m.displayName}</span>
+                                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={async () => {
+                                        setBusy(true);
+                                        try {
+                                          await sendClassBehaviorFeedback(activeClass.id, m, {
+                                            kind: 'bonus',
+                                            xpDelta: 20,
+                                            reason: '🌟 התנהגות מצוינת ואחריות בכיתה!',
+                                            teacherUid: userId,
+                                            teacherName: userName,
+                                          });
+                                          setStatusMsg({ ok: true, text: `🌟 נשלח בונוס +20 ⭐ ל־${m.displayName}!` });
+                                        } finally {
+                                          setBusy(false);
+                                        }
+                                      }}
+                                      style={{
+                                        border: 'none',
+                                        borderRadius: '9px',
+                                        padding: '0.38rem 0.6rem',
+                                        background: '#10b981',
+                                        color: '#ffffff',
+                                        fontWeight: 900,
+                                        fontSize: '0.72rem',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      🌟 +20 ⭐
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setNoteTargetMember(m);
+                                        setPrivateNoteText('');
+                                      }}
+                                      style={{
+                                        border: '1px solid #f59e0b',
+                                        borderRadius: '9px',
+                                        padding: '0.38rem 0.6rem',
+                                        background: '#fffbeb',
+                                        color: '#b45309',
+                                        fontWeight: 900,
+                                        fontSize: '0.72rem',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      📩 הערה להורה
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+
+                              {noteTargetMember && (
+                                <div style={{ background: '#fffbeb', border: '1.5px solid #f59e0b', borderRadius: '13px', padding: '0.7rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                                  <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#92400e' }}>
+                                    📩 הערה פרטית להורי {noteTargetMember.displayName} (התלמיד יראה שזה נשלח להורים):
+                                  </div>
+                                  <input
+                                    type="text"
+                                    placeholder="למשל: לא הכין שיעורי בית היום / הפרעה בשיעור"
+                                    value={privateNoteText}
+                                    onChange={(e) => setPrivateNoteText(e.target.value)}
+                                    style={{ padding: '0.55rem', borderRadius: '10px', border: '1px solid #fbbf24', fontSize: '0.82rem', fontWeight: 700 }}
+                                  />
+                                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                                    <button
+                                      type="button"
+                                      disabled={busy || !privateNoteText.trim()}
+                                      onClick={async () => {
+                                        setBusy(true);
+                                        try {
+                                          await sendClassBehaviorFeedback(activeClass.id, noteTargetMember, {
+                                            kind: 'private_note',
+                                            xpDelta: 0,
+                                            reason: privateNoteText,
+                                            teacherUid: userId,
+                                            teacherName: userName,
+                                          });
+                                          setStatusMsg({ ok: true, text: `📩 הערה פרטית נשלחה להורי ${noteTargetMember.displayName}.` });
+                                          setNoteTargetMember(null);
+                                          setPrivateNoteText('');
+                                        } finally {
+                                          setBusy(false);
+                                        }
+                                      }}
+                                      style={{ flex: 1, border: 'none', borderRadius: '9px', padding: '0.5rem', background: '#d97706', color: '#ffffff', fontWeight: 900, fontSize: '0.78rem', cursor: 'pointer' }}
+                                    >
+                                      שלח בפרטיות להורים
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setNoteTargetMember(null)}
+                                      style={{ border: '1px solid #cbd5e1', borderRadius: '9px', padding: '0.5rem 0.75rem', background: '#ffffff', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}
+                                    >
+                                      ביטול
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Private Feedback History Feed */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#334155' }}>
+                              📋 היסטוריית בונוסים והודעות להורים:
+                            </div>
+                            {behaviorLogs.length === 0 ? (
+                              <div style={{ fontSize: '0.76rem', color: '#64748b', background: '#ffffff', borderRadius: '13px', padding: '0.75rem', textAlign: 'center', border: '1px solid #e2e8f0' }}>
+                                אין עדיין הודעות משוב.
+                              </div>
+                            ) : (
+                              behaviorLogs.map((log) => (
+                                <div
+                                  key={log.id}
+                                  style={{
+                                    background: log.kind === 'bonus' ? '#f0fdf4' : '#fffbeb',
+                                    border: log.kind === 'bonus' ? '1px solid #86efac' : '1px solid #fcd34d',
+                                    borderRadius: '12px',
+                                    padding: '0.6rem 0.75rem',
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', fontWeight: 900, color: log.kind === 'bonus' ? '#047857' : '#92400e' }}>
+                                    <span>
+                                      {log.kind === 'bonus' ? `🌟 בונוס +${log.xpDelta} ⭐` : '📩 הערה פרטית (נשלחה להורים)'} • {log.studentName}
+                                    </span>
+                                    <span>{log.teacherName}</span>
+                                  </div>
+                                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
+                                    {log.reason}
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </>
                   )}
                 </>

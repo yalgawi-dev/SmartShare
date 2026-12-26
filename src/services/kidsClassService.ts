@@ -407,3 +407,122 @@ export async function toggleStudentAssignmentDone(
     updatedAt: new Date().toISOString(),
   });
 }
+
+export interface KidsClassBehaviorLog {
+  id: string;
+  studentUid: string;
+  studentName: string;
+  parentUids: string[];
+  kind: 'bonus' | 'private_note';
+  xpDelta: number;
+  reason: string;
+  teacherUid: string;
+  teacherName: string;
+  createdAt: string;
+}
+
+/**
+ * Stage 3: Set Weekly Class Challenge (90% Focus Priority + Teacher Reward for Top-3 / Class!).
+ */
+export async function setClassWeeklyChallenge(
+  classId: string,
+  params: {
+    title: string;
+    subject: ClassSubjectId;
+    dueDate: string;
+    rewardLabel: string;
+    teacherUid: string;
+    teacherName: string;
+  }
+): Promise<ClassWeeklyChallenge> {
+  const now = new Date().toISOString();
+  const challenge: ClassWeeklyChallenge = {
+    id: `chl_${Date.now()}`,
+    title: params.title.trim(),
+    subject: params.subject,
+    dueDate: params.dueDate,
+    focusWeight: 0.9,
+    rewardLabel: params.rewardLabel.trim() || '🏆 שעה במגרש / פרס כיתתי',
+    createdByUid: params.teacherUid,
+    createdByName: params.teacherName,
+    createdAt: now,
+  };
+  await updateDoc(doc(db, 'classes', classId), {
+    activeWeeklyChallenge: challenge,
+    updatedAt: now,
+  });
+  return challenge;
+}
+
+/**
+ * Stage 4: Teacher 1-Tap Bonus (+XP with Anti-Superman 300/day cap) OR Private Parent Reflection Note!
+ * Private notes NEVER appear on public leaderboards — visible ONLY to teacher, student & parent.
+ */
+export async function sendClassBehaviorFeedback(
+  classId: string,
+  member: KidsClassMember,
+  params: {
+    kind: 'bonus' | 'private_note';
+    xpDelta: number;
+    reason: string;
+    teacherUid: string;
+    teacherName: string;
+  }
+): Promise<void> {
+  const id = `beh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const now = new Date().toISOString();
+  const logEntry: KidsClassBehaviorLog = {
+    id,
+    studentUid: member.uid,
+    studentName: member.displayName,
+    parentUids: member.parentUids || [],
+    kind: params.kind,
+    xpDelta: params.kind === 'bonus' ? Math.max(0, params.xpDelta) : 0,
+    reason: params.reason.trim(),
+    teacherUid: params.teacherUid,
+    teacherName: params.teacherName,
+    createdAt: now,
+  };
+  await setDoc(doc(db, 'classes', classId, 'behaviorLogs', id), logEntry);
+
+  if (params.kind === 'bonus' && params.xpDelta > 0) {
+    const today = todayKey();
+    const prevDaily = member.cappedDateKey === today ? Number(member.dailyCappedXp || 0) : 0;
+    const allowedTournamentAdd = Math.max(
+      0,
+      Math.min(params.xpDelta, DAILY_TOURNAMENT_XP_CAP_PER_STUDENT - prevDaily)
+    );
+    await updateDoc(doc(db, 'classes', classId, 'members', member.uid), {
+      classXp: Number(member.classXp || 0) + params.xpDelta,
+      dailyCappedXp: prevDaily + allowedTournamentAdd,
+      cappedDateKey: today,
+      weeklyTournamentXp: Number(member.weeklyTournamentXp || 0) + allowedTournamentAdd,
+      updatedAt: now,
+    });
+  }
+}
+
+export function subscribeClassBehaviorLogs(
+  classId: string,
+  uid: string,
+  isTeacher: boolean,
+  onUpdate: (logs: KidsClassBehaviorLog[]) => void
+): () => void {
+  if (!classId || !uid) return () => {};
+  const colRef = collection(db, 'classes', classId, 'behaviorLogs');
+  const q = isTeacher
+    ? query(colRef, orderBy('createdAt', 'desc'), limit(40))
+    : query(colRef, where('studentUid', '==', uid), limit(30));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as KidsClassBehaviorLog);
+      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onUpdate(list);
+    },
+    (err) => {
+      console.warn('[KidsClassService] subscribeClassBehaviorLogs warning:', err);
+    }
+  );
+}
