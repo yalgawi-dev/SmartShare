@@ -384,7 +384,10 @@ export function getStageDef(stageNum: number): AdventureStageDef {
     ? 22 + safeStage * 3
     : 5 + safeStage * 3 + tier * 5;
   const rewardCoins = isChallengeStage ? 160 + safeStage * 18 : 35 + safeStage * 12;
-  const rewardXp = isChallengeStage ? 110 + safeStage * 12 : 25 + safeStage * 8;
+  // Balanced XP (50% of previous) so parent reward goals remain realistic while coins stay generous!
+  const rewardXp = isChallengeStage
+    ? Math.round((110 + safeStage * 12) * 0.5)
+    : Math.round((25 + safeStage * 8) * 0.5);
 
   return {
     stage: safeStage,
@@ -504,7 +507,7 @@ export function createAdventureWorldForStage(stageNum: number): {
       speed: 1.1 + stageNum * 0.12,
       radius: 24,
       rewardCoins: 20,
-      rewardXp: 10,
+      rewardXp: 5,
       defeated: false,
       hitFlashUntil: 0,
     },
@@ -523,7 +526,7 @@ export function createAdventureWorldForStage(stageNum: number): {
       speed: 1.15 + stageNum * 0.12,
       radius: 25,
       rewardCoins: 25,
-      rewardXp: 12,
+      rewardXp: 6,
       defeated: false,
       hitFlashUntil: 0,
     },
@@ -542,7 +545,7 @@ export function createAdventureWorldForStage(stageNum: number): {
       speed: 1.2 + stageNum * 0.12,
       radius: 25,
       rewardCoins: 28,
-      rewardXp: 14,
+      rewardXp: 7,
       defeated: false,
       hitFlashUntil: 0,
     },
@@ -587,7 +590,7 @@ export function createAdventureWorldForStage(stageNum: number): {
         speed: 1.75,
         radius: 28,
         rewardCoins: 45,
-        rewardXp: 24,
+        rewardXp: 12,
         defeated: false,
         hitFlashUntil: 0,
       },
@@ -606,7 +609,7 @@ export function createAdventureWorldForStage(stageNum: number): {
         speed: 1.8,
         radius: 28,
         rewardCoins: 45,
-        rewardXp: 24,
+        rewardXp: 12,
         defeated: false,
         hitFlashUntil: 0,
       }

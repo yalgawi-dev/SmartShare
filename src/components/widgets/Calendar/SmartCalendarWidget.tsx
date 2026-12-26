@@ -3972,6 +3972,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
             onFinishSession={async (res) => {
+              const balancedXp = Math.max(5, Math.round(res.xpEarned * 0.5));
               // Reuse Single-Source-of-Truth mastery + XP + Coins + streak + Parent Report persistence!
               await completeKidsArenaBattle(liveMatchLayer, user.id, {
                 won: res.matchedCount >= 6,
@@ -3980,7 +3981,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 totalAnswered: res.matchedCount + res.wrongCount,
                 maxCombo: res.maxCombo,
                 winCoins: Math.max(10, res.matchedCount * 3),
-                winXp: res.xpEarned,
+                winXp: balancedXp,
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
               });
@@ -3988,11 +3989,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 gradeBand: liveMatchLayer.kidsStudyGrade || 'g5_6',
                 heroId: prog?.equippedHeroId || 'cyber_ninja',
                 globalOptIn: Boolean(liveMatchLayer.kidsLeaderboardGlobalOptIn),
-                xpDelta: res.xpEarned,
+                xpDelta: balancedXp,
                 won: res.matchedCount >= 6,
                 wordMatchScore: res.score,
               });
-              showToast(`🐉🔥 כל הכבוד! חיברת ${res.matchedCount} מילים (+${res.xpEarned} ⭐ + 🪙)!`);
+              showToast(`🐉🔥 כל הכבוד! חיברת ${res.matchedCount} מילים (+${balancedXp} ⭐ + 🪙)!`);
             }}
             onClose={() => setKidsWordMatchLayer(null)}
           />
@@ -4011,6 +4012,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
             onFinishSession={async (res) => {
+              const balancedXp = Math.max(5, Math.round(res.xpEarned * 0.5));
               await completeKidsArenaBattle(liveSpellLayer, user.id, {
                 won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
                 bossName: '🔤 הכתבה באנגלית — הרכב מילה',
@@ -4018,7 +4020,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 totalAnswered: res.totalCount,
                 maxCombo: res.maxCombo,
                 winCoins: Math.max(15, res.correctCount * 4),
-                winXp: res.xpEarned,
+                winXp: balancedXp,
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
               });
@@ -4026,11 +4028,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 gradeBand: liveSpellLayer.kidsStudyGrade || 'g5_6',
                 heroId: prog?.equippedHeroId || 'cyber_ninja',
                 globalOptIn: Boolean(liveSpellLayer.kidsLeaderboardGlobalOptIn),
-                xpDelta: res.xpEarned,
+                xpDelta: balancedXp,
                 won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
                 spellingStreak: res.maxCombo,
               });
-              showToast(`🔤🔥 אלוף ההכתבות! ${res.correctCount}/${res.totalCount} (+${res.xpEarned} ⭐ + 🪙)!`);
+              showToast(`🔤🔥 אלוף ההכתבות! ${res.correctCount}/${res.totalCount} (+${balancedXp} ⭐ + 🪙)!`);
             }}
             onClose={() => setKidsSpellingLayer(null)}
           />

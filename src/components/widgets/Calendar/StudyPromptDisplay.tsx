@@ -7,6 +7,8 @@ interface StudyPromptDisplayProps {
   prompt: string;
   /** Optional: when answered, fills `___` live in green and lets the speaker read the full completed sentence! */
   filledAnswer?: string;
+  /** Auto-speaks English prompt aloud when the question opens (default true; user can mute with 1 tap) */
+  autoSpeak?: boolean;
 }
 
 let sharedTtsAudio: HTMLAudioElement | null = null;
@@ -62,13 +64,30 @@ export const speakEnglish = (text: string, onDone?: () => void) => {
   }
 };
 
-export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt, filledAnswer }) => {
+export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({
+  prompt,
+  filledAnswer,
+  autoSpeak = true,
+}) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [tappedWord, setTappedWord] = useState<{ en: string; he: string | null } | null>(null);
+  const [autoMuted, setAutoMuted] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('smartshare_kids_autospeak_muted') === '1';
+  });
 
   useEffect(() => {
     setTappedWord(null);
-  }, [prompt]);
+    if (!autoSpeak || autoMuted) return;
+    const m = prompt.match(/"([^"]+)"/);
+    if (!m?.[1] || !/[A-Za-z]/.test(m[1])) return;
+    const phrase = m[1].trim();
+    const timer = window.setTimeout(() => {
+      setIsSpeaking(true);
+      speakEnglish(phrase, () => setIsSpeaking(false));
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [prompt, autoSpeak, autoMuted]);
 
   // 1. Check for a quoted English sentence inside `"..."`
   const quoteMatch = prompt.match(/^(.*?)\s*"([^"]+)"\s*(.*)$/);
@@ -237,6 +256,30 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({ prompt, 
                       ? 'השמע משפט'
                       : 'השמע באנגלית'}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const next = !autoMuted;
+                setAutoMuted(next);
+                try {
+                  window.localStorage.setItem('smartshare_kids_autospeak_muted', next ? '1' : '0');
+                } catch {}
+              }}
+              title={autoMuted ? 'הפעל הקראה אוטומטית' : 'השתק הקראה אוטומטית'}
+              style={{
+                border: '1px solid #e2e8f0',
+                background: autoMuted ? '#f1f5f9' : '#f0fdf4',
+                color: autoMuted ? '#64748b' : '#15803d',
+                borderRadius: '999px',
+                padding: '4px 8px',
+                fontSize: '0.68rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {autoMuted ? '🔇 אוטומטי כבוי' : '🔊 אוטומטי פעיל'}
             </button>
             {isMultiWord && !tappedWord && (
               <span dir="rtl" style={{ fontSize: '0.67rem', color: '#64748b', fontWeight: 700 }}>

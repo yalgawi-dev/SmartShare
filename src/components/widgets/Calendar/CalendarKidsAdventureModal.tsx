@@ -43,7 +43,7 @@ import {
   playVictoryFanfareSound,
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
-import { StudyPromptDisplay } from './StudyPromptDisplay';
+import { speakEnglish, StudyPromptDisplay } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { CalendarKidsLiveLobbyModal } from './CalendarKidsLiveLobbyModal';
@@ -191,6 +191,37 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [showSkins, setShowSkins] = useState(false);
   const [showLiveLobby, setShowLiveLobby] = useState(false);
   const [showQuickChat, setShowQuickChat] = useState(false);
+  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+  const [landscapeTipDismissed, setLandscapeTipDismissed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const checkOrient = () => {
+      setIsPortraitMobile(window.innerHeight > window.innerWidth && window.innerWidth < 768);
+    };
+    checkOrient();
+    window.addEventListener('resize', checkOrient);
+    window.addEventListener('orientationchange', checkOrient);
+    return () => {
+      window.removeEventListener('resize', checkOrient);
+      window.removeEventListener('orientationchange', checkOrient);
+    };
+  }, []);
+
+  const handleRequestLandscapeFullscreen = async () => {
+    try {
+      const el = document.documentElement as any;
+      if (el?.requestFullscreen && !document.fullscreenElement) {
+        await el.requestFullscreen();
+      }
+      const scrOrient = (screen as any)?.orientation;
+      if (scrOrient?.lock) {
+        await scrOrient.lock('landscape');
+      }
+    } catch {
+      // iOS Safari requires manual physical rotation — banner stays helpful!
+    }
+  };
   const [liveRoomId, setLiveRoomId] = useState<string | null>(null);
   const [liveRoom, setLiveRoom] = useState<LiveAdventureRoom | null>(null);
   const [freezeCooldownUntil, setFreezeCooldownUntil] = useState<number>(0);
@@ -527,7 +558,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     playDragonFireMatchSound(3);
     setCoins((c) => c + cGain);
     setSessionCoinsEarned((s) => s + cGain);
-    setSessionXpEarned((x) => x + (multiplier > 1 ? 14 : 8));
+    setSessionXpEarned((x) => x + (multiplier > 1 ? 7 : 4));
     setAmmo((a) => Math.min(MAX_AMMO, a + aGain));
     setFuel((f) => Math.min(MAX_FUEL, f + fGain));
     setChestsOpened((n) => n + 1);
@@ -723,12 +754,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               playDragonFireMatchSound(4);
               setCoins((c) => c + 15);
               setSessionCoinsEarned((s) => s + 15);
-              setSessionXpEarned((x) => x + 12);
+              setSessionXpEarned((x) => x + 6);
               setRescuedPetIds((prev) => (prev.includes(pet.id) ? prev : [...prev, pet.id]));
               if (liveRoomRef.current?.roomId) {
                 void syncLiveRescuedPet(liveRoomRef.current.roomId, pet.id, resolvedUidRef.current);
               }
-              addFloat(pet.x, pet.y - 34, `🎉 הצלת את ${pet.name}! +15 🪙 +12 ⭐`, '#4ade80');
+              addFloat(pet.x, pet.y - 34, `🎉 הצלת את ${pet.name}! +15 🪙 +6 ⭐`, '#4ade80');
             }
           }
 
@@ -1346,7 +1377,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const vocabWord = extractEnglishVocabWord(q.prompt, q.options[q.correctIndex]);
     if (isCorrect) {
       playDragonFireMatchSound(2);
-      if (vocabWord) correctWordsRef.current.add(vocabWord);
+      if (vocabWord) {
+        correctWordsRef.current.add(vocabWord);
+        // Auto-pronounce the mastered English word before returning to gameplay!
+        speakEnglish(vocabWord);
+      }
       setQuizStreak((prev) => {
         const next = prev + 1;
         if (next >= 3) {
@@ -1369,7 +1404,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           setFuel(MAX_FUEL);
           setCoins((c) => c + 15);
           setSessionCoinsEarned((s) => s + 15);
-          setSessionXpEarned((x) => x + 8);
+          setSessionXpEarned((x) => x + 4);
           addFloat(playerRef.current.x, playerRef.current.y - 30, '⚡ נשק + דלק מלא! +15 🪙', '#4ade80');
         } else if (activeQuizModal.chestId) {
           const ch = worldRef.current.chests.find((x) => x.id === activeQuizModal.chestId);
@@ -1380,7 +1415,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         setQuizSelectedOpt(null);
         setShowQuizHint(true);
       }
-    }, 700);
+    }, isCorrect && vocabWord ? 1050 : 700);
   };
 
   const handleCoinBypass = () => {
@@ -1796,6 +1831,64 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
       {/* Live 60fps 2.5D Canvas */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
+        {isPortraitMobile && !landscapeTipDismissed && !showStageBriefing && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '10px',
+              left: '10px',
+              right: '10px',
+              zIndex: 25,
+              background: 'linear-gradient(135deg, rgba(30,27,75,0.95), rgba(15,23,42,0.95))',
+              border: '1.5px solid #facc15',
+              borderRadius: '14px',
+              padding: '0.5rem 0.7rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.45rem',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+            }}
+          >
+            <div style={{ fontSize: '0.73rem', fontWeight: 900, color: '#fef08a' }}>
+              📱🔄 סובב את הטלפון לרוחב לחוויית מסך מלא!
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => void handleRequestLandscapeFullscreen()}
+                style={{
+                  border: 'none',
+                  borderRadius: '9px',
+                  padding: '4px 8px',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  fontSize: '0.68rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                🖥️ לרוחב
+              </button>
+              <button
+                type="button"
+                onClick={() => setLandscapeTipDismissed(true)}
+                style={{
+                  border: '1px solid rgba(255,255,255,0.25)',
+                  borderRadius: '8px',
+                  padding: '3px 7px',
+                  background: 'transparent',
+                  color: '#cbd5e1',
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
         {showQuickChat && (
           <div
             style={{
