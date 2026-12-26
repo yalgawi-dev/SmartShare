@@ -50,7 +50,9 @@ import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
 import {
   joinLiveAdventureRoom,
   leaveLiveAdventureRoom,
+  SAFE_QUICK_CHAT_PRESETS,
   sendLiveFreezeBubble,
+  sendLiveQuickChat,
   subscribeLiveAdventureRoom,
   syncLivePlayerTransform,
   syncLiveRescuedPet,
@@ -187,6 +189,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [garageTab, setGarageTab] = useState<'vehicles' | 'upgrades' | 'weapons'>('upgrades');
   const [showSkins, setShowSkins] = useState(false);
   const [showLiveLobby, setShowLiveLobby] = useState(false);
+  const [showQuickChat, setShowQuickChat] = useState(false);
   const [liveRoomId, setLiveRoomId] = useState<string | null>(null);
   const [liveRoom, setLiveRoom] = useState<LiveAdventureRoom | null>(null);
   const [freezeCooldownUntil, setFreezeCooldownUntil] = useState<number>(0);
@@ -1227,6 +1230,21 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               smooth.x,
               smooth.y + rHoverY - 31
             );
+
+            // Render Kid-Safe Quick-Chat speech bubble above remote player for 3.5 seconds!
+            if (rp.quickChatText && rp.quickChatAt && Date.now() - rp.quickChatAt < 3500) {
+              const bubbleY = smooth.y + rHoverY - 52;
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.roundRect(smooth.x - 56, bubbleY - 13, 112, 24, 10);
+              ctx.fill();
+              ctx.stroke();
+              ctx.font = 'bold 11px system-ui';
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(rp.quickChatText, smooth.x, bubbleY);
+            }
           }
         }
 
@@ -1523,6 +1541,25 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             <button
               type="button"
               onClick={() => {
+                playUiTapSound();
+                setShowQuickChat((v) => !v);
+              }}
+              style={{
+                border: showQuickChat ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.25)',
+                background: showQuickChat ? 'rgba(56,189,248,0.28)' : 'rgba(255,255,255,0.12)',
+                color: '#ffffff',
+                borderRadius: '999px',
+                padding: '2px 8px',
+                fontSize: '0.7rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              💬
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 unlockKidsAudio();
                 playDragonFireMatchSound(2);
                 const em = ADVENTURE_EMOTES.find((e) => e.id === activeEmoteId) || ADVENTURE_EMOTES[0];
@@ -1759,6 +1796,53 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
       {/* Live 60fps 2.5D Canvas */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
+        {showQuickChat && (
+          <div
+            style={{
+              position: 'absolute',
+              top: '8px',
+              left: '8px',
+              right: '8px',
+              zIndex: 20,
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              gap: '0.35rem',
+              padding: '0.45rem',
+              borderRadius: '14px',
+              background: 'rgba(15, 23, 42, 0.92)',
+              border: '1px solid rgba(56,189,248,0.5)',
+            }}
+          >
+            {SAFE_QUICK_CHAT_PRESETS.map((phrase) => (
+              <button
+                key={phrase}
+                type="button"
+                onClick={() => {
+                  unlockKidsAudio();
+                  playUiTapSound();
+                  addFloat(playerRef.current.x, playerRef.current.y - 40, `💬 ${phrase}`, '#38bdf8');
+                  if (liveRoomId) {
+                    void sendLiveQuickChat(liveRoomId, resolvedUidRef.current, phrase);
+                  }
+                  setShowQuickChat(false);
+                }}
+                style={{
+                  border: '1px solid rgba(56,189,248,0.45)',
+                  background: 'rgba(56,189,248,0.18)',
+                  color: '#ffffff',
+                  borderRadius: '999px',
+                  padding: '4px 10px',
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                {phrase}
+              </button>
+            ))}
+          </div>
+        )}
         <canvas
           ref={canvasRef}
           width={640}

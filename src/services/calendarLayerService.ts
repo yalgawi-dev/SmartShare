@@ -299,6 +299,15 @@ export async function createStandaloneCalendarLayer(params: {
   ownerName: string;
   ownerPhone?: string;
   linkedSpaceId?: string;
+  kidsConfig?: {
+    isKidsLayer: boolean;
+    kidsStudyEnabled: boolean;
+    kidsStudyGrade: KidsGradeBand;
+    kidsStudySubject?: KidsStudySubject;
+    kidsRewardGoalXp: number;
+    kidsRewardTitle: string;
+    kidsRequireParentApproval?: boolean;
+  };
 }): Promise<StandaloneCalendarLayer> {
   const id = `cal_layer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const inviteCode = `cl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -310,6 +319,17 @@ export async function createStandaloneCalendarLayer(params: {
     icon: params.icon || '📅',
     color: params.color || '#4f46e5',
     mode: params.mode || 'general',
+    ...(params.kidsConfig
+      ? {
+          isKidsLayer: params.kidsConfig.isKidsLayer,
+          kidsStudyEnabled: params.kidsConfig.kidsStudyEnabled,
+          kidsStudyGrade: params.kidsConfig.kidsStudyGrade,
+          kidsStudySubject: params.kidsConfig.kidsStudySubject || 'mix',
+          kidsRewardGoalXp: params.kidsConfig.kidsRewardGoalXp,
+          kidsRewardTitle: params.kidsConfig.kidsRewardTitle,
+          kidsRequireParentApproval: params.kidsConfig.kidsRequireParentApproval ?? true,
+        }
+      : {}),
     ownerId: params.ownerId,
     ownerName: params.ownerName || 'משתמש',
     memberIds: [params.ownerId],

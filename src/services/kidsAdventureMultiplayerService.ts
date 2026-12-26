@@ -25,6 +25,8 @@ export interface LiveAdventurePlayerState {
   rescuesCount: number;
   bossDamage: number;
   frozenUntil: number;
+  quickChatText?: string;
+  quickChatAt?: number;
   joinedAt: number;
   lastSeen: number;
 }
@@ -259,6 +261,35 @@ export async function sendLiveFreezeBubble(
   try {
     await update(ref(rtdb, `${ROOMS_ROOT}/${roomId}/players/${targetUid}`), {
       frozenUntil: Date.now() + 2400,
+    });
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 100% Kid-Safe Quick-Chat Bubble (Apple Kids & Google Play Families compliant — no open text!).
+ */
+export const SAFE_QUICK_CHAT_PRESETS: string[] = [
+  'בוא לבוס! ⚔️',
+  'צריך עזרה! 🆘',
+  'תודה אלוף! 🙌',
+  'איזה ניצחון! 🔥',
+  'עקוב אחריי! 🧭',
+  'מחכה בבמה! 🎭',
+];
+
+export async function sendLiveQuickChat(
+  roomId: string,
+  uid: string,
+  text: string
+): Promise<void> {
+  const rtdb = getRealtimeDb();
+  if (!rtdb || !roomId || !uid) return;
+  try {
+    await update(ref(rtdb, `${ROOMS_ROOT}/${roomId}/players/${uid}`), {
+      quickChatText: text,
+      quickChatAt: Date.now(),
     });
   } catch {
     // ignore

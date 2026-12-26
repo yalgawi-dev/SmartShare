@@ -91,6 +91,7 @@ import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
 import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
+import { CalendarKidsQuickSetupModal } from './CalendarKidsQuickSetupModal';
 import { syncKidsLeaderboardStats } from '@/services/kidsLeaderboardService';
 import {
   dismissKidsDuelChallenge,
@@ -1930,6 +1931,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsSpellingLayer, setKidsSpellingLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsQuickSetupStep, setKidsQuickSetupStep] = useState<'choose' | 'kid_form' | null>(null);
   const [kidsDuelState, setKidsDuelState] = useState<{
     layer?: StandaloneCalendarLayer | null;
     initialDuel?: KidsDuelChallenge | null;
@@ -1955,6 +1957,21 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       setKidsAdventureLayer(kidsLayer);
     }
   }, [user?.id, standaloneLayers]);
+
+  // One-time Apple-style Welcome Setup prompt for brand-new parents who have no Kids Layer yet
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user?.id || space?.id) return;
+    const seenKey = `smartshare_kids_wizard_seen_v1_${user.id}`;
+    if (window.localStorage.getItem(seenKey)) return;
+    const timer = window.setTimeout(() => {
+      const hasAnyKids = standaloneLayers.some((l) => l.isKidsLayer);
+      if (!hasAnyKids && !window.localStorage.getItem(seenKey)) {
+        window.localStorage.setItem(seenKey, '1');
+        setKidsQuickSetupStep('choose');
+      }
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [user?.id, space?.id, standaloneLayers]);
 
   useEffect(() => {
     if (!user?.id || typeof window === 'undefined') return;
@@ -3402,6 +3419,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             setShowLayersDrawer(false);
             setShowSettingsSheet(true);
           }}
+          onOpenKidsQuickSetup={() => {
+            setShowLayersDrawer(false);
+            setKidsQuickSetupStep('kid_form');
+          }}
           defaultOpenMode={!space?.id ? defaultOpenMode : undefined}
           onSetDefaultOpenMode={!space?.id ? handleChangeDefaultOpenMode : undefined}
           onClose={() => setShowLayersDrawer(false)}
@@ -4045,6 +4066,28 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           />
         );
       })()}
+
+      {kidsQuickSetupStep && user?.id && (
+        <CalendarKidsQuickSetupModal
+          ownerId={user.id}
+          ownerName={user.realName || user.email || 'הורה'}
+          ownerPhone={user.phone}
+          initialStep={kidsQuickSetupStep}
+          onLayerCreated={(newLayer) => {
+            updateSelectedLayers((prev) =>
+              prev.includes(`layer:${newLayer.id}`) ? prev : [...prev, `layer:${newLayer.id}`]
+            );
+            showToast(`🎓 היומן של ${newLayer.title} נוצר בהצלחה!`);
+          }}
+          onFinishAndOpenLayer={(layer) => {
+            if (layer) {
+              updateSelectedLayers([`layer:${layer.id}`]);
+            }
+            setKidsQuickSetupStep(null);
+          }}
+          onClose={() => setKidsQuickSetupStep(null)}
+        />
+      )}
 
       {kidsDuelState && user?.id && (() => {
         const liveDuelLayer =
