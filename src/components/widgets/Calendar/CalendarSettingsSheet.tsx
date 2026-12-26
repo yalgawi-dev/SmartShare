@@ -1648,45 +1648,54 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                       )}
                     </div>
 
-                    {/* 6. Per-Kid Live Progress + Start New Challenge Round */}
-                    {targetLayer.kidsProgressByUser && Object.keys(targetLayer.kidsProgressByUser).length > 0 && (
-                      <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.55rem 0.68rem', border: '1px solid #e9d5ff', fontSize: '0.72rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                        <div style={{ fontWeight: 900, color: '#5b21b6' }}>📊 התקדמות הילדים בשכבה:</div>
-                        {Object.entries(targetLayer.kidsProgressByUser).map(([kidUid, prog]) => {
-                          const memberName = targetLayer.members?.find((m) => m.id === kidUid)?.name || 'ילד/ה';
-                          const reached = (prog.xp || 0) >= kidsGoalXp;
-                          return (
-                            <div key={kidUid} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
-                              <span>
-                                {memberName}
-                                {prog.challengesWon ? ` (🏅${prog.challengesWon})` : ''}
-                              </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                <span>🔥 {prog.streakDays} • ⭐ {prog.xp}/{kidsGoalXp}</span>
-                                {reached && onResetKidsRound && targetLayer.standaloneLayerId && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onResetKidsRound(targetLayer.standaloneLayerId!, kidUid, memberName)}
-                                    style={{
-                                      padding: '2px 7px',
-                                      borderRadius: '8px',
-                                      border: 'none',
-                                      background: '#16a34a',
-                                      color: '#ffffff',
-                                      fontWeight: 800,
-                                      fontSize: '0.68rem',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    🔄 אתגר חדש
-                                  </button>
-                                )}
+                    {/* 6. Per-Kid Live Progress + Start New Challenge Round (strictly excludes parent/owner!) */}
+                    {(() => {
+                      const ownerIds = new Set(
+                        (targetLayer.members || []).filter((m) => m.role === 'owner').map((m) => m.id)
+                      );
+                      const kidEntries = Object.entries(targetLayer.kidsProgressByUser || {}).filter(
+                        ([kidUid]) => !ownerIds.has(kidUid)
+                      );
+                      if (kidEntries.length === 0) return null;
+                      return (
+                        <div style={{ background: '#ffffff', borderRadius: '10px', padding: '0.55rem 0.68rem', border: '1px solid #e9d5ff', fontSize: '0.72rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                          <div style={{ fontWeight: 900, color: '#5b21b6' }}>📊 התקדמות הילדים בשכבה:</div>
+                          {kidEntries.map(([kidUid, prog]) => {
+                            const memberName = targetLayer.members?.find((m) => m.id === kidUid)?.name || 'ילד/ה';
+                            const reached = (prog.xp || 0) >= kidsGoalXp;
+                            return (
+                              <div key={kidUid} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
+                                <span>
+                                  {memberName}
+                                  {prog.challengesWon ? ` (🏅${prog.challengesWon})` : ''}
+                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                  <span>🔥 {prog.streakDays} • ⭐ {prog.xp}/{kidsGoalXp}</span>
+                                  {reached && onResetKidsRound && targetLayer.standaloneLayerId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onResetKidsRound(targetLayer.standaloneLayerId!, kidUid, memberName)}
+                                      style={{
+                                        padding: '2px 7px',
+                                        borderRadius: '8px',
+                                        border: 'none',
+                                        background: '#16a34a',
+                                        color: '#ffffff',
+                                        fontWeight: 800,
+                                        fontSize: '0.68rem',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      🔄 אתגר חדש
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                     {savingKids && (
                       <div style={{ fontSize: '0.7rem', color: '#6d28d9', fontWeight: 700, textAlign: 'center' }}>
                         ⏳ שומר אוטומטית...

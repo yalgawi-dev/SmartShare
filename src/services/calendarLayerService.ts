@@ -516,7 +516,7 @@ export async function awardKidsLayerXp(
   userId: string,
   deltaXp: number
 ): Promise<{ nextXp: number; nextStreak: number; justReachedGoal: boolean; usedStreakFreeze: boolean; usedDoubleXp: boolean; effectiveDeltaXp: number }> {
-  if (!layer?.id || !userId || deltaXp <= 0) {
+  if (!layer?.id || !userId || deltaXp <= 0 || (layer.ownerId && userId === layer.ownerId)) {
     return { nextXp: 0, nextStreak: 0, justReachedGoal: false, usedStreakFreeze: false, usedDoubleXp: false, effectiveDeltaXp: 0 };
   }
   const now = new Date();
@@ -824,6 +824,19 @@ export async function completeKidsStudySession(
   promptsSeen: string[] = [],
   attempts: StudyAttemptRecord[] = []
 ): Promise<StudySessionResult> {
+  // Parent/Owner preview runs NEVER record the parent as a student in kidsProgressByUser!
+  if (layer.ownerId && userId === layer.ownerId) {
+    return {
+      xpAwarded: 0,
+      usedDoubleXp: false,
+      earnedKey: false,
+      nextSkillLevel: 2,
+      leveledUp: false,
+      justReachedGoal: false,
+      nextXp: 0,
+      isPractice: true,
+    };
+  }
   const now = new Date();
   const fmt = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -995,6 +1008,10 @@ export async function completeCurriculumUnit(
 ): Promise<CurriculumUnitCompletionResult> {
   const pct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
   const passed90 = pct >= 90;
+  // Parent/Owner preview runs NEVER record the parent as a student in kidsProgressByUser!
+  if (layer.ownerId && userId === layer.ownerId) {
+    return { passed90, unlockedChest: false, xpAwarded: 0, earnedKey: false, justReachedGoal: false, nextXp: 0 };
+  }
   const now = new Date();
   const fmt = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

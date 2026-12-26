@@ -1874,7 +1874,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         .map((l) => {
           const isOwner = l.ownerId === user?.id;
           const entries = Object.entries(l.kidsProgressByUser || {})
-            .filter(([uid]) => isOwner || uid === user?.id)
+            .filter(([uid]) => uid !== l.ownerId && (isOwner || uid === user?.id))
             .map(([uid, prog]) => ({
               name: l.members?.find((m) => m.id === uid)?.name || 'ילד/ה',
               xp: prog.xp || 0,
