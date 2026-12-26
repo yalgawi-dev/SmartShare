@@ -1943,6 +1943,19 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     return () => unsub();
   }, [user?.id]);
 
+  // Auto-open Live Multiplayer Adventure World when opened via Roblox WhatsApp Invite Link (?adventureRoom=XXXX)!
+  const autoOpenedAdvRoomRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user?.id || standaloneLayers.length === 0) return;
+    const roomCode = new URLSearchParams(window.location.search).get('adventureRoom');
+    if (!roomCode || autoOpenedAdvRoomRef.current === roomCode) return;
+    const kidsLayer = standaloneLayers.find((l) => l.isKidsLayer) || standaloneLayers[0];
+    if (kidsLayer) {
+      autoOpenedAdvRoomRef.current = roomCode;
+      setKidsAdventureLayer(kidsLayer);
+    }
+  }, [user?.id, standaloneLayers]);
+
   useEffect(() => {
     if (!user?.id || typeof window === 'undefined') return;
     const duelId = new URLSearchParams(window.location.search).get('duel');
@@ -3982,8 +3995,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           standaloneLayers.find((l) => l.id === kidsAdventureLayer.id) || kidsAdventureLayer;
         const prog = liveAdvLayer.kidsProgressByUser?.[user.id];
         const kidDisplayName = resolveKidDisplayName(liveAdvLayer);
+        const initialRoomFromUrl =
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('adventureRoom') || undefined
+            : undefined;
         return (
           <CalendarKidsAdventureModal
+            myUid={user.id}
+            initialRoomCode={initialRoomFromUrl}
             kidName={kidDisplayName}
             initialHeroId={prog?.equippedHeroId || 'cyber_ninja'}
             ownedHeroIds={prog?.ownedHeroIds || ['cyber_ninja']}

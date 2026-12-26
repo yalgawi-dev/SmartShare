@@ -11,6 +11,7 @@ import {
   initializeFirestore,
 } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
+import { getDatabase, type Database } from "firebase/database";
 import { getMessaging, isSupported } from "firebase/messaging";
 
 // Your web app's Firebase configuration
@@ -20,6 +21,9 @@ const firebaseConfig = {
   // This works with the /__/auth/* reverse proxy configured in next.config.ts.
   authDomain: process.env.NEXT_PUBLIC_AUTH_DOMAIN || process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'dummy',
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'dummy',
+  databaseURL:
+    process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
+    'https://myspace-da215-default-rtdb.europe-west1.firebasedatabase.app',
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'dummy',
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || 'dummy',
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || 'dummy',
@@ -62,6 +66,24 @@ export const db = (() => {
   }
 })();
 export const storage = getStorage(app);
+
+let cachedRtdb: Database | null = null;
+/**
+ * Lazy-initialized Firebase Realtime Database getter so RTDB WebSocket connections
+ * are ONLY opened when a player actually enters a Live Multiplayer Adventure Room!
+ */
+export const getRealtimeDb = (): Database | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    if (!cachedRtdb) {
+      cachedRtdb = getDatabase(app);
+    }
+    return cachedRtdb;
+  } catch (err) {
+    console.warn('[Firebase] RTDB unavailable:', err);
+    return null;
+  }
+};
 
 import { GoogleAuthProvider } from "firebase/auth";
 export const googleProvider = new GoogleAuthProvider();

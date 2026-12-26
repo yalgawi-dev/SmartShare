@@ -43,8 +43,22 @@ import {
 import { StudyPromptDisplay } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
+import { CalendarKidsLiveLobbyModal } from './CalendarKidsLiveLobbyModal';
+import {
+  joinLiveAdventureRoom,
+  leaveLiveAdventureRoom,
+  sendLiveFreezeBubble,
+  subscribeLiveAdventureRoom,
+  syncLivePlayerTransform,
+  syncLiveRescuedPet,
+  type LiveAdventureMode,
+  type LiveAdventurePlayerState,
+  type LiveAdventureRoom,
+} from '@/services/kidsAdventureMultiplayerService';
 
 interface CalendarKidsAdventureModalProps {
+  myUid?: string;
+  initialRoomCode?: string;
   kidName?: string;
   initialHeroId?: string;
   ownedHeroIds?: string[];
@@ -81,6 +95,8 @@ const MAX_AMMO = 6;
 const MAX_FUEL = 100;
 
 export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProps> = ({
+  myUid,
+  initialRoomCode,
   kidName = 'אלוף',
   initialHeroId = 'cyber_ninja',
   ownedHeroIds = ['cyber_ninja'],
@@ -158,6 +174,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [showGarage, setShowGarage] = useState(false);
   const [garageTab, setGarageTab] = useState<'vehicles' | 'upgrades' | 'weapons'>('upgrades');
   const [showSkins, setShowSkins] = useState(false);
+  const [showLiveLobby, setShowLiveLobby] = useState(false);
+  const [liveRoomId, setLiveRoomId] = useState<string | null>(null);
+  const [liveRoom, setLiveRoom] = useState<LiveAdventureRoom | null>(null);
+  const [freezeCooldownUntil, setFreezeCooldownUntil] = useState<number>(0);
+  const resolvedUidRef = useRef<string>(myUid || `kid_${Math.random().toString(36).slice(2, 9)}`);
+  const liveRoomRef = useRef<LiveAdventureRoom | null>(null);
+  liveRoomRef.current = liveRoom;
+  const remoteSmoothPosRef = useRef<Record<string, { x: number; y: number }>>({});
+  const myFrozenUntilRef = useRef<number>(0);
   const [activeQuizModal, setActiveQuizModal] = useState<{
     reason: 'recharge' | 'chest';
     chestId?: string;
@@ -233,8 +258,89 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     superModeUntil,
     stageBossDefeated,
     stageDef,
-    paused: Boolean(activeQuizModal || showGarage || showSkins || stageClearBanner || showStageBriefing),
+    paused: Boolean(
+      activeQuizModal || showGarage || showSkins || showLiveLobby || stageClearBanner || showStageBriefing
+    ),
   };
+
+  // Auto-join Live Room when opened from a Roblox WhatsApp Invite Link (?adventureRoom=4821)!
+  useEffect(() => {
+    if (!initialRoomCode) return;
+    let active = true;
+    void joinLiveAdventureRoom({
+      roomId: initialRoomCode,
+      uid: resolvedUidRef.current,
+      name: kidName,
+      heroId: activeHeroId,
+      spawnX: playerRef.current.x + 40,
+      spawnY: playerRef.current.y + 20,
+    }).then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setLiveRoomId(res.room.roomId);
+        if (res.room.stage !== currentStage) {
+          loadStageWorld(res.room.stage);
+        }
+        setShowStageBriefing(false);
+        setPurchaseToast(`🟢 הצטרפת לחדר חי #${res.room.roomId}!`);
+        window.setTimeout(() => setPurchaseToast(''), 2600);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRoomCode]);
+
+  // Subscribe to Firebase RTDB Live Room updates (players positions, rescued pets, freeze bubble)
+  useEffect(() => {
+    if (!liveRoomId) {
+      setLiveRoom(null);
+      return;
+    }
+    const unsub = subscribeLiveAdventureRoom(liveRoomId, (room) => {
+      setLiveRoom(room);
+      if (!room) return;
+      const me = room.players?.[resolvedUidRef.current];
+      if (me && me.frozenUntil && me.frozenUntil > myFrozenUntilRef.current) {
+        myFrozenUntilRef.current = me.frozenUntil;
+        addFloat(playerRef.current.x, playerRef.current.y - 40, '❄️ היריב הקפיא אותך ל־2 שניות!', '#38bdf8');
+      }
+      if (room.rescuedPetIds) {
+        const remotePetIds = Object.keys(room.rescuedPetIds);
+        for (const pet of worldRef.current.rescuePets) {
+          if (remotePetIds.includes(pet.id) && !pet.rescued) {
+            pet.rescued = true;
+            pet.followX = pet.x;
+            pet.followY = pet.y;
+          }
+        }
+        setRescuedPetIds((prev) => Array.from(new Set([...prev, ...remotePetIds])));
+      }
+    });
+    return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveRoomId]);
+
+  // Throttled position sync (every 180ms -> ultra-low bandwidth, 60fps interpolated on receiver!)
+  useEffect(() => {
+    if (!liveRoomId) return;
+    const timer = window.setInterval(() => {
+      const p = playerRef.current;
+      const st = stateRef.current;
+      void syncLivePlayerTransform({
+        roomId: liveRoomId,
+        uid: resolvedUidRef.current,
+        x: p.x,
+        y: p.y,
+        vehicle: st.activeVehicle,
+        heroId: st.activeHeroId,
+        rescuesCount: st.rescuedPetCount,
+        bossDamage: playerBossDamageRef.current,
+      });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [liveRoomId]);
 
   const correctWordsRef = useRef<Set<string>>(new Set());
   const wrongWordsRef = useRef<Set<string>>(new Set());
@@ -529,7 +635,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const len = Math.hypot(dx, dy) || 1;
             const usingFuelVehicle = st.activeVehicle !== 'walk' && st.fuel > 0;
             const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
-            const speed = 3.2 * (usingFuelVehicle ? vDef.speedMultiplier : 1) * nitroMult;
+            const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
+            const speed = 3.2 * (usingFuelVehicle ? vDef.speedMultiplier : 1) * nitroMult * freezeMult;
             const nextX = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + (dx / len) * speed));
             const nextY = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + (dy / len) * speed));
 
@@ -572,6 +679,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               setSessionCoinsEarned((s) => s + 15);
               setSessionXpEarned((x) => x + 12);
               setRescuedPetIds((prev) => (prev.includes(pet.id) ? prev : [...prev, pet.id]));
+              if (liveRoomRef.current?.roomId) {
+                void syncLiveRescuedPet(liveRoomRef.current.roomId, pet.id, resolvedUidRef.current);
+              }
               addFloat(pet.x, pet.y - 34, `🎉 הצלת את ${pet.name}! +15 🪙 +12 ⭐`, '#4ade80');
             }
           }
@@ -1005,6 +1115,70 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.fillText(`🤖 ${ai.name}`, ai.x, ai.y - 26);
         }
 
+        // Draw Frozen Bubble Aura on local player if hit by Freeze Bubble in Speed Race!
+        if (Date.now() < myFrozenUntilRef.current) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y + hoverY, 34, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.fill();
+          ctx.strokeStyle = '#7dd3fc';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+
+        // Draw Live Multiplayer Players from Firebase RTDB (60fps interpolated!)
+        const activeLiveRoom = liveRoomRef.current;
+        if (activeLiveRoom?.players) {
+          const others: LiveAdventurePlayerState[] = Object.values(activeLiveRoom.players).filter(
+            (pl) => pl.uid !== resolvedUidRef.current
+          );
+          for (const rp of others) {
+            const smooth = remoteSmoothPosRef.current[rp.uid] || { x: rp.x, y: rp.y };
+            smooth.x += (rp.x - smooth.x) * 0.22;
+            smooth.y += (rp.y - smooth.y) * 0.22;
+            remoteSmoothPosRef.current[rp.uid] = smooth;
+
+            const rHoverY = rp.vehicle === 'heli' ? -10 + Math.sin(tick * 0.25) * 4 : 0;
+            const rHero = getArenaHeroById(rp.heroId);
+            const rImgSrc = rp.vehicle === 'jeep' ? '/kids-adventure/vehicle-jeep.jpg' : rHero.imageUrl;
+            const rImg = imagesRef.current[rImgSrc];
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(smooth.x, smooth.y + rHoverY, 24, 0, Math.PI * 2);
+            ctx.clip();
+            if (rImg && rImg.complete && rImg.naturalWidth > 0) {
+              ctx.drawImage(rImg, smooth.x - 24, smooth.y + rHoverY - 24, 48, 48);
+            } else {
+              ctx.fillStyle = '#22c55e';
+              ctx.fill();
+            }
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.arc(smooth.x, smooth.y + rHoverY, 24, 0, Math.PI * 2);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = activeLiveRoom.mode === 'race' ? '#facc15' : '#4ade80';
+            ctx.stroke();
+
+            if (rp.frozenUntil && Date.now() < rp.frozenUntil) {
+              ctx.beginPath();
+              ctx.arc(smooth.x, smooth.y + rHoverY, 31, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+              ctx.fill();
+            }
+
+            ctx.font = 'bold 11px system-ui';
+            ctx.fillStyle = activeLiveRoom.mode === 'race' ? '#fef08a' : '#86efac';
+            ctx.textAlign = 'center';
+            ctx.fillText(
+              `${activeLiveRoom.mode === 'race' ? '🏁' : '🟢'} ${rp.name}`,
+              smooth.x,
+              smooth.y + rHoverY - 31
+            );
+          }
+        }
+
         // 🧭 Roblox Objective Compass Arrow around Hero (guides to ready pet -> key -> boss -> portal!)
         let navTarget: { x: number; y: number } | null = null;
         let navColor = '#facc15';
@@ -1166,6 +1340,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   });
 
   const handleExitAndSave = async () => {
+    if (liveRoomId) {
+      const playerCount = liveRoom?.players ? Object.keys(liveRoom.players).length : 1;
+      await leaveLiveAdventureRoom(liveRoomId, resolvedUidRef.current, playerCount <= 1);
+      setLiveRoomId(null);
+    }
     if (!savedExitRef.current) {
       savedExitRef.current = true;
       await onFinishAdventure({
@@ -1261,6 +1440,57 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 🔥 SUPER!
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowLiveLobby(true);
+              }}
+              style={{
+                border: liveRoomId ? '1.5px solid #4ade80' : '1px solid #38bdf8',
+                background: liveRoomId ? 'rgba(34,197,94,0.28)' : 'rgba(56,189,248,0.22)',
+                color: liveRoomId ? '#86efac' : '#bae6fd',
+                borderRadius: '999px',
+                padding: '2px 9px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {liveRoomId
+                ? `🟢 חדר #${liveRoomId} (${liveRoom?.players ? Object.keys(liveRoom.players).length : 1})`
+                : '👥 הזמן חבר חי'}
+            </button>
+            {liveRoom?.mode === 'race' &&
+              liveRoom.players &&
+              Object.values(liveRoom.players).some((pl) => pl.uid !== resolvedUidRef.current) && (
+                <button
+                  type="button"
+                  disabled={Date.now() < freezeCooldownUntil}
+                  onClick={() => {
+                    const opp = Object.values(liveRoom.players || {}).find(
+                      (pl) => pl.uid !== resolvedUidRef.current
+                    );
+                    if (!opp || !liveRoomId) return;
+                    playUiTapSound();
+                    setFreezeCooldownUntil(Date.now() + 8000);
+                    void sendLiveFreezeBubble(liveRoomId, opp.uid);
+                    addFloat(playerRef.current.x, playerRef.current.y - 36, `❄️ הקפאת את ${opp.name}!`, '#38bdf8');
+                  }}
+                  style={{
+                    border: '1px solid #7dd3fc',
+                    background: Date.now() < freezeCooldownUntil ? 'rgba(148,163,184,0.2)' : 'rgba(14,165,233,0.35)',
+                    color: '#e0f2fe',
+                    borderRadius: '999px',
+                    padding: '2px 8px',
+                    fontSize: '0.68rem',
+                    fontWeight: 900,
+                    cursor: Date.now() < freezeCooldownUntil ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  ❄️ הקפא יריב
+                </button>
+              )}
             <button
               type="button"
               onClick={() => {
@@ -1559,6 +1789,57 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               <div>2️⃣ שחרר את החיות מהכלובים (<strong style={{ color: '#6ee7b7' }}>הן יצטרפו ויעופו אחריך!</strong>)</div>
               <div>3️⃣ הבס את <strong style={{ color: '#fca5a5' }}>{stageDef.bossName}</strong> וכנס לשער <strong style={{ color: '#6ee7b7' }}>🌀 הניצחון</strong>!</div>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowLiveLobby(true);
+              }}
+              style={{
+                border: liveRoomId ? '1.5px solid #4ade80' : '1px solid #38bdf8',
+                background: liveRoomId ? 'rgba(34,197,94,0.28)' : 'rgba(56,189,248,0.22)',
+                color: liveRoomId ? '#86efac' : '#bae6fd',
+                borderRadius: '999px',
+                padding: '2px 9px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {liveRoomId
+                ? `🟢 חדר #${liveRoomId} (${liveRoom?.players ? Object.keys(liveRoom.players).length : 1})`
+                : '👥 הזמן חבר חי'}
+            </button>
+            {liveRoom?.mode === 'race' &&
+              liveRoom.players &&
+              Object.values(liveRoom.players).some((pl) => pl.uid !== resolvedUidRef.current) && (
+                <button
+                  type="button"
+                  disabled={Date.now() < freezeCooldownUntil}
+                  onClick={() => {
+                    const opp = Object.values(liveRoom.players || {}).find(
+                      (pl) => pl.uid !== resolvedUidRef.current
+                    );
+                    if (!opp || !liveRoomId) return;
+                    playUiTapSound();
+                    setFreezeCooldownUntil(Date.now() + 8000);
+                    void sendLiveFreezeBubble(liveRoomId, opp.uid);
+                    addFloat(playerRef.current.x, playerRef.current.y - 36, `❄️ הקפאת את ${opp.name}!`, '#38bdf8');
+                  }}
+                  style={{
+                    border: '1px solid #7dd3fc',
+                    background: Date.now() < freezeCooldownUntil ? 'rgba(148,163,184,0.2)' : 'rgba(14,165,233,0.35)',
+                    color: '#e0f2fe',
+                    borderRadius: '999px',
+                    padding: '2px 8px',
+                    fontSize: '0.68rem',
+                    fontWeight: 900,
+                    cursor: Date.now() < freezeCooldownUntil ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  ❄️ הקפא יריב
+                </button>
+              )}
             <button
               type="button"
               onClick={() => {
@@ -2030,6 +2311,36 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             </button>
           </div>
         </div>
+      )}
+
+      {/* ROBLOX-STYLE LIVE MULTIPLAYER PARTY / INVITE LOBBY */}
+      {showLiveLobby && (
+        <CalendarKidsLiveLobbyModal
+          myUid={resolvedUidRef.current}
+          myName={kidName}
+          myHeroId={activeHeroId}
+          currentStage={currentStage}
+          spawnX={playerRef.current.x}
+          spawnY={playerRef.current.y}
+          activeRoom={liveRoom}
+          onEnterRoom={(roomId, _mode: LiveAdventureMode, stage) => {
+            setLiveRoomId(roomId);
+            if (stage !== currentStage) {
+              loadStageWorld(stage);
+            }
+            setShowStageBriefing(false);
+          }}
+          onLeaveRoom={async () => {
+            if (liveRoomId) {
+              const count = liveRoom?.players ? Object.keys(liveRoom.players).length : 1;
+              await leaveLiveAdventureRoom(liveRoomId, resolvedUidRef.current, count <= 1);
+            }
+            setLiveRoomId(null);
+            setLiveRoom(null);
+            setShowLiveLobby(false);
+          }}
+          onClose={() => setShowLiveLobby(false)}
+        />
       )}
     </div>
   );
