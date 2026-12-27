@@ -31,6 +31,7 @@ interface CalendarKidsStreakBannerProps {
   onOpenDuel?: () => void;
   onOpenAdventure?: () => void;
   onOpenStageHub?: () => void;
+  onOpenParentCommandHub?: () => void;
   onOpenVocabBank?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
@@ -106,6 +107,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenDuel,
   onOpenAdventure,
   onOpenStageHub,
+  onOpenParentCommandHub,
   onOpenVocabBank,
   onUpdateStyle,
 }) => {
@@ -450,6 +452,37 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
           </button>
         )}
       </div>
+
+      {/* OWNER-ONLY FIXED PARENT COMMAND HUB ENTRY CTA (Apple Screen Time x Roblox Parental Controls) */}
+      {onOpenParentCommandHub && (
+        <button
+          type="button"
+          onClick={() => {
+            playUiTapSound();
+            onOpenParentCommandHub();
+          }}
+          style={{
+            width: '100%',
+            border: '1.5px solid rgba(196, 181, 253, 0.8)',
+            borderBottom: '3px solid #1e293b',
+            background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)',
+            color: '#f8fafc',
+            borderRadius: '14px',
+            padding: '0.6rem 0.85rem',
+            fontSize: '0.84rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.45rem',
+            boxShadow: '0 6px 16px rgba(15, 23, 42, 0.35)',
+          }}
+        >
+          <span>🧭</span>
+          <span>מרכז ההורה (בונה הכתבות, מאגר מילים, ניתוח ילדים ויעדים)</span>
+        </button>
+      )}
 
       {/* CENTRAL FORTNITE / ROBLOX STAGE LOBBY HERO ENTRY CTA (Single Source of Truth!) */}
       {onOpenStageHub && (

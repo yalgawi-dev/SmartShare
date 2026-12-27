@@ -932,8 +932,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 if (trailPointsRef.current.length > 22) trailPointsRef.current.shift();
               }
             }
-            if (usingFuelVehicle && tick % 60 === 0) {
-              setFuel((f) => Math.max(0, f - 2));
+            if (usingFuelVehicle && tick % 180 === 0) {
+              setFuel((f) => Math.max(0, f - 6));
             }
             if (tick % 20 === 0) {
               const z = getZoneNameAt(p.x, p.y);
@@ -1170,7 +1170,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           return;
         }
 
-        // 7. Camera & World Rendering
+        // 7. Camera & World Rendering (60FPS Offscreen Static World Cache — eliminates 60Hz Android Skia emoji rasterization!)
         const camX = Math.max(0, Math.min(WORLD_WIDTH - vw, p.x - vw / 2));
         const camY = Math.max(0, Math.min(WORLD_HEIGHT - vh, p.y - vh / 2));
         const isOnScreen = (wx: number, wy: number, pad = 75) =>
@@ -1180,61 +1180,75 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.clearRect(0, 0, vw, vh);
         ctx.translate(-camX, -camY);
 
-        // 4 Biome Grounds
-        ctx.fillStyle = '#14532d';
-        ctx.fillRect(0, 0, 800, 560);
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(800, 0, 800, 560);
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(800, 260, 800, 54);
-        ctx.fillRect(1140, 0, 54, 560);
-        ctx.strokeStyle = '#facc15';
-        ctx.setLineDash([14, 14]);
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(800, 287);
-        ctx.lineTo(1600, 287);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        // Lazily bake static biomes + roads + river + all emoji landmarks ONCE per stage onto an offscreen canvas
+        const wRefAny = worldRef.current as any;
+        let staticMapCanvas: HTMLCanvasElement | null = wRefAny.__staticMapCanvas || null;
+        if (!staticMapCanvas && typeof document !== 'undefined') {
+          staticMapCanvas = document.createElement('canvas');
+          staticMapCanvas.width = WORLD_WIDTH;
+          staticMapCanvas.height = WORLD_HEIGHT;
+          const sCtx = staticMapCanvas.getContext('2d');
+          if (sCtx) {
+            // 4 Biome Grounds
+            sCtx.fillStyle = '#14532d';
+            sCtx.fillRect(0, 0, 800, 560);
+            sCtx.fillStyle = '#1e293b';
+            sCtx.fillRect(800, 0, 800, 560);
+            sCtx.fillStyle = '#334155';
+            sCtx.fillRect(800, 260, 800, 54);
+            sCtx.fillRect(1140, 0, 54, 560);
+            sCtx.strokeStyle = '#facc15';
+            sCtx.setLineDash([14, 14]);
+            sCtx.lineWidth = 3;
+            sCtx.beginPath();
+            sCtx.moveTo(800, 287);
+            sCtx.lineTo(1600, 287);
+            sCtx.stroke();
+            sCtx.setLineDash([]);
 
-        ctx.fillStyle = '#92400e';
-        ctx.fillRect(0, 560, 800, 540);
-        ctx.fillStyle = '#450a0a';
-        ctx.fillRect(800, 560, 800, 540);
+            sCtx.fillStyle = '#92400e';
+            sCtx.fillRect(0, 560, 800, 540);
+            sCtx.fillStyle = '#450a0a';
+            sCtx.fillRect(800, 560, 800, 540);
 
-        // River & Wooden Bridge
-        ctx.fillStyle = '#0284c7';
-        ctx.fillRect(780, 560, 60, 540);
-        ctx.fillStyle = '#b45309';
-        ctx.fillRect(772, 745, 76, 80);
-        ctx.strokeStyle = '#fde68a';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(772, 745, 76, 80);
+            // River & Wooden Bridge
+            sCtx.fillStyle = '#0284c7';
+            sCtx.fillRect(780, 560, 60, 540);
+            sCtx.fillStyle = '#b45309';
+            sCtx.fillRect(772, 745, 76, 80);
+            sCtx.strokeStyle = '#fde68a';
+            sCtx.lineWidth = 2;
+            sCtx.strokeRect(772, 745, 76, 80);
 
-        // Landmarks (Viewport-culled so off-screen emojis NEVER waste mobile CPU!)
-        for (const lm of worldRef.current.landmarks) {
-          if (!isOnScreen(lm.x, lm.y, 90)) continue;
-          ctx.font = `${lm.size}px system-ui`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const icon =
-            lm.kind === 'house'
-              ? '🏠'
-              : lm.kind === 'garage'
-                ? '⛽'
-                : lm.kind === 'castle'
-                  ? '🏰'
-                  : lm.kind === 'palm'
-                    ? '🌴'
-                    : lm.kind === 'rock'
-                      ? '🪨'
-                      : '🌲';
-          ctx.fillText(icon, lm.x, lm.y);
-          if (lm.label) {
-            ctx.font = 'bold 12px system-ui';
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(lm.label, lm.x, lm.y + lm.size * 0.65);
+            // Bake all static landmarks once (0 CPU cost per frame!)
+            for (const lm of worldRef.current.landmarks) {
+              sCtx.font = `${lm.size}px system-ui`;
+              sCtx.textAlign = 'center';
+              sCtx.textBaseline = 'middle';
+              const icon =
+                lm.kind === 'house'
+                  ? '🏠'
+                  : lm.kind === 'garage'
+                    ? '⛽'
+                    : lm.kind === 'castle'
+                      ? '🏰'
+                      : lm.kind === 'palm'
+                        ? '🌴'
+                        : lm.kind === 'rock'
+                          ? '🪨'
+                          : '🌲';
+              sCtx.fillText(icon, lm.x, lm.y);
+              if (lm.label) {
+                sCtx.font = 'bold 12px system-ui';
+                sCtx.fillStyle = '#ffffff';
+                sCtx.fillText(lm.label, lm.x, lm.y + lm.size * 0.65);
+              }
+            }
           }
+          wRefAny.__staticMapCanvas = staticMapCanvas;
+        }
+        if (staticMapCanvas) {
+          ctx.drawImage(staticMapCanvas, camX, camY, vw, vh, camX, camY, vw, vh);
         }
 
         // Draw Rescue Cage / Victory Portal!

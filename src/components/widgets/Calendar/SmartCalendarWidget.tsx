@@ -93,6 +93,7 @@ import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
 import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
+import { CalendarParentCommandHubModal } from './CalendarParentCommandHubModal';
 import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';
 import { purchaseOrEquipKidsHero } from '@/services/calendarLayerService';
 import { CalendarKidsQuickSetupModal } from './CalendarKidsQuickSetupModal';
@@ -1947,6 +1948,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsStageHubLayer, setKidsStageHubLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [parentCommandHubLayer, setParentCommandHubLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [lobbySelectedStage, setLobbySelectedStage] = useState<number>(1);
   const [lobbyEmoteId, setLobbyEmoteId] = useState<AdventureEmoteId>('victory_dance');
   const [lobbyAiPartner, setLobbyAiPartner] = useState<boolean>(true);
@@ -2944,6 +2946,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               setLobbySelectedStage(Math.max(1, p?.adventureProgress?.stage || 1));
               setKidsStageHubLayer(activeKidsLayer);
             }}
+            onOpenParentCommandHub={
+              activeKidsLayer.ownerId === user.id
+                ? () => setParentCommandHubLayer(activeKidsLayer)
+                : undefined
+            }
             onOpenAdventure={() => {
               const p = activeKidsLayer.kidsProgressByUser?.[user.id];
               setLobbySelectedStage(Math.max(1, p?.adventureProgress?.stage || 1));
@@ -3812,6 +3819,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 promptsSeen,
                 attempts
               );
+              if (correctCount >= Math.ceil(totalCount * 0.6)) {
+                // Works even when NO exam is scheduled: Daily Study also lights up 10m ⚡ ×2.5 Supercharged XP!
+                activateKidsSupercharge(liveStudyLayer.id, user.id, 'אתגר לימודי יומי');
+              }
               if (res.xpAwarded > 0) {
                 void syncKidsLeaderboardStats(user.id, {
                   gradeBand: liveStudyLayer.kidsStudyGrade || 'g5_6',
@@ -4085,6 +4096,87 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               showToast(`🔤🔥 אלוף ההכתבות! +${boostedXp} ⭐ • ⚡ ×2.5 Supercharged למשחקים ל-10 דק׳!`);
             }}
             onClose={() => setKidsSpellingLayer(null)}
+          />
+        );
+      })()}
+
+      {parentCommandHubLayer && user?.id && (() => {
+        const liveParentLayer =
+          standaloneLayers.find((l) => l.id === parentCommandHubLayer.id) || parentCommandHubLayer;
+        return (
+          <CalendarParentCommandHubModal
+            layer={liveParentLayer}
+            events={events}
+            onApproveEvent={handleParentApproveFromDrawer}
+            onRejectEvent={handleParentRejectFromDrawer}
+            onCreateExamWithWords={async ({ examDate, examTitle, words }) => {
+              await handleAddCalendarEvent(
+                {
+                  title: examTitle,
+                  date: examDate,
+                  time: '',
+                  category: 'school',
+                  priority: 'high',
+                  createdBy: user.id,
+                  createdByName: user.realName || user.nickname || 'הורה',
+                  visibility: 'shared',
+                  kidsXpValue: 80,
+                } as any,
+                `layer:${liveParentLayer.id}`
+              );
+              const taggedIncoming = words.map((w) => ({
+                en: w.en,
+                he: w.he,
+                examDate,
+                examTitle,
+                addedAt: new Date().toISOString(),
+              }));
+              const { merged } = deduplicateVocabPairs(
+                liveParentLayer.kidsCustomVocab || [],
+                taggedIncoming
+              );
+              const existingFocus = Array.isArray(liveParentLayer.kidsFocusUnitIds)
+                ? liveParentLayer.kidsFocusUnitIds
+                : [];
+              const nextFocus = existingFocus.includes('eng_custom_vocab')
+                ? existingFocus
+                : ['eng_custom_vocab', ...existingFocus];
+              await updateStandaloneCalendarLayer(liveParentLayer.id, {
+                kidsCustomVocab: merged,
+                kidsFocusUnitIds: nextFocus,
+                kidsFocusUnitId: nextFocus[0] || 'eng_custom_vocab',
+              });
+              showToast(`📚 נוצרה הכתבה "${examTitle}" (${words.length} מילים) לתאריך ${examDate}!`);
+            }}
+            onUpdateGoalXp={async (nextGoalXp) => {
+              await updateStandaloneCalendarLayer(liveParentLayer.id, {
+                kidsRewardGoalXp: nextGoalXp,
+              });
+              showToast(`🎯 יעד הפרס עודכן ל-${nextGoalXp.toLocaleString('he-IL')} ⭐!`);
+            }}
+            onOpenVocabBank={() => {
+              setParentCommandHubLayer(null);
+              setKidsVocabBankState({ layer: liveParentLayer });
+            }}
+            onOpenKidProfile={(kidUid, kidName) => {
+              setParentCommandHubLayer(null);
+              setKidProfileModalState({
+                layer: liveParentLayer,
+                kidUserId: kidUid,
+                kidName,
+                isParent: true,
+              });
+            }}
+            onOpenLayerSettings={() => {
+              setParentCommandHubLayer(null);
+              setSettingsLayerId(`layer:${liveParentLayer.id}`);
+              setShowSettingsSheet(true);
+            }}
+            onOpenCurriculum={() => {
+              setParentCommandHubLayer(null);
+              setKidsCurriculumLayer(liveParentLayer);
+            }}
+            onClose={() => setParentCommandHubLayer(null)}
           />
         );
       })()}

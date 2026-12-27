@@ -62,6 +62,12 @@ const TRAINING_LEAGUE_BOTS: Array<{
   { uid: 'bot_10', gamerTag: 'PixelWizard_3', heroId: 'hero-wizard', weeklyXp: 35, allTimeXp: 85, winsThisWeek: 1, streakDays: 1, masteredWordsCount: 6, bestWordMatchScore: 50 },
 ];
 
+// Stale-While-Revalidate in-memory cache so reopening Weekly League is instant (0ms!)
+const leaderboardSessionCache = new Map<
+  string,
+  { myProfile: KidsLeaderboardProfile; top10: KidsLeaderboardProfile[]; friendsBoard: KidsLeaderboardProfile[] }
+>();
+
 export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModalProps> = ({
   userId,
   playerDisplayName,
@@ -76,13 +82,15 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
   onParentToggleGlobalOptIn,
   onClose,
 }) => {
+  const cacheKey = `${userId}:${gradeBand}`;
+  const cachedEntry = leaderboardSessionCache.get(cacheKey);
   const [activeTab, setActiveTab] = useState<'global' | 'friends'>('global');
   const [rankCategory, setRankCategory] = useState<'xp' | 'wins' | 'streak'>('xp');
   const [timeframe, setTimeframe] = useState<'weekly' | 'alltime'>('alltime');
-  const [myProfile, setMyProfile] = useState<KidsLeaderboardProfile | null>(null);
-  const [top10, setTop10] = useState<KidsLeaderboardProfile[]>([]);
-  const [friendsBoard, setFriendsBoard] = useState<KidsLeaderboardProfile[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [myProfile, setMyProfile] = useState<KidsLeaderboardProfile | null>(() => cachedEntry?.myProfile || null);
+  const [top10, setTop10] = useState<KidsLeaderboardProfile[]>(() => cachedEntry?.top10 || []);
+  const [friendsBoard, setFriendsBoard] = useState<KidsLeaderboardProfile[]>(() => cachedEntry?.friendsBoard || []);
+  const [loading, setLoading] = useState(() => !cachedEntry);
 
   // Safe GamerTag Editor
   const [editingTag, setEditingTag] = useState(false);
@@ -98,7 +106,9 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
   const [togglingOptIn, setTogglingOptIn] = useState(false);
 
   const loadAll = async (optInOverride?: boolean) => {
-    setLoading(true);
+    if (!leaderboardSessionCache.has(cacheKey)) {
+      setLoading(true);
+    }
     try {
       const effectiveOptIn = typeof optInOverride === 'boolean' ? optInOverride : globalOptIn;
       const profile = await ensureKidsLeaderboardProfile(userId, {
@@ -115,6 +125,7 @@ export const CalendarKidsLeaderboardModal: React.FC<CalendarKidsLeaderboardModal
       ]);
       setTop10(globalList);
       setFriendsBoard(friendsList);
+      leaderboardSessionCache.set(cacheKey, { myProfile: profile, top10: globalList, friendsBoard: friendsList });
     } finally {
       setLoading(false);
     }
