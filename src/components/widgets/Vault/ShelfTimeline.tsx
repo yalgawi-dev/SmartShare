@@ -1814,7 +1814,13 @@ export default function ShelfTimeline({ space, activeShelfId, shelfDocs, onAddEv
           initialIndex={timelinePreview.index}
           onClose={() => setTimelinePreview(null)}
           onShare={(doc) => setSharingDoc(doc)}
-          onDownload={(url, title) => downloadDocument(url, title)}
+          onDownload={(url, title, viewerDoc) =>
+            void downloadDocument((viewerDoc as any)?.rawPdfUrl || url, title, {
+              docType: viewerDoc?.type,
+              rawPdfUrl: (viewerDoc as any)?.rawPdfUrl,
+              pages: viewerDoc?.pages,
+            })
+          }
           onNormalizeDoc={(docId, pages) => {
             if (typeof updateDocument === 'function') {
               updateDocument(space.id, docId, { pages });

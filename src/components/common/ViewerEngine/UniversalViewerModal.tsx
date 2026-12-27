@@ -39,7 +39,7 @@ export interface UniversalViewerModalProps {
   /** Optional custom share handler */
   onShare?: (doc: ViewerDocument) => void;
   /** Optional custom download handler */
-  onDownload?: (url: string, title?: string) => void;
+  onDownload?: (url: string, title?: string, doc?: ViewerDocument) => void;
   /** Optional handler to normalize legacy document to pages array in storage */
   onNormalizeDoc?: (docId: string, pages: string[]) => void;
   /** Optional handler when current document index changes */
@@ -238,10 +238,15 @@ export default function UniversalViewerModal({
 
   const handleDownload = (e: React.MouseEvent) => {
     e.stopPropagation();
+    const rawPdfUrl = (currentDoc as any)?.rawPdfUrl;
     if (onDownload) {
-      onDownload(currentDoc.url, currentDoc.title);
+      onDownload(rawPdfUrl || currentDoc.url, currentDoc.title, currentDoc);
     } else {
-      downloadDocument(currentDoc.url, currentDoc.title);
+      downloadDocument(rawPdfUrl || currentDoc.url, currentDoc.title, {
+        docType: currentDoc.type,
+        rawPdfUrl,
+        pages: currentDoc.pages,
+      });
     }
   };
 

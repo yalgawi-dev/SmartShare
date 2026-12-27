@@ -440,6 +440,7 @@ export interface ShareOptions {
   mode?: ShareMode;
   asPdf?: boolean;
   docType?: string;
+  rawPdfUrl?: string;
   pages?: string[];
   pdfOptions?: ExportPdfOptions;
   preloadedFiles?: File[];
@@ -723,38 +724,75 @@ export async function shareDocument(url: string, title?: string, options: ShareO
 }
 
 /**
- * Universal Download Document - Single Source of Truth
+ * Universal Download Document - Single Source of Truth (ADR-024)
+ * - Native non-image files (PDF, CAD DWG/DWF/DXF, Office DOCX/XLSX/PPTX, Video, ZIP/RAR/7Z):
+ *   downloaded untouched in their exact original binary format (preserving digital signatures & layers).
+ * - All WebP / raster scans / document photos (single OR multi-page):
+ *   exported by default (`asPdf !== false`) as a single ISO 32000 A4 PDF containing ALL pages —
+ *   NEVER exporting raw `.webp` files that break banks, municipalities, Office & legacy apps!
+ * - If caller explicitly passes `asPdf: false` on a WebP image, converts to universal `.jpg`.
  */
 export async function downloadDocument(url: string, title?: string, options: ShareOptions = {}): Promise<void> {
+  const effectiveUrl = options.rawPdfUrl || url;
   try {
-    const cleanTitle = (title || 'document').replace(/[/\\?%*:|"<>]/g, '-');
-    let blob: Blob;
-    let ext = 'jpg';
+    const cleanBase = getSafeShareFileName(title, 'pdf').replace(/\.pdf$/i, '');
+    const lowerUrl = (effectiveUrl || '').toLowerCase();
+    const lowerTitle = (title || '').toLowerCase();
+    const docType = (options.docType || '').toLowerCase();
 
-    if (options.asPdf && !url.toLowerCase().includes('.pdf') && !url.startsWith('data:application/pdf')) {
-      const imagesToConvert = options.pages && options.pages.length > 0 ? options.pages : [url];
-      blob = await convertImagesToPdfBlob(imagesToConvert, options.pdfOptions);
+    // 1. Native PDF (preserves original binary, vector text & digital signatures)
+    const isNativePdf = Boolean(
+      options.rawPdfUrl ||
+      docType === 'pdf' ||
+      lowerUrl.includes('.pdf') ||
+      lowerUrl.startsWith('data:application/pdf')
+    );
+
+    // 2. Native non-image binary formats (CAD, Office, Archives, Video) — keep original extension untouched
+    const nativeExtMatch =
+      lowerUrl.match(/\.(dwg|dxf|dwfx|dwf|docx|doc|xlsx|xls|pptx|ppt|csv|txt|zip|rar|7z|mp4|mov|webm|m4v|3gp|mkv)(?:$|[?#])/i) ||
+      lowerTitle.match(/\.(dwg|dxf|dwfx|dwf|docx|doc|xlsx|xls|pptx|ppt|csv|txt|zip|rar|7z|mp4|mov|webm|m4v|3gp|mkv)$/i);
+    const isNativeNonImage = Boolean(
+      nativeExtMatch ||
+      ['cad', 'dwg', 'dxf', 'dwf', 'dwfx', 'video'].includes(docType) ||
+      lowerUrl.startsWith('data:video/')
+    );
+
+    let blob: Blob;
+    let ext: string;
+
+    if (isNativePdf) {
+      blob = await fetchBlobWithProxyFallback(effectiveUrl, { expectPdf: true, onProgress: options.onProgress });
+      ext = 'pdf';
+    } else if (isNativeNonImage) {
+      blob = await fetchBlobWithProxyFallback(effectiveUrl, { expectPdf: false, onProgress: options.onProgress });
+      ext = (nativeExtMatch?.[1] || (docType === 'video' ? 'mp4' : docType) || 'bin').toLowerCase();
+    } else if (options.asPdf !== false) {
+      // ADR-024 Option 2 Default: Every WebP / scanned document / photo downloads as a clean ISO A4 PDF
+      // containing ALL pages (zero `.webp` exports, 100% compatibility across every OS/bank/portal!).
+      const rawPages = Array.isArray(options.pages) && options.pages.length > 0 ? options.pages : [effectiveUrl];
+      const imagePages = rawPages.filter((p) => Boolean(p) && !p.toLowerCase().includes('.pdf') && !p.startsWith('data:application/pdf'));
+      const pagesToExport = imagePages.length > 0 ? imagePages : [effectiveUrl];
+      blob = await convertImagesToPdfBlob(pagesToExport, options.pdfOptions || { format: 'pages' });
       ext = 'pdf';
     } else {
-      const expectPdf = Boolean(options.asPdf || options.docType === 'pdf' || url.toLowerCase().includes('.pdf') || url.startsWith('data:application/pdf'));
-      blob = await fetchBlobWithProxyFallback(url, { expectPdf, onProgress: options.onProgress });
-      const isPdf = expectPdf || blob.type === 'application/pdf';
-      const isWebp = blob.type === 'image/webp' || url.toLowerCase().includes('.webp');
-      ext = isPdf ? 'pdf' : (isWebp ? 'webp' : 'jpg');
+      // Explicit image download requested (`asPdf: false`): guarantee universal JPEG (never `.webp`)
+      blob = await convertImageToJpegBlob(effectiveUrl);
+      ext = 'jpg';
     }
 
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = objUrl;
-    a.download = `${cleanTitle}.${ext}`;
+    a.download = `${cleanBase}.${ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(objUrl);
+    setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
   } catch (e) {
     console.error('Error downloading document, fallback direct open', e);
     const a = document.createElement('a');
-    a.href = url;
+    a.href = effectiveUrl;
     a.download = title || 'document';
     a.target = '_blank';
     document.body.appendChild(a);

@@ -242,8 +242,9 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
         setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
       } else {
         await downloadDocument(isPdf ? effectivePdfUrl : doc.url, doc.title, {
-          asPdf: isPdf,
+          asPdf: true,
           docType: isPdf ? 'pdf' : doc.type,
+          rawPdfUrl: doc.rawPdfUrl,
           pages: doc.pages,
           onProgress: (info) => setPrefetchProgress(info),
         });

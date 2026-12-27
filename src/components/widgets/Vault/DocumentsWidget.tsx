@@ -5409,7 +5409,14 @@ const handleDeleteDocument = (docId: string, title?: string) => {
                                               </button>
                                               <button
                                                 type="button"
-                                                onClick={() => { setActiveDocMenuId(null); downloadDocument(doc.url, doc.title); }}
+                                                onClick={() => {
+                                                  setActiveDocMenuId(null);
+                                                  void downloadDocument(doc.rawPdfUrl || doc.url, doc.title, {
+                                                    docType: doc.type,
+                                                    rawPdfUrl: doc.rawPdfUrl,
+                                                    pages: doc.pages,
+                                                  });
+                                                }}
                                                 style={{ background: 'transparent', border: 'none', padding: '0.35rem 0.6rem', borderRadius: '6px', textAlign: 'right', cursor: 'pointer', fontSize: '0.78rem', color: '#0284c7', display: 'flex', alignItems: 'center', gap: '0.45rem' }}
                                               >
                                                 ⬇️ הורד למכשיר
@@ -5883,7 +5890,13 @@ const handleDeleteDocument = (docId: string, title?: string) => {
           initialIndex={previewState.index}
           onClose={() => setPreviewState(null)}
           onShare={(doc) => setSharingDoc(doc)}
-          onDownload={(url, title) => downloadDocument(url, title)}
+          onDownload={(url, title, viewerDoc) =>
+            void downloadDocument((viewerDoc as any)?.rawPdfUrl || url, title, {
+              docType: viewerDoc?.type,
+              rawPdfUrl: (viewerDoc as any)?.rawPdfUrl,
+              pages: viewerDoc?.pages,
+            })
+          }
           onNormalizeDoc={(docId, pages) => {
             if (typeof updateDocument === 'function') {
               updateDocument(space.id, docId, { pages });
