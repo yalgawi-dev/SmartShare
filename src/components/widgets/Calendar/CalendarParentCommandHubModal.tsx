@@ -1,219 +1,186 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useHardwareBack } from '@/hooks/useHardwareBack';
 import type { CalendarEventItem } from '@/types/calendar';
-import type { StandaloneCalendarLayer } from '@/services/calendarLayerService';
-import { computeEventKidsXp } from '@/services/calendarLayerService';
-import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
 import {
-  formatHebrewExamDate,
-  partitionVocabByExamDate,
-  type KidsCustomVocabItem,
-} from '@/utils/kidsExamPriorityEngine';
-import {
-  deduplicateVocabPairs,
-  fetchCommunityVocabForGrade,
-} from '@/services/kidsCommunityVocabService';
-import {
-  calculateParentGoalForecast,
-  KIDS_REWARD_MENU_ROWS,
-} from '@/utils/kidsEconomyEngine';
+  computeEventKidsXp,
+  type StandaloneCalendarLayer,
+} from '@/services/calendarLayerService';
+import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
+import type { KidsGradeBand } from '@/utils/kidsStudyEngine';
 import { APP_VERSION } from '@/constants/version';
+import { ParentHubOverviewTab, type ParentHubKidEntry } from './ParentHub/ParentHubOverviewTab';
+import { ParentHubExamsTab, type ExamsSubView } from './ParentHub/ParentHubExamsTab';
+import { ParentHubSettingsTab } from './ParentHub/ParentHubSettingsTab';
 
-interface CalendarParentCommandHubModalProps {
-  layer: StandaloneCalendarLayer;
-  events: CalendarEventItem[];
-  onApproveEvent: (ev: CalendarEventItem, xpVal: number) => Promise<void>;
-  onRejectEvent: (ev: CalendarEventItem) => Promise<void>;
-  onCreateExamWithWords: (params: {
+export interface CalendarParentCommandHubModalProps {
+  ownedKidsLayers: StandaloneCalendarLayer[];
+  initialLayerId?: string;
+  eventsByLayerId: Record<string, CalendarEventItem[]>;
+  todayIso: string;
+  onApproveEvent: (layer: StandaloneCalendarLayer, ev: CalendarEventItem, xpVal: number) => Promise<void>;
+  onRejectEvent: (layer: StandaloneCalendarLayer, ev: CalendarEventItem) => Promise<void>;
+  onResetRound: (layer: StandaloneCalendarLayer, kidUid: string, kidName: string) => Promise<void>;
+  onRenameKid: (layer: StandaloneCalendarLayer, kidUid: string, newName: string) => Promise<void>;
+  onCreateExamForLayers: (params: {
+    targetLayerIds: string[];
     examDate: string;
     examTitle: string;
     words: Array<{ en: string; he: string }>;
   }) => Promise<void>;
-  onUpdateGoalXp: (nextGoalXp: number) => Promise<void>;
-  onOpenVocabBank: () => void;
-  onOpenKidProfile: (kidUid: string, kidName: string) => void;
-  onOpenLayerSettings: () => void;
-  onOpenCurriculum: () => void;
+  onSaveLayerVocab: (layerId: string, nextVocab: KidsCustomVocabItem[]) => Promise<void>;
+  onSaveLayerSettings: (
+    layerId: string,
+    patch: {
+      kidsRewardTitle?: string;
+      kidsRewardGoalXp?: number;
+      kidsStudyGrade?: KidsGradeBand;
+    }
+  ) => Promise<void>;
+  onScanVocabPhoto: (layer: StandaloneCalendarLayer) => void;
+  onOpenAdvancedCurriculum: (layer: StandaloneCalendarLayer) => void;
+  onOpenAdvancedLayerSettings: (layer: StandaloneCalendarLayer) => void;
   onClose: () => void;
 }
 
-const GRADE_OPTIONS: KidsGradeBand[] = ['g1_2', 'g3_4', 'g5_6', 'g7_9', 'g10_12'];
+type HubTab = 'overview' | 'exams' | 'approvals' | 'settings';
 
 export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubModalProps> = ({
-  layer,
-  events,
+  ownedKidsLayers,
+  initialLayerId,
+  eventsByLayerId,
+  todayIso,
   onApproveEvent,
   onRejectEvent,
-  onCreateExamWithWords,
-  onUpdateGoalXp,
-  onOpenVocabBank,
-  onOpenKidProfile,
-  onOpenLayerSettings,
-  onOpenCurriculum,
+  onResetRound,
+  onRenameKid,
+  onCreateExamForLayers,
+  onSaveLayerVocab,
+  onSaveLayerSettings,
+  onScanVocabPhoto,
+  onOpenAdvancedCurriculum,
+  onOpenAdvancedLayerSettings,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'vocab_builder' | 'goals' | 'approvals'>('overview');
-  const [vocabSubTab, setVocabSubTab] = useState<'kid_exams' | 'community'>('community');
+  const [activeTab, setActiveTab] = useState<HubTab>('overview');
+  const [selectedKidKey, setSelectedKidKey] = useState<string | null>(null);
+  const [examsSubView, setExamsSubView] = useState<ExamsSubView>({ kind: 'list' });
+  const [approvingAll, setApprovingAll] = useState(false);
 
-  // Non-owner children in this layer
-  const kidEntries = useMemo(() => {
-    const progMap = layer.kidsProgressByUser || {};
-    const members = layer.members || [];
-    const ids = new Set<string>();
-    members.forEach((m) => {
-      if (m.id && m.id !== layer.ownerId && m.role !== 'owner') ids.add(m.id);
-    });
-    Object.keys(progMap).forEach((uid) => {
-      if (uid !== layer.ownerId) ids.add(uid);
-    });
-    return Array.from(ids).map((uid) => {
-      const m = members.find((x) => x.id === uid);
-      return {
-        uid,
-        name: m?.name || layer.title || 'הילד',
-        progress: progMap[uid] || { xp: 0, streakDays: 0, completedCount: 0, masteredWords: [], weakWords: [] },
-      };
-    });
-  }, [layer]);
+  // Order layers so initialLayerId appears first if specified
+  const orderedLayers = useMemo(() => {
+    if (!initialLayerId) return ownedKidsLayers;
+    const first = ownedKidsLayers.find((l) => l.id === initialLayerId);
+    const rest = ownedKidsLayers.filter((l) => l.id !== initialLayerId);
+    return first ? [first, ...rest] : ownedKidsLayers;
+  }, [ownedKidsLayers, initialLayerId]);
 
-  const [selectedKidUid, setSelectedKidUid] = useState<string>(() => kidEntries[0]?.uid || '');
-  const activeKid = kidEntries.find((k) => k.uid === selectedKidUid) || kidEntries[0];
-
-  // Pending parent-approval events for this kids layer
-  const pendingApprovalEvents = useMemo(
-    () =>
-      events.filter(
-        (ev) =>
-          ev.spaceId === `layer:${layer.id}` &&
-          ev.kidsCompletionStatus === 'pending_parent'
-      ),
-    [events, layer.id]
-  );
-
-  // Community Word Bank state (Checkbox Exam Builder!)
-  const [communityGrade, setCommunityGrade] = useState<KidsGradeBand>(layer.kidsStudyGrade || 'g5_6');
-  const [communityWords, setCommunityWords] = useState<Array<{ en: string; he: string }>>([]);
-  const [loadingCommunity, setLoadingCommunity] = useState(false);
-  const [communitySearch, setCommunitySearch] = useState('');
-  const [selectedWordKeys, setSelectedWordKeys] = useState<Set<string>>(new Set());
-  const [newExamDate, setNewExamDate] = useState<string>(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  });
-  const [newExamTitle, setNewExamTitle] = useState<string>('מבחן הכתבה באנגלית');
-  const [creatingExam, setCreatingExam] = useState(false);
-  const [builderToast, setBuilderToast] = useState<string>('');
-
-  useEffect(() => {
-    if (activeTab !== 'vocab_builder' || vocabSubTab !== 'community') return;
-    let alive = true;
-    setLoadingCommunity(true);
-    fetchCommunityVocabForGrade(communityGrade)
-      .then((list) => {
-        if (!alive) return;
-        // Merge community words with this layer's own custom words so parents always have rich choices!
-        const ownPairs = (layer.kidsCustomVocab || []).map((w) => ({ en: w.en, he: w.he }));
-        const { merged } = deduplicateVocabPairs(
-          ownPairs as KidsCustomVocabItem[],
-          list as KidsCustomVocabItem[]
-        );
-        setCommunityWords(merged.map((w) => ({ en: w.en, he: w.he })));
-      })
-      .finally(() => {
-        if (alive) setLoadingCommunity(false);
+  // Aggregate all children/students across ALL owned kids layers (scales from 1 kid → 30+ classroom students!)
+  const allKidEntries = useMemo<ParentHubKidEntry[]>(() => {
+    const entries: ParentHubKidEntry[] = [];
+    orderedLayers.forEach((layer) => {
+      const progMap = layer.kidsProgressByUser || {};
+      const members = layer.members || [];
+      const ids = new Set<string>();
+      members.forEach((m) => {
+        if (m.id && m.id !== layer.ownerId && m.role !== 'owner') ids.add(m.id);
       });
-    return () => {
-      alive = false;
-    };
-  }, [activeTab, vocabSubTab, communityGrade, layer.kidsCustomVocab]);
+      Object.keys(progMap).forEach((uid) => {
+        if (uid !== layer.ownerId) ids.add(uid);
+      });
 
-  const filteredCommunityWords = useMemo(() => {
-    const q = communitySearch.trim().toLowerCase();
-    if (!q) return communityWords;
-    return communityWords.filter(
-      (w) => w.en.toLowerCase().includes(q) || w.he.toLowerCase().includes(q)
-    );
-  }, [communityWords, communitySearch]);
+      const layerPending = (eventsByLayerId[layer.id] || []).filter(
+        (e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent'
+      );
 
-  const examPartition = useMemo(
-    () =>
-      partitionVocabByExamDate(
-        layer.kidsCustomVocab || [],
-        activeKid?.progress?.masteredWords || [],
-        activeKid?.progress?.weakWords || []
-      ),
-    [layer.kidsCustomVocab, activeKid]
-  );
+      ids.forEach((uid) => {
+        const member = members.find((m) => m.id === uid);
+        const prog = progMap[uid] || {
+          xp: 0,
+          streakDays: 0,
+          lastActiveDate: '',
+          completedCount: 0,
+          streakFreezes: 1,
+          challengesWon: 0,
+          goldenKeys: 0,
+        };
+        const ov = layer.kidsOverridesByUser?.[uid];
+        const goalXp = Math.max(20, Number(ov?.goalXp || layer.kidsRewardGoalXp || 200));
+        const rewardTitle = (ov?.rewardTitle || layer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
+        const xp = Math.max(0, Number(prog.xp || 0));
+        const pct = Math.min(100, Math.round((xp / goalXp) * 100));
+        const pendingForKid = layerPending.filter((e) => !e.kidsSubmittedBy || e.kidsSubmittedBy === uid).length;
+        entries.push({
+          layer,
+          uid,
+          name: member?.name || layer.title || 'הילד/ה',
+          progress: prog,
+          goalXp,
+          rewardTitle,
+          xp,
+          pct,
+          pendingCount: pendingForKid,
+          weakWords: Array.isArray(prog.weakWords) ? prog.weakWords : [],
+          masteredWords: Array.isArray(prog.masteredWords) ? prog.masteredWords : [],
+        });
+      });
+    });
+    return entries;
+  }, [orderedLayers, eventsByLayerId]);
 
-  const goalXp = Number(layer.kidsRewardGoalXp || 200);
-  const currentXp = Number(activeKid?.progress?.xp || 0);
-  const forecast = useMemo(() => {
-    const log = Array.isArray((activeKid?.progress as any)?.studyAttemptLog)
-      ? (activeKid?.progress as any).studyAttemptLog
-      : [];
-    const byDay = new Map<string, number>();
-    for (const entry of log) {
-      const k = String(entry?.at || '').slice(0, 10);
-      if (!k) continue;
-      byDay.set(k, (byDay.get(k) || 0) + Number(entry?.xpEarned || 0));
+  // Unified pending approvals queue across ALL owned kids layers
+  const allPendingApprovals = useMemo(() => {
+    const list: Array<{ layer: StandaloneCalendarLayer; ev: CalendarEventItem; xpVal: number }> = [];
+    orderedLayers.forEach((layer) => {
+      (eventsByLayerId[layer.id] || []).forEach((ev) => {
+        if (ev && !ev.deletedAt && ev.kidsCompletionStatus === 'pending_parent') {
+          list.push({ layer, ev, xpVal: computeEventKidsXp(ev, layer) });
+        }
+      });
+    });
+    return list;
+  }, [orderedLayers, eventsByLayerId]);
+
+  // Determine whether we are drilled into a sub-screen (for Apple NavigationStack Back button!)
+  const isDrilledIn =
+    (activeTab === 'overview' && allKidEntries.length > 1 && selectedKidKey !== null) ||
+    (activeTab === 'exams' && examsSubView.kind !== 'list');
+
+  const handleStepBack = () => {
+    if (activeTab === 'overview' && selectedKidKey !== null) {
+      setSelectedKidKey(null);
+      return;
     }
-    return calculateParentGoalForecast({
-      goalXp,
-      currentXp,
-      deadlineYmd: layer.kidsRewardDeadline || undefined,
-      recentDailyXpSamples: Array.from(byDay.values()).slice(-14),
-      streakDays: Number(activeKid?.progress?.streakDays || 0),
-    });
-  }, [goalXp, currentXp, layer.kidsRewardDeadline, activeKid]);
-
-  const toggleWordSelection = (en: string) => {
-    const key = en.trim().toLowerCase();
-    setSelectedWordKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    if (activeTab === 'exams' && examsSubView.kind !== 'list') {
+      setExamsSubView({ kind: 'list' });
+      return;
+    }
+    onClose();
   };
 
-  const handleBuildExamFromCommunity = async () => {
-    if (selectedWordKeys.size === 0 || !newExamDate || creatingExam) return;
-    const chosen = communityWords.filter((w) => selectedWordKeys.has(w.en.trim().toLowerCase()));
-    if (chosen.length === 0) return;
-    setCreatingExam(true);
-    setBuilderToast('');
-    try {
-      await onCreateExamWithWords({
-        examDate: newExamDate,
-        examTitle: newExamTitle.trim() || 'מבחן הכתבה באנגלית',
-        words: chosen,
-      });
-      setSelectedWordKeys(new Set());
-      setBuilderToast(`✅ נוצרה הכתבה עם ${chosen.length} מילים לתאריך ${formatHebrewExamDate(newExamDate)} ונשמרה ביומן!`);
-      setVocabSubTab('kid_exams');
-    } finally {
-      setCreatingExam(false);
-    }
-  };
+  // Hardware back button pops internal NavigationStack first before closing!
+  useHardwareBack(true, handleStepBack, 'parent_command_hub_modal');
 
   if (typeof document === 'undefined') return null;
 
-  const progressPct = Math.min(100, Math.round((currentXp / Math.max(1, goalXp)) * 100));
+  const headerTitle =
+    activeTab === 'exams' && examsSubView.kind === 'detail'
+      ? examsSubView.examTitle
+      : activeTab === 'exams' && examsSubView.kind === 'builder'
+      ? 'הכתבה חדשה'
+      : 'מרכז ההורה';
 
-  return createPortal(
+  const modalContent = (
     <div
       dir="rtl"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1000002,
-        background: 'rgba(15, 23, 42, 0.58)',
+        zIndex: 2147483641,
+        background: 'rgba(15, 23, 42, 0.56)',
         backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'flex-end',
@@ -221,501 +188,344 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
       }}
     >
       <div
+        onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
           maxWidth: '560px',
-          height: '92dvh',
+          maxHeight: '92dvh',
           background: '#F2F2F7',
-          borderTopLeftRadius: '26px',
-          borderTopRightRadius: '26px',
+          borderTopLeftRadius: '24px',
+          borderTopRightRadius: '24px',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          boxShadow: '0 -12px 40px rgba(15,23,42,0.28)',
+          boxShadow: '0 -12px 40px rgba(15, 23, 42, 0.25)',
         }}
       >
-        {/* Apple-Style Top Header */}
+        {/* Clean Apple Grabber + Header */}
         <div
           style={{
             background: '#ffffff',
-            padding: '0.65rem 1rem 0.7rem',
-            borderBottom: '1px solid #e2e8f0',
+            padding: '0.55rem 1rem 0.7rem',
+            borderBottom: '1px solid #e5e7eb',
             flexShrink: 0,
           }}
         >
-          <div style={{ width: '38px', height: '4px', borderRadius: '999px', background: '#cbd5e1', margin: '0 auto 0.5rem' }} />
+          <div
+            style={{
+              width: '36px',
+              height: '4px',
+              borderRadius: '999px',
+              background: '#d1d5db',
+              margin: '0 auto 0.55rem',
+            }}
+          />
+
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-            <div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <span>🧭 מרכז ההורה</span>
-                <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#64748b', background: '#f1f5f9', padding: '1px 7px', borderRadius: '999px' }}>
-                  {layer.title} • {APP_VERSION}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+              {isDrilledIn && (
+                <button
+                  type="button"
+                  onClick={handleStepBack}
+                  style={{
+                    border: 'none',
+                    background: '#eff6ff',
+                    color: '#007AFF',
+                    borderRadius: '999px',
+                    padding: '0.28rem 0.65rem',
+                    fontSize: '0.78rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  › חזרה
+                </button>
+              )}
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: '1.05rem',
+                  fontWeight: 900,
+                  color: '#0f172a',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {headerTitle}
+              </h2>
+              {!isDrilledIn && (
+                <span
+                  style={{
+                    fontSize: '0.66rem',
+                    fontWeight: 800,
+                    color: '#64748b',
+                    background: '#f1f5f9',
+                    padding: '0.12rem 0.45rem',
+                    borderRadius: '999px',
+                  }}
+                >
+                  {APP_VERSION}
                 </span>
-              </div>
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b' }}>
-                שליטה מלאה: ניתוח למידה, בונה הכתבות, יעדים ואישורים במקום אחד
-              </div>
+              )}
             </div>
+
             <button
               type="button"
               onClick={onClose}
+              aria-label="סגור"
               style={{
                 width: '32px',
                 height: '32px',
                 borderRadius: '50%',
                 border: 'none',
-                background: '#E5E5EA',
-                color: '#1c1c1e',
+                background: '#f1f5f9',
+                color: '#334155',
+                fontSize: '0.95rem',
                 fontWeight: 900,
                 cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               ✕
             </button>
           </div>
 
-          {/* Child Switcher (when multiple kids share the layer) */}
-          {kidEntries.length > 1 && (
-            <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.5rem', overflowX: 'auto' }}>
-              {kidEntries.map((k) => (
-                <button
-                  key={k.uid}
-                  type="button"
-                  onClick={() => setSelectedKidUid(k.uid)}
-                  style={{
-                    border: selectedKidUid === k.uid ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
-                    background: selectedKidUid === k.uid ? '#eef2ff' : '#ffffff',
-                    color: selectedKidUid === k.uid ? '#3730a3' : '#475569',
-                    borderRadius: '999px',
-                    padding: '4px 12px',
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  👦 {k.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* 4 Clean Segmented Tabs */}
-          <div
-            style={{
-              marginTop: '0.6rem',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: '3px',
-              background: '#E5E5EA',
-              padding: '3px',
-              borderRadius: '12px',
-            }}
-          >
-            {[
-              { id: 'overview' as const, label: '👦 ניתוח' },
-              { id: 'vocab_builder' as const, label: '📚 הכתבות' },
-              { id: 'goals' as const, label: '🎯 יעד' },
-              {
-                id: 'approvals' as const,
-                label: pendingApprovalEvents.length > 0 ? `✅ אישורים (${pendingApprovalEvents.length})` : '✅ אישורים',
-              },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                style={{
-                  border: 'none',
-                  borderRadius: '9px',
-                  padding: '0.42rem 0.2rem',
-                  fontSize: '0.72rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                  background: activeTab === t.id ? '#ffffff' : 'transparent',
-                  color: activeTab === t.id ? '#007AFF' : '#3c3c43',
-                  boxShadow: activeTab === t.id ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Scrollable Content */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '0.85rem 0.9rem max(1.6rem, env(safe-area-inset-bottom))',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.75rem',
-          }}
-        >
-          {/* TAB 1: CHILD OVERVIEW & ANALYTICS */}
-          {activeTab === 'overview' && (
-            <>
-              <div style={{ background: '#ffffff', borderRadius: '18px', padding: '0.9rem', boxShadow: '0 1px 3px rgba(15,23,42,0.06)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>
-                      🏆 {activeKid?.name || layer.title} — {layer.kidsRewardTitle || 'פרס מיוחד'}
-                    </div>
-                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b' }}>
-                      {currentXp.toLocaleString('he-IL')} / {goalXp.toLocaleString('he-IL')} ⭐ ({progressPct}%) • 🔥 רצף {activeKid?.progress?.streakDays || 0} ימים
-                    </div>
-                  </div>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 900, padding: '3px 9px', borderRadius: '999px', background: forecast.realismBg, color: forecast.realismColor }}>
-                    {forecast.realismLabel}
-                  </span>
-                </div>
-                <div style={{ height: '10px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
-                  <div style={{ width: `${progressPct}%`, height: '100%', background: 'linear-gradient(90deg, #4f46e5, #10b981)', borderRadius: '999px' }} />
-                </div>
-                {activeKid && (
+          {/* 4 Clean Apple Segmented Tabs (hidden while drilled into exam detail/builder to keep focus!) */}
+          {!isDrilledIn && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, 1fr)',
+                gap: '3px',
+                background: '#e5e7eb',
+                padding: '3px',
+                borderRadius: '12px',
+                marginTop: '0.65rem',
+              }}
+            >
+              {([
+                { id: 'overview', label: 'סקירה' },
+                { id: 'exams', label: 'הכתבות' },
+                {
+                  id: 'approvals',
+                  label: 'אישורים',
+                  badge: allPendingApprovals.length,
+                },
+                { id: 'settings', label: 'הגדרות' },
+              ] as Array<{ id: HubTab; label: string; badge?: number }>).map((t) => {
+                const active = activeTab === t.id;
+                return (
                   <button
+                    key={t.id}
                     type="button"
-                    onClick={() => onOpenKidProfile(activeKid.uid, activeKid.name)}
+                    onClick={() => setActiveTab(t.id)}
                     style={{
-                      marginTop: '0.65rem',
-                      width: '100%',
-                      padding: '0.55rem',
-                      borderRadius: '12px',
-                      border: '1px solid #c7d2fe',
-                      background: '#eef2ff',
-                      color: '#3730a3',
-                      fontWeight: 900,
+                      border: 'none',
+                      borderRadius: '9px',
+                      padding: '0.44rem 0.25rem',
                       fontSize: '0.78rem',
+                      fontWeight: 900,
                       cursor: 'pointer',
+                      background: active ? '#ffffff' : 'transparent',
+                      color: active ? '#0f172a' : '#475569',
+                      boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.28rem',
                     }}
                   >
-                    📊 פתח דוח מפורט (זמן שהייה, שאלות שנענו וגרף יומי)
-                  </button>
-                )}
-              </div>
-
-              {/* Mastered vs Weak Words */}
-              <div style={{ background: '#ffffff', borderRadius: '18px', padding: '0.9rem', boxShadow: '0 1px 3px rgba(15,23,42,0.06)', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
-                  🧠 שליטה במילים (מה למד vs מה דורש חיזוק)
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '13px', padding: '0.65rem' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#166534' }}>✅ מילים בשליטה</div>
-                    <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#15803d' }}>
-                      {(activeKid?.progress?.masteredWords || []).length}
-                    </div>
-                  </div>
-                  <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '13px', padding: '0.65rem' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#991b1b' }}>🔴 דורשות חיזוק</div>
-                    <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#dc2626' }}>
-                      {(activeKid?.progress?.weakWords || []).length}
-                    </div>
-                  </div>
-                </div>
-                {(activeKid?.progress?.weakWords || []).length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                    {(activeKid?.progress?.weakWords || []).slice(0, 12).map((w) => (
-                      <span key={w} style={{ fontSize: '0.72rem', fontWeight: 800, background: '#fee2e2', color: '#991b1b', padding: '2px 8px', borderRadius: '999px' }}>
-                        {w}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-
-          {/* TAB 2: VOCAB BANK & COMMUNITY EXAM BUILDER */}
-          {activeTab === 'vocab_builder' && (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', background: '#E5E5EA', padding: '3px', borderRadius: '12px' }}>
-                <button
-                  type="button"
-                  onClick={() => setVocabSubTab('community')}
-                  style={{
-                    border: 'none',
-                    borderRadius: '9px',
-                    padding: '0.42rem',
-                    fontSize: '0.74rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    background: vocabSubTab === 'community' ? '#ffffff' : 'transparent',
-                    color: vocabSubTab === 'community' ? '#4f46e5' : '#475569',
-                  }}
-                >
-                  🌐 בנה הכתבה ממאגר מילים
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVocabSubTab('kid_exams')}
-                  style={{
-                    border: 'none',
-                    borderRadius: '9px',
-                    padding: '0.42rem',
-                    fontSize: '0.74rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    background: vocabSubTab === 'kid_exams' ? '#ffffff' : 'transparent',
-                    color: vocabSubTab === 'kid_exams' ? '#4f46e5' : '#475569',
-                  }}
-                >
-                  📝 ההכתבות של {activeKid?.name || 'הילד'} ({(layer.kidsCustomVocab || []).length})
-                </button>
-              </div>
-
-              {builderToast && (
-                <div style={{ background: '#dcfce7', border: '1px solid #86efac', color: '#166534', borderRadius: '12px', padding: '0.6rem 0.75rem', fontSize: '0.78rem', fontWeight: 900 }}>
-                  {builderToast}
-                </div>
-              )}
-
-              {vocabSubTab === 'community' ? (
-                <div style={{ background: '#ffffff', borderRadius: '18px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.6rem', boxShadow: '0 1px 3px rgba(15,23,42,0.06)' }}>
-                  <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>
-                    ☑️ סמן מילים מהמאגר לבניית הכתבה חדשה + שיוך לתאריך
-                  </div>
-                  {/* Grade Band Filter */}
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                    {GRADE_OPTIONS.map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setCommunityGrade(g)}
+                    <span>{t.label}</span>
+                    {t.badge && t.badge > 0 ? (
+                      <span
                         style={{
-                          padding: '4px 9px',
+                          background: '#ef4444',
+                          color: '#ffffff',
+                          fontSize: '0.64rem',
+                          fontWeight: 900,
+                          padding: '0.04rem 0.34rem',
                           borderRadius: '999px',
-                          border: communityGrade === g ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
-                          background: communityGrade === g ? '#eef2ff' : '#f8fafc',
-                          color: communityGrade === g ? '#3730a3' : '#475569',
-                          fontSize: '0.7rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
                         }}
                       >
-                        {GRADE_BAND_META[g].label}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    value={communitySearch}
-                    onChange={(e) => setCommunitySearch(e.target.value)}
-                    placeholder="🔍 חפש מילה באנגלית או בעברית..."
-                    style={{ padding: '0.5rem 0.7rem', borderRadius: '11px', border: '1px solid #cbd5e1', fontSize: '0.8rem', background: '#f8fafc' }}
-                  />
-                  {/* Word Checkboxes */}
-                  <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    {loadingCommunity ? (
-                      <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.78rem', color: '#64748b' }}>⏳ טוען מילים...</div>
-                    ) : filteredCommunityWords.length === 0 ? (
-                      <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.78rem', color: '#64748b' }}>אין עדיין מילים בשכבה זו. סרוק דף מילים כדי להוסיף!</div>
-                    ) : (
-                      filteredCommunityWords.map((w) => {
-                        const checked = selectedWordKeys.has(w.en.trim().toLowerCase());
-                        return (
-                          <label
-                            key={w.en}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: '0.5rem',
-                              padding: '0.45rem 0.6rem',
-                              borderRadius: '10px',
-                              border: checked ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
-                              background: checked ? '#eef2ff' : '#ffffff',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleWordSelection(w.en)}
-                                style={{ width: '17px', height: '17px', accentColor: '#4f46e5' }}
-                              />
-                              <span style={{ fontWeight: 900, fontSize: '0.82rem', color: '#0f172a', direction: 'ltr' }}>{w.en}</span>
-                            </div>
-                            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#475569' }}>{w.he}</span>
-                          </label>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  {/* Exam Date & Create Button */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem', paddingTop: '0.3rem', borderTop: '1px solid #f1f5f9' }}>
-                    <input
-                      type="text"
-                      value={newExamTitle}
-                      onChange={(e) => setNewExamTitle(e.target.value)}
-                      placeholder="שם ההכתבה"
-                      style={{ padding: '0.45rem 0.6rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.76rem', fontWeight: 700 }}
-                    />
-                    <input
-                      type="date"
-                      value={newExamDate}
-                      onChange={(e) => setNewExamDate(e.target.value)}
-                      style={{ padding: '0.45rem 0.6rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.76rem', fontWeight: 700 }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={selectedWordKeys.size === 0 || creatingExam}
-                    onClick={() => void handleBuildExamFromCommunity()}
-                    style={{
-                      width: '100%',
-                      padding: '0.68rem',
-                      borderRadius: '13px',
-                      border: 'none',
-                      background: selectedWordKeys.size > 0 ? 'linear-gradient(135deg, #4f46e5, #2563eb)' : '#cbd5e1',
-                      color: '#ffffff',
-                      fontWeight: 900,
-                      fontSize: '0.84rem',
-                      cursor: selectedWordKeys.size > 0 ? 'pointer' : 'not-allowed',
-                    }}
-                  >
-                    {creatingExam ? '⏳ יוצר הכתבה...' : `➕ בנה הכתבה ליומן (${selectedWordKeys.size} מילים נבחרו)`}
+                        {t.badge}
+                      </span>
+                    ) : null}
                   </button>
-                </div>
-              ) : (
-                <div style={{ background: '#ffffff', borderRadius: '18px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                  {[examPartition.nearestExam, ...examPartition.upcomingExams, ...examPartition.pastArchive]
-                    .filter(Boolean)
-                    .map((g) => (
-                      <div key={g!.key} style={{ border: '1px solid #e2e8f0', borderRadius: '13px', padding: '0.65rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>{g!.examTitle}</div>
-                          <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>
-                            {g!.examDate ? formatHebrewExamDate(g!.examDate) : 'ללא תאריך'} • {g!.words.length} מילים • שליטה {g!.masteryPercent}%
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={onOpenVocabBank}
-                          style={{ border: '1px solid #86efac', background: '#ecfdf5', color: '#065f46', borderRadius: '9px', padding: '4px 10px', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer' }}
-                        >
-                          ערוך
-                        </button>
-                      </div>
-                    ))}
-                  <button
-                    type="button"
-                    onClick={onOpenVocabBank}
-                    style={{ width: '100%', padding: '0.6rem', borderRadius: '12px', border: '1px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontWeight: 900, fontSize: '0.8rem', cursor: 'pointer' }}
-                  >
-                    📷 סרוק דף מילים חדש (AI) / ערוך מאגר מלא
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* TAB 3: GOALS, FORECAST & SETTINGS */}
-          {activeTab === 'goals' && (
-            <div style={{ background: '#ffffff', borderRadius: '18px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>🎯 תחזית יעד ותפריט שווי</span>
-                <span style={{ fontSize: '0.7rem', fontWeight: 900, padding: '2px 8px', borderRadius: '999px', background: forecast.realismBg, color: forecast.realismColor }}>
-                  {forecast.realismLabel}
-                </span>
-              </div>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>
-                יעד נוכחי: <strong>{goalXp.toLocaleString('he-IL')} ⭐</strong> • קצב משוער: <strong>~{forecast.avgDailyXp} ⭐/יום</strong> • צפי הגעה: <strong>~{forecast.projectedDays} ימים</strong>
-              </div>
-              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                {[
-                  { label: `רגוע (${forecast.recommendedRelaxed.toLocaleString('he-IL')}⭐)`, val: forecast.recommendedRelaxed },
-                  { label: `מאוזן 🎯 (${forecast.recommendedBalanced.toLocaleString('he-IL')}⭐)`, val: forecast.recommendedBalanced },
-                  { label: `מאתגר (${forecast.recommendedChallenge.toLocaleString('he-IL')}⭐)`, val: forecast.recommendedChallenge },
-                ].map((r) => (
-                  <button
-                    key={r.label}
-                    type="button"
-                    onClick={() => void onUpdateGoalXp(r.val)}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '10px',
-                      border: goalXp === r.val ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
-                      background: goalXp === r.val ? '#eef2ff' : '#ffffff',
-                      color: '#312e81',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.5rem' }}>
-                {KIDS_REWARD_MENU_ROWS.map((row) => (
-                  <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', padding: '4px 6px', background: '#f8fafc', borderRadius: '8px' }}>
-                    <span style={{ fontWeight: 700, color: '#1e293b' }}>{row.icon} {row.label}</span>
-                    <span style={{ fontWeight: 900, color: '#5b21b6' }}>{row.xpText}</span>
-                  </div>
-                ))}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-                <button type="button" onClick={onOpenCurriculum} style={{ padding: '0.58rem', borderRadius: '12px', border: '1px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontWeight: 900, fontSize: '0.76rem', cursor: 'pointer' }}>
-                  📚 מסלול למידה וחיזוק
-                </button>
-                <button type="button" onClick={onOpenLayerSettings} style={{ padding: '0.58rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 900, fontSize: '0.76rem', cursor: 'pointer' }}>
-                  ⚙️ הגדרות פרס ושכבה
-                </button>
-              </div>
+                );
+              })}
             </div>
           )}
+        </div>
 
-          {/* TAB 4: PENDING PARENT APPROVALS */}
+        {/* Scrollable Content Area */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem 0.85rem 1.4rem' }}>
+          {activeTab === 'overview' && (
+            <ParentHubOverviewTab
+              kidEntries={allKidEntries}
+              selectedKidKey={selectedKidKey}
+              onSelectKidKey={setSelectedKidKey}
+              eventsByLayerId={eventsByLayerId}
+              todayIso={todayIso}
+              onApproveEvent={onApproveEvent}
+              onResetRound={onResetRound}
+              onRenameKid={onRenameKid}
+              onBuildWeakWordsExam={(_layer, words) => {
+                setActiveTab('exams');
+                setExamsSubView({
+                  kind: 'builder',
+                  preloadedWords: words,
+                  preloadedTitle: 'הכתבת חיזוק למילים חלשות',
+                });
+              }}
+              onOpenSettingsTab={() => setActiveTab('settings')}
+            />
+          )}
+
+          {activeTab === 'exams' && (
+            <ParentHubExamsTab
+              ownedKidsLayers={orderedLayers}
+              subView={examsSubView}
+              onChangeSubView={setExamsSubView}
+              onCreateExamForLayers={onCreateExamForLayers}
+              onSaveLayerVocab={onSaveLayerVocab}
+              onScanVocabPhoto={onScanVocabPhoto}
+            />
+          )}
+
           {activeTab === 'approvals' && (
-            <div style={{ background: '#ffffff', borderRadius: '18px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-              <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
-                ✅ משימות שממתינות לאישור שלך ({pendingApprovalEvents.length})
-              </div>
-              {pendingApprovalEvents.length === 0 ? (
-                <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.78rem', color: '#64748b' }}>
-                  אין כרגע משימות הממתינות לאישור 🎉
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              {allPendingApprovals.length > 1 && (
+                <button
+                  type="button"
+                  disabled={approvingAll}
+                  onClick={async () => {
+                    setApprovingAll(true);
+                    try {
+                      for (const item of allPendingApprovals) {
+                        await onApproveEvent(item.layer, item.ev, item.xpVal);
+                      }
+                    } finally {
+                      setApprovingAll(false);
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '0.66rem',
+                    borderRadius: '13px',
+                    border: 'none',
+                    background: '#16a34a',
+                    color: '#ffffff',
+                    fontSize: '0.84rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {approvingAll ? 'מאשר...' : `✓ אשר את כל המשימות (${allPendingApprovals.length})`}
+                </button>
+              )}
+
+              {allPendingApprovals.length === 0 ? (
+                <div
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: '18px',
+                    padding: '1.6rem 1rem',
+                    textAlign: 'center',
+                    color: '#64748b',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                  }}
+                >
+                  אין כרגע משימות שממתינות לאישור 🎉
                 </div>
               ) : (
-                pendingApprovalEvents.map((ev) => {
-                  const xpVal = computeEventKidsXp(ev, layer);
-                  return (
-                    <div key={ev.id} style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: '13px', padding: '0.65rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                      <div>
-                        <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>{ev.title}</div>
-                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#92400e' }}>
-                          {ev.date} • +{xpVal} ⭐
+                <div
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: '18px',
+                    overflow: 'hidden',
+                    boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                  }}
+                >
+                  {allPendingApprovals.map(({ layer, ev, xpVal }, idx) => (
+                    <div
+                      key={`${layer.id}-${ev.id}`}
+                      style={{
+                        padding: '0.78rem 0.9rem',
+                        borderBottom: idx < allPendingApprovals.length - 1 ? '1px solid #f1f5f9' : 'none',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a' }}>
+                          {ev.title}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', marginTop: '0.12rem' }}>
+                          {layer.title} • {ev.date} • +{xpVal} ⭐
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
                         <button
                           type="button"
-                          onClick={() => void onApproveEvent(ev, xpVal)}
-                          style={{ border: 'none', borderRadius: '9px', padding: '5px 10px', background: '#16a34a', color: '#ffffff', fontWeight: 900, fontSize: '0.74rem', cursor: 'pointer' }}
+                          onClick={() => void onApproveEvent(layer, ev, xpVal)}
+                          style={{
+                            border: 'none',
+                            borderRadius: '10px',
+                            padding: '0.42rem 0.72rem',
+                            background: '#16a34a',
+                            color: '#ffffff',
+                            fontSize: '0.76rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                          }}
                         >
                           ✓ אשר
                         </button>
                         <button
                           type="button"
-                          onClick={() => void onRejectEvent(ev)}
-                          style={{ border: '1px solid #fca5a5', borderRadius: '9px', padding: '5px 8px', background: '#ffffff', color: '#dc2626', fontWeight: 900, fontSize: '0.74rem', cursor: 'pointer' }}
+                          onClick={() => void onRejectEvent(layer, ev)}
+                          style={{
+                            border: '1px solid #fecaca',
+                            borderRadius: '10px',
+                            padding: '0.42rem 0.6rem',
+                            background: '#fef2f2',
+                            color: '#dc2626',
+                            fontSize: '0.76rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                          }}
                         >
                           ✕
                         </button>
                       </div>
                     </div>
-                  );
-                })
+                  ))}
+                </div>
               )}
             </div>
           )}
+
+          {activeTab === 'settings' && (
+            <ParentHubSettingsTab
+              ownedKidsLayers={orderedLayers}
+              onSaveLayerSettings={onSaveLayerSettings}
+              onOpenAdvancedCurriculum={onOpenAdvancedCurriculum}
+              onOpenAdvancedLayerSettings={onOpenAdvancedLayerSettings}
+            />
+          )}
         </div>
       </div>
-    </div>,
-    document.body
+    </div>
   );
+
+  return createPortal(modalContent, document.body);
 };

@@ -350,7 +350,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1000026,
+        zIndex: 2147483642,
         background: 'rgba(15, 23, 42, 0.56)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',

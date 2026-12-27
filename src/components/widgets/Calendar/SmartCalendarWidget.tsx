@@ -82,7 +82,6 @@ import { CalendarKidsStreakBanner } from './CalendarKidsStreakBanner';
 import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
 import { CalendarKidsChestModal } from './CalendarKidsChestModal';
 import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
-import { CalendarKidProfileModal } from './CalendarKidProfileModal';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
 import { CalendarKidsArenaModal } from './CalendarKidsArenaModal';
 import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
@@ -1920,13 +1919,6 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     chestType: 'daily' | 'midway' | 'key_vault';
   } | null>(null);
 
-  const [kidProfileModalState, setKidProfileModalState] = useState<{
-    layer: StandaloneCalendarLayer;
-    kidUserId: string;
-    kidName: string;
-    isParent: boolean;
-  } | null>(null);
-
   const [kidsArenaState, setKidsArenaState] = useState<{
     layer: StandaloneCalendarLayer;
     initialTab: 'battle' | 'shop';
@@ -2786,17 +2778,30 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       {/* RESOLUTION 1: GLANCEABLE FULL-MONTH GRID WITH INLINE EVENT TITLES (Swipe Left/Right supported!) */}
       {(() => {
         if (!user?.id) return null;
-        // 1. Parent Anti-Cheat Approval Strip (rendered ONLY for the Parent / Layer Owner when pending tasks exist!)
-        const parentKidsLayer = standaloneLayers.find(
-          (l) => l.isKidsLayer && l.ownerId === user.id && selectedLayerIds.includes(`layer:${l.id}`)
-        );
+        // 1. Parent Compact Strip (rendered ONLY when viewing a specific Kids Layer — NEVER bleeds into '✨ הכל'!)
+        const parentKidsLayer =
+          selectedLayerIds.length === 1
+            ? standaloneLayers.find(
+                (l) => l.isKidsLayer && l.ownerId === user.id && selectedLayerIds[0] === `layer:${l.id}`
+              )
+            : undefined;
         if (parentKidsLayer) {
           const pendingForParent = (eventsByStandaloneLayerId[parentKidsLayer.id] || []).filter(
             (e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent'
           );
           const kidMembers = (parentKidsLayer.members || []).filter((m) => m.role !== 'owner');
+          const primaryKid = kidMembers[0];
+          const primaryProg = primaryKid ? parentKidsLayer.kidsProgressByUser?.[primaryKid.id] : undefined;
+          const primaryXp = Number(primaryProg?.xp || 0);
+          const primaryGoal = Number(
+            (primaryKid && parentKidsLayer.kidsOverridesByUser?.[primaryKid.id]?.goalXp) ||
+              parentKidsLayer.kidsRewardGoalXp ||
+              200
+          );
+          const primaryPct = Math.min(100, Math.round((primaryXp / Math.max(1, primaryGoal)) * 100));
+          const primaryAvatar = primaryProg?.avatarEmoji || '🥷';
           return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
               {pendingForParent.length > 0 && (
                 <CalendarKidsParentApprovalBar
                   layer={parentKidsLayer}
@@ -2810,97 +2815,58 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   }}
                 />
               )}
-              {kidMembers.length > 0 && (
-                <div style={{ display: 'flex', gap: '0.4rem', width: '100%', overflowX: 'auto' }}>
-                  {kidMembers.map((km) => {
-                    const prog = parentKidsLayer.kidsProgressByUser?.[km.id];
-                    const xpVal = Number(prog?.xp || 0);
-                    const gXp = Number(parentKidsLayer.kidsOverridesByUser?.[km.id]?.goalXp || parentKidsLayer.kidsRewardGoalXp || 200);
-                    const av = prog?.avatarEmoji || '🥷';
-                    return (
-                      <button
-                        key={km.id}
-                        type="button"
-                        onClick={() =>
-                          setKidProfileModalState({
-                            layer: parentKidsLayer,
-                            kidUserId: km.id,
-                            kidName: km.name || 'הילד/ה',
-                            isParent: true,
-                          })
-                        }
-                        style={{
-                          flex: kidMembers.length === 1 ? 1 : undefined,
-                          minWidth: 0,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '0.35rem',
-                          padding: '0.42rem 0.65rem',
-                          borderRadius: '14px',
-                          border: '1px solid #e2e8f0',
-                          background: '#ffffff',
-                          color: '#1c1c1e',
-                          fontSize: '0.75rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          <span style={{ fontSize: '0.96rem', flexShrink: 0 }}>{av}</span>
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{km.name || 'הילד/ה'}</span>
-                        </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
-                          <span dir="ltr" style={{ color: xpVal >= gXp ? '#16a34a' : '#007AFF', fontWeight: 900 }}>
-                            {xpVal}/{gXp} ⭐
-                          </span>
-                          <span style={{ color: '#8e8e93', fontSize: '0.72rem' }}>›</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              {/* SINGLE COMPACT APPLE BAR: 1 Entry Point to Unified Parent Hub + Top 10 */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
                 <button
                   type="button"
                   onClick={() => setParentCommandHubLayer(parentKidsLayer)}
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     display: 'inline-flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.35rem',
-                    padding: '0.48rem 0.75rem',
+                    justifyContent: 'space-between',
+                    gap: '0.4rem',
+                    padding: '0.46rem 0.75rem',
                     borderRadius: '14px',
-                    border: '1px solid rgba(99, 102, 241, 0.35)',
-                    background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)',
-                    color: '#ffffff',
-                    fontSize: '0.77rem',
+                    border: '1px solid #dbeafe',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: '0.78rem',
                     fontWeight: 900,
                     cursor: 'pointer',
+                    boxShadow: '0 2px 6px rgba(15, 23, 42, 0.06)',
                     whiteSpace: 'nowrap',
-                    boxShadow: '0 4px 12px rgba(49, 46, 129, 0.22)',
                   }}
                 >
-                  <span>🧭</span>
-                  <span>מרכז ההורה • הכתבות ויעדים</span>
-                  {pendingForParent.length > 0 && (
-                    <span
-                      style={{
-                        background: '#ef4444',
-                        color: '#ffffff',
-                        fontSize: '0.66rem',
-                        fontWeight: 900,
-                        padding: '0.08rem 0.38rem',
-                        borderRadius: '999px',
-                      }}
-                    >
-                      {pendingForParent.length}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <span style={{ fontSize: '0.98rem', flexShrink: 0 }}>{primaryAvatar}</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {kidMembers.length === 1
+                        ? `${primaryKid.name || parentKidsLayer.title} • ${primaryPct}%`
+                        : kidMembers.length > 1
+                        ? `${parentKidsLayer.title} (${kidMembers.length} ילדים)`
+                        : parentKidsLayer.title}
                     </span>
-                  )}
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                    {pendingForParent.length > 0 && (
+                      <span
+                        style={{
+                          background: '#ef4444',
+                          color: '#ffffff',
+                          fontSize: '0.65rem',
+                          fontWeight: 900,
+                          padding: '0.06rem 0.36rem',
+                          borderRadius: '999px',
+                        }}
+                      >
+                        {pendingForParent.length}
+                      </span>
+                    )}
+                    <span style={{ color: '#007AFF', fontSize: '0.76rem', fontWeight: 900 }}>מרכז ההורה</span>
+                    <span style={{ color: '#94a3b8', fontSize: '0.88rem' }}>‹</span>
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -2909,7 +2875,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '0.25rem',
-                    padding: '0.48rem 0.68rem',
+                    padding: '0.46rem 0.65rem',
                     borderRadius: '14px',
                     border: '1px solid #f59e0b',
                     background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
@@ -2919,7 +2885,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                     cursor: 'pointer',
                     whiteSpace: 'nowrap',
                     flexShrink: 0,
-                    boxShadow: '0 1px 3px rgba(245, 158, 11, 0.2)',
+                    boxShadow: '0 1px 3px rgba(245, 158, 11, 0.18)',
                   }}
                 >
                   🏆 טופ 10
@@ -4134,80 +4100,98 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       })()}
 
       {parentCommandHubLayer && user?.id && (() => {
-        const liveParentLayer =
-          standaloneLayers.find((l) => l.id === parentCommandHubLayer.id) || parentCommandHubLayer;
+        const allOwnedKidsLayers = standaloneLayers.filter(
+          (l) => l.isKidsLayer && l.ownerId === user.id
+        );
+        const layersForHub = allOwnedKidsLayers.length > 0 ? allOwnedKidsLayers : [parentCommandHubLayer];
         return (
           <CalendarParentCommandHubModal
-            layer={liveParentLayer}
-            events={events}
-            onApproveEvent={handleParentApproveFromDrawer}
-            onRejectEvent={handleParentRejectFromDrawer}
-            onCreateExamWithWords={async ({ examDate, examTitle, words }) => {
-              await handleAddCalendarEvent(
-                {
-                  title: examTitle,
-                  date: examDate,
-                  time: '',
-                  category: 'school',
-                  priority: 'high',
-                  createdBy: user.id,
-                  createdByName: user.realName || user.nickname || 'הורה',
-                  visibility: 'shared',
-                  kidsXpValue: 80,
-                } as any,
-                `layer:${liveParentLayer.id}`
+            ownedKidsLayers={layersForHub}
+            initialLayerId={parentCommandHubLayer.id}
+            eventsByLayerId={eventsByStandaloneLayerId}
+            todayIso={toYMD(new Date())}
+            onApproveEvent={async (targetLayer, ev, xpVal) => {
+              await handleApproveKidTask(targetLayer, ev, xpVal);
+            }}
+            onRejectEvent={async (targetLayer, ev) => {
+              await handleRejectKidTask(targetLayer, ev);
+            }}
+            onResetRound={async (targetLayer, kidUid, kidName) => {
+              await resetKidsChallengeRound(targetLayer, kidUid);
+              showToast(`🏆 הפרס מומש! סבב אתגר חדש נפתח ל-${kidName}!`);
+            }}
+            onRenameKid={async (targetLayer, kidUid, newName) => {
+              await renameCalendarLayerMember(targetLayer, kidUid, newName);
+              showToast(`✅ השם עודכן ל-${newName}!`);
+            }}
+            onCreateExamForLayers={async ({ targetLayerIds, examDate, examTitle, words }) => {
+              for (const layerId of targetLayerIds) {
+                const targetLayer = standaloneLayers.find((l) => l.id === layerId);
+                if (!targetLayer) continue;
+                await handleAddCalendarEvent(
+                  {
+                    title: examTitle,
+                    date: examDate,
+                    time: '',
+                    category: 'school',
+                    priority: 'high',
+                    createdBy: user.id,
+                    createdByName: user.realName || user.nickname || 'הורה',
+                    visibility: 'shared',
+                    kidsXpValue: 80,
+                  } as any,
+                  `layer:${targetLayer.id}`
+                );
+                const taggedIncoming = words.map((w) => ({
+                  en: w.en,
+                  he: w.he,
+                  examDate,
+                  examTitle,
+                  addedAt: new Date().toISOString(),
+                }));
+                const { merged } = deduplicateVocabPairs(
+                  targetLayer.kidsCustomVocab || [],
+                  taggedIncoming
+                );
+                const existingFocus = Array.isArray(targetLayer.kidsFocusUnitIds)
+                  ? targetLayer.kidsFocusUnitIds
+                  : [];
+                const nextFocus = existingFocus.includes('eng_custom_vocab')
+                  ? existingFocus
+                  : ['eng_custom_vocab', ...existingFocus];
+                await updateStandaloneCalendarLayer(targetLayer.id, {
+                  kidsCustomVocab: merged,
+                  kidsFocusUnitIds: nextFocus,
+                  kidsFocusUnitId: nextFocus[0] || 'eng_custom_vocab',
+                });
+              }
+              showToast(
+                targetLayerIds.length > 1
+                  ? `📚 ההכתבה "${examTitle}" (${words.length} מילים) שויכה ל-${targetLayerIds.length} יומנים!`
+                  : `📚 נוצרה הכתבה "${examTitle}" (${words.length} מילים) לתאריך ${examDate}!`
               );
-              const taggedIncoming = words.map((w) => ({
-                en: w.en,
-                he: w.he,
-                examDate,
-                examTitle,
-                addedAt: new Date().toISOString(),
-              }));
-              const { merged } = deduplicateVocabPairs(
-                liveParentLayer.kidsCustomVocab || [],
-                taggedIncoming
-              );
-              const existingFocus = Array.isArray(liveParentLayer.kidsFocusUnitIds)
-                ? liveParentLayer.kidsFocusUnitIds
-                : [];
-              const nextFocus = existingFocus.includes('eng_custom_vocab')
-                ? existingFocus
-                : ['eng_custom_vocab', ...existingFocus];
-              await updateStandaloneCalendarLayer(liveParentLayer.id, {
-                kidsCustomVocab: merged,
-                kidsFocusUnitIds: nextFocus,
-                kidsFocusUnitId: nextFocus[0] || 'eng_custom_vocab',
-              });
-              showToast(`📚 נוצרה הכתבה "${examTitle}" (${words.length} מילים) לתאריך ${examDate}!`);
             }}
-            onUpdateGoalXp={async (nextGoalXp) => {
-              await updateStandaloneCalendarLayer(liveParentLayer.id, {
-                kidsRewardGoalXp: nextGoalXp,
-              });
-              showToast(`🎯 יעד הפרס עודכן ל-${nextGoalXp.toLocaleString('he-IL')} ⭐!`);
-            }}
-            onOpenVocabBank={() => {
-              setParentCommandHubLayer(null);
-              setKidsVocabBankState({ layer: liveParentLayer });
-            }}
-            onOpenKidProfile={(kidUid, kidName) => {
-              setParentCommandHubLayer(null);
-              setKidProfileModalState({
-                layer: liveParentLayer,
-                kidUserId: kidUid,
-                kidName,
-                isParent: true,
+            onSaveLayerVocab={async (layerId, nextVocab) => {
+              await updateStandaloneCalendarLayer(layerId, {
+                kidsCustomVocab: nextVocab,
               });
             }}
-            onOpenLayerSettings={() => {
+            onSaveLayerSettings={async (layerId, patch) => {
+              await updateStandaloneCalendarLayer(layerId, patch);
+              showToast('✅ הגדרות היומן נשמרו!');
+            }}
+            onScanVocabPhoto={(targetLayer) => {
+              // Keep Parent Hub open underneath so pressing ✕ returns 1 step back!
+              setKidsVocabBankState({ layer: targetLayer });
+            }}
+            onOpenAdvancedCurriculum={(targetLayer) => {
+              // Keep Parent Hub open underneath so pressing ✕ returns 1 step back!
+              setKidsCurriculumLayer(targetLayer);
+            }}
+            onOpenAdvancedLayerSettings={(targetLayer) => {
               setParentCommandHubLayer(null);
-              setSettingsLayerId(`layer:${liveParentLayer.id}`);
+              setSettingsLayerId(`layer:${targetLayer.id}`);
               setShowSettingsSheet(true);
-            }}
-            onOpenCurriculum={() => {
-              setParentCommandHubLayer(null);
-              setKidsCurriculumLayer(liveParentLayer);
             }}
             onClose={() => setParentCommandHubLayer(null)}
           />
@@ -4520,40 +4504,6 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 : undefined
             }
             onClose={() => setKidsLeaderboardLayer(null)}
-          />
-        );
-      })()}
-
-      {kidProfileModalState && (() => {
-        const liveLayer =
-          standaloneLayers.find((l) => l.id === kidProfileModalState.layer.id) || kidProfileModalState.layer;
-        return (
-          <CalendarKidProfileModal
-            layer={liveLayer}
-            kidUserId={kidProfileModalState.kidUserId}
-            kidName={kidProfileModalState.kidName}
-            events={eventsByStandaloneLayerId[liveLayer.id] || []}
-            todayIso={toYMD(new Date())}
-            isParent={kidProfileModalState.isParent}
-            onApproveEvent={(ev, xpVal) => void handleApproveKidTask(liveLayer, ev, xpVal)}
-            onResetRound={async () => {
-              await resetKidsChallengeRound(liveLayer, kidProfileModalState.kidUserId);
-              showToast(`🏆 הפרס מומש! סבב אתגר חדש נפתח ל-${kidProfileModalState.kidName}!`);
-            }}
-            onRenameKid={async (newName) => {
-              await renameCalendarLayerMember(liveLayer, kidProfileModalState.kidUserId, newName);
-              setKidProfileModalState((prev) => (prev ? { ...prev, kidName: newName } : null));
-              showToast(`✅ השם עודכן ל-${newName}!`);
-            }}
-            onOpenCurriculum={
-              kidProfileModalState.isParent
-                ? () => {
-                    setKidProfileModalState(null);
-                    setKidsCurriculumLayer(liveLayer);
-                  }
-                : undefined
-            }
-            onClose={() => setKidProfileModalState(null)}
           />
         );
       })()}

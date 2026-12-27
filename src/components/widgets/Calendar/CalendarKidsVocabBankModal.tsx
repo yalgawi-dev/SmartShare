@@ -346,7 +346,7 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1000045,
+        zIndex: 2147483642,
         background: 'rgba(15, 23, 42, 0.56)',
         backdropFilter: 'blur(10px)',
         WebkitBackdropFilter: 'blur(10px)',
