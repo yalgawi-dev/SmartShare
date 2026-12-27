@@ -6,7 +6,8 @@ import { AVAILABLE_FEATURES } from '../data/features';
 import { isAuthenticPartnerName, calculateCurrentSharesSnapshot } from '../../utils/partnerUtils';
 import { useAuth } from './AuthContext';
 import { logFinanceEventToSpaceCalendar } from '@/services/calendarLedgerBridge';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { triggerPushNotification } from '@/utils/notifications';
 import { collection, doc, onSnapshot, setDoc, deleteDoc, updateDoc, addDoc, getDocs, runTransaction, query, where, limit } from 'firebase/firestore';
 import {
@@ -598,6 +599,13 @@ const SpacesContext = createContext<SpacesContextType | undefined>(undefined);
 export function SpacesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const pathname = usePathname();
+  const [firebaseAuthUid, setFirebaseAuthUid] = useState<string | null>(() => auth.currentUser?.uid || null);
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseAuthUid(fbUser?.uid || null);
+    });
+    return () => unsub();
+  }, []);
   const [spacesBase, setSpacesBase] = useState<Omit<Space, 'mediaItems'>[]>([]);
   const spacesBaseRef = useRef<Omit<Space, 'mediaItems'>[]>([]);
   // Keep ref strictly synced during renders for outside reads if needed
@@ -1206,29 +1214,34 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
       unsubscribers.forEach((u) => {
         try { u(); } catch {}
       });
-      Object.values(mediaUnsubscribes.current).forEach(unsub => unsub());
-      mediaUnsubscribes.current = {};
-      Object.values(docsUnsubscribes.current).forEach(unsub => unsub());
-      docsUnsubscribes.current = {};
-      Object.values(auditUnsubscribes.current).forEach(unsub => unsub());
-      auditUnsubscribes.current = {};
     };
   }, [isPublicShareRoute, isAdminUsersRoute, user?.id, activeRouteSpaceId, userSpaceKeyIdsCsv]);
 
-  // Route-Aware Lazy Loading for `mediaItems` (eliminates N+1 cold-boot Firestore listener explosion!)
+  // Route-Aware + Auth-Aware Lazy Loading for `mediaItems` (eliminates N+1 cold-boot Firestore listener explosion!)
   // - On `/`, `/calendar`, `/settings`: ZERO mediaItems listeners opened!
-  // - Inside `/space/<id>`: subscribes ONLY to that active space's mediaItems!
+  // - Inside `/space/<id>`: subscribes ONLY to that active space's mediaItems AFTER auth is ready!
   // - Inside `/admin/users`: subscribes to all spaces so Admin storage stats stay 100% accurate!
   useEffect(() => {
     const activeSpaceMatch = pathname?.match(/^\/space\/([^/]+)/);
     const activeSpaceId = activeSpaceMatch && activeSpaceMatch[1] !== 'new' ? activeSpaceMatch[1] : null;
     const needsAllMedia = Boolean(pathname?.startsWith('/admin/users'));
 
-    const targetIds: string[] = needsAllMedia
-      ? spacesBase.map((s) => s.id)
-      : activeSpaceId
-        ? [activeSpaceId]
-        : [];
+    const targetIds: string[] = !firebaseAuthUid
+      ? []
+      : needsAllMedia
+        ? spacesBase.map((s) => s.id)
+        : activeSpaceId
+          ? [activeSpaceId]
+          : [];
+    const targetSet = new Set(targetIds);
+
+    // Detach stale listeners for spaces no longer targeted
+    Object.keys(mediaUnsubscribes.current).forEach((spId) => {
+      if (!targetSet.has(spId)) {
+        try { mediaUnsubscribes.current[spId](); } catch {}
+        delete mediaUnsubscribes.current[spId];
+      }
+    });
 
     targetIds.forEach((spId) => {
       if (!mediaUnsubscribes.current[spId]) {
@@ -1244,60 +1257,106 @@ export function SpacesProvider({ children }: { children: ReactNode }) {
           },
           (err) => {
             console.warn('[SpacesContext] mediaItems listener warning:', spId, err);
+            delete mediaUnsubscribes.current[spId];
           }
         );
         mediaUnsubscribes.current[spId] = unsub;
       }
     });
-  }, [pathname, spacesBase.length]);
+  }, [pathname, firebaseAuthUid, spacesBase.length]);
 
-  // Route-Aware Lazy Loading for `documents` & `auditLogs` subcollections (Eliminates Firestore 1MB Space Wall!)
-  // - On `/`, `/calendar`, `/settings`: ZERO documents/auditLogs subcollection listeners opened!
-  // - Inside `/space/<id>`: subscribes ONLY to that active space's subcollections + auto-shrinks legacy root arrays in background!
+  // Clean up all mediaItems listeners on provider unmount
+  useEffect(() => {
+    return () => {
+      Object.values(mediaUnsubscribes.current).forEach((unsub) => {
+        try { unsub(); } catch {}
+      });
+      mediaUnsubscribes.current = {};
+    };
+  }, []);
+
+  // Route-Aware + Auth-Aware Lazy Loading for `documents` & `auditLogs` subcollections (Eliminates Firestore 1MB Space Wall!)
+  // CRITICAL FIX (v3.5.790):
+  // - Must depend on `[pathname, firebaseAuthUid]` (real Firebase Auth token, not just localStorage-cached `user?.id`!)
+  //   so Firestore Rules (`isSignedIn()`) ALWAYS pass on the very first shot, AND owns its own clean lifecycle
+  //   (never killed by main spaces effect cleanup!).
+  // - Includes automatic retry on transient permission/network race so folders can never stay empty.
   useEffect(() => {
     const activeSpaceMatch = pathname?.match(/^\/space\/([^/]+)/);
     const activeSpaceId = activeSpaceMatch && activeSpaceMatch[1] !== 'new' ? activeSpaceMatch[1] : null;
+    let isDisposed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    // Detach listeners for spaces we navigated away from so mobile sockets stay razor-thin
-    Object.keys(docsUnsubscribes.current).forEach((spId) => {
-      if (spId !== activeSpaceId) {
+    const detachAll = () => {
+      Object.keys(docsUnsubscribes.current).forEach((spId) => {
         try { docsUnsubscribes.current[spId](); } catch {}
         delete docsUnsubscribes.current[spId];
-      }
-    });
-    Object.keys(auditUnsubscribes.current).forEach((spId) => {
-      if (spId !== activeSpaceId) {
+      });
+      Object.keys(auditUnsubscribes.current).forEach((spId) => {
         try { auditUnsubscribes.current[spId](); } catch {}
         delete auditUnsubscribes.current[spId];
+      });
+    };
+
+    detachAll();
+
+    if (!activeSpaceId || !firebaseAuthUid) {
+      return () => {
+        isDisposed = true;
+        if (retryTimer) clearTimeout(retryTimer);
+        detachAll();
+      };
+    }
+
+    const attachActiveSubcollections = (attempt: number) => {
+      if (isDisposed) return;
+
+      if (!docsUnsubscribes.current[activeSpaceId]) {
+        docsUnsubscribes.current[activeSpaceId] = subscribeSpaceDocumentsSubcollection(
+          activeSpaceId,
+          (items) => {
+            if (isDisposed) return;
+            setSubDocumentsBySpace((prev) => ({
+              ...prev,
+              [activeSpaceId]: items,
+            }));
+          },
+          undefined,
+          () => {
+            delete docsUnsubscribes.current[activeSpaceId];
+            if (!isDisposed && attempt < 2) {
+              retryTimer = setTimeout(() => attachActiveSubcollections(attempt + 1), 1500);
+            }
+          }
+        );
       }
-    });
 
-    if (!activeSpaceId) return;
+      if (!auditUnsubscribes.current[activeSpaceId]) {
+        auditUnsubscribes.current[activeSpaceId] = subscribeSpaceAuditLogsSubcollection(
+          activeSpaceId,
+          (logs) => {
+            if (isDisposed) return;
+            setSubAuditLogsBySpace((prev) => ({
+              ...prev,
+              [activeSpaceId]: logs,
+            }));
+          },
+          undefined,
+          () => {
+            delete auditUnsubscribes.current[activeSpaceId];
+          }
+        );
+      }
+    };
 
-    if (!docsUnsubscribes.current[activeSpaceId]) {
-      docsUnsubscribes.current[activeSpaceId] = subscribeSpaceDocumentsSubcollection(
-        activeSpaceId,
-        (items) => {
-          setSubDocumentsBySpace((prev) => ({
-            ...prev,
-            [activeSpaceId]: items,
-          }));
-        }
-      );
-    }
+    attachActiveSubcollections(0);
 
-    if (!auditUnsubscribes.current[activeSpaceId]) {
-      auditUnsubscribes.current[activeSpaceId] = subscribeSpaceAuditLogsSubcollection(
-        activeSpaceId,
-        (logs) => {
-          setSubAuditLogsBySpace((prev) => ({
-            ...prev,
-            [activeSpaceId]: logs,
-          }));
-        }
-      );
-    }
-  }, [pathname]);
+    return () => {
+      isDisposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      detachAll();
+    };
+  }, [pathname, firebaseAuthUid]);
 
   // Safe Zero-Downtime Background Migration: when an authenticated user opens a space that still has
   // legacy `documents[]` or `auditLogs[]` stored inside the root `spaces/{id}` document, copy them

@@ -134,7 +134,8 @@ export function mergeAuditLogsDualRead(
 export function subscribeSpaceDocumentsSubcollection(
   spaceId: string,
   onUpdate: (docs: SpaceDocument[]) => void,
-  pageLimit = DEFAULT_DOCUMENTS_SUBCOLLECTION_LIMIT
+  pageLimit = DEFAULT_DOCUMENTS_SUBCOLLECTION_LIMIT,
+  onError?: (err: any) => void
 ): Unsubscribe {
   const colRef = collection(db, 'spaces', spaceId, 'documents');
   const q = query(colRef, orderBy('createdAt', 'desc'), limit(pageLimit));
@@ -146,6 +147,7 @@ export function subscribeSpaceDocumentsSubcollection(
     },
     (err) => {
       console.warn('[spaceSubcollections] documents listener warning:', spaceId, err);
+      onError?.(err);
     }
   );
 }
@@ -263,7 +265,8 @@ export async function batchDeleteSpaceDocumentsSubcollection(
 export function subscribeSpaceAuditLogsSubcollection(
   spaceId: string,
   onUpdate: (logs: AuditRecord[]) => void,
-  maxLogs = DEFAULT_AUDIT_LOGS_SUBCOLLECTION_LIMIT
+  maxLogs = DEFAULT_AUDIT_LOGS_SUBCOLLECTION_LIMIT,
+  onError?: (err: any) => void
 ): Unsubscribe {
   const colRef = collection(db, 'spaces', spaceId, 'auditLogs');
   const q = query(colRef, orderBy('timestamp', 'desc'), limit(maxLogs));
@@ -275,6 +278,7 @@ export function subscribeSpaceAuditLogsSubcollection(
     },
     (err) => {
       console.warn('[spaceSubcollections] auditLogs listener warning:', spaceId, err);
+      onError?.(err);
     }
   );
 }
