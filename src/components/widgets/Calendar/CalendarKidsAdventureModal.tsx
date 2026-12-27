@@ -48,7 +48,6 @@ import { speakEnglish, StudyPromptDisplay } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { CalendarKidsLiveLobbyModal } from './CalendarKidsLiveLobbyModal';
-import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
 import { CalendarKidsPetEggsModal } from './CalendarKidsPetEggsModal';
 import { CalendarKidsDailyQuestsModal } from './CalendarKidsDailyQuestsModal';
 import { getCompanionPetById } from '@/utils/kidsPetEggsEngine';
@@ -82,6 +81,9 @@ import {
 interface CalendarKidsAdventureModalProps {
   myUid?: string;
   initialRoomCode?: string;
+  initialStage?: number;
+  initialEmoteId?: AdventureEmoteId;
+  initialAiPartnerEnabled?: boolean;
   kidName?: string;
   initialHeroId?: string;
   ownedHeroIds?: string[];
@@ -111,6 +113,7 @@ interface CalendarKidsAdventureModalProps {
     wrongWords: string[];
     adventureProgress: NonNullable<KidsLayerProgress['adventureProgress']>;
   }) => Promise<void>;
+  onBackToLobby?: () => void;
   onClose: () => void;
 }
 
@@ -120,6 +123,9 @@ const MAX_FUEL = 100;
 export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProps> = ({
   myUid,
   initialRoomCode,
+  initialStage,
+  initialEmoteId,
+  initialAiPartnerEnabled,
   kidName = 'אלוף',
   initialHeroId = 'cyber_ninja',
   ownedHeroIds = ['cyber_ninja'],
@@ -134,21 +140,20 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   weakWords = [],
   onInstantSavePurchase,
   onFinishAdventure,
+  onBackToLobby,
   onClose,
 }) => {
   const [activeHeroId, setActiveHeroId] = useState(initialHeroId);
   const heroDef = useMemo(() => getArenaHeroById(activeHeroId), [activeHeroId]);
 
   const [currentStage, setCurrentStage] = useState<number>(() =>
-    Math.max(1, initialAdventureProgress?.stage || 1)
+    Math.max(1, initialStage || initialAdventureProgress?.stage || 1)
   );
   const [maxUnlockedStage, setMaxUnlockedStage] = useState<number>(() =>
     Math.max(1, initialAdventureProgress?.stage || 1)
   );
   const stageDef = useMemo(() => getStageDef(currentStage), [currentStage]);
-  // Roblox Avatar Stage Hub opens first so child chooses Skin, Emote/Dance, Stage/Challenge & Party!
-  const [showStageBriefing, setShowStageBriefing] = useState<boolean>(true);
-  const [activeEmoteId, setActiveEmoteId] = useState<AdventureEmoteId>('victory_dance');
+  const [activeEmoteId, setActiveEmoteId] = useState<AdventureEmoteId>(initialEmoteId || 'victory_dance');
   const danceUntilRef = useRef<number>(0);
   const [challengeTimeLeft, setChallengeTimeLeft] = useState<number | null>(() =>
     stageDef.timeLimitSeconds ?? null
@@ -432,14 +437,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         showDailyQuests ||
         showLiveLobby ||
         stageClearBanner ||
-        showStageBriefing ||
         challengeFailedReason ||
         countdownVal !== null
     ),
   };
 
   const startMissionCountdown = () => {
-    setShowStageBriefing(false);
     setCountdownVal(3);
     playUiTapSound();
     window.setTimeout(() => {
@@ -472,7 +475,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [stageDef.timeLimitSeconds, showStageBriefing, stageClearBanner, challengeFailedReason, activeQuizModal, showGarage, showSkins, showLiveLobby]);
+  }, [stageDef.timeLimitSeconds, stageClearBanner, challengeFailedReason, activeQuizModal, showGarage, showSkins, showLiveLobby]);
 
   // Auto-join Live Room when opened from a Roblox WhatsApp Invite Link (?adventureRoom=4821)!
   useEffect(() => {
@@ -492,7 +495,6 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         if (res.room.stage !== currentStage) {
           loadStageWorld(res.room.stage);
         }
-        setShowStageBriefing(false);
         setPurchaseToast(`🟢 הצטרפת לחדר חי #${res.room.roomId}!`);
         window.setTimeout(() => setPurchaseToast(''), 2600);
       }
@@ -636,7 +638,6 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setStageClearBanner(false);
     setChallengeFailedReason(null);
     setChallengeTimeLeft(nextWorld.stageDef.timeLimitSeconds ?? null);
-    setShowStageBriefing(openStageHub);
     setAmmo(MAX_AMMO);
     setFuel(MAX_FUEL);
     setHp(5);
@@ -1959,7 +1960,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               type="button"
               onClick={() => {
                 playUiTapSound();
-                setShowStageBriefing(true);
+                if (onBackToLobby) {
+                  void handleExitAndSave().then(() => onBackToLobby());
+                } else {
+                  void handleExitAndSave();
+                }
               }}
               style={{
                 border: '1px solid rgba(250,204,21,0.55)',
@@ -2314,7 +2319,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       {/* Live 60fps 2.5D Canvas */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
         {/* Ultra-Clear 2-Word Live Action Banner (Follow the Glowing Ground Trail!) */}
-        {!showStageBriefing && !stageClearBanner && countdownVal === null && (
+        {!stageClearBanner && countdownVal === null && (
           <div
             style={{
               position: 'absolute',
@@ -2373,7 +2378,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         )}
 
-        {isPortraitMobile && !landscapeTipDismissed && !showStageBriefing && (
+        {isPortraitMobile && !landscapeTipDismissed && (
           <div
             style={{
               position: 'absolute',
@@ -2571,31 +2576,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         </button>
       </div>
 
-      {/* ROBLOX 3D AVATAR STAGE HUB (Skins, Dance Emotes, Chapters & Nightmare Challenge, Live Party!) */}
-      {showStageBriefing && (
-        <CalendarKidsRobloxStageHub
-          kidName={kidName}
-          coins={coins}
-          maxUnlockedStage={maxUnlockedStage}
-          selectedStage={currentStage}
-          onSelectStage={(stNum) => loadStageWorld(stNum, true)}
-          activeHeroId={activeHeroId}
-          ownedHeroIds={ownedHeroIds}
-          onSelectHero={(heroId) => setActiveHeroId(heroId)}
-          activeEmoteId={activeEmoteId}
-          onSelectEmote={(emoteId) => setActiveEmoteId(emoteId)}
-          activeVehicle={activeVehicle}
-          activeWeapon={activeWeapon}
-          aiPartnerEnabled={aiPartnerEnabled}
-          onToggleAiPartner={() => setAiPartnerEnabled((v) => !v)}
-          liveRoom={liveRoom}
-          myUid={resolvedUidRef.current}
-          onOpenLiveLobby={() => setShowLiveLobby(true)}
-          onOpenGarage={() => setShowGarage(true)}
-          onLaunchMission={startMissionCountdown}
-          onExit={() => void handleExitAndSave()}
-        />
-      )}
+      {/* Stage Hub has been promoted to the ONE Central Lobby in SmartCalendarWidget (zero duplication!) */}
 
       {/* CHALLENGE STAGE FAILED / RETRY OVERLAY (Real Stakes in Nightmare Stage!) */}
       {challengeFailedReason && (
@@ -2633,7 +2614,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               type="button"
               onClick={() => {
                 setChallengeFailedReason(null);
-                setShowStageBriefing(true);
+                if (onBackToLobby) {
+                  void handleExitAndSave().then(() => onBackToLobby());
+                } else {
+                  void handleExitAndSave();
+                }
               }}
               style={{
                 border: '1px solid rgba(255,255,255,0.22)',
@@ -3372,7 +3357,6 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             if (stage !== currentStage) {
               loadStageWorld(stage);
             }
-            setShowStageBriefing(false);
           }}
           onLeaveRoom={async () => {
             if (liveRoomId) {

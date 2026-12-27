@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ADVENTURE_EMOTES,
   ADVENTURE_VEHICLES,
@@ -13,12 +13,21 @@ import {
 import { ARENA_HEROES, getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
 import {
+  formatSuperchargeRemaining,
+  getActiveKidsSupercharge,
+  type KidsSuperchargeState,
+} from '@/utils/kidsEconomyEngine';
+import {
   playDragonFireMatchSound,
   playUiTapSound,
+  playVictoryFanfareSound,
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
 
+export type KidsLobbyGameMode = 'adventure' | 'arena' | 'word_match' | 'spelling' | 'duel';
+
 interface CalendarKidsRobloxStageHubProps {
+  layerId?: string;
   kidName: string;
   coins: number;
   maxUnlockedStage: number;
@@ -27,21 +36,73 @@ interface CalendarKidsRobloxStageHubProps {
   activeHeroId: string;
   ownedHeroIds: string[];
   onSelectHero: (heroId: string) => void;
+  /** Optional 1-tap buy & equip skin right from the Stage Hub (persists to Firestore!) */
+  onPurchaseHero?: (heroId: string, costCoins: number) => Promise<{ ok: boolean; reason?: string; nextCoins?: number }>;
   activeEmoteId: AdventureEmoteId;
   onSelectEmote: (emoteId: AdventureEmoteId) => void;
   activeVehicle: AdventureVehicleId;
   activeWeapon: AdventureWeaponId;
   aiPartnerEnabled: boolean;
   onToggleAiPartner: () => void;
-  liveRoom: LiveAdventureRoom | null;
+  liveRoom?: LiveAdventureRoom | null;
   myUid: string;
-  onOpenLiveLobby: () => void;
-  onOpenGarage: () => void;
-  onLaunchMission: () => void;
+  onOpenLiveLobby?: () => void;
+  onOpenGarage?: () => void;
+  /** Launches the chosen game mode straight from the Central Stage Lobby */
+  onLaunchGameMode: (mode: KidsLobbyGameMode, stageNum: number) => void;
   onExit: () => void;
 }
 
+const GAME_MODES: Array<{
+  id: KidsLobbyGameMode;
+  emoji: string;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  accent: string;
+}> = [
+  {
+    id: 'adventure',
+    emoji: '🌍',
+    title: 'עולם ההרפתקאות 3D',
+    subtitle: 'מפה חיה, חילוץ חיות, בוסים ושאלות מבחן בתוך המשחק',
+    badge: 'פופולרי 🔥',
+    accent: '#10b981',
+  },
+  {
+    id: 'word_match',
+    emoji: '🐉',
+    title: 'חיבור מילים — אש דרקון',
+    subtitle: 'תרגול מהיר של מילות ההכתבה + +80–120⭐',
+    badge: '⚡ מדליק ×2.5',
+    accent: '#f97316',
+  },
+  {
+    id: 'spelling',
+    emoji: '🔤',
+    title: 'הכתבה — הרכב מילה',
+    subtitle: 'כתיב אנגלית מלא למבחן הקרוב + +90–140⭐',
+    badge: '⚡ מדליק ×2.5',
+    accent: '#8b5cf6',
+  },
+  {
+    id: 'arena',
+    emoji: '⚔️',
+    title: 'זירת הבוסים',
+    subtitle: 'קרב ישיר מול 5 בוסים עם שאלות מהחומר (+35–60⭐)',
+    accent: '#ef4444',
+  },
+  {
+    id: 'duel',
+    emoji: '🆚',
+    title: 'דו-קרב 1v1 מול חבר',
+    subtitle: 'הזמן חבר בוואטסאפ ותתחרו מי פותר מהר יותר!',
+    accent: '#0ea5e9',
+  },
+];
+
 export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProps> = ({
+  layerId,
   kidName,
   coins,
   maxUnlockedStage,
@@ -50,23 +111,57 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   activeHeroId,
   ownedHeroIds,
   onSelectHero,
+  onPurchaseHero,
   activeEmoteId,
   onSelectEmote,
   activeVehicle,
   activeWeapon,
   aiPartnerEnabled,
   onToggleAiPartner,
-  liveRoom,
+  liveRoom = null,
   myUid,
   onOpenLiveLobby,
   onOpenGarage,
-  onLaunchMission,
+  onLaunchGameMode,
   onExit,
 }) => {
-  const [hubTab, setHubTab] = useState<'stages' | 'skins' | 'emotes' | 'party'>('stages');
+  const [hubTab, setHubTab] = useState<'games' | 'skins' | 'shop' | 'emotes' | 'party'>('games');
+  const [selectedMode, setSelectedMode] = useState<KidsLobbyGameMode>('adventure');
+  const [previewHeroId, setPreviewHeroId] = useState<string | null>(null);
   const [emoteBurstTick, setEmoteBurstTick] = useState(0);
+  const [shopNotice, setShopNotice] = useState<string>('');
+  const [buyingHeroId, setBuyingHeroId] = useState<string | null>(null);
+  const [supercharge, setSupercharge] = useState<KidsSuperchargeState>(() =>
+    getActiveKidsSupercharge(layerId, myUid)
+  );
 
-  const heroDef = getArenaHeroById(activeHeroId);
+  // Tick live Supercharged countdown every second
+  useEffect(() => {
+    const refresh = () => setSupercharge(getActiveKidsSupercharge(layerId, myUid));
+    refresh();
+    const t = window.setInterval(refresh, 1000);
+    return () => window.clearInterval(t);
+  }, [layerId, myUid]);
+
+  // Daily rotating Item Shop (deterministic per calendar day, Fortnite style!)
+  const dailyShopHeroes = useMemo(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    let seed = 0;
+    for (let i = 0; i < todayKey.length; i++) seed = (seed * 31 + todayKey.charCodeAt(i)) % 9973;
+    const paidHeroes = ARENA_HEROES.filter((h) => h.costCoins > 0);
+    if (paidHeroes.length <= 3) return paidHeroes;
+    const picked: typeof paidHeroes = [];
+    for (let i = 0; i < 3; i++) {
+      picked.push(paidHeroes[(seed + i * 2) % paidHeroes.length]);
+    }
+    return picked;
+  }, []);
+
+  const displayedHeroId = previewHeroId || activeHeroId;
+  const heroDef = getArenaHeroById(displayedHeroId);
+  const isPreviewingLocked = Boolean(
+    previewHeroId && !ownedHeroIds.includes(previewHeroId) && heroDef.costCoins > 0
+  );
   const emoteDef = ADVENTURE_EMOTES.find((e) => e.id === activeEmoteId) || ADVENTURE_EMOTES[0];
   const vehicleDef = ADVENTURE_VEHICLES.find((v) => v.id === activeVehicle) || ADVENTURE_VEHICLES[0];
   const weaponDef = ADVENTURE_WEAPONS.find((w) => w.id === activeWeapon) || ADVENTURE_WEAPONS[0];
@@ -76,7 +171,6 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
     ? Object.values(liveRoom.players).filter((p) => p.uid !== myUid)
     : [];
 
-  // Show Chapters 1..5 plus next infinite master stage if unlocked beyond 5
   const stageChoices = Array.from(
     new Set([1, 2, 3, 4, 5, ...(maxUnlockedStage > 5 ? [maxUnlockedStage, maxUnlockedStage + 1] : [])])
   ).sort((a, b) => a - b);
@@ -91,6 +185,66 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           : emoteDef.cssAnimation === 'float'
             ? 'robloxEmoteFloat 1.6s ease-in-out infinite'
             : 'robloxEmoteBounce 0.8s ease-in-out infinite';
+
+  const handleBuyHero = async (heroId: string, costCoins: number) => {
+    if (!onPurchaseHero || buyingHeroId) return;
+    unlockKidsAudio();
+    setBuyingHeroId(heroId);
+    setShopNotice('');
+    try {
+      const res = await onPurchaseHero(heroId, costCoins);
+      if (res.ok) {
+        playVictoryFanfareSound();
+        onSelectHero(heroId);
+        setPreviewHeroId(null);
+        setShopNotice(`🎉 תתחדש! ${getArenaHeroById(heroId).name} עכשיו על הבמה שלך!`);
+      } else {
+        setShopNotice(`🪙 חסרים עוד ${Math.max(0, costCoins - coins)} מטבעות — שחק עוד שלב ותקנה!`);
+      }
+    } finally {
+      setBuyingHeroId(null);
+    }
+  };
+
+  const launchCta = (() => {
+    if (selectedMode === 'adventure') {
+      return {
+        label: stageDef.isChallengeStage
+          ? `💀 שחק פרק האתגר (שלב ${selectedStage})!`
+          : `🚀 שחק עולם ההרפתקאות — שלב ${selectedStage}!`,
+        bg: stageDef.isChallengeStage
+          ? 'linear-gradient(135deg, #f43f5e, #e11d48)'
+          : 'linear-gradient(135deg, #10b981, #059669)',
+        borderBottom: stageDef.isChallengeStage ? '4px solid #9f1239' : '4px solid #047857',
+      };
+    }
+    if (selectedMode === 'word_match') {
+      return {
+        label: '🐉 שחק חיבור מילים (⚡ מדליק ×2.5 למשחקים!)',
+        bg: 'linear-gradient(135deg, #f97316, #ea580c)',
+        borderBottom: '4px solid #9a3412',
+      };
+    }
+    if (selectedMode === 'spelling') {
+      return {
+        label: '🔤 שחק הכתבה באנגלית (⚡ מדליק ×2.5 למשחקים!)',
+        bg: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
+        borderBottom: '4px solid #4c1d95',
+      };
+    }
+    if (selectedMode === 'arena') {
+      return {
+        label: '⚔️ כנס לזירת הבוסים!',
+        bg: 'linear-gradient(135deg, #ef4444, #dc2626)',
+        borderBottom: '4px solid #991b1b',
+      };
+    }
+    return {
+      label: '🆚 כנס לדו-קרב 1v1 מול חבר!',
+      bg: 'linear-gradient(135deg, #0ea5e9, #2563eb)',
+      borderBottom: '4px solid #1e40af',
+    };
+  })();
 
   return (
     <div
@@ -117,25 +271,41 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       {/* Top Bar */}
       <div
         style={{
-          padding: '0.6rem 0.85rem',
+          padding: '0.58rem 0.85rem',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: '0.4rem',
           borderBottom: '1px solid rgba(255,255,255,0.12)',
-          background: 'rgba(15,23,42,0.75)',
+          background: 'rgba(15,23,42,0.82)',
         }}
       >
-        <div>
-          <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#fde047' }}>
-            🎭 הבמה של {kidName}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#fde047', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <span>🎭 הבמה של {kidName}</span>
+            {supercharge.active && (
+              <span
+                style={{
+                  fontSize: '0.66rem',
+                  fontWeight: 900,
+                  background: 'linear-gradient(135deg, #f59e0b, #ef4444)',
+                  color: '#ffffff',
+                  padding: '2px 8px',
+                  borderRadius: '999px',
+                  boxShadow: '0 0 12px rgba(245,158,11,0.55)',
+                }}
+              >
+                ⚡ ×{supercharge.multiplier} • {formatSuperchargeRemaining(supercharge.remainingMs)}
+              </span>
+            )}
           </div>
-          <div style={{ fontSize: '0.68rem', color: '#cbd5e1', fontWeight: 700 }}>
-            בחר סקין, ריקוד, שלב או הזמן חבר — וצא למשימה!
+          <div style={{ fontSize: '0.67rem', color: '#cbd5e1', fontWeight: 700 }}>
+            בחר משחק, הלביש סקין, הזמן חבר — ולחץ שחק!
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
           <span style={{ background: 'rgba(250,204,21,0.2)', border: '1px solid #facc15', borderRadius: '999px', padding: '3px 9px', fontSize: '0.75rem', fontWeight: 900, color: '#fde047' }}>
-            🪙 {coins}
+            🪙 {coins.toLocaleString('he-IL')}
           </span>
           <button
             type="button"
@@ -156,19 +326,21 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         </div>
       </div>
 
-      {/* 3D ROBLOX AVATAR SPOTLIGHT PEDESTAL */}
+      {/* 3D ROBLOX / FORTNITE AVATAR SPOTLIGHT PEDESTAL */}
       <div
         style={{
           position: 'relative',
-          padding: '0.85rem 1rem 0.65rem',
+          padding: '0.75rem 1rem 0.55rem',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           background: 'radial-gradient(ellipse at center, rgba(56,189,248,0.24) 0%, rgba(15,23,42,0) 70%)',
         }}
       >
-        <div key={emoteBurstTick} style={{ fontSize: '0.82rem', fontWeight: 900, color: '#fde68a', marginBottom: '0.25rem' }}>
-          {emoteDef.particles} {emoteDef.name} {emoteDef.emoji}
+        <div key={emoteBurstTick} style={{ fontSize: '0.78rem', fontWeight: 900, color: '#fde68a', marginBottom: '0.2rem' }}>
+          {isPreviewingLocked
+            ? `👀 תצוגה מקדימה: ${heroDef.name}`
+            : `${emoteDef.particles} ${emoteDef.name} ${emoteDef.emoji}`}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: '1rem' }}>
@@ -181,11 +353,11 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 setEmoteBurstTick((t) => t + 1);
               }}
               style={{
-                width: '96px',
-                height: '96px',
+                width: '92px',
+                height: '92px',
                 borderRadius: '26px',
-                border: '3px solid #facc15',
-                boxShadow: '0 0 28px rgba(250,204,21,0.55)',
+                border: isPreviewingLocked ? '3px dashed #38bdf8' : '3px solid #facc15',
+                boxShadow: isPreviewingLocked ? '0 0 28px rgba(56,189,248,0.55)' : '0 0 28px rgba(250,204,21,0.55)',
                 overflow: 'hidden',
                 cursor: 'pointer',
                 animation: avatarAnimName,
@@ -197,12 +369,11 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
             </div>
-            {/* Glowing 3D Stage Pedestal Disc */}
             <div
               style={{
-                width: '126px',
-                height: '18px',
-                marginTop: '6px',
+                width: '122px',
+                height: '16px',
+                marginTop: '5px',
                 borderRadius: '50%',
                 background: 'radial-gradient(circle, #38bdf8 0%, #1d4ed8 65%, rgba(2,6,23,0.9) 100%)',
                 boxShadow: '0 6px 18px rgba(56,189,248,0.55)',
@@ -211,18 +382,18 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             />
           </div>
 
-          {/* Connected Live Party Friend on Stage! */}
-          {remotePlayers.slice(0, 1).map((rp) => {
+          {/* Connected Live Squad Friends on Stage (Fortnite Squad Pedestal!) */}
+          {remotePlayers.slice(0, 2).map((rp) => {
             const rHero = getArenaHeroById(rp.heroId);
             return (
               <div key={rp.uid} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.66rem', fontWeight: 900, color: '#4ade80', marginBottom: '3px' }}>
-                  🟢 {rp.name}
+                <span style={{ fontSize: '0.64rem', fontWeight: 900, color: '#4ade80', marginBottom: '3px' }}>
+                  🟢 {rp.name} • מוכן ✅
                 </span>
                 <div
                   style={{
-                    width: '66px',
-                    height: '66px',
+                    width: '62px',
+                    height: '62px',
                     borderRadius: '18px',
                     border: '2.5px solid #4ade80',
                     overflow: 'hidden',
@@ -233,8 +404,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 </div>
                 <div
                   style={{
-                    width: '84px',
-                    height: '12px',
+                    width: '78px',
+                    height: '11px',
                     marginTop: '4px',
                     borderRadius: '50%',
                     background: 'radial-gradient(circle, #34d399 0%, #047857 75%)',
@@ -245,37 +416,85 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           })}
         </div>
 
-        {/* Equipped Loadout Pills */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.45rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <span style={{ fontSize: '0.7rem', fontWeight: 900, background: 'rgba(255,255,255,0.1)', padding: '2px 9px', borderRadius: '999px' }}>
-            {heroDef.name}
-          </span>
-          <button
-            type="button"
-            onClick={onOpenGarage}
-            style={{
-              border: '1px solid rgba(167,139,250,0.5)',
-              background: 'rgba(139,92,246,0.2)',
-              color: '#e9d5ff',
-              fontSize: '0.7rem',
-              fontWeight: 900,
-              padding: '2px 9px',
-              borderRadius: '999px',
-              cursor: 'pointer',
-            }}
-          >
-            {vehicleDef.emoji} {vehicleDef.name} • {weaponDef.emoji} {weaponDef.name} (מוסך)
-          </button>
-        </div>
+        {/* Live Try-On Buy CTA OR Equipped Loadout Pills */}
+        {isPreviewingLocked && onPurchaseHero ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.45rem' }}>
+            <button
+              type="button"
+              disabled={buyingHeroId === heroDef.id}
+              onClick={() => void handleBuyHero(heroDef.id, heroDef.costCoins)}
+              style={{
+                border: 'none',
+                borderBottom: '3px solid #b45309',
+                borderRadius: '999px',
+                padding: '5px 14px',
+                background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+                color: '#0f172a',
+                fontSize: '0.75rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {buyingHeroId === heroDef.id ? '⏳ קונה...' : `🪙 קנה ולבש ב-${heroDef.costCoins.toLocaleString('he-IL')} מטבעות`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewHeroId(null)}
+              style={{
+                border: '1px solid rgba(255,255,255,0.25)',
+                borderRadius: '999px',
+                padding: '4px 10px',
+                background: 'rgba(255,255,255,0.08)',
+                color: '#e2e8f0',
+                fontSize: '0.7rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              בטל
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.4rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <span style={{ fontSize: '0.68rem', fontWeight: 900, background: 'rgba(255,255,255,0.1)', padding: '2px 9px', borderRadius: '999px' }}>
+              {heroDef.name}
+            </span>
+            {onOpenGarage && (
+              <button
+                type="button"
+                onClick={onOpenGarage}
+                style={{
+                  border: '1px solid rgba(167,139,250,0.5)',
+                  background: 'rgba(139,92,246,0.2)',
+                  color: '#e9d5ff',
+                  fontSize: '0.68rem',
+                  fontWeight: 900,
+                  padding: '2px 9px',
+                  borderRadius: '999px',
+                  cursor: 'pointer',
+                }}
+              >
+                {vehicleDef.emoji} {vehicleDef.name} • {weaponDef.emoji} {weaponDef.name}
+              </button>
+            )}
+          </div>
+        )}
+
+        {shopNotice && (
+          <div style={{ marginTop: '0.35rem', fontSize: '0.72rem', fontWeight: 900, color: '#fde047', textAlign: 'center' }}>
+            {shopNotice}
+          </div>
+        )}
       </div>
 
-      {/* 4 ROBLOX LOBBY TABS */}
-      <div style={{ padding: '0 0.75rem', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.3rem' }}>
+      {/* 5 CENTRAL ROBLOX / FORTNITE LOBBY TABS */}
+      <div style={{ padding: '0 0.65rem', display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.25rem' }}>
         {[
-          { id: 'stages' as const, label: '🗺️ שלבים' },
+          { id: 'games' as const, label: '🎮 משחקים' },
           { id: 'skins' as const, label: '👕 סקינים' },
-          { id: 'emotes' as const, label: '🕺 ריקודים' },
-          { id: 'party' as const, label: liveRoom ? '🟢 חדר חי' : '👥 הזמן' },
+          { id: 'shop' as const, label: '🛒 חנות' },
+          { id: 'emotes' as const, label: '🕺 ריקוד' },
+          { id: 'party' as const, label: liveRoom ? '🟢 חדר' : '👥 חברים' },
         ].map((t) => (
           <button
             key={t.id}
@@ -287,13 +506,14 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             style={{
               border: 'none',
               borderBottom: hubTab === t.id ? '3px solid #facc15' : '3px solid transparent',
-              borderRadius: '11px',
-              padding: '0.5rem 0.25rem',
-              background: hubTab === t.id ? 'rgba(56,189,248,0.22)' : 'rgba(255,255,255,0.06)',
+              borderRadius: '10px',
+              padding: '0.46rem 0.15rem',
+              background: hubTab === t.id ? 'rgba(56,189,248,0.24)' : 'rgba(255,255,255,0.06)',
               color: hubTab === t.id ? '#ffffff' : '#94a3b8',
               fontWeight: 900,
-              fontSize: '0.76rem',
+              fontSize: '0.7rem',
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             {t.label}
@@ -302,66 +522,95 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       </div>
 
       {/* TAB CONTENT AREA */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0.7rem 0.75rem' }}>
-        {hubTab === 'stages' && (
+      <div style={{ flex: 1, overflowY: 'auto', padding: '0.65rem 0.75rem' }}>
+        {hubTab === 'games' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-            {stageChoices.map((stNum) => {
-              const s = getStageDef(stNum);
-              const isSelected = stNum === selectedStage;
-              // Stage 5 Challenge Raid is ALWAYS open to brave kids, plus any stage <= maxUnlockedStage
-              const isUnlocked = stNum <= maxUnlockedStage || stNum === 5;
+            {GAME_MODES.map((gm) => {
+              const active = selectedMode === gm.id;
               return (
-                <button
-                  key={stNum}
-                  type="button"
-                  disabled={!isUnlocked}
-                  onClick={() => {
-                    playUiTapSound();
-                    onSelectStage(stNum);
-                  }}
-                  style={{
-                    width: '100%',
-                    textAlign: 'right',
-                    borderRadius: '14px',
-                    padding: '0.62rem 0.75rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.5rem',
-                    cursor: isUnlocked ? 'pointer' : 'not-allowed',
-                    opacity: isUnlocked ? 1 : 0.48,
-                    border: isSelected
-                      ? s.isChallengeStage
-                        ? '2px solid #f43f5e'
-                        : '2px solid #facc15'
-                      : s.isChallengeStage
-                        ? '1.5px solid rgba(244,63,94,0.55)'
-                        : '1px solid rgba(255,255,255,0.12)',
-                    background: s.isChallengeStage
-                      ? 'linear-gradient(135deg, rgba(159,18,57,0.55), rgba(15,23,42,0.92))'
-                      : isSelected
-                        ? 'rgba(56,189,248,0.2)'
-                        : 'rgba(255,255,255,0.05)',
-                    color: '#ffffff',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                    <span style={{ fontSize: '1.55rem' }}>{s.isChallengeStage ? '💀' : s.rescueEmoji}</span>
-                    <div>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 900 }}>{s.title}</div>
-                      <div style={{ fontSize: '0.68rem', fontWeight: 800, color: s.difficultyColor }}>
-                        {s.difficultyLabel}
-                        {s.isChallengeStage ? ' • ⏱️ 3 דק׳ • נזק ×2 • 2 סגני־בוס!' : ` • 🗝️ ${s.keysRequired} מפתחות • HP ${s.bossHp}`}
+                <div key={gm.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTapSound();
+                      setSelectedMode(gm.id);
+                    }}
+                    style={{
+                      width: '100%',
+                      textAlign: 'right',
+                      borderRadius: '14px',
+                      padding: '0.6rem 0.72rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                      cursor: 'pointer',
+                      border: active ? `2px solid ${gm.accent}` : '1px solid rgba(255,255,255,0.12)',
+                      background: active ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.05)',
+                      color: '#ffffff',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                      <span style={{ fontSize: '1.5rem' }}>{gm.emoji}</span>
+                      <div>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <span>{gm.title}</span>
+                          {gm.badge && (
+                            <span style={{ fontSize: '0.62rem', padding: '1px 6px', borderRadius: '999px', background: 'rgba(250,204,21,0.2)', color: '#fde047', fontWeight: 900 }}>
+                              {gm.badge}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '0.68rem', color: '#cbd5e1', fontWeight: 700 }}>
+                          {gm.subtitle}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div style={{ textAlign: 'left', flexShrink: 0 }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#fde047' }}>+{s.rewardCoins} 🪙</div>
-                    <div style={{ fontSize: '0.66rem', fontWeight: 800, color: isUnlocked ? '#4ade80' : '#94a3b8' }}>
-                      {isSelected ? '✅ נבחר' : isUnlocked ? 'בחר' : '🔒 נעול'}
+                    <span style={{ fontSize: '0.72rem', fontWeight: 900, color: active ? '#4ade80' : '#94a3b8', flexShrink: 0 }}>
+                      {active ? '✅ נבחר' : 'בחר'}
+                    </span>
+                  </button>
+
+                  {/* Inline Stage Picker directly under Adventure Mode */}
+                  {gm.id === 'adventure' && active && (
+                    <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', paddingRight: '0.4rem' }}>
+                      {stageChoices.map((stNum) => {
+                        const s = getStageDef(stNum);
+                        const isUnlocked = stNum <= maxUnlockedStage || stNum === 5;
+                        const isPicked = stNum === selectedStage;
+                        return (
+                          <button
+                            key={stNum}
+                            type="button"
+                            disabled={!isUnlocked}
+                            onClick={() => {
+                              playUiTapSound();
+                              onSelectStage(stNum);
+                            }}
+                            style={{
+                              borderRadius: '10px',
+                              padding: '4px 9px',
+                              border: isPicked ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
+                              background: s.isChallengeStage
+                                ? 'rgba(225,29,72,0.38)'
+                                : isPicked
+                                  ? 'rgba(16,185,129,0.32)'
+                                  : 'rgba(255,255,255,0.06)',
+                              color: '#ffffff',
+                              fontSize: '0.7rem',
+                              fontWeight: 900,
+                              cursor: isUnlocked ? 'pointer' : 'not-allowed',
+                              opacity: isUnlocked ? 1 : 0.42,
+                            }}
+                          >
+                            {s.isChallengeStage ? `💀 שלב ${stNum}` : `שלב ${stNum}`}
+                            {!isUnlocked ? ' 🔒' : ''}
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
-                </button>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -371,39 +620,111 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
             {ARENA_HEROES.map((h) => {
               const owned = ownedHeroIds.includes(h.id) || h.costCoins === 0;
-              const active = activeHeroId === h.id;
+              const active = activeHeroId === h.id && !previewHeroId;
+              const previewing = previewHeroId === h.id;
               return (
                 <button
                   key={h.id}
                   type="button"
-                  disabled={!owned}
                   onClick={() => {
                     playUiTapSound();
-                    onSelectHero(h.id);
+                    if (owned) {
+                      setPreviewHeroId(null);
+                      onSelectHero(h.id);
+                    } else {
+                      // Fortnite-style Live Try-On on the 3D Stage Pedestal!
+                      setPreviewHeroId(h.id);
+                    }
                   }}
                   style={{
                     padding: '0.45rem',
                     borderRadius: '14px',
-                    border: active ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.14)',
-                    background: active ? 'rgba(250,204,21,0.2)' : 'rgba(255,255,255,0.05)',
-                    opacity: owned ? 1 : 0.45,
+                    border: active
+                      ? '2px solid #facc15'
+                      : previewing
+                        ? '2px dashed #38bdf8'
+                        : '1px solid rgba(255,255,255,0.14)',
+                    background: active
+                      ? 'rgba(250,204,21,0.2)'
+                      : previewing
+                        ? 'rgba(56,189,248,0.18)'
+                        : 'rgba(255,255,255,0.05)',
                     color: '#ffffff',
-                    cursor: owned ? 'pointer' : 'not-allowed',
+                    cursor: 'pointer',
                     textAlign: 'center',
                   }}
                 >
                   <img
                     src={h.imageUrl}
                     alt={h.name}
-                    style={{ width: '56px', height: '56px', borderRadius: '12px', objectFit: 'cover', margin: '0 auto 0.25rem', display: 'block' }}
+                    style={{
+                      width: '56px',
+                      height: '56px',
+                      borderRadius: '12px',
+                      objectFit: 'cover',
+                      margin: '0 auto 0.25rem',
+                      display: 'block',
+                      opacity: owned ? 1 : 0.78,
+                    }}
                   />
                   <div style={{ fontSize: '0.7rem', fontWeight: 900 }}>{h.name}</div>
-                  <div style={{ fontSize: '0.62rem', color: owned ? '#4ade80' : '#94a3b8' }}>
-                    {active ? '✅ על הבמה' : owned ? 'לבש' : '🔒 בחנות'}
+                  <div style={{ fontSize: '0.62rem', color: owned ? '#4ade80' : '#fde047', fontWeight: 800 }}>
+                    {active ? '✅ על הבמה' : owned ? 'לבש' : `🪙 ${h.costCoins.toLocaleString('he-IL')}`}
                   </div>
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {hubTab === 'shop' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 900, color: '#fde047' }}>
+              <span>🔥 חנות היום (מתחלפת כל יום בחצות!)</span>
+              <span style={{ fontSize: '0.68rem', color: '#cbd5e1' }}>לחץ למדוד על הבמה</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
+              {dailyShopHeroes.map((h) => {
+                const owned = ownedHeroIds.includes(h.id);
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => {
+                      playUiTapSound();
+                      if (owned) {
+                        setPreviewHeroId(null);
+                        onSelectHero(h.id);
+                      } else {
+                        setPreviewHeroId(h.id);
+                      }
+                    }}
+                    style={{
+                      padding: '0.5rem 0.4rem',
+                      borderRadius: '14px',
+                      border: '1.5px solid rgba(250,204,21,0.45)',
+                      background: 'linear-gradient(180deg, rgba(250,204,21,0.15), rgba(15,23,42,0.8))',
+                      color: '#ffffff',
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <img
+                      src={h.imageUrl}
+                      alt={h.name}
+                      style={{ width: '58px', height: '58px', borderRadius: '12px', objectFit: 'cover', margin: '0 auto 0.25rem', display: 'block' }}
+                    />
+                    <div style={{ fontSize: '0.7rem', fontWeight: 900 }}>{h.name}</div>
+                    <div style={{ fontSize: '0.65rem', fontWeight: 900, color: owned ? '#4ade80' : '#fde047', marginTop: '2px' }}>
+                      {owned ? '✅ בבעלותך' : `🪙 ${h.costCoins.toLocaleString('he-IL')}`}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: '0.7rem', color: '#94a3b8', textAlign: 'center', lineHeight: 1.4 }}>
+              💡 לחיצה על כל סקין מלבישה אותו מיד על הפודיום לתצוגה מקדימה ומאפשרת קנייה ב-🪙 Coins!
+            </div>
           </div>
         )}
 
@@ -444,26 +765,28 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
 
         {hubTab === 'party' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            <button
-              type="button"
-              onClick={() => {
-                playUiTapSound();
-                onOpenLiveLobby();
-              }}
-              style={{
-                border: 'none',
-                borderBottom: '4px solid #0284c7',
-                borderRadius: '16px',
-                padding: '0.85rem',
-                background: 'linear-gradient(135deg, #38bdf8, #2563eb)',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '0.94rem',
-                cursor: 'pointer',
-              }}
-            >
-              {liveRoom ? `🟢 נהל חדר חי #${liveRoom.roomId} והזמן בוואטסאפ` : '👥 פתח חדר חי והזמן חבר / הורה בוואטסאפ!'}
-            </button>
+            {onOpenLiveLobby && (
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  onOpenLiveLobby();
+                }}
+                style={{
+                  border: 'none',
+                  borderBottom: '4px solid #0284c7',
+                  borderRadius: '16px',
+                  padding: '0.85rem',
+                  background: 'linear-gradient(135deg, #38bdf8, #2563eb)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.94rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {liveRoom ? `🟢 נהל חדר חי #${liveRoom.roomId} והזמן בוואטסאפ` : '👥 פתח חדר חי והזמן חבר / הורה בוואטסאפ!'}
+              </button>
+            )}
 
             <button
               type="button"
@@ -488,36 +811,30 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         )}
       </div>
 
-      {/* BIG ROBLOX LAUNCH BUTTON */}
+      {/* BIG FORTNITE / ROBLOX LAUNCH BUTTON */}
       <div style={{ padding: '0.65rem 0.75rem 0.85rem', background: 'rgba(2,6,23,0.9)', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
         <button
           type="button"
           onClick={() => {
             unlockKidsAudio();
             playUiTapSound();
-            onLaunchMission();
+            onLaunchGameMode(selectedMode, selectedStage);
           }}
           style={{
             width: '100%',
             border: 'none',
-            borderBottom: stageDef.isChallengeStage ? '4px solid #9f1239' : '4px solid #047857',
+            borderBottom: launchCta.borderBottom,
             borderRadius: '16px',
             padding: '0.88rem',
-            background: stageDef.isChallengeStage
-              ? 'linear-gradient(135deg, #f43f5e, #e11d48)'
-              : 'linear-gradient(135deg, #10b981, #059669)',
+            background: launchCta.bg,
             color: '#ffffff',
             fontWeight: 900,
-            fontSize: '1.02rem',
+            fontSize: '1.0rem',
             cursor: 'pointer',
-            boxShadow: stageDef.isChallengeStage
-              ? '0 10px 26px rgba(244,63,94,0.4)'
-              : '0 10px 26px rgba(16,185,129,0.4)',
+            boxShadow: '0 10px 26px rgba(16,185,129,0.35)',
           }}
         >
-          {stageDef.isChallengeStage
-            ? `💀 כנס לפרק האתגר (שלב ${selectedStage})!`
-            : `🚀 צא למשימה — שלב ${selectedStage}!`}
+          {launchCta.label}
         </button>
       </div>
     </div>

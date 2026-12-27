@@ -30,6 +30,7 @@ interface CalendarKidsStreakBannerProps {
   onOpenLeaderboard?: () => void;
   onOpenDuel?: () => void;
   onOpenAdventure?: () => void;
+  onOpenStageHub?: () => void;
   onOpenVocabBank?: () => void;
   onUpdateStyle?: (style: { avatarEmoji?: string; themeId?: KidsThemeId }) => void;
 }
@@ -104,6 +105,7 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
   onOpenLeaderboard,
   onOpenDuel,
   onOpenAdventure,
+  onOpenStageHub,
   onOpenVocabBank,
   onUpdateStyle,
 }) => {
@@ -448,6 +450,39 @@ export const CalendarKidsStreakBanner: React.FC<CalendarKidsStreakBannerProps> =
           </button>
         )}
       </div>
+
+      {/* CENTRAL FORTNITE / ROBLOX STAGE LOBBY HERO ENTRY CTA (Single Source of Truth!) */}
+      {onOpenStageHub && (
+        <button
+          type="button"
+          onClick={() => {
+            unlockKidsAudio();
+            playUiTapSound();
+            onOpenStageHub();
+          }}
+          style={{
+            width: '100%',
+            border: '1.5px solid rgba(250, 204, 21, 0.72)',
+            borderBottom: '4px solid #312e81',
+            background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 52%, #0284c7 100%)',
+            color: '#ffffff',
+            borderRadius: '15px',
+            padding: '0.68rem 0.85rem',
+            fontSize: '0.88rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.45rem',
+            boxShadow: '0 8px 20px rgba(79, 70, 229, 0.38)',
+            textShadow: '0 1px 2px rgba(0,0,0,0.35)',
+          }}
+        >
+          <span>🎭</span>
+          <span>כנס לבמה וללובי (סקינים, חנות, חברים ומשחקים!)</span>
+        </button>
+      )}
 
       {/* UNMISSABLE ROBLOX / BRAWL STARS 3D BOSS ARENA HERO CTA (ALWAYS VISIBLE whenever onOpenArena exists!) */}
       {onOpenArena && (

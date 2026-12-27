@@ -92,6 +92,9 @@ import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
 import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
+import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
+import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';
+import { purchaseOrEquipKidsHero } from '@/services/calendarLayerService';
 import { CalendarKidsQuickSetupModal } from './CalendarKidsQuickSetupModal';
 import { CalendarClassHubModal } from './CalendarClassHubModal';
 import { subscribeMyClasses, type KidsClassDoc } from '@/services/kidsClassService';
@@ -1943,6 +1946,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsSpellingLayer, setKidsSpellingLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsStageHubLayer, setKidsStageHubLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [lobbySelectedStage, setLobbySelectedStage] = useState<number>(1);
+  const [lobbyEmoteId, setLobbyEmoteId] = useState<AdventureEmoteId>('victory_dance');
+  const [lobbyAiPartner, setLobbyAiPartner] = useState<boolean>(true);
   const [kidsQuickSetupStep, setKidsQuickSetupStep] = useState<'choose' | 'kid_form' | null>(null);
   const [classHubState, setClassHubState] = useState<{ open: boolean; joinCode?: string; classId?: string }>({ open: false });
   const [myClasses, setMyClasses] = useState<KidsClassDoc[]>([]);
@@ -2932,7 +2939,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onOpenSpelling={() => setKidsSpellingLayer(activeKidsLayer)}
             onOpenLeaderboard={() => setKidsLeaderboardLayer(activeKidsLayer)}
             onOpenDuel={() => setKidsDuelState({ layer: activeKidsLayer })}
-            onOpenAdventure={() => setKidsAdventureLayer(activeKidsLayer)}
+            onOpenStageHub={() => {
+              const p = activeKidsLayer.kidsProgressByUser?.[user.id];
+              setLobbySelectedStage(Math.max(1, p?.adventureProgress?.stage || 1));
+              setKidsStageHubLayer(activeKidsLayer);
+            }}
+            onOpenAdventure={() => {
+              const p = activeKidsLayer.kidsProgressByUser?.[user.id];
+              setLobbySelectedStage(Math.max(1, p?.adventureProgress?.stage || 1));
+              setKidsStageHubLayer(activeKidsLayer);
+            }}
             onOpenVocabBank={
               activeKidsLayer.ownerId === user.id
                 ? () => setKidsVocabBankState({ layer: activeKidsLayer })
@@ -4073,6 +4089,59 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         );
       })()}
 
+      {kidsStageHubLayer && user?.id && (() => {
+        const liveHubLayer =
+          standaloneLayers.find((l) => l.id === kidsStageHubLayer.id) || kidsStageHubLayer;
+        const prog = liveHubLayer.kidsProgressByUser?.[user.id];
+        const kidDisplayName = resolveKidDisplayName(liveHubLayer);
+        const maxStage = Math.max(1, prog?.adventureProgress?.stage || 1);
+        return (
+          <CalendarKidsRobloxStageHub
+            layerId={liveHubLayer.id}
+            kidName={kidDisplayName}
+            coins={typeof prog?.arenaCoins === 'number' ? prog.arenaCoins : 25}
+            maxUnlockedStage={maxStage}
+            selectedStage={Math.max(1, lobbySelectedStage)}
+            onSelectStage={(stNum) => setLobbySelectedStage(stNum)}
+            activeHeroId={prog?.equippedHeroId || 'hero-ninja'}
+            ownedHeroIds={prog?.ownedHeroIds || ['hero-ninja']}
+            onSelectHero={(heroId) => {
+              void purchaseOrEquipKidsHero(liveHubLayer, user.id, heroId, 0);
+            }}
+            onPurchaseHero={async (heroId, costCoins) => {
+              return await purchaseOrEquipKidsHero(liveHubLayer, user.id, heroId, costCoins);
+            }}
+            activeEmoteId={lobbyEmoteId}
+            onSelectEmote={(em) => setLobbyEmoteId(em)}
+            activeVehicle={(prog?.adventureProgress?.activeVehicle as any) || 'walk'}
+            activeWeapon={(prog?.adventureProgress?.activeWeapon as any) || 'slingshot'}
+            aiPartnerEnabled={lobbyAiPartner}
+            onToggleAiPartner={() => setLobbyAiPartner((v) => !v)}
+            myUid={user.id}
+            onOpenLiveLobby={() => {
+              setKidsStageHubLayer(null);
+              setKidsAdventureLayer(liveHubLayer);
+            }}
+            onLaunchGameMode={(mode, stageNum) => {
+              setLobbySelectedStage(stageNum);
+              setKidsStageHubLayer(null);
+              if (mode === 'adventure') {
+                setKidsAdventureLayer(liveHubLayer);
+              } else if (mode === 'arena') {
+                setKidsArenaState({ layer: liveHubLayer, initialTab: 'battle' });
+              } else if (mode === 'word_match') {
+                setKidsWordMatchLayer(liveHubLayer);
+              } else if (mode === 'spelling') {
+                setKidsSpellingLayer(liveHubLayer);
+              } else if (mode === 'duel') {
+                setKidsDuelState({ layer: liveHubLayer });
+              }
+            }}
+            onExit={() => setKidsStageHubLayer(null)}
+          />
+        );
+      })()}
+
       {kidsAdventureLayer && user?.id && (() => {
         const liveAdvLayer =
           standaloneLayers.find((l) => l.id === kidsAdventureLayer.id) || kidsAdventureLayer;
@@ -4086,6 +4155,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           <CalendarKidsAdventureModal
             myUid={user.id}
             initialRoomCode={initialRoomFromUrl}
+            initialStage={lobbySelectedStage}
+            initialEmoteId={lobbyEmoteId}
+            initialAiPartnerEnabled={lobbyAiPartner}
             kidName={kidDisplayName}
             initialHeroId={prog?.equippedHeroId || 'cyber_ninja'}
             ownedHeroIds={prog?.ownedHeroIds || ['cyber_ninja']}
@@ -4128,6 +4200,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   ? `🌍⚡ Supercharged ×2.5! שלב ${res.stageCompleted} • +${sc.finalXp} ⭐ (+${sc.bonusXp} בונוס הכתבה!)`
                   : `🌍 ההתקדמות נשמרה בענן! שלב ${res.stageCompleted} • ${res.exactCoinsAfterSession} 🪙 + ${sc.finalXp} ⭐`
               );
+            }}
+            onBackToLobby={() => {
+              setKidsAdventureLayer(null);
+              setKidsStageHubLayer(liveAdvLayer);
             }}
             onClose={() => setKidsAdventureLayer(null)}
           />
