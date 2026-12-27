@@ -44,6 +44,7 @@ import type { ContractLedger } from '@/types/contractLedger';
 export interface DocumentsWidgetRef {
   addDocument: (url: string, type: 'document' | 'image' | 'pdf', allPages?: string[], targetEventId?: string, explicitShelfId?: string, bypassDuplicateCheck?: boolean, explicitFolderId?: string | null, initialFileName?: string) => Promise<string | undefined>;
   uploadAndLinkDocument?: (shelfId: string, eventId: string, url: string, type: 'document' | 'image' | 'pdf') => Promise<void>;
+  resetToRoot?: () => void;
 }
 
 interface DocumentsWidgetProps {
@@ -1395,6 +1396,23 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
   
   const [editingShelfCoverId, setEditingShelfCoverId] = useState<string | null>(null);
   useImperativeHandle(ref, () => ({
+    resetToRoot: () => {
+      setActiveShelfId(null);
+      setCurrentFolderId(null);
+      setShowRecentFeedOnly(false);
+      setSearchQuery('');
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('shelfId') || url.searchParams.has('folderId')) {
+            url.searchParams.delete('shelfId');
+            url.searchParams.delete('folderId');
+            window.history.replaceState({}, '', url.toString());
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch {}
+      }
+    },
     addDocument: async (url, type, allPages, targetEventId, explicitShelfId?: string, bypassDuplicateCheck?: boolean, explicitFolderId?: string | null, initialFileName?: string) => {
       let targetShelfId: string | null = explicitShelfId || null;
       

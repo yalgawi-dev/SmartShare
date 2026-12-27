@@ -1522,12 +1522,14 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
                 <div 
                   ref={guideRef}
                   style={{
-                    position: 'absolute', top: '50%', left: '50%',
+                    position: 'absolute', top: '47%', left: '50%',
                     transform: 'translate(-50%, -50%)',
-                    width: 'min(95%, 75vh)', 
+                    height: '86%',
+                    maxHeight: '86%',
+                    maxWidth: '92%',
                     aspectRatio: '1 / 1.414',
-                    border: '2px solid rgba(255, 215, 0, 0.5)', borderRadius: '12px',
-                    boxShadow: '0 0 0 4000px rgba(0,0,0,0.85)', pointerEvents: 'none',
+                    border: '2px solid rgba(255, 215, 0, 0.55)', borderRadius: '12px',
+                    boxShadow: '0 0 0 4000px rgba(0,0,0,0.82)', pointerEvents: 'none',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     overflow: 'hidden'
                   }}>
@@ -1559,6 +1561,80 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
                    <div style={{ position: 'absolute', top: '-2px', right: '-2px', width: '20px', height: '20px', borderTop: '4px solid #FFD700', borderRight: '4px solid #FFD700' }} />
                    <div style={{ position: 'absolute', bottom: '-2px', left: '-2px', width: '20px', height: '20px', borderBottom: '4px solid #FFD700', borderLeft: '4px solid #FFD700' }} />
                    <div style={{ position: 'absolute', bottom: '-2px', right: '-2px', width: '20px', height: '20px', borderBottom: '4px solid #FFD700', borderRight: '4px solid #FFD700' }} />
+                </div>
+
+                {/* Floating Apple-Style Lens/Zoom Pill inside bottom of Camera Viewfinder (0px stolen from viewfinder height!) */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: '10px',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 90,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    background: 'rgba(15, 23, 42, 0.68)',
+                    backdropFilter: 'blur(8px)',
+                    WebkitBackdropFilter: 'blur(8px)',
+                    padding: '0.25rem 0.45rem',
+                    borderRadius: '999px',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                  }}
+                >
+                  {lenses.length > 1 ? (
+                    lenses.map((lens, idx) => {
+                      const isSelected = activeLensId === lens.deviceId || (!activeLensId && idx === 0);
+                      const isBest = lens.isRecommended;
+                      const shortLabel = lens.label.toLowerCase().includes('wide') && !lens.label.toLowerCase().includes('ultra') ? '1x' :
+                                         lens.label.toLowerCase().includes('ultra') ? '0.5x' :
+                                         lens.label.toLowerCase().includes('tele') ? '2x' :
+                                         `עדשה ${idx + 1}`;
+                      return (
+                        <button
+                          key={lens.deviceId}
+                          type="button"
+                          onClick={() => selectLens(lens.deviceId)}
+                          style={{
+                            background: isSelected ? '#ffffff' : 'transparent',
+                            color: isSelected ? '#0f172a' : '#ffffff',
+                            border: isBest ? '1px solid rgba(234, 179, 8, 0.75)' : 'none',
+                            padding: '0.24rem 0.58rem',
+                            borderRadius: '999px',
+                            fontWeight: 800,
+                            fontSize: '0.73rem',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={isBest ? `${lens.label} (${lens.hasFlash ? 'עדשה ראשית עם פלאש — מומלצת' : 'העדשה המומלצת ביותר'})` : lens.label}
+                        >
+                          {isBest && <span style={{ color: isSelected ? '#b45309' : '#fde047', fontSize: '0.7rem' }}>★</span>}
+                          <span>{shortLabel}</span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setZoom(1.0)}
+                        style={{ background: zoom === 1.0 ? '#ffffff' : 'transparent', color: zoom === 1.0 ? '#0f172a' : '#ffffff', border: 'none', padding: '0.24rem 0.65rem', borderRadius: '999px', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}
+                      >
+                        1x
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoom(2.0)}
+                        style={{ background: zoom === 2.0 ? '#ffffff' : 'transparent', color: zoom === 2.0 ? '#0f172a' : '#ffffff', border: 'none', padding: '0.24rem 0.65rem', borderRadius: '999px', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}
+                      >
+                        2x
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {/* Smart Lens Smudge / Blur Alert Banner */}
@@ -1833,94 +1909,10 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
       )}
       
       {/* Footer Controls */}
-      <div style={{ padding: '0.75rem 1rem', background: 'rgba(0,0,0,0.8)', display: 'flex', flexDirection: 'column', gap: '0.5rem', zIndex: 100000 }}>
+      <div style={{ padding: '0.55rem 0.9rem max(0.65rem, env(safe-area-inset-bottom))', background: 'rgba(0,0,0,0.88)', display: 'flex', flexDirection: 'column', gap: '0.45rem', zIndex: 100000 }}>
         
         {step === 'scanning' && scannerMode === 'camera' && (
-           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
-             
-             {/* Real-time Lens Information Badge */}
-              {activeLensInfo && (
-                <div style={{
-                  background: 'rgba(15, 23, 42, 0.85)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  borderRadius: '16px',
-                  padding: '0.25rem 0.75rem',
-                  fontSize: '0.74rem',
-                  color: '#e2e8f0',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  maxWidth: '92%',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
-                  backdropFilter: 'blur(4px)'
-                }}>
-                  <span style={{ fontSize: '0.85rem' }}>📷</span>
-                  <span style={{ fontWeight: 600, color: '#38bdf8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {activeLensInfo.label}
-                  </span>
-                  {activeLensInfo.width && activeLensInfo.height && (
-                    <span style={{ color: '#94a3b8', fontSize: '0.68rem', opacity: 0.9 }}>
-                      • {activeLensInfo.width}×{activeLensInfo.height}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Lenses & Zoom Selector */}
-             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(0,0,0,0.6)', padding: '0.35rem 0.6rem', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.1)' }}>
-               {/* Multi-lens switch buttons if more than 1 camera */}
-               {lenses.length > 1 ? (
-                 <>
-                   {lenses.map((lens, idx) => {
-                     const isSelected = activeLensId === lens.deviceId || (!activeLensId && idx === 0);
-                     const isBest = lens.isRecommended;
-                     // Display friendly short label: 0.5x, 1x, 2x or camera number
-                     const shortLabel = lens.label.toLowerCase().includes('wide') && !lens.label.toLowerCase().includes('ultra') ? '1x' :
-                                        lens.label.toLowerCase().includes('ultra') ? '0.5x' :
-                                        lens.label.toLowerCase().includes('tele') ? '2x' :
-                                        `עדשה ${idx + 1}`;
-                     return (
-                       <button
-                         key={lens.deviceId}
-                         onClick={() => selectLens(lens.deviceId)}
-                         style={{
-                           background: isSelected ? 'white' : 'transparent',
-                           color: isSelected ? 'black' : 'white',
-                           border: isBest ? '1px solid rgba(234, 179, 8, 0.7)' : 'none',
-                           padding: '0.35rem 0.65rem',
-                           borderRadius: '16px',
-                           fontWeight: 800,
-                           fontSize: '0.78rem',
-                           cursor: 'pointer',
-                           transition: 'all 0.2s',
-                           display: 'flex',
-                           alignItems: 'center',
-                           gap: '0.25rem'
-                         }}
-                         title={isBest ? `${lens.label} (${lens.hasFlash ? 'עדשה ראשית עם פלאש — מומלצת' : 'העדשה המומלצת ביותר - חדות מקסימלית'})` : lens.label}
-                       >
-                         {isBest && <span style={{ color: isSelected ? '#b45309' : '#fde047', fontSize: '0.75rem' }}>★</span>}
-                         <span>{shortLabel}</span>
-                       </button>
-                     );
-                   })}
-                 </>
-               ) : (
-                 /* Fallback digital zoom buttons */
-                 <>
-                   <button 
-                     onClick={() => setZoom(1.0)} 
-                     style={{ background: zoom === 1.0 ? 'white' : 'transparent', color: zoom === 1.0 ? 'black' : 'white', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '16px', fontWeight: 'bold', fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s' }}>
-                     1x
-                   </button>
-                   <button 
-                     onClick={() => setZoom(2.0)} 
-                     style={{ background: zoom === 2.0 ? 'white' : 'transparent', color: zoom === 2.0 ? 'black' : 'white', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '16px', fontWeight: 'bold', fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s' }}>
-                     2x
-                   </button>
-                 </>
-               )}
-             </div>
+           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.45rem' }}>
              <div style={{ display: 'flex', width: '100%', justifyContent: 'space-around', alignItems: 'center' }}>
                {scannedPages.length > 0 ? (
                   <div 
@@ -2199,9 +2191,10 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
             </div>
           </>
         )}
-        {/* GLOBAL TRAYS */}
+        {/* GLOBAL TRAYS (during live camera scanning, avoid duplicate SortableTray since the shutter row already shows the pages stack — keeps viewfinder full-height!) */}
              {(scannedPages.length > 0 || (step !== 'scanning' && (rawSnapshot || imageCache[mode]))) && (
-               <div style={{ marginTop: '0.5rem', width: '100%', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+               <div style={{ marginTop: step === 'scanning' && scannerMode === 'camera' ? '0.15rem' : '0.5rem', width: '100%', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                 {!(step === 'scanning' && scannerMode === 'camera') && (
                  <div style={{ display: 'flex', alignItems: 'center', overflowX: 'auto', direction: 'ltr', paddingBottom: '0.5rem', borderBottom: '1px solid rgba(255,255,255,0.2)' }}>
                                          <SortableTray 
                         items={sortedTrayItems}
@@ -2292,6 +2285,7 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
                         }}
                      />
                   </div>
+                 )}
                   <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.2rem', width: '100%' }}>
                     {(scannedPages.length > 0 || (step !== 'scanning' && (rawSnapshot || imageCache[mode]))) && (
                      <button onClick={() => standalone ? handleShare() : handleDone()} style={{ flex: '2', background: standalone ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'var(--primary)', color: 'white', border: 'none', padding: '0.5rem', borderRadius: '12px', fontSize: '0.9rem', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}>

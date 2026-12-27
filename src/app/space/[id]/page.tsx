@@ -124,7 +124,12 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const setFinanceTab = useCallback((next: any, opts?: { replace?: boolean }) => {
     setFinanceTabState((prev) => {
       const resolved = typeof next === 'function' ? next(prev) : next;
-      if (resolved === prev) return prev;
+      if (resolved === prev) {
+        if (resolved === 'documents' || resolved === 'shelves') {
+          documentsRef.current?.resetToRoot?.();
+        }
+        return prev;
+      }
       if (!opts?.replace) {
         tabHistoryRef.current = [...tabHistoryRef.current.slice(-19), prev];
         setTabStepDepth(tabHistoryRef.current.length);
