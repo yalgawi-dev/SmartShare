@@ -1,10 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { shareDocument, downloadDocument, ShareMode, formatFileSize } from '@/utils/documentUtils';
+import {
+  shareDocument,
+  downloadDocument,
+  preparePdfShareFile,
+  ShareMode,
+  ShareProgressInfo,
+  formatFileSize,
+} from '@/utils/documentUtils';
 import { APP_VERSION } from '@/constants/version';
 
 export interface ShareChoiceDoc {
   url: string;
+  rawPdfUrl?: string;
   title?: string;
   pages?: string[];
   type?: string;
@@ -20,96 +28,201 @@ interface ShareChoiceModalProps {
 /**
  * ShareChoiceModal - Single Source of Truth for document share format selection
  * Conforms to Rule 2 & 4 (DRY Principle): Used by both ShelfTimeline and DocumentsWidget.
- * Includes a live visual preview of the first page and supports both standard pages and scrolls.
+ * Includes a live visual preview of the first page, instant RAM/IndexedDB + Edge-streaming
+ * PDF prefetching so `navigator.share({ files })` runs synchronously inside the user gesture (0ms).
  */
 export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceModalProps) {
   const [isSharing, setIsSharing] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [shareDiagCode, setShareDiagCode] = useState<string | null>(null);
   const [readyFiles, setReadyFiles] = useState<File[] | null>(null);
+  const [prefetchProgress, setPrefetchProgress] = useState<ShareProgressInfo | null>(null);
+  const [isPrefetching, setIsPrefetching] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const prefetchPromiseRef = useRef<Promise<File | null> | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  const effectivePdfUrl = doc?.rawPdfUrl || doc?.url || '';
+  const isPdf = Boolean(
+    doc && (
+      Boolean(doc.rawPdfUrl) ||
+      (doc.url && doc.url.toLowerCase().includes('.pdf')) ||
+      doc.type === 'pdf' ||
+      doc.url?.startsWith('data:application/pdf')
+    )
+  );
+
+  // Instant background prefetch for native PDFs (RAM/IndexedDB cache <30ms, or fast Edge streaming)
+  // so clicking "מסמך PDF תקני" fires navigator.share({ files }) synchronously with 0ms delay!
   useEffect(() => {
-    if (isOpen) {
-      setImgError(false);
-      setIsSharing(false);
-      setShareError(null);
-      setReadyFiles(null);
-      setDownloading(false);
+    if (!isOpen || !doc) return;
+    setImgError(false);
+    setIsSharing(false);
+    setShareError(null);
+    setShareDiagCode(null);
+    setReadyFiles(null);
+    setPrefetchProgress(null);
+    setDownloading(false);
+    prefetchPromiseRef.current = null;
+
+    if (!isPdf || !effectivePdfUrl) {
+      setIsPrefetching(false);
+      return;
     }
-  }, [isOpen, doc?.url]);
+
+    const controller = new AbortController();
+    setIsPrefetching(true);
+
+    const promise = preparePdfShareFile(effectivePdfUrl, doc.title, {
+      signal: controller.signal,
+      onProgress: (info) => {
+        if (!controller.signal.aborted) {
+          setPrefetchProgress(info);
+        }
+      },
+    })
+      .then((file) => {
+        if (!controller.signal.aborted) {
+          setReadyFiles([file]);
+          setIsPrefetching(false);
+        }
+        return file;
+      })
+      .catch((err: any) => {
+        if (!controller.signal.aborted) {
+          setIsPrefetching(false);
+          console.warn('Background PDF prefetch failed (will retry on tap):', err);
+        }
+        return null;
+      });
+
+    prefetchPromiseRef.current = promise;
+
+    return () => {
+      controller.abort();
+      prefetchPromiseRef.current = null;
+    };
+  }, [isOpen, effectivePdfUrl, isPdf, doc?.title]);
 
   if (!isOpen || !doc || !mounted) return null;
 
-  const isPdf = Boolean(
-    (doc.url && doc.url.toLowerCase().includes('.pdf')) || 
-    doc.type === 'pdf' || 
-    doc.url?.startsWith('data:application/pdf')
-  );
-
+  const nonPdfImagePages = Array.isArray(doc.pages)
+    ? doc.pages.filter((p) => p && !p.toLowerCase().includes('.pdf') && !p.startsWith('data:application/pdf'))
+    : [];
   const hasMultiplePages = Array.isArray(doc.pages) && doc.pages.length > 1;
-  const previewUrl = doc.thumbnailUrl || (Array.isArray(doc.pages) && doc.pages.length > 0 ? doc.pages[0] : doc.url);
+  const hasImagePagesForConversion = !isPdf || nonPdfImagePages.length > 0;
+  const previewUrl = doc.thumbnailUrl || (nonPdfImagePages.length > 0 ? nonPdfImagePages[0] : doc.url);
 
-  const handleShare = async (mode: ShareMode) => {
-    setIsSharing(true);
-    setShareError(null);
-    setReadyFiles(null);
+  const shareDirectLink = async () => {
+    const linkToShare = effectivePdfUrl || doc.url;
+    if (!linkToShare) return;
     try {
-      await shareDocument(doc.url, doc.title, {
-        mode,
-        docType: doc.type,
-        pages: doc.pages,
-        onReady: () => {
-          // Native share sheet is opening
-        }
-      });
-      setIsSharing(false);
-      onClose();
-    } catch (err: any) {
-      setIsSharing(false);
-      if (err?.name === 'AbortError') {
-        // User dismissed the native share sheet
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: doc.title || 'מסמך', url: linkToShare });
         onClose();
-      } else if (err?.isGestureExpired && Array.isArray(err?.preparedFiles) && err.preparedFiles.length > 0) {
-        // Large cloud file (>5s download): file is ALREADY in RAM — show 1-tap instant share button
-        // that fires `navigator.share` synchronously inside a fresh user gesture (0ms latency)!
-        setReadyFiles(err.preparedFiles);
-        setShareError(null);
-      } else {
-        console.error('Share failed', err);
-        if (Array.isArray(err?.preparedFiles) && err.preparedFiles.length > 0) {
-          setReadyFiles(err.preparedFiles);
-        }
-        setShareError('הדפדפן לא פתח את תפריט השיתוף הישיר לקובץ זה. ניתן לשתף שוב או להוריד את הקובץ בלחיצה אחת למטה.');
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(linkToShare);
+        setShareError('הקישור הועתק ללוח — ניתן להדביק ולשלוח בוואטסאפ או במייל.');
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        console.error('Link share failed', err);
       }
     }
   };
 
-  const handleInstantShareReadyFiles = async () => {
-    if (!readyFiles || readyFiles.length === 0) return;
+  const handleInstantShareReadyFiles = async (filesOverride?: File[]) => {
+    const targetFiles = filesOverride || readyFiles;
+    if (!targetFiles || targetFiles.length === 0) return;
     try {
-      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: readyFiles })) {
-        await navigator.share({ files: readyFiles, title: readyFiles[0].name });
+      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: targetFiles })) {
+        await navigator.share({ files: targetFiles, title: targetFiles[0].name });
         onClose();
         return;
       }
-      if (typeof navigator !== 'undefined' && navigator.share && doc?.url) {
-        await navigator.share({ title: doc.title || 'מסמך', url: doc.url });
-        onClose();
-        return;
-      }
-      setShareError('הדפדפן במכשיר זה אינו תומך בשיתוף קבצים ישיר — ניתן להוריד את הקובץ בלחיצה אחת למטה.');
+      setShareDiagCode(`canShare=false (${formatFileSize(targetFiles[0].size)})`);
+      setShareError('הדפדפן במכשיר זה מגביל שיתוף ישיר של קובץ בגודל זה — ניתן לשתף קישור ישיר או להוריד למכשיר בלחיצה אחת.');
     } catch (err: any) {
       if (err?.name === 'AbortError') {
         onClose();
       } else {
         console.error('Instant share failed', err);
-        setShareError('שיתוף הקובץ נחסם ע״י המכשיר (ייתכן שהקובץ גדול מדי למגבלת הדפדפן). הורד את הקובץ למכשיר ושתף ישירות מהקבצים.');
+        const totalSize = formatFileSize(targetFiles.reduce((s, f) => s + f.size, 0));
+        setShareDiagCode(`${err?.name || 'Error'}: ${String(err?.message || '').slice(0, 60)} (${totalSize})`);
+        setShareError('המכשיר לא פתח את שיתוף הקובץ הישיר (ייתכן מגבלת גודל בדפדפן). ניתן לשתף קישור ישיר או להוריד למכשיר.');
+      }
+    }
+  };
+
+  const handleShare = async (mode: ShareMode) => {
+    setShareError(null);
+    setShareDiagCode(null);
+
+    // ⚡ ZERO-LATENCY PATH: For native PDF already prefetched into RAM, fire navigator.share synchronously
+    // inside the exact click gesture so mobile browsers NEVER expire the user gesture!
+    if (isPdf && (mode === 'pdf_pages' || mode === 'pdf_scroll') && readyFiles && readyFiles.length > 0) {
+      await handleInstantShareReadyFiles(readyFiles);
+      return;
+    }
+
+    setIsSharing(true);
+    try {
+      let preloaded: File[] | undefined = undefined;
+      if (isPdf && (mode === 'pdf_pages' || mode === 'pdf_scroll') && prefetchPromiseRef.current) {
+        const prefetchedFile = await prefetchPromiseRef.current;
+        if (prefetchedFile) {
+          preloaded = [prefetchedFile];
+          setReadyFiles(preloaded);
+        }
+      }
+
+      await shareDocument(isPdf ? effectivePdfUrl : doc.url, doc.title, {
+        mode,
+        docType: isPdf ? 'pdf' : doc.type,
+        pages: isPdf && (mode === 'open_album' || mode === 'open_scroll' || mode === 'open_image')
+          ? (nonPdfImagePages.length > 0 ? nonPdfImagePages : doc.pages)
+          : doc.pages,
+        preloadedFiles: preloaded,
+        onProgress: (info) => setPrefetchProgress(info),
+        onReady: () => {
+          // Native share sheet is opening
+        },
+      });
+      setIsSharing(false);
+      onClose();
+    } catch (err: any) {
+      setIsSharing(false);
+      if (err?.name === 'AbortError' || err?.originalName === 'AbortError') {
+        onClose();
+      } else if (err?.isGestureExpired && Array.isArray(err?.preparedFiles) && err.preparedFiles.length > 0) {
+        // File finished downloading after the 5s gesture window — now cached in RAM for instant 1-tap share!
+        setReadyFiles(err.preparedFiles);
+        setShareError(null);
+        setShareDiagCode(null);
+      } else {
+        console.error('Share failed', err);
+        if (Array.isArray(err?.preparedFiles) && err.preparedFiles.length > 0) {
+          setReadyFiles(err.preparedFiles);
+        }
+        const stage = err?.stage || 'unknown';
+        const code = err?.originalName || err?.name || 'Error';
+        const detail = String(err?.message || '').slice(0, 70);
+        setShareDiagCode(`${stage} · ${code}${detail ? ` (${detail})` : ''}`);
+
+        if (stage === 'download') {
+          setShareError('הורדת הקובץ מהענן נקטעה באמצע. נסה שוב או הורד/שתף קישור ישיר למטה.');
+        } else if (stage === 'convert') {
+          setShareError('עיבוד התמונות לשיתוף נכשל. ניתן לשתף כ-PDF מקורי או להוריד למכשיר.');
+        } else {
+          setShareError('הדפדפן לא פתח את תפריט השיתוף הישיר לקובץ זה. ניתן לשתף שוב, לשלוח קישור או להוריד למכשיר.');
+        }
       }
     }
   };
@@ -128,7 +241,12 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
       } else {
-        await downloadDocument(doc.url, doc.title, { asPdf: isPdf, pages: doc.pages });
+        await downloadDocument(isPdf ? effectivePdfUrl : doc.url, doc.title, {
+          asPdf: isPdf,
+          docType: isPdf ? 'pdf' : doc.type,
+          pages: doc.pages,
+          onProgress: (info) => setPrefetchProgress(info),
+        });
       }
     } catch (e) {
       console.error('Direct download failed', e);
@@ -250,6 +368,43 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
           </div>
         </div>
 
+        {isPdf && isPrefetching && !readyFiles && !shareError && (
+          <div style={{
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: '14px',
+            padding: '0.7rem 0.85rem',
+            marginBottom: '1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.4rem',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem', fontWeight: 800, color: '#1d4ed8' }}>
+              <span>☁️ טוען קובץ לשיתוף מהיר...</span>
+              <span>
+                {prefetchProgress?.percent !== null && prefetchProgress?.percent !== undefined
+                  ? `${prefetchProgress.percent}%`
+                  : (prefetchProgress?.loadedBytes ? formatFileSize(prefetchProgress.loadedBytes) : '')}
+              </span>
+            </div>
+            <div style={{ width: '100%', height: '6px', background: '#dbeafe', borderRadius: '999px', overflow: 'hidden' }}>
+              <div style={{
+                width: `${prefetchProgress?.percent ?? 15}%`,
+                height: '100%',
+                background: 'linear-gradient(90deg, #2563eb, #3b82f6)',
+                borderRadius: '999px',
+                transition: 'width 0.2s ease',
+              }} />
+            </div>
+            {prefetchProgress && prefetchProgress.loadedBytes > 0 && (
+              <div style={{ fontSize: '0.7rem', color: '#475569' }}>
+                {formatFileSize(prefetchProgress.loadedBytes)}
+                {prefetchProgress.totalBytes > 0 ? ` מתוך ${formatFileSize(prefetchProgress.totalBytes)}` : ''}
+              </div>
+            )}
+          </div>
+        )}
+
         {readyFiles && readyFiles.length > 0 && !shareError && (
           <div style={{
             background: '#f0fdf4',
@@ -262,44 +417,63 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
             gap: '0.55rem',
           }}>
             <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#15803d' }}>
-              ✅ הקובץ ירד ומוכן לשיתוף ({formatFileSize(readyFiles.reduce((s, f) => s + f.size, 0))})!
+              ✅ הקובץ מוכן לשיתוף מיידי ({formatFileSize(readyFiles.reduce((s, f) => s + f.size, 0))})!
             </div>
             <button
               type="button"
               onClick={() => void handleInstantShareReadyFiles()}
               style={{
                 width: '100%',
-                padding: '0.78rem',
+                padding: '0.82rem',
                 borderRadius: '12px',
                 border: 'none',
                 backgroundColor: '#16a34a',
                 color: '#ffffff',
                 fontWeight: 900,
-                fontSize: '0.92rem',
+                fontSize: '0.94rem',
                 cursor: 'pointer',
                 boxShadow: '0 4px 12px rgba(22, 163, 74, 0.35)',
               }}
             >
-              📤 לחץ כאן לפתיחת שיתוף (וואטסאפ / מייל)
+              📤 שתף קובץ עכשיו (וואטסאפ / מייל)
             </button>
-            <button
-              type="button"
-              disabled={downloading}
-              onClick={() => void handleDirectDownload()}
-              style={{
-                width: '100%',
-                padding: '0.55rem',
-                borderRadius: '10px',
-                border: '1px solid #86efac',
-                backgroundColor: '#ffffff',
-                color: '#166534',
-                fontWeight: 800,
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-              }}
-            >
-              {downloading ? '⏳ מוריד...' : '⬇️ או הורד למכשיר'}
-            </button>
+            <div style={{ display: 'flex', gap: '0.45rem' }}>
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => void handleDirectDownload()}
+                style={{
+                  flex: 1,
+                  padding: '0.55rem',
+                  borderRadius: '10px',
+                  border: '1px solid #86efac',
+                  backgroundColor: '#ffffff',
+                  color: '#166534',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {downloading ? '⏳ מוריד...' : '⬇️ הורד למכשיר'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void shareDirectLink()}
+                style={{
+                  flex: 1,
+                  padding: '0.55rem',
+                  borderRadius: '10px',
+                  border: '1px solid #86efac',
+                  backgroundColor: '#ffffff',
+                  color: '#166534',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🔗 שתף קישור
+              </button>
+            </div>
           </div>
         )}
 
@@ -318,26 +492,48 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
             gap: '0.5rem',
           }}>
             <div>{shareError}</div>
-            <div style={{ display: 'flex', gap: '0.45rem' }}>
+            {shareDiagCode && (
+              <div style={{ fontSize: '0.68rem', color: '#991b1b', opacity: 0.78, fontFamily: 'monospace', direction: 'ltr' }}>
+                {shareDiagCode}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
               {readyFiles && readyFiles.length > 0 && (
                 <button
                   type="button"
                   onClick={() => void handleInstantShareReadyFiles()}
                   style={{
-                    flex: 1,
-                    padding: '0.55rem',
+                    flex: '1 1 100%',
+                    padding: '0.6rem',
                     borderRadius: '10px',
                     border: 'none',
                     backgroundColor: '#2563eb',
                     color: '#ffffff',
                     fontWeight: 800,
-                    fontSize: '0.78rem',
+                    fontSize: '0.82rem',
                     cursor: 'pointer',
                   }}
                 >
                   📤 נסה שיתוף שוב
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => void shareDirectLink()}
+                style={{
+                  flex: 1,
+                  padding: '0.55rem',
+                  borderRadius: '10px',
+                  border: '1px solid #fca5a5',
+                  backgroundColor: '#ffffff',
+                  color: '#991b1b',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🔗 שתף קישור
+              </button>
               <button
                 type="button"
                 disabled={downloading}
@@ -363,12 +559,96 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
         {isSharing ? (
           <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
             <div style={{ width: '36px', height: '36px', border: '3.5px solid #e2e8f0', borderTopColor: '#2563eb', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-            <span style={{ fontSize: '0.9rem', color: '#2563eb', fontWeight: 'bold' }}>מפיק קובץ PDF תקני לשיתוף...</span>
+            <span style={{ fontSize: '0.9rem', color: '#2563eb', fontWeight: 'bold' }}>
+              {prefetchProgress && prefetchProgress.percent !== null && prefetchProgress.percent < 100
+                ? `מוריד קובץ לשיתוף... ${prefetchProgress.percent}%`
+                : 'מפיק קובץ PDF תקני לשיתוף...'}
+            </span>
+            {prefetchProgress && prefetchProgress.loadedBytes > 0 && (
+              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                {formatFileSize(prefetchProgress.loadedBytes)}
+                {prefetchProgress.totalBytes > 0 ? ` / ${formatFileSize(prefetchProgress.totalBytes)}` : ''}
+              </span>
+            )}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             
-            {hasMultiplePages ? (
+            {isPdf && !hasImagePagesForConversion ? (
+              <>
+                {/* NATIVE PDF PRIMARY OPTION */}
+                <button
+                  type="button"
+                  onClick={() => handleShare('pdf_pages')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.75rem',
+                    padding: '0.85rem 1rem',
+                    borderRadius: '16px',
+                    border: '2px solid #3b82f6',
+                    background: '#eff6ff',
+                    cursor: 'pointer',
+                    textAlign: 'right',
+                    position: 'relative',
+                    boxShadow: '0 4px 12px rgba(59, 130, 246, 0.15)'
+                  }}
+                >
+                  <div style={{ fontSize: '2rem' }}>📄</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', justifyContent: 'space-between' }}>
+                      <span style={{ fontWeight: '800', fontSize: '0.95rem', color: '#1d4ed8' }}>
+                        שתף קובץ PDF מקורי
+                      </span>
+                      <span style={{ fontSize: '0.65rem', background: '#2563eb', color: 'white', padding: '1px 6px', borderRadius: '6px', fontWeight: 'bold' }}>
+                        {readyFiles ? 'מוכן ⚡' : 'תקן מומלץ'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#1e40af', marginTop: '2px' }}>
+                      שיתוף ישיר של קובץ ה-PDF המקורי לוואטסאפ, מייל או כל אפליקציה
+                    </div>
+                  </div>
+                </button>
+
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => void shareDirectLink()}
+                    style={{
+                      flex: 1,
+                      padding: '0.75rem',
+                      borderRadius: '14px',
+                      border: '1.5px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#1e293b',
+                      fontWeight: 800,
+                      fontSize: '0.82rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🔗 שתף קישור ישיר
+                  </button>
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={() => void handleDirectDownload()}
+                    style={{
+                      flex: 1,
+                      padding: '0.75rem',
+                      borderRadius: '14px',
+                      border: '1.5px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#1e293b',
+                      fontWeight: 800,
+                      fontSize: '0.82rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {downloading ? '⏳ מוריד...' : '⬇️ הורד למכשיר'}
+                  </button>
+                </div>
+              </>
+            ) : hasMultiplePages ? (
               <>
                 {/* OPTION 1: ISO 32000 A4 Pages PDF (CamScanner Standard) */}
                 <button
@@ -395,7 +675,7 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
                         מסמך PDF תקני (עמודי A4)
                       </span>
                       <span style={{ fontSize: '0.65rem', background: '#2563eb', color: 'white', padding: '1px 6px', borderRadius: '6px', fontWeight: 'bold' }}>
-                        תקן מומלץ
+                        {readyFiles ? 'מוכן ⚡' : 'תקן מומלץ'}
                       </span>
                     </div>
                     <div style={{ fontSize: '0.75rem', color: '#1e40af', marginTop: '2px' }}>
@@ -458,7 +738,7 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
                   </div>
                 </button>
 
-                {/* OPTION 3: Continuous Image fallback */}
+                {/* OPTION 4: Continuous Image fallback */}
                 <button
                   type="button"
                   onClick={() => handleShare('open_scroll')}
@@ -512,7 +792,7 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
                         מסמך PDF תקני (עמוד A4)
                       </span>
                       <span style={{ fontSize: '0.65rem', background: '#2563eb', color: 'white', padding: '1px 6px', borderRadius: '6px', fontWeight: 'bold' }}>
-                        תקן מומלץ
+                        {readyFiles ? 'מוכן ⚡' : 'תקן מומלץ'}
                       </span>
                     </div>
                     <div style={{ fontSize: '0.75rem', color: '#1e40af', marginTop: '2px' }}>
