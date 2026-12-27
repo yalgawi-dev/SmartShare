@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { shareDocument, ExportPdfOptions, ShareMode, formatFileSize } from '@/utils/documentUtils';
+import { shareDocument, downloadDocument, ShareMode, formatFileSize } from '@/utils/documentUtils';
+import { APP_VERSION } from '@/constants/version';
 
 export interface ShareChoiceDoc {
   url: string;
@@ -26,6 +27,8 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
   const [imgError, setImgError] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [readyFiles, setReadyFiles] = useState<File[] | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -36,6 +39,8 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
       setImgError(false);
       setIsSharing(false);
       setShareError(null);
+      setReadyFiles(null);
+      setDownloading(false);
     }
   }, [isOpen, doc?.url]);
 
@@ -53,9 +58,11 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
   const handleShare = async (mode: ShareMode) => {
     setIsSharing(true);
     setShareError(null);
+    setReadyFiles(null);
     try {
       await shareDocument(doc.url, doc.title, {
         mode,
+        docType: doc.type,
         pages: doc.pages,
         onReady: () => {
           // Native share sheet is opening
@@ -68,10 +75,65 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
       if (err?.name === 'AbortError') {
         // User dismissed the native share sheet
         onClose();
+      } else if (err?.isGestureExpired && Array.isArray(err?.preparedFiles) && err.preparedFiles.length > 0) {
+        // Large cloud file (>5s download): file is ALREADY in RAM — show 1-tap instant share button
+        // that fires `navigator.share` synchronously inside a fresh user gesture (0ms latency)!
+        setReadyFiles(err.preparedFiles);
+        setShareError(null);
       } else {
         console.error('Share failed', err);
-        setShareError('שיתוף הקובץ לא נתמך ישירות בדפדפן זה. ניתן להוריד את הקובץ באמצעות כפתור ההורדה.');
+        if (Array.isArray(err?.preparedFiles) && err.preparedFiles.length > 0) {
+          setReadyFiles(err.preparedFiles);
+        }
+        setShareError('הדפדפן לא פתח את תפריט השיתוף הישיר לקובץ זה. ניתן לשתף שוב או להוריד את הקובץ בלחיצה אחת למטה.');
       }
+    }
+  };
+
+  const handleInstantShareReadyFiles = async () => {
+    if (!readyFiles || readyFiles.length === 0) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: readyFiles })) {
+        await navigator.share({ files: readyFiles, title: readyFiles[0].name });
+        onClose();
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.share && doc?.url) {
+        await navigator.share({ title: doc.title || 'מסמך', url: doc.url });
+        onClose();
+        return;
+      }
+      setShareError('הדפדפן במכשיר זה אינו תומך בשיתוף קבצים ישיר — ניתן להוריד את הקובץ בלחיצה אחת למטה.');
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        onClose();
+      } else {
+        console.error('Instant share failed', err);
+        setShareError('שיתוף הקובץ נחסם ע״י המכשיר (ייתכן שהקובץ גדול מדי למגבלת הדפדפן). הורד את הקובץ למכשיר ושתף ישירות מהקבצים.');
+      }
+    }
+  };
+
+  const handleDirectDownload = async () => {
+    setDownloading(true);
+    try {
+      if (readyFiles && readyFiles.length > 0) {
+        const f = readyFiles[0];
+        const objUrl = URL.createObjectURL(f);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = f.name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+      } else {
+        await downloadDocument(doc.url, doc.title, { asPdf: isPdf, pages: doc.pages });
+      }
+    } catch (e) {
+      console.error('Direct download failed', e);
+    } finally {
+      setDownloading(false);
     }
   };
 
@@ -124,7 +186,7 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
             boxShadow: '0 2px 6px rgba(37, 99, 235, 0.4)',
             letterSpacing: '0.5px'
           }}>
-            v3.4.32
+            {APP_VERSION}
           </span>
         </div>
         <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: '#64748b' }}>
@@ -188,6 +250,59 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
           </div>
         </div>
 
+        {readyFiles && readyFiles.length > 0 && !shareError && (
+          <div style={{
+            background: '#f0fdf4',
+            border: '1.5px solid #22c55e',
+            borderRadius: '14px',
+            padding: '0.85rem',
+            marginBottom: '1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.55rem',
+          }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#15803d' }}>
+              ✅ הקובץ ירד ומוכן לשיתוף ({formatFileSize(readyFiles.reduce((s, f) => s + f.size, 0))})!
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleInstantShareReadyFiles()}
+              style={{
+                width: '100%',
+                padding: '0.78rem',
+                borderRadius: '12px',
+                border: 'none',
+                backgroundColor: '#16a34a',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.92rem',
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(22, 163, 74, 0.35)',
+              }}
+            >
+              📤 לחץ כאן לפתיחת שיתוף (וואטסאפ / מייל)
+            </button>
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={() => void handleDirectDownload()}
+              style={{
+                width: '100%',
+                padding: '0.55rem',
+                borderRadius: '10px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#166534',
+                fontWeight: 800,
+                fontSize: '0.78rem',
+                cursor: 'pointer',
+              }}
+            >
+              {downloading ? '⏳ מוריד...' : '⬇️ או הורד למכשיר'}
+            </button>
+          </div>
+        )}
+
         {shareError && (
           <div style={{
             background: '#fef2f2',
@@ -197,9 +312,51 @@ export default function ShareChoiceModal({ isOpen, doc, onClose }: ShareChoiceMo
             padding: '0.75rem',
             marginBottom: '1rem',
             fontSize: '0.82rem',
-            lineHeight: '1.4'
+            lineHeight: '1.4',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem',
           }}>
-            {shareError}
+            <div>{shareError}</div>
+            <div style={{ display: 'flex', gap: '0.45rem' }}>
+              {readyFiles && readyFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleInstantShareReadyFiles()}
+                  style={{
+                    flex: 1,
+                    padding: '0.55rem',
+                    borderRadius: '10px',
+                    border: 'none',
+                    backgroundColor: '#2563eb',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  📤 נסה שיתוף שוב
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => void handleDirectDownload()}
+                style={{
+                  flex: 1,
+                  padding: '0.55rem',
+                  borderRadius: '10px',
+                  border: '1px solid #fca5a5',
+                  backgroundColor: '#ffffff',
+                  color: '#991b1b',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {downloading ? '⏳ מוריד...' : '⬇️ הורד למכשיר'}
+              </button>
+            </div>
           </div>
         )}
 

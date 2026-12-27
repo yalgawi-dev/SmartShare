@@ -406,10 +406,27 @@ export type ShareMode = 'open_image' | 'open_scroll' | 'open_album' | 'pdf_pages
 export interface ShareOptions {
   mode?: ShareMode;
   asPdf?: boolean;
+  docType?: string;
   pages?: string[];
   pdfOptions?: ExportPdfOptions;
   onReady?: () => void;
   onFileGenerated?: (file: File) => void;
+}
+
+async function fetchBlobWithProxyFallback(url: string): Promise<Blob> {
+  if (!url) throw new Error('Missing file URL');
+  try {
+    const res = await fetch(url);
+    if (res.ok) return await res.blob();
+  } catch {
+    // Fall through to server proxy on CORS / transient mobile drop
+  }
+  if (/^https?:\/\//i.test(url)) {
+    const proxyRes = await fetch(`/api/pdf-proxy?url=${encodeURIComponent(url)}`);
+    if (proxyRes.ok) return await proxyRes.blob();
+    throw new Error(`HTTP ${proxyRes.status}`);
+  }
+  throw new Error('Failed to fetch document blob');
 }
 
 /**
@@ -418,17 +435,23 @@ export interface ShareOptions {
  * - 'open_scroll': Stitched continuous JPEG (.jpg) photo. Appears completely OPEN in WhatsApp chat!
  * - 'open_album': Multiple JPEG (.jpg) photos. Appears as an open photo album in WhatsApp!
  * - 'pdf_pages' / 'pdf_scroll': Official PDF document attachment for printing and downloads.
+ * - Large cloud PDFs (>5s download): on `NotAllowedError` (expired transient user gesture),
+ *   attaches `preparedFiles` + `isGestureExpired = true` to the thrown error so UI can open
+ *   `navigator.share` synchronously on a single instant tap without re-downloading!
  */
 export async function shareDocument(url: string, title?: string, options: ShareOptions = {}): Promise<void> {
   let filesToShare: File[] = [];
   try {
-    const cleanTitle = (title || 'document').replace(/[/\\?%*:|"<>]/g, '-');
-    const isPdf = url.includes('.pdf') || url.startsWith('data:application/pdf');
+    const lowerUrl = (url || '').toLowerCase();
+    const isPdf =
+      options.docType === 'pdf' ||
+      lowerUrl.includes('.pdf') ||
+      lowerUrl.startsWith('data:application/pdf');
     const pages = options.pages && options.pages.length > 0 ? options.pages : [url];
 
     // Default mode: Standard ISO 32000 A4 PDF (with first-page preview)
-    let mode: ShareMode = options.mode || (
-      options.asPdf === false 
+    const mode: ShareMode = options.mode || (
+      options.asPdf === false
         ? 'open_image'
         : (options.pdfOptions?.format === 'scroll' ? 'pdf_scroll' : 'pdf_pages')
     );
@@ -452,8 +475,7 @@ export async function shareDocument(url: string, title?: string, options: ShareO
         filesToShare = [new File([jpegBlob], fileName, { type: 'image/jpeg' })];
       } else {
         // If already a PDF, share as document
-        const res = await fetch(url);
-        const blob = await res.blob();
+        const blob = await fetchBlobWithProxyFallback(url);
         const fileName = getSafeShareFileName(title, 'pdf');
         filesToShare = [new File([blob], fileName, { type: 'application/pdf' })];
       }
@@ -464,10 +486,13 @@ export async function shareDocument(url: string, title?: string, options: ShareO
         const pdfBlob = await convertImagesToPdfBlob(pages, { format: mode === 'pdf_scroll' ? 'scroll' : 'pages' });
         filesToShare = [new File([pdfBlob], fileName, { type: 'application/pdf' })];
       } else {
-        const res = await fetch(url);
-        const blob = await res.blob();
+        const blob = await fetchBlobWithProxyFallback(url);
         filesToShare = [new File([blob], fileName, { type: 'application/pdf' })];
       }
+    }
+
+    if (options.onFileGenerated && filesToShare[0]) {
+      options.onFileGenerated(filesToShare[0]);
     }
 
     // Close any loading dialog/modal immediately before opening the OS native share sheet
@@ -481,6 +506,12 @@ export async function shareDocument(url: string, title?: string, options: ShareO
         return;
       } catch (shareErr: any) {
         if (shareErr?.name === 'AbortError') return; // User dismissed share sheet
+        // If download took >5s, Chrome/Safari expires the user gesture (NotAllowedError).
+        // Preserve the already-downloaded File[] in RAM so caller can offer 1-tap instant share!
+        shareErr.preparedFiles = filesToShare;
+        shareErr.isGestureExpired =
+          shareErr?.name === 'NotAllowedError' ||
+          /user gesture|activation/i.test(String(shareErr?.message || ''));
         throw shareErr;
       }
     } else if (typeof navigator !== 'undefined' && navigator.share && url) {
@@ -489,14 +520,23 @@ export async function shareDocument(url: string, title?: string, options: ShareO
         return;
       } catch (shareErr: any) {
         if (shareErr?.name === 'AbortError') return;
+        shareErr.preparedFiles = filesToShare;
+        shareErr.isGestureExpired =
+          shareErr?.name === 'NotAllowedError' ||
+          /user gesture|activation/i.test(String(shareErr?.message || ''));
         throw shareErr;
       }
     } else {
-      throw new Error('התקן זה אינו תומך בשיתוף קבצים ישיר.');
+      const err: any = new Error('התקן זה אינו תומך בשיתוף קבצים ישיר.');
+      err.preparedFiles = filesToShare;
+      throw err;
     }
   } catch (e: any) {
     if (e?.name !== 'AbortError') {
       console.error('Error sharing document', e);
+      if (filesToShare.length > 0 && !e.preparedFiles) {
+        e.preparedFiles = filesToShare;
+      }
       throw e;
     }
   }
@@ -511,15 +551,14 @@ export async function downloadDocument(url: string, title?: string, options: Sha
     let blob: Blob;
     let ext = 'jpg';
 
-    if (options.asPdf && !url.includes('.pdf') && !url.startsWith('data:application/pdf')) {
+    if (options.asPdf && !url.toLowerCase().includes('.pdf') && !url.startsWith('data:application/pdf')) {
       const imagesToConvert = options.pages && options.pages.length > 0 ? options.pages : [url];
       blob = await convertImagesToPdfBlob(imagesToConvert, options.pdfOptions);
       ext = 'pdf';
     } else {
-      const res = await fetch(url);
-      blob = await res.blob();
-      const isPdf = url.includes('.pdf') || blob.type === 'application/pdf';
-      const isWebp = blob.type === 'image/webp' || url.includes('.webp');
+      blob = await fetchBlobWithProxyFallback(url);
+      const isPdf = url.toLowerCase().includes('.pdf') || blob.type === 'application/pdf';
+      const isWebp = blob.type === 'image/webp' || url.toLowerCase().includes('.webp');
       ext = isPdf ? 'pdf' : (isWebp ? 'webp' : 'jpg');
     }
 
