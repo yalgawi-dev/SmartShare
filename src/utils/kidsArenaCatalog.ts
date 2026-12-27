@@ -299,8 +299,8 @@ export const ARENA_BOSSES: ArenaBossDef[] = [
     maxHp: 100,
     imageUrl: '/kids-arena/boss-glitch.jpg',
     accentColor: '#c084fc',
-    winCoins: 40,
-    winXp: 15,
+    winCoins: 60,
+    winXp: 35,
   },
   {
     id: 'boss-frost',
@@ -310,8 +310,8 @@ export const ARENA_BOSSES: ArenaBossDef[] = [
     maxHp: 100,
     imageUrl: '/kids-arena/boss-frost.jpg',
     accentColor: '#38bdf8',
-    winCoins: 45,
-    winXp: 15,
+    winCoins: 70,
+    winXp: 40,
   },
   {
     id: 'boss-lava',
@@ -321,8 +321,8 @@ export const ARENA_BOSSES: ArenaBossDef[] = [
     maxHp: 120,
     imageUrl: '/kids-arena/boss-lava.jpg',
     accentColor: '#f97316',
-    winCoins: 55,
-    winXp: 18,
+    winCoins: 85,
+    winXp: 45,
   },
   {
     id: 'boss-shadow',
@@ -332,8 +332,8 @@ export const ARENA_BOSSES: ArenaBossDef[] = [
     maxHp: 140,
     imageUrl: '/kids-arena/boss-shadow.jpg',
     accentColor: '#a855f7',
-    winCoins: 65,
-    winXp: 20,
+    winCoins: 100,
+    winXp: 52,
   },
   {
     id: 'boss-mech',
@@ -343,8 +343,8 @@ export const ARENA_BOSSES: ArenaBossDef[] = [
     maxHp: 160,
     imageUrl: '/kids-arena/boss-mech.jpg',
     accentColor: '#ef4444',
-    winCoins: 80,
-    winXp: 25,
+    winCoins: 130,
+    winXp: 60,
   },
 ];
 

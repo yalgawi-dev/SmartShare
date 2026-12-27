@@ -55,6 +55,7 @@ export interface KidsLayerDayBannerInfo {
   deadline?: string;
   isOwner: boolean;
   customVocabCount?: number;
+  customVocabItems?: Array<{ examEventId?: string; examDate?: string }>;
   progressEntries: Array<{ name: string; xp: number; streakDays: number }>;
 }
 
@@ -444,8 +445,10 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
       ? 'personal'
       : (editingEvent?.spaceId || targetSpaceId || defaultTargetSpaceId || sharedSpaceOptions?.[0]?.id || '');
   const isDestinationKidsLayer =
-    visibility !== 'private' &&
-    kidsLayersInfo.some((kl) => kl.isOwner && `layer:${kl.id}` === effectiveDestinationLayerId);
+    (Boolean(editingEvent?.spaceId) &&
+      kidsLayersInfo.some((kl) => kl.isOwner && `layer:${kl.id}` === editingEvent?.spaceId)) ||
+    (visibility !== 'private' &&
+      kidsLayersInfo.some((kl) => kl.isOwner && `layer:${kl.id}` === effectiveDestinationLayerId));
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     const effectiveTitle = title.trim() || (attachments.length > 0 ? attachments[0].name : '');
@@ -561,6 +564,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
     return `${y}-${m}-${d}`;
   };
   const [inlineTimeEditEventId, setInlineTimeEditEventId] = useState<string | null>(null);
+  const [inlineXpEditEventId, setInlineXpEditEventId] = useState<string | null>(null);
+  const [inlineXpDraft, setInlineXpDraft] = useState<string>('');
   const [inlineTimeEditTab, setInlineTimeEditTab] = useState<'time' | 'deadline'>('time');
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
 
@@ -2897,31 +2902,167 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               <span>שייך אחראי ▾</span>
                             </button>
                           )}
-                        {xpPtsForRow > 0 && (
-                          <span
-                            style={{
-                              fontSize: '0.65rem',
-                              fontWeight: 900,
-                              color: ev.kidsCompletionStatus === 'approved' ? '#166534' : ev.kidsCompletionStatus === 'pending_parent' ? '#92400e' : '#5b21b6',
-                              background: ev.kidsCompletionStatus === 'approved' ? '#dcfce7' : ev.kidsCompletionStatus === 'pending_parent' ? '#fef3c7' : '#f5f3ff',
-                              border: `1px solid ${ev.kidsCompletionStatus === 'approved' ? '#bbf7d0' : ev.kidsCompletionStatus === 'pending_parent' ? '#fde68a' : '#ddd6fe'}`,
-                              padding: '1px 6px',
-                              borderRadius: '999px',
-                            }}
-                          >
-                            {ev.kidsCompletionStatus === 'approved'
-                              ? `✅ +${awardedPts} ⭐${ev.kidsUsedDoubleXp ? ' (⚡ 2x)' : ''}`
-                              : ev.kidsCompletionStatus === 'pending_parent'
-                              ? `⏳ ממתין לאישור (+${xpPtsForRow} ⭐)`
-                              : `⭐ +${xpPtsForRow} נק׳`}
-                          </span>
-                        )}
+                        {(xpPtsForRow > 0 || (isKidsEvForRow && kidsLayersInfo.some((kl) => kl.isOwner && ev.spaceId === `layer:${kl.id}`))) && (() => {
+                          const canParentEditXp = Boolean(
+                            onUpdateEvent &&
+                            ev.kidsCompletionStatus !== 'approved' &&
+                            kidsLayersInfo.some((kl) => kl.isOwner && ev.spaceId === `layer:${kl.id}`)
+                          );
+                          const isEditingXpHere = inlineXpEditEventId === ev.id;
+                          return canParentEditXp ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isEditingXpHere) {
+                                  setInlineXpEditEventId(null);
+                                } else {
+                                  setInlineXpEditEventId(ev.id);
+                                  setInlineXpDraft(xpPtsForRow > 0 ? String(xpPtsForRow) : '');
+                                }
+                              }}
+                              title="לחץ לשינוי מיידי של ניקוד המשימה"
+                              style={{
+                                fontSize: '0.65rem',
+                                fontWeight: 900,
+                                color: isEditingXpHere ? '#ffffff' : ev.kidsCompletionStatus === 'pending_parent' ? '#92400e' : '#5b21b6',
+                                background: isEditingXpHere ? '#7c3aed' : ev.kidsCompletionStatus === 'pending_parent' ? '#fef3c7' : '#f5f3ff',
+                                border: `1px solid ${isEditingXpHere ? '#7c3aed' : ev.kidsCompletionStatus === 'pending_parent' ? '#fde68a' : '#ddd6fe'}`,
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '2px',
+                              }}
+                            >
+                              {ev.kidsCompletionStatus === 'pending_parent'
+                                ? `⏳ ממתין לאישור (+${xpPtsForRow} ⭐) ▾`
+                                : xpPtsForRow > 0
+                                  ? `⭐ +${xpPtsForRow} נק׳ ▾`
+                                  : `⭐ קבע ניקוד ▾`}
+                            </button>
+                          ) : xpPtsForRow > 0 ? (
+                            <span
+                              style={{
+                                fontSize: '0.65rem',
+                                fontWeight: 900,
+                                color: ev.kidsCompletionStatus === 'approved' ? '#166534' : ev.kidsCompletionStatus === 'pending_parent' ? '#92400e' : '#5b21b6',
+                                background: ev.kidsCompletionStatus === 'approved' ? '#dcfce7' : ev.kidsCompletionStatus === 'pending_parent' ? '#fef3c7' : '#f5f3ff',
+                                border: `1px solid ${ev.kidsCompletionStatus === 'approved' ? '#bbf7d0' : ev.kidsCompletionStatus === 'pending_parent' ? '#fde68a' : '#ddd6fe'}`,
+                                padding: '1px 6px',
+                                borderRadius: '999px',
+                              }}
+                            >
+                              {ev.kidsCompletionStatus === 'approved'
+                                ? `✅ +${awardedPts} ⭐${ev.kidsUsedDoubleXp ? ' (⚡ 2x)' : ''}`
+                                : ev.kidsCompletionStatus === 'pending_parent'
+                                ? `⏳ ממתין לאישור (+${xpPtsForRow} ⭐)`
+                                : `⭐ +${xpPtsForRow} נק׳`}
+                            </span>
+                          ) : null;
+                        })()}
                         {hasConflict && (
                           <span style={{ fontSize: '0.64rem', fontWeight: 900, padding: '1px 6px', borderRadius: '999px', background: '#ef4444', color: '#ffffff' }}>
                             ⚠️ התנגשות
                           </span>
                         )}
                       </div>
+                      {inlineXpEditEventId === ev.id && onUpdateEvent && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            marginTop: '6px',
+                            padding: '0.5rem 0.6rem',
+                            borderRadius: '12px',
+                            background: '#f5f3ff',
+                            border: '1px solid #ddd6fe',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.4rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', fontWeight: 900, color: '#5b21b6' }}>
+                            <span>⭐ קבע ניקוד למשימה זו (נשמר מיידית):</span>
+                            <button
+                              type="button"
+                              onClick={() => setInlineXpEditEventId(null)}
+                              style={{ border: 'none', background: 'transparent', color: '#64748b', fontWeight: 900, cursor: 'pointer', fontSize: '0.75rem' }}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                            {[
+                              { val: 0, label: 'ללא' },
+                              { val: 30, label: '+30' },
+                              { val: 50, label: '+50' },
+                              { val: 100, label: '+100' },
+                              { val: 150, label: '+150' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.val}
+                                type="button"
+                                onClick={async () => {
+                                  await onUpdateEvent(ev, { kidsXpValue: opt.val });
+                                  setInlineXpEditEventId(null);
+                                }}
+                                style={{
+                                  padding: '4px 9px',
+                                  borderRadius: '9px',
+                                  border: xpPtsForRow === opt.val ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                  background: xpPtsForRow === opt.val ? '#7c3aed' : '#ffffff',
+                                  color: xpPtsForRow === opt.val ? '#ffffff' : '#1e1b4b',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 900,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              max={2000}
+                              value={inlineXpDraft}
+                              onChange={(e) => setInlineXpDraft(e.target.value)}
+                              placeholder="אחר..."
+                              style={{
+                                width: '62px',
+                                padding: '4px 6px',
+                                borderRadius: '8px',
+                                border: '1px solid #c4b5fd',
+                                background: '#ffffff',
+                                fontSize: '0.72rem',
+                                fontWeight: 800,
+                                textAlign: 'center',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const parsed = Math.max(0, Math.min(2000, Math.round(Number(inlineXpDraft) || 0)));
+                                await onUpdateEvent(ev, { kidsXpValue: parsed });
+                                setInlineXpEditEventId(null);
+                              }}
+                              style={{
+                                padding: '4px 9px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: '#16a34a',
+                                color: '#ffffff',
+                                fontSize: '0.72rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ✓ שמור
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       {isEditingTimeHere && onUpdateEvent && (
                         <CalendarTaskTimePopover
                           baseDate={ev.date || selectedDate}
@@ -3018,11 +3159,18 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       if (!scanTarget) return null;
                       const isExtracting = extractingVocabEventId === ev.id;
                       const extractRes = extractVocabResultByEventId[ev.id];
-                      const savedVocabCount = ownedKidsLayer.customVocabCount || 0;
+                      const vocabItems = ownedKidsLayer.customVocabItems || [];
+                      // Count ONLY words linked to THIS specific exam event/date so two different exam dates
+                      // (e.g., Dec 28 vs Jan 4) never display each other's word counts!
+                      const eventVocabCount = vocabItems.filter(
+                        (w) =>
+                          (w.examEventId && w.examEventId === ev.id) ||
+                          (w.examDate && w.examDate === ev.date)
+                      ).length;
                       return (
                         <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                            {savedVocabCount > 0 && (onOpenKidsVocabBank || onOpenKidsCurriculum) ? (
+                            {eventVocabCount > 0 && (onOpenKidsVocabBank || onOpenKidsCurriculum) ? (
                               <>
                                 <button
                                   type="button"
@@ -3050,7 +3198,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                                   }}
                                 >
                                   <span>📖</span>
-                                  <span>{savedVocabCount} מילים למבחן — בדוק וערוך</span>
+                                  <span>{eventVocabCount} מילים למבחן זה — בדוק וערוך</span>
                                 </button>
                                 <button
                                   type="button"

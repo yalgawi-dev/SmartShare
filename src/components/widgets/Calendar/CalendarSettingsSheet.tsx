@@ -6,6 +6,10 @@ import { APP_VERSION } from '@/constants/version';
 import type { CalendarLayerDescriptor } from './CalendarLayersDrawer';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
 import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
+import {
+  calculateParentGoalForecast,
+  KIDS_REWARD_MENU_ROWS,
+} from '@/utils/kidsEconomyEngine';
 
 const LAYER_ICONS = ['📅', '👨‍👩‍👧‍👦', '💼', '🏗️', '🏋️', '🎓', '❤️', '✈️'];
 const LAYER_SWATCHES = ['#4f46e5', '#059669', '#db2777', '#ea580c', '#0284c7', '#7c3aed', '#ca8a04'];
@@ -1330,6 +1334,124 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                           />
                         </div>
                       </div>
+                      {/* 4B. Apple-Grade Parent Goal Forecast & Reward Menu (Perspective + 1-Tap Recommended Goal) */}
+                      {(() => {
+                        const ownerUid = targetLayer.members?.find((m) => m.role === 'owner')?.id;
+                        const kidProgs = Object.entries(targetLayer.kidsProgressByUser || {}).filter(
+                          ([uid]) => !ownerUid || uid !== ownerUid
+                        );
+                        const primaryProg = kidProgs[0]?.[1];
+                        const currentKidXp = Number(primaryProg?.xp || 0);
+                        const streakDays = Number(primaryProg?.streakDays || 0);
+                        const recentSamples = Array.isArray((primaryProg as any)?.studyAttemptLog)
+                          ? (() => {
+                              const byDay = new Map<string, number>();
+                              for (const entry of (primaryProg as any).studyAttemptLog) {
+                                const dayKey = String(entry?.at || '').slice(0, 10);
+                                if (!dayKey) continue;
+                                byDay.set(dayKey, (byDay.get(dayKey) || 0) + Number(entry?.xpEarned || 0));
+                              }
+                              return Array.from(byDay.values()).slice(-14);
+                            })()
+                          : [];
+                        const forecast = calculateParentGoalForecast({
+                          goalXp: kidsGoalXp,
+                          currentXp: currentKidXp,
+                          deadlineYmd: kidsDeadline,
+                          recentDailyXpSamples: recentSamples,
+                          streakDays,
+                        });
+                        return (
+                          <div
+                            style={{
+                              borderTop: '1px solid #f1f5f9',
+                              paddingTop: '0.55rem',
+                              marginTop: '0.15rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.45rem',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                              <span style={{ fontSize: '0.73rem', fontWeight: 900, color: '#1e1b4b' }}>
+                                📊 תחזית הגעה לפרס (לפי הקצב של הילד):
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 900,
+                                  padding: '2px 8px',
+                                  borderRadius: '999px',
+                                  background: forecast.realismBg,
+                                  color: forecast.realismColor,
+                                }}
+                              >
+                                {forecast.realismLabel}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '0.7rem', color: '#475569', lineHeight: 1.4, fontWeight: 700 }}>
+                              קצב משוער: <strong>~{forecast.avgDailyXp} ⭐ ליום</strong> • נותרו <strong>{forecast.remainingXp.toLocaleString('he-IL')} ⭐</strong> → צפי הגעה: <strong>{forecast.projectedDays === 0 ? 'היעד הושג!' : `~${forecast.projectedDays} ימים`}</strong>
+                            </div>
+                            <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
+                              {[
+                                { label: `רגוע (${forecast.recommendedRelaxed.toLocaleString('he-IL')}⭐)`, val: forecast.recommendedRelaxed },
+                                { label: `מאוזן 🎯 (${forecast.recommendedBalanced.toLocaleString('he-IL')}⭐)`, val: forecast.recommendedBalanced },
+                                { label: `מאתגר (${forecast.recommendedChallenge.toLocaleString('he-IL')}⭐)`, val: forecast.recommendedChallenge },
+                              ].map((rec) => (
+                                <button
+                                  key={rec.label}
+                                  type="button"
+                                  onClick={() => {
+                                    setKidsGoalXp(rec.val);
+                                    setKidsGoalDraft(String(rec.val));
+                                    void persistKidsSettings({ kidsRewardGoalXp: rec.val });
+                                  }}
+                                  style={{
+                                    padding: '4px 8px',
+                                    borderRadius: '9px',
+                                    border: kidsGoalXp === rec.val ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                                    background: kidsGoalXp === rec.val ? '#f5f3ff' : '#ffffff',
+                                    color: '#312e81',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {rec.label}
+                                </button>
+                              ))}
+                            </div>
+                            <details style={{ fontSize: '0.69rem', color: '#475569' }}>
+                              <summary style={{ cursor: 'pointer', fontWeight: 800, color: '#4f46e5' }}>
+                                📋 תפריט שווי פעולות (כמה שווה כל משימה/משחק?)
+                              </summary>
+                              <div style={{ marginTop: '0.4rem', display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                                {KIDS_REWARD_MENU_ROWS.map((row) => (
+                                  <div
+                                    key={row.label}
+                                    style={{
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: '0.4rem',
+                                      padding: '4px 6px',
+                                      borderRadius: '8px',
+                                      background: '#f8fafc',
+                                    }}
+                                  >
+                                    <span style={{ fontWeight: 700, color: '#1e293b' }}>
+                                      {row.icon} {row.label}
+                                    </span>
+                                    <span style={{ fontWeight: 900, color: '#5b21b6', whiteSpace: 'nowrap' }}>
+                                      {row.xpText}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </details>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* 5. Quick Parent Bonus XP Panel */}

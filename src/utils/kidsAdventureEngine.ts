@@ -556,11 +556,12 @@ export function getStageDef(stageNum: number): AdventureStageDef {
   const bossHp = isChallengeStage
     ? 22 + safeStage * 3
     : 5 + safeStage * 3 + tier * 5;
-  const rewardCoins = isChallengeStage ? 160 + safeStage * 18 : 35 + safeStage * 12;
-  // Balanced XP (50% of previous) so parent reward goals remain realistic while coins stay generous!
+  const rewardCoins = isChallengeStage ? 220 + safeStage * 24 : 55 + safeStage * 16;
+  // Balanced action XP (no hard daily cap!): steady base XP + huge bonus when cracking exam questions
+  // inside the stage (+18 XP each) or playing with ⚡ ×2.5 Supercharged XP from word practice!
   const rewardXp = isChallengeStage
-    ? Math.round((110 + safeStage * 12) * 0.5)
-    : Math.round((25 + safeStage * 8) * 0.5);
+    ? Math.min(65, 38 + Math.round(safeStage * 2.5))
+    : Math.min(45, 24 + Math.round(safeStage * 2));
 
   return {
     stage: safeStage,
@@ -679,8 +680,8 @@ export function createAdventureWorldForStage(stageNum: number): {
       maxHp: 2 + stageNum,
       speed: 1.1 + stageNum * 0.12,
       radius: 24,
-      rewardCoins: 20,
-      rewardXp: 5,
+      rewardCoins: 30,
+      rewardXp: 3,
       defeated: false,
       hitFlashUntil: 0,
     },
@@ -698,8 +699,8 @@ export function createAdventureWorldForStage(stageNum: number): {
       maxHp: 3 + stageNum,
       speed: 1.15 + stageNum * 0.12,
       radius: 25,
-      rewardCoins: 25,
-      rewardXp: 6,
+      rewardCoins: 35,
+      rewardXp: 3,
       defeated: false,
       hitFlashUntil: 0,
     },
@@ -717,8 +718,8 @@ export function createAdventureWorldForStage(stageNum: number): {
       maxHp: 3 + stageNum,
       speed: 1.2 + stageNum * 0.12,
       radius: 25,
-      rewardCoins: 28,
-      rewardXp: 7,
+      rewardCoins: 40,
+      rewardXp: 4,
       defeated: false,
       hitFlashUntil: 0,
     },
@@ -738,8 +739,8 @@ export function createAdventureWorldForStage(stageNum: number): {
       maxHp: stageDef.bossHp,
       speed: 1.25 + stageNum * 0.1,
       radius: 35,
-      rewardCoins: Math.max(25, Math.round(stageDef.rewardCoins * 0.55)),
-      rewardXp: Math.max(5, Math.round(stageDef.rewardXp * 0.6)),
+      rewardCoins: Math.max(35, Math.round(stageDef.rewardCoins * 0.65)),
+      rewardXp: Math.min(20, Math.max(10, Math.round(stageDef.rewardXp * 0.4))),
       defeated: false,
       hitFlashUntil: 0,
     },

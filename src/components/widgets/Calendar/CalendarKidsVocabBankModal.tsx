@@ -65,6 +65,10 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
   onClose,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const hasScopedExam = Boolean(defaultExamEventId || defaultExamDate);
+  const [scopeMode, setScopeMode] = useState<'this_exam' | 'all'>(() =>
+    hasScopedExam ? 'this_exam' : 'all'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [newEn, setNewEn] = useState('');
   const [newHe, setNewHe] = useState('');
@@ -96,16 +100,25 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
     [weakWords]
   );
 
+  const scopedVocab = useMemo(() => {
+    if (!hasScopedExam || scopeMode === 'all') return customVocab;
+    return customVocab.filter(
+      (w) =>
+        (defaultExamEventId && w.examEventId === defaultExamEventId) ||
+        (defaultExamDate && w.examDate === defaultExamDate)
+    );
+  }, [customVocab, hasScopedExam, scopeMode, defaultExamEventId, defaultExamDate]);
+
   const filteredVocab = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return customVocab;
-    return customVocab.filter(
+    if (!q) return scopedVocab;
+    return scopedVocab.filter(
       (w) =>
         w.en.toLowerCase().includes(q) ||
         w.he.toLowerCase().includes(q) ||
         (w.examTitle || '').toLowerCase().includes(q)
     );
-  }, [customVocab, searchQuery]);
+  }, [scopedVocab, searchQuery]);
 
   const fullPartition = useMemo(
     () => partitionVocabByExamDate(customVocab, masteredWords, weakWords),
@@ -381,7 +394,9 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
                 📖 מאגר מילות ההכתבה של {kidName}
               </div>
               <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b' }}>
-                סה״כ {customVocab.length} מילים מצטברות • ממוין לפי תאריך המבחן הקרוב
+                {hasScopedExam && scopeMode === 'this_exam'
+                  ? `מציג מילים למבחן ${defaultExamDate ? formatHebrewExamDate(defaultExamDate) : defaultExamTitle} (${scopedVocab.length} מילים)`
+                  : `סה״כ ${customVocab.length} מילים מצטברות • ממוין לפי תאריך המבחן הקרוב`}
               </div>
             </div>
             <button
@@ -407,6 +422,54 @@ export const CalendarKidsVocabBankModal: React.FC<CalendarKidsVocabBankModalProp
               ✕
             </button>
           </div>
+          {hasScopedExam && (
+            <div
+              style={{
+                marginTop: '0.55rem',
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '3px',
+                background: '#E5E5EA',
+                padding: '3px',
+                borderRadius: '11px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setScopeMode('this_exam')}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.36rem 0.4rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  background: scopeMode === 'this_exam' ? '#ffffff' : 'transparent',
+                  color: scopeMode === 'this_exam' ? '#1d4ed8' : '#475569',
+                  boxShadow: scopeMode === 'this_exam' ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                }}
+              >
+                🎯 מבחן {defaultExamDate ? formatHebrewExamDate(defaultExamDate) : 'זה'} ({customVocab.filter((w) => (defaultExamEventId && w.examEventId === defaultExamEventId) || (defaultExamDate && w.examDate === defaultExamDate)).length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeMode('all')}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.36rem 0.4rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  background: scopeMode === 'all' ? '#ffffff' : 'transparent',
+                  color: scopeMode === 'all' ? '#1d4ed8' : '#475569',
+                  boxShadow: scopeMode === 'all' ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                }}
+              >
+                📚 כל המאגר ({customVocab.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Scrollable Body */}
