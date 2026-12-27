@@ -13,6 +13,7 @@ import { sortSpacesByUsagePriority } from '../../utils/spaceSorting';
 import { getDeviceStorageEstimate, requestPersistentStorage, LocalStorageQuota, listLocalDeviceFiles, getLocalDeviceFileBlob, deleteLocalDeviceFile, LocalDeviceItem } from '../../utils/localDeviceStorage';
 import { getSharedContactsForUser } from '../../utils/partnerUtils';
 import { compressImageWebP } from '../../utils/imageOptimizer';
+import { downloadDocument } from '../../utils/documentUtils';
 import { calculateUserStorageDetails } from '../../utils/userStorageCalculator';
 import UniversalViewerModal from '../../components/common/ViewerEngine/UniversalViewerModal';
 import ConfirmModal, { type ConfirmModalProps } from '../../components/common/ConfirmModal';
@@ -208,11 +209,11 @@ export default function SettingsPage() {
                     const blob = await getLocalDeviceFileBlob(file.spaceName, file.fileName);
                     if (blob) {
                       const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = file.fileName;
-                      a.click();
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      try {
+                        await downloadDocument(url, file.fileName, { docType: blob.type === 'application/pdf' ? 'pdf' : undefined });
+                      } finally {
+                        setTimeout(() => URL.revokeObjectURL(url), 5000);
+                      }
                     }
                   }}
                   style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '2px 5px', fontSize: '0.75rem', cursor: 'pointer' }}
@@ -359,11 +360,11 @@ export default function SettingsPage() {
                       const blob = await getLocalDeviceFileBlob(file.spaceName, file.fileName);
                       if (blob) {
                         const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = file.fileName;
-                        a.click();
-                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        try {
+                          await downloadDocument(url, file.fileName, { docType: blob.type === 'application/pdf' ? 'pdf' : undefined });
+                        } finally {
+                          setTimeout(() => URL.revokeObjectURL(url), 5000);
+                        }
                       }
                     }}
                     style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '5px', padding: '1px 4px', fontSize: '0.7rem', cursor: 'pointer' }}
@@ -2688,12 +2689,13 @@ export default function SettingsPage() {
           docs={localViewerItem.docs}
           initialIndex={localViewerItem.index}
           onClose={() => setLocalViewerItem(null)}
-          onDownload={(url, title) => {
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = title || 'document';
-            a.click();
-          }}
+          onDownload={(url, title, viewerDoc) =>
+            void downloadDocument((viewerDoc as any)?.rawPdfUrl || url, title || 'document', {
+              docType: viewerDoc?.type,
+              rawPdfUrl: (viewerDoc as any)?.rawPdfUrl,
+              pages: viewerDoc?.pages,
+            })
+          }
         />
       )}
 

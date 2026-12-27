@@ -20,7 +20,7 @@ import ChatEngineUI from '@/components/widgets/Chat/ChatEngineUI';
 import { onSnapshot } from 'firebase/firestore';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { prewarmPdfium } from '@/utils/pdfiumSliceRenderer';
-import { getDocumentFormatInfo } from '@/utils/documentUtils';
+import { getDocumentFormatInfo, downloadDocument } from '@/utils/documentUtils';
 
 interface SharePageClientProps {
   token: string;
@@ -391,23 +391,18 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
     }
   };
 
-  const handleDownload = async (url?: string, filename?: string) => {
-    if (!url) return;
-    try {
-      const response = await fetch(url);
-      const blob = await response.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename || 'file';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      console.warn('Download fetch failed, opening in new tab:', err);
-      window.open(url, '_blank');
-    }
+  const handleDownload = async (
+    url?: string,
+    filename?: string,
+    meta?: { docType?: string; pages?: string[]; rawPdfUrl?: string }
+  ) => {
+    const targetUrl = meta?.rawPdfUrl || url;
+    if (!targetUrl) return;
+    await downloadDocument(targetUrl, filename || 'document', {
+      docType: meta?.docType,
+      pages: meta?.pages,
+      rawPdfUrl: meta?.rawPdfUrl,
+    });
   };
 
   const openViewerForFile = (fileItem: { id: string; url: string; name: string; thumbnailUrl?: string; pages?: string[]; fileType?: string }, allContainedFiles?: any[]) => {
@@ -888,7 +883,11 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
             {!isFolder && shareData.allowDownload && shareData.url && (
               <button
                 type="button"
-                onClick={() => handleDownload(shareData.url, shareData.name)}
+                onClick={() => handleDownload(shareData.url, shareData.name, {
+                  docType: shareData.fileType,
+                  pages: (shareData as any).pages,
+                  rawPdfUrl: (shareData as any).rawPdfUrl,
+                })}
                 style={{
                   background: '#f1f5f9',
                   color: '#334155',
@@ -1388,7 +1387,11 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
                           {shareData.allowDownload && (
                             <button
                               type="button"
-                              onClick={() => handleDownload(f.url, f.name)}
+                              onClick={() => handleDownload(f.url, f.name, {
+                                docType: f.fileType,
+                                pages: f.pages,
+                                rawPdfUrl: (f as any).rawPdfUrl,
+                              })}
                               style={{
                                 background: '#f8fafc',
                                 color: '#475569',
@@ -1931,7 +1934,11 @@ export default function SharePageClient({ token, initialCampaignCode = '' }: Sha
             docs={previewState.docs}
             initialIndex={previewState.index}
             onClose={() => setPreviewState(null)}
-            onDownload={shareData.allowDownload ? (url, title) => handleDownload(url, title) : undefined}
+            onDownload={shareData.allowDownload ? (url, title, viewerDoc) => handleDownload(url, title, {
+              docType: viewerDoc?.type,
+              pages: viewerDoc?.pages,
+              rawPdfUrl: (viewerDoc as any)?.rawPdfUrl,
+            }) : undefined}
           />
         )}
       </div>

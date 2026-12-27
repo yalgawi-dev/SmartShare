@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import ScannerModal from '../ScannerModal';
 import { isDuplicateInvoice } from '../../../utils/duplicateCheck';
 import { DOCUMENT_MAX_BYTES } from '../../../utils/imageOptimizer';
-import { convertImagesToPdfBlob } from '../../../utils/documentUtils';
+import { convertImagesToPdfBlob, shareDocument, downloadDocument } from '../../../utils/documentUtils';
 import PdfThumbnail from '../../shared/PdfThumbnail';
 import { recordTelemetryAction } from '../../../utils/telemetryTracker';
 import InvoiceAttachMatchModal from './InvoiceAttachMatchModal';
@@ -540,43 +540,25 @@ export function FinanceTransactions({
 
 
   const handleShareInvoice = async (inv: any) => {
-    if (!inv.attachmentUrl && !inv.rawPdfUrl) {
-      alert('אין קובץ מצורף לשתף.');
-      return;
-    }
+    const targetUrl = inv.rawPdfUrl || inv.attachmentUrl;
+    if (!targetUrl) return;
+    const invTitle = `invoice_${inv.supplier || 'general'}${inv.rawPdfUrl ? '_signed' : ''}`;
+    const docType = inv.rawPdfUrl || String(targetUrl).toLowerCase().includes('.pdf') ? 'pdf' : 'document';
     try {
-      let fileToShare: File;
-      if (inv.rawPdfUrl) {
-        const response = await fetch(inv.rawPdfUrl);
-        const blob = await response.blob();
-        fileToShare = new File([blob], `invoice_${inv.supplier || 'general'}_signed.pdf`, { type: 'application/pdf' });
-      } else {
-        const response = await fetch(inv.attachmentUrl);
-        const blob = await response.blob();
-        
-        if (blob.type === 'application/pdf' || inv.attachmentUrl.includes('.pdf')) {
-          fileToShare = new File([blob], `invoice_${inv.supplier || 'general'}.pdf`, { type: 'application/pdf' });
-        } else {
-          // Convert to PDF on the fly via global single source of truth engine!
-          const pdfBlob = await convertImagesToPdfBlob([inv.attachmentUrl]);
-          fileToShare = new File([pdfBlob], `invoice_${inv.supplier || 'general'}.pdf`, { type: 'application/pdf' });
-        }
-      }
-
-      if (navigator.canShare && navigator.canShare({ files: [fileToShare] })) {
-        await navigator.share({
-          files: [fileToShare],
-          title: 'שיתוף חשבונית',
-          text: `חשבונית מאת ${inv.supplier || 'ספק'} ע"ס ₪${inv.amount}`
-        });
-      } else {
-        // Fallback to download
-        const { saveAs } = await import('file-saver');
-        saveAs(fileToShare);
-      }
-    } catch (e) {
-      console.error('Share failed', e);
-      alert('אירעה שגיאה בשיתוף החשבונית.');
+      await shareDocument(targetUrl, invTitle, {
+        mode: 'pdf_pages',
+        docType,
+        rawPdfUrl: inv.rawPdfUrl,
+        pages: Array.isArray(inv.pages) && inv.pages.length > 0 ? inv.pages : undefined,
+      });
+    } catch (e: any) {
+      if (e?.name === 'AbortError' || e?.originalName === 'AbortError') return;
+      console.warn('Invoice native share unavailable, downloading as standard PDF:', e);
+      await downloadDocument(targetUrl, invTitle, {
+        docType,
+        rawPdfUrl: inv.rawPdfUrl,
+        pages: Array.isArray(inv.pages) && inv.pages.length > 0 ? inv.pages : undefined,
+      });
     }
   };
 

@@ -1515,8 +1515,10 @@ const shareMultipleDocuments = async (docIds: string[]) => {
         const objUrl = URL.createObjectURL(f);
         a.href = objUrl;
         a.download = f.name;
+        document.body.appendChild(a);
         a.click();
-        URL.revokeObjectURL(objUrl);
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
       }
       showFeedbackToast('הדפדפן לא תומך בשיתוף ישיר של סוג קובץ זה — הקבצים הורדו למכשיר לשליחה ידנית.', 'info');
     }

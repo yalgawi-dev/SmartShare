@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { useSpaces } from '../../app/context/SpacesContext';
 import { useAuth } from '../../app/context/AuthContext';
 import { compressImage } from '../../utils/imageOptimizer';
+import { downloadDocument } from '../../utils/documentUtils';
 import { uploadImageToStorage } from '@/lib/firebase';
 import { isVideoFile, uploadAndCompressVideo } from '@/services/videoUploadService';
 import ProfileModal from './ProfileModal';
@@ -107,20 +108,19 @@ export default function GalleryWidget({ space, onRemove, isGuestMode }: { space:
     }
   };
 
-  const handleBulkDownload = () => {
-    selectedItems.forEach(id => {
-      const item = allMedia.find((m: any) => m.id === id);
-      if (item?.url) {
-        const a = document.createElement('a');
-        a.href = item.url;
-        a.download = `event-${item.type}-${item.id}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      }
-    });
+  const handleBulkDownload = async () => {
+    const ids = Array.from(selectedItems);
     setIsSelectMode(false);
     setSelectedItems(new Set());
+    for (const id of ids) {
+      const item = allMedia.find((m: any) => m.id === id);
+      if (item?.url) {
+        await downloadDocument(item.url, `event-${item.type}-${item.id}`, {
+          docType: item.type === 'video' ? 'video' : 'image',
+          asPdf: false,
+        });
+      }
+    }
   };
 
   return (
