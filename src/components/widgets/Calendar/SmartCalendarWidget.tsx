@@ -2811,82 +2811,120 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 />
               )}
               {kidMembers.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
-                  <div style={{ display: 'flex', gap: '0.4rem', flex: 1, minWidth: 0, overflowX: 'auto' }}>
-                    {kidMembers.map((km) => {
-                      const prog = parentKidsLayer.kidsProgressByUser?.[km.id];
-                      const xpVal = Number(prog?.xp || 0);
-                      const gXp = Number(parentKidsLayer.kidsOverridesByUser?.[km.id]?.goalXp || parentKidsLayer.kidsRewardGoalXp || 200);
-                      const av = prog?.avatarEmoji || '🥷';
-                      return (
-                        <button
-                          key={km.id}
-                          type="button"
-                          onClick={() =>
-                            setKidProfileModalState({
-                              layer: parentKidsLayer,
-                              kidUserId: km.id,
-                              kidName: km.name || 'הילד/ה',
-                              isParent: true,
-                            })
-                          }
-                          style={{
-                            flex: kidMembers.length === 1 ? 1 : undefined,
-                            minWidth: 0,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '0.35rem',
-                            padding: '0.42rem 0.65rem',
-                            borderRadius: '14px',
-                            border: '1px solid #e2e8f0',
-                            background: '#ffffff',
-                            color: '#1c1c1e',
-                            fontSize: '0.75rem',
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            <span style={{ fontSize: '0.96rem', flexShrink: 0 }}>{av}</span>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{km.name || 'הילד/ה'}</span>
+                <div style={{ display: 'flex', gap: '0.4rem', width: '100%', overflowX: 'auto' }}>
+                  {kidMembers.map((km) => {
+                    const prog = parentKidsLayer.kidsProgressByUser?.[km.id];
+                    const xpVal = Number(prog?.xp || 0);
+                    const gXp = Number(parentKidsLayer.kidsOverridesByUser?.[km.id]?.goalXp || parentKidsLayer.kidsRewardGoalXp || 200);
+                    const av = prog?.avatarEmoji || '🥷';
+                    return (
+                      <button
+                        key={km.id}
+                        type="button"
+                        onClick={() =>
+                          setKidProfileModalState({
+                            layer: parentKidsLayer,
+                            kidUserId: km.id,
+                            kidName: km.name || 'הילד/ה',
+                            isParent: true,
+                          })
+                        }
+                        style={{
+                          flex: kidMembers.length === 1 ? 1 : undefined,
+                          minWidth: 0,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.35rem',
+                          padding: '0.42rem 0.65rem',
+                          borderRadius: '14px',
+                          border: '1px solid #e2e8f0',
+                          background: '#ffffff',
+                          color: '#1c1c1e',
+                          fontSize: '0.75rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <span style={{ fontSize: '0.96rem', flexShrink: 0 }}>{av}</span>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{km.name || 'הילד/ה'}</span>
+                        </span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                          <span dir="ltr" style={{ color: xpVal >= gXp ? '#16a34a' : '#007AFF', fontWeight: 900 }}>
+                            {xpVal}/{gXp} ⭐
                           </span>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
-                            <span dir="ltr" style={{ color: xpVal >= gXp ? '#16a34a' : '#007AFF', fontWeight: 900 }}>
-                              {xpVal}/{gXp} ⭐
-                            </span>
-                            <span style={{ color: '#8e8e93', fontSize: '0.72rem' }}>›</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setKidsLeaderboardLayer(parentKidsLayer)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.25rem',
-                      padding: '0.42rem 0.65rem',
-                      borderRadius: '14px',
-                      border: '1px solid #f59e0b',
-                      background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
-                      color: '#92400e',
-                      fontSize: '0.73rem',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                      boxShadow: '0 1px 3px rgba(245, 158, 11, 0.2)',
-                    }}
-                  >
-                    🏆 טופ 10
-                  </button>
+                          <span style={{ color: '#8e8e93', fontSize: '0.72rem' }}>›</span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
+                <button
+                  type="button"
+                  onClick={() => setParentCommandHubLayer(parentKidsLayer)}
+                  style={{
+                    flex: 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    padding: '0.48rem 0.75rem',
+                    borderRadius: '14px',
+                    border: '1px solid rgba(99, 102, 241, 0.35)',
+                    background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)',
+                    color: '#ffffff',
+                    fontSize: '0.77rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 4px 12px rgba(49, 46, 129, 0.22)',
+                  }}
+                >
+                  <span>🧭</span>
+                  <span>מרכז ההורה • הכתבות ויעדים</span>
+                  {pendingForParent.length > 0 && (
+                    <span
+                      style={{
+                        background: '#ef4444',
+                        color: '#ffffff',
+                        fontSize: '0.66rem',
+                        fontWeight: 900,
+                        padding: '0.08rem 0.38rem',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      {pendingForParent.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKidsLeaderboardLayer(parentKidsLayer)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    padding: '0.48rem 0.68rem',
+                    borderRadius: '14px',
+                    border: '1px solid #f59e0b',
+                    background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+                    color: '#92400e',
+                    fontSize: '0.74rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    boxShadow: '0 1px 3px rgba(245, 158, 11, 0.2)',
+                  }}
+                >
+                  🏆 טופ 10
+                </button>
+              </div>
             </div>
           );
         }
@@ -2946,11 +2984,6 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               setLobbySelectedStage(Math.max(1, p?.adventureProgress?.stage || 1));
               setKidsStageHubLayer(activeKidsLayer);
             }}
-            onOpenParentCommandHub={
-              activeKidsLayer.ownerId === user.id
-                ? () => setParentCommandHubLayer(activeKidsLayer)
-                : undefined
-            }
             onOpenAdventure={() => {
               const p = activeKidsLayer.kidsProgressByUser?.[user.id];
               setLobbySelectedStage(Math.max(1, p?.adventureProgress?.stage || 1));

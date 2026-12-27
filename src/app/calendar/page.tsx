@@ -406,104 +406,64 @@ export default function StandaloneCalendarPage() {
         );
       })()}
 
-      {/* Quick Access Strip (hidden when already running on dedicated Calendar Origin or dismissed by user) */}
-      {!isCalendarOrigin && !stripDismissed && (
+      {/* Dedicated Calendar Icon Install Strip (shown ONLY when icon not yet installed; preference lives in Settings) */}
+      {!isCalendarOrigin && !stripDismissed && !hasInstalledCalendarIcon && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '0.4rem',
-            flexWrap: 'wrap',
             padding: '0.42rem 0.65rem',
             borderRadius: '12px',
-            background: startInCalendar ? '#eef2ff' : '#ffffff',
-            border: startInCalendar ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
           }}
         >
-          {!hasInstalledCalendarIcon && (
-            <button
-              type="button"
-              onClick={handleOpenDedicatedCalendarInstall}
-              style={{
-                padding: '0.35rem 0.65rem',
-                borderRadius: '9px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '0.73rem',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                boxShadow: '0 2px 8px rgba(79,70,229,0.25)',
-              }}
-            >
-              <span>📲</span>
-              <span>התקן אייקון יומן נפרד</span>
-            </button>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.71rem', fontWeight: 800, color: startInCalendar ? '#312e81' : '#475569' }}>
-              🚀 פתח ישר ביומן
-            </span>
-            <button
-              type="button"
-              onClick={toggleStartInCalendar}
-              role="switch"
-              aria-checked={startInCalendar}
-              style={{
-                width: '38px',
-                height: '22px',
-                borderRadius: '999px',
-                border: 'none',
-                background: startInCalendar ? '#4f46e5' : '#cbd5e1',
-                position: 'relative',
-                cursor: 'pointer',
-                transition: 'background 0.18s ease',
-                flexShrink: 0,
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '2px',
-                  left: startInCalendar ? '18px' : '2px',
-                  width: '18px',
-                  height: '18px',
-                  borderRadius: '50%',
-                  background: '#ffffff',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.22)',
-                  transition: 'left 0.18s ease',
-                }}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStripDismissed(true);
-                try { localStorage.setItem('smartshare_cal_strip_dismissed', '1'); } catch {}
-              }}
-              style={{
-                width: '24px',
-                height: '24px',
-                borderRadius: '7px',
-                border: '1px solid #e2e8f0',
-                background: '#f8fafc',
-                color: '#64748b',
-                fontWeight: 800,
-                fontSize: '0.7rem',
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
-              title="הסתר שורה זו (זמין תמיד בהגדרות)"
-            >
-              ✕
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleOpenDedicatedCalendarInstall}
+            style={{
+              padding: '0.35rem 0.65rem',
+              borderRadius: '9px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+              color: '#ffffff',
+              fontWeight: 900,
+              fontSize: '0.73rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              boxShadow: '0 2px 8px rgba(79,70,229,0.25)',
+            }}
+          >
+            <span>📲</span>
+            <span>התקן אייקון יומן נפרד</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStripDismissed(true);
+              try { localStorage.setItem('smartshare_cal_strip_dismissed', '1'); } catch {}
+            }}
+            style={{
+              width: '24px',
+              height: '24px',
+              borderRadius: '7px',
+              border: '1px solid #e2e8f0',
+              background: '#f8fafc',
+              color: '#64748b',
+              fontWeight: 800,
+              fontSize: '0.7rem',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+            title="הסתר שורה זו"
+          >
+            ✕
+          </button>
         </div>
       )}
 
