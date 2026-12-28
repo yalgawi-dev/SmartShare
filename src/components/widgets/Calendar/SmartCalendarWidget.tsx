@@ -2744,7 +2744,15 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         )}
 
       {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR (hidden inside dedicated Co-Parenting & Rental spaces so unrelated calendars never clutter the view) */}
-      {!isDedicatedIsolatedSpace && (
+      {!isDedicatedIsolatedSpace && (() => {
+        const ownedKidsLayers = user?.id
+          ? standaloneLayers.filter((l) => l.isKidsLayer && l.ownerId === user.id)
+          : [];
+        const totalPendingKidsApprovals = ownedKidsLayers.reduce((sum, l) => {
+          const evs = eventsByStandaloneLayerId[l.id] || [];
+          return sum + evs.filter((e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent').length;
+        }, 0);
+        return (
         <CalendarQuickToolbar
           layers={layerDescriptors}
           selectedLayerIds={selectedLayerIds}
@@ -2753,6 +2761,12 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           layerMetaMap={layerMetaMap}
           myClasses={myClasses.map((c) => ({ id: c.id, name: c.name }))}
           onOpenClass={(classId) => setClassHubState({ open: true, classId })}
+          onOpenParentHub={
+            ownedKidsLayers.length > 0
+              ? () => setParentCommandHubLayer(ownedKidsLayers[0])
+              : undefined
+          }
+          parentHubPendingCount={totalPendingKidsApprovals}
           onSelectSingleLayer={(layerId) => updateSelectedLayers([layerId])}
           onToggleLayer={(layerId) =>
             updateSelectedLayers((prev) =>
@@ -2773,7 +2787,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             setShowDaySheet(true);
           }}
         />
-      )}
+        );
+      })()}
 
       {/* RESOLUTION 1: GLANCEABLE FULL-MONTH GRID WITH INLINE EVENT TITLES (Swipe Left/Right supported!) */}
       {(() => {

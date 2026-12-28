@@ -192,6 +192,7 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
         style={{
           width: '100%',
           maxWidth: '560px',
+          height: '92dvh',
           maxHeight: '92dvh',
           background: '#F2F2F7',
           borderTopLeftRadius: '24px',

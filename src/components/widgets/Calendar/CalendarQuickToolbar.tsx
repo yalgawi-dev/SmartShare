@@ -14,6 +14,9 @@ interface CalendarQuickToolbarProps {
   /** 1-Tap Apple-style Class pills shown ONLY when user belongs to >= 1 class (Teacher/Student/Parent) */
   myClasses?: Array<{ id: string; name: string }>;
   onOpenClass?: (classId: string) => void;
+  /** Global Parent/Teacher Hub trigger (shown whenever user owns >= 1 kids/class layer — accessible from ANY tab!) */
+  onOpenParentHub?: () => void;
+  parentHubPendingCount?: number;
   onSelectSingleLayer: (layerId: string) => void;
   onToggleLayer: (layerId: string) => void;
   onSelectAllLayers: () => void;
@@ -34,6 +37,8 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
   layerMetaMap,
   myClasses = [],
   onOpenClass,
+  onOpenParentHub,
+  parentHubPendingCount = 0,
   onSelectSingleLayer,
   onToggleLayer,
   onSelectAllLayers,
@@ -323,7 +328,49 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
             </button>
           </div>
         ) : (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem', flexShrink: 0 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+            {onOpenParentHub && (
+              <button
+                type="button"
+                onClick={onOpenParentHub}
+                title="מרכז ההורה (ניהול ילדים, הכתבות, אישורים והגדרות)"
+                aria-label="מרכז ההורה"
+                style={{
+                  position: 'relative',
+                  height: '32px',
+                  padding: '0 0.55rem',
+                  borderRadius: '999px',
+                  border: '1px solid #c7d2fe',
+                  background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
+                  color: '#ffffff',
+                  fontSize: '0.73rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.22rem',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 2px 6px rgba(49, 46, 129, 0.22)',
+                }}
+              >
+                <span>🧭</span>
+                <span>הורה</span>
+                {parentHubPendingCount > 0 && (
+                  <span
+                    style={{
+                      background: '#ef4444',
+                      color: '#ffffff',
+                      fontSize: '0.62rem',
+                      fontWeight: 900,
+                      padding: '0.04rem 0.32rem',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    {parentHubPendingCount}
+                  </span>
+                )}
+              </button>
+            )}
             {!allSelected && selectedLayerIds.length > 1 && (
               <button
                 type="button"

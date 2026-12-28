@@ -132,38 +132,47 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
       });
 
       const part = partitionVocabByExamDate(allVocab);
-      part.upcomingExams.forEach((ex) => {
-        const masteredCount = ex.words.filter((w) => masteredSet.has(w.en.trim().toLowerCase())).length;
+      const pushExamGroup = (
+        exDate: string,
+        exTitle: string,
+        exWords: KidsCustomVocabItem[],
+        isPast: boolean
+      ) => {
+        if (!exWords || exWords.length === 0) return;
+        const masteredCount = exWords.filter((w) => masteredSet.has(w.en.trim().toLowerCase())).length;
         cards.push({
           layer,
-          examDate: ex.examDate || '',
-          examTitle: ex.examTitle || 'הכתבה',
-          words: ex.words,
+          examDate: exDate,
+          examTitle: exTitle,
+          words: exWords,
           masteredCount,
-          isPast: false,
+          isPast,
         });
-      });
-      if (part.unscheduledWords.length > 0) {
-        const masteredCount = part.unscheduledWords.filter((w) => masteredSet.has(w.en.trim().toLowerCase())).length;
-        cards.push({
-          layer,
-          examDate: '',
-          examTitle: 'מילים אישיות פעילות',
-          words: part.unscheduledWords,
-          masteredCount,
-          isPast: false,
-        });
+      };
+
+      // 1. Nearest active exam (CRITICAL — partitionVocabByExamDate places the #1 active exam in `nearestExam`!)
+      if (part.nearestExam) {
+        pushExamGroup(
+          part.nearestExam.examDate || '',
+          part.nearestExam.examTitle || (part.nearestExam.examDate ? 'הכתבה' : 'מילים אישיות פעילות'),
+          part.nearestExam.words,
+          false
+        );
       }
+
+      // 2. Subsequent upcoming exams
+      part.upcomingExams.forEach((ex) => {
+        pushExamGroup(ex.examDate || '', ex.examTitle || 'הכתבה', ex.words, false);
+      });
+
+      // 3. Unscheduled active words (only if nearestExam wasn't already the unscheduled group!)
+      if (part.unscheduledWords.length > 0 && part.nearestExam?.status !== 'unscheduled') {
+        pushExamGroup('', 'מילים אישיות פעילות', part.unscheduledWords, false);
+      }
+
+      // 4. Past archive exams
       part.pastArchive.slice(0, 6).forEach((ex) => {
-        const masteredCount = ex.words.filter((w) => masteredSet.has(w.en.trim().toLowerCase())).length;
-        cards.push({
-          layer,
-          examDate: ex.examDate || '',
-          examTitle: ex.examTitle || 'הכתבה קודמת',
-          words: ex.words,
-          masteredCount,
-          isPast: true,
-        });
+        pushExamGroup(ex.examDate || '', ex.examTitle || 'הכתבה קודמת', ex.words, true);
       });
     });
 
@@ -383,30 +392,46 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
                     </div>
                   ) : (
                     <>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
-                        <button
-                          type="button"
-                          onClick={() => speakEnglish(w.en)}
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(w.en)}
+                        title="לחץ להשמעת הגייה"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.55rem',
+                          minWidth: 0,
+                          flex: 1,
+                          border: 'none',
+                          background: 'transparent',
+                          padding: 0,
+                          cursor: 'pointer',
+                          textAlign: 'right',
+                        }}
+                      >
+                        <span
                           style={{
-                            width: '30px',
-                            height: '30px',
-                            borderRadius: '9px',
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '10px',
                             border: '1px solid #dbeafe',
                             background: '#eff6ff',
-                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                             flexShrink: 0,
+                            fontSize: '0.92rem',
                           }}
-                          title="השמע הגייה"
                         >
                           🔊
-                        </button>
+                        </span>
                         <div style={{ minWidth: 0 }}>
-                          <div dir="ltr" style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a', textAlign: 'right' }}>
+                          <div dir="ltr" style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a', textAlign: 'right' }}>
                             {w.en}
                           </div>
-                          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>{w.he}</div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569' }}>{w.he}</div>
                         </div>
-                      </div>
+                      </button>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
                         {isMastered && (
                           <span
