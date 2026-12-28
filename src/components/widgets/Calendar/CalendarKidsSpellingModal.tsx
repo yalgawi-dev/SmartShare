@@ -137,6 +137,9 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
+  const [hintsUsedOnCurrent, setHintsUsedOnCurrent] = useState(0);
+  const [totalHintsUsed, setTotalHintsUsed] = useState(0);
+  const [earnedXpSummary, setEarnedXpSummary] = useState(0);
   const [wrongAttemptsOnCurrent, setWrongAttemptsOnCurrent] = useState(0);
   const [hintOpen, setHintOpen] = useState(false);
   const [hintMessage, setHintMessage] = useState('');
@@ -159,6 +162,7 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
     setPlacedTileUids([]);
     setFeedbackState('idle');
     setWrongAttemptsOnCurrent(0);
+    setHintsUsedOnCurrent(0);
     setHintOpen(false);
     setHintMessage('');
   }, [currentWord, stage]);
@@ -168,6 +172,9 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
     setCombo(0);
     setMaxCombo(0);
     setCorrectCount(0);
+    setHintsUsedOnCurrent(0);
+    setTotalHintsUsed(0);
+    setEarnedXpSummary(0);
     correctWordsRef.current = new Set();
     wrongWordsRef.current = new Set();
     finishedRef.current = false;
@@ -186,13 +193,17 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
       if (finishedRef.current) return;
       finishedRef.current = true;
       playVictoryFanfareSound();
+      // Fair Anti-Cheat XP: words solved purely by spamming hints do NOT count as independent mastery!
+      const rawXp = nextCorrectCount > 0
+        ? Math.min(120, Math.max(20, nextCorrectCount * 14 + (nextMaxCombo >= 4 ? 15 : 0)))
+        : 0;
+      setEarnedXpSummary(rawXp);
       setStage('summary');
-      const xpEarned = Math.min(50, Math.max(10, nextCorrectCount * 5 + (nextMaxCombo >= 4 ? 10 : 0)));
       void onFinishSession({
         correctCount: nextCorrectCount,
         totalCount: wordList.length,
         maxCombo: nextMaxCombo,
-        xpEarned,
+        xpEarned: rawXp,
         correctWords: Array.from(correctWordsRef.current),
         wrongWords: Array.from(wrongWordsRef.current),
       });
@@ -209,16 +220,21 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
 
     if (built === expected) {
       // 🔥🐉 DRAGON FIRE SPELLING VICTORY!!
-      const nextCombo = combo + 1;
+      // Anti-cheat fairness: a word solved with 2+ auto-placed hints is marked for review (0 mastery credit)
+      // so kids can't farm XP by tapping "רמז" repeatedly!
+      const solvedIndependently = wrongAttemptsOnCurrent === 0 && hintsUsedOnCurrent <= 1;
+      const nextCombo = solvedIndependently ? combo + 1 : 0;
       const nextMax = Math.max(maxCombo, nextCombo);
-      const nextCorrect = wrongAttemptsOnCurrent === 0 ? correctCount + 1 : correctCount;
+      const nextCorrect = solvedIndependently ? correctCount + 1 : correctCount;
 
-      playDragonFireMatchSound(nextCombo);
+      playDragonFireMatchSound(Math.max(1, nextCombo));
       setCombo(nextCombo);
       setMaxCombo(nextMax);
       setCorrectCount(nextCorrect);
-      if (wrongAttemptsOnCurrent === 0) {
+      if (solvedIndependently) {
         correctWordsRef.current.add(currentWord.en);
+      } else {
+        wrongWordsRef.current.add(currentWord.en);
       }
       setFeedbackState('dragon_correct');
       // Speak word clearly as positive auditory reinforcement!
@@ -262,6 +278,9 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
     if (!currentWord || feedbackState === 'dragon_correct') return;
     unlockKidsAudio();
     triggerSpeakCurrent();
+    const nextHintCount = hintsUsedOnCurrent + 1;
+    setHintsUsedOnCurrent(nextHintCount);
+    setTotalHintsUsed((t) => t + 1);
 
     // Find the first slot that is either empty or has the wrong letter!
     const tileMap = new Map(tiles.map((t) => [t.uid, t.char]));
@@ -270,7 +289,6 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
 
     const neededChar = targetLetters[mismatchIdx];
     if (neededChar) {
-      // Keep only the correct prefix before mismatchIdx, then auto-place the exact needed tile!
       const cleanPrefix = placedTileUids.slice(0, mismatchIdx);
       const usedSet = new Set(cleanPrefix);
       const matchingTile = tiles.find((t) => !usedSet.has(t.uid) && t.char === neededChar);
@@ -278,7 +296,9 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
         const nextPlaced = [...cleanPrefix, matchingTile.uid];
         setPlacedTileUids(nextPlaced);
         setHintMessage(
-          `האות הבאה במקום #${mismatchIdx + 1} היא [[${neededChar.toUpperCase()}]]! האזן לצליל 🔊 ובנה את שאר המילה (${targetLetters.length} אותיות בסך הכול).`
+          nextHintCount >= 2
+            ? `💡 השתמשת ב-${nextHintCount} רמזים במילה זו — נלמד אותה יחד והיא תחזור לתרגול עצמאי לניקוד מלא! האות הבאה: [[${neededChar.toUpperCase()}]]`
+            : `האות הבאה במקום #${mismatchIdx + 1} היא [[${neededChar.toUpperCase()}]]! נסה להשלים את שאר המילה לבד לניקוד מלא.`
         );
         setHintOpen(true);
         if (nextPlaced.length === targetLetters.length) {
@@ -676,11 +696,47 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
               אלוף ההכתבות, {kidName}!
             </div>
             <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#cbd5e1' }}>
-              איות נקי בניסיון ראשון:{' '}
+              איות עצמאי (ללא ריבוי רמזים):{' '}
               <strong style={{ color: '#4ade80' }}>
                 {correctCount}/{wordList.length}
               </strong>{' '}
               • רצף שיא <strong style={{ color: '#fb923c' }}>×{maxCombo}</strong>
+            </div>
+
+            {/* Crystal-Clear Reward & Boost Card so the child ALWAYS sees what they earned and WHY! */}
+            <div
+              style={{
+                width: '100%',
+                borderRadius: '16px',
+                padding: '0.75rem 0.9rem',
+                background: earnedXpSummary > 0
+                  ? 'linear-gradient(135deg, rgba(22,163,74,0.28), rgba(245,158,11,0.26))'
+                  : 'rgba(245,158,11,0.16)',
+                border: `1.5px solid ${earnedXpSummary > 0 ? '#4ade80' : '#fbbf24'}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.28rem',
+              }}
+            >
+              {earnedXpSummary > 0 ? (
+                <>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#fde047' }}>
+                    +{earnedXpSummary} ⭐ נקודות נוספו ליעד!
+                  </div>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#bbf7d0' }}>
+                    ⚡ בוסט ×2.5 הופעל ל-15 דקות במשחקים!
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#fde047' }}>
+                    💡 פתרת את המילים בעזרת רמזים ({totalHintsUsed} רמזים)
+                  </div>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#fde68a' }}>
+                    אחלה אימון! נסה עכשיו שוב לבד (בלי רמזים) ותרוויח עד +120 ⭐ + בוסט ×2.5 ל-15 דקות!
+                  </div>
+                </>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: '0.6rem', width: '100%', marginTop: '0.4rem' }}>

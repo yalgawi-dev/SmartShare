@@ -4138,31 +4138,36 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
             onFinishSession={async (res) => {
-              const boostedXp = Math.max(50, Math.round(res.xpEarned * 1.6));
-              // Activate 10-minute ⚡ ×2.5 Supercharged XP in Adventure & Arena!
-              const mult = liveSpellLayer.kidsXpRules?.boostMultiplier ?? 2.5;
-              activateKidsSupercharge(liveSpellLayer.id, user.id, 'תרגול הכתבה', undefined, mult);
-              showToast(`⚡ בוסט ×${mult} הופעל ל-15 דקות! כנס למשחק עכשיו עם שעון העצר!`);
+              const targetStudyXp = Math.max(40, Number(liveSpellLayer.kidsXpRules?.studyRoundXp ?? 120));
+              const boostedXp = res.xpEarned > 0
+                ? Math.min(targetStudyXp, Math.max(20, Math.round((res.correctCount / Math.max(1, res.totalCount)) * targetStudyXp)))
+                : 0;
+              if (boostedXp > 0) {
+                const mult = liveSpellLayer.kidsXpRules?.boostMultiplier ?? 2.5;
+                activateKidsSupercharge(liveSpellLayer.id, user.id, 'תרגול הכתבה', undefined, mult);
+                showToast(`🔤🔥 אלוף ההכתבות! +${boostedXp} ⭐ • ⚡ בוסט ×${mult} למשחקים ל-15 דק׳!`);
+              }
               await completeKidsArenaBattle(liveSpellLayer, user.id, {
                 won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
                 bossName: '🔤 הכתבה באנגלית — הרכב מילה',
                 correctCount: res.correctCount,
                 totalAnswered: res.totalCount,
                 maxCombo: res.maxCombo,
-                winCoins: Math.max(30, res.correctCount * 10),
+                winCoins: boostedXp > 0 ? Math.max(30, res.correctCount * 10) : 0,
                 winXp: boostedXp,
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
               });
-              void syncKidsLeaderboardStats(user.id, {
-                gradeBand: liveSpellLayer.kidsStudyGrade || 'g5_6',
-                heroId: prog?.equippedHeroId || 'cyber_ninja',
-                globalOptIn: Boolean(liveSpellLayer.kidsLeaderboardGlobalOptIn),
-                xpDelta: boostedXp,
-                won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
-                spellingStreak: res.maxCombo,
-              });
-              showToast(`🔤🔥 אלוף ההכתבות! +${boostedXp} ⭐ • ⚡ ×2.5 Supercharged למשחקים ל-10 דק׳!`);
+              if (boostedXp > 0) {
+                void syncKidsLeaderboardStats(user.id, {
+                  gradeBand: liveSpellLayer.kidsStudyGrade || 'g5_6',
+                  heroId: prog?.equippedHeroId || 'cyber_ninja',
+                  globalOptIn: Boolean(liveSpellLayer.kidsLeaderboardGlobalOptIn),
+                  xpDelta: boostedXp,
+                  won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
+                  spellingStreak: res.maxCombo,
+                });
+              }
             }}
             onClose={() => setKidsSpellingLayer(null)}
           />

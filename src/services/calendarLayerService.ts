@@ -878,14 +878,17 @@ export async function completeKidsStudySession(
         : curSkill;
   const leveledUp = nextSkillLevel > curSkill;
 
-  // Never award 0 XP for genuine effort: even repeat same-day practice earns a small capped effort bonus!
+  // Honor parent's custom studyRoundXp (default 120 XP) so parent settings apply consistently across Study & Spelling!
+  const targetStudyXp = Math.max(20, Number(layer.kidsXpRules?.studyRoundXp ?? 120));
+  const scaledDailyXp = totalCount > 0 ? Math.round((correctCount / totalCount) * targetStudyXp) : 0;
+  // Never award 0 XP for genuine effort: even repeat same-day practice earns a fair 35% effort bonus!
   const baseXp = isPractice
-    ? Math.min(10, correctCount * 2)
+    ? Math.max(correctCount > 0 ? 15 : 0, Math.round(scaledDailyXp * 0.35))
     : isBoss
       ? passedBoss
-        ? 30
-        : correctCount * 4
-      : correctCount * 5;
+        ? Math.max(targetStudyXp, 120)
+        : Math.round(scaledDailyXp * 0.7)
+      : scaledDailyXp;
   const usedDoubleXp = Boolean(!isPractice && baseXp > 0 && prev.activeDoubleXp);
   const xpAwarded = usedDoubleXp ? baseXp * 2 : baseXp;
   const keysAwarded = isPractice ? 0 : isBoss ? (passedBoss ? 2 : 0) : totalCount > 0 && correctCount === totalCount ? 1 : 0;
@@ -968,10 +971,18 @@ export async function completeKidsStudySession(
   };
 
   if (layer?.id && userId) {
-    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    // Race Firestore ACK against a 4.5s network timeout so a flaky mobile connection NEVER freezes the child on "⏳ מחשב פרס..."!
+    // Firestore SDK still persists and retries the write automatically in the background.
+    const writePromise = updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
       [`kidsProgressByUser.${userId}`]: nextProgress,
       updatedAt: new Date().toISOString(),
-    }));
+    })).catch((err) => {
+      console.warn('[completeKidsStudySession] Firestore sync warning:', err);
+    });
+    await Promise.race([
+      writePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
   }
 
   const override = layer.kidsOverridesByUser?.[userId];
@@ -1097,10 +1108,18 @@ export async function completeCurriculumUnit(
   };
 
   if (layer?.id && userId) {
-    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    // Race Firestore ACK against a 4.5s network timeout so a flaky mobile connection NEVER freezes the child on "⏳ מחשב פרס..."!
+    // Firestore SDK still persists and retries the write automatically in the background.
+    const writePromise = updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
       [`kidsProgressByUser.${userId}`]: nextProgress,
       updatedAt: new Date().toISOString(),
-    }));
+    })).catch((err) => {
+      console.warn('[completeKidsStudySession] Firestore sync warning:', err);
+    });
+    await Promise.race([
+      writePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
   }
 
   const override = layer.kidsOverridesByUser?.[userId];
@@ -1409,10 +1428,18 @@ export async function completeKidsArenaBattle(
   };
 
   if (layer?.id && userId) {
-    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    // Race Firestore ACK against a 4.5s network timeout so a flaky mobile connection NEVER freezes the child on "⏳ מחשב פרס..."!
+    // Firestore SDK still persists and retries the write automatically in the background.
+    const writePromise = updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
       [`kidsProgressByUser.${userId}`]: nextProgress,
       updatedAt: new Date().toISOString(),
-    }));
+    })).catch((err) => {
+      console.warn('[completeKidsStudySession] Firestore sync warning:', err);
+    });
+    await Promise.race([
+      writePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
   }
 
   const override = layer.kidsOverridesByUser?.[userId];
@@ -1502,10 +1529,18 @@ export async function purchaseOrEquipKidsHero(
   };
 
   if (layer?.id && userId) {
-    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    // Race Firestore ACK against a 4.5s network timeout so a flaky mobile connection NEVER freezes the child on "⏳ מחשב פרס..."!
+    // Firestore SDK still persists and retries the write automatically in the background.
+    const writePromise = updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
       [`kidsProgressByUser.${userId}`]: nextProgress,
       updatedAt: new Date().toISOString(),
-    }));
+    })).catch((err) => {
+      console.warn('[completeKidsStudySession] Firestore sync warning:', err);
+    });
+    await Promise.race([
+      writePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
   }
 
   return { ok: true, nextCoins };
@@ -1562,10 +1597,18 @@ export async function purchaseKidsArenaPowerUp(
   };
 
   if (layer?.id && userId) {
-    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    // Race Firestore ACK against a 4.5s network timeout so a flaky mobile connection NEVER freezes the child on "⏳ מחשב פרס..."!
+    // Firestore SDK still persists and retries the write automatically in the background.
+    const writePromise = updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
       [`kidsProgressByUser.${userId}`]: nextProgress,
       updatedAt: new Date().toISOString(),
-    }));
+    })).catch((err) => {
+      console.warn('[completeKidsStudySession] Firestore sync warning:', err);
+    });
+    await Promise.race([
+      writePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
   }
 
   return { ok: true, nextCoins, nextPowerUps };
@@ -1604,10 +1647,18 @@ export async function consumeKidsArenaPowerUp(
     arenaPowerUps: nextPowerUps,
   };
   if (layer?.id && userId) {
-    await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
+    // Race Firestore ACK against a 4.5s network timeout so a flaky mobile connection NEVER freezes the child on "⏳ מחשב פרס..."!
+    // Firestore SDK still persists and retries the write automatically in the background.
+    const writePromise = updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
       [`kidsProgressByUser.${userId}`]: nextProgress,
       updatedAt: new Date().toISOString(),
-    }));
+    })).catch((err) => {
+      console.warn('[completeKidsStudySession] Firestore sync warning:', err);
+    });
+    await Promise.race([
+      writePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
   }
   return { ok: true, nextPowerUps };
 }

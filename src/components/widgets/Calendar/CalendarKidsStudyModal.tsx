@@ -178,13 +178,30 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
     setFinishing(true);
     try {
       const promptsSeen = questions.map((item) => item.prompt);
-      const res = await onComplete(correctCount, questions.length, promptsSeen, [...attemptsRef.current]);
+      const res = await Promise.race([
+        onComplete(correctCount, questions.length, promptsSeen, [...attemptsRef.current]),
+        new Promise<StudySessionResult>((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), 6000)
+        ),
+      ]);
       setResult(res);
       if (correctCount === questions.length || res.justReachedGoal || (isBoss && correctCount >= 4)) {
         playVictoryFanfareSound();
       } else if (res.xpAwarded > 0) {
         playXpCoinSound(res.usedDoubleXp);
       }
+    } catch (err) {
+      console.warn('[CalendarKidsStudyModal] finish fallback:', err);
+      setResult({
+        xpAwarded: 0,
+        usedDoubleXp: false,
+        earnedKey: false,
+        nextSkillLevel: skillLevel,
+        leveledUp: false,
+        justReachedGoal: false,
+        nextXp: 0,
+        isPractice: isPracticeMode,
+      });
     } finally {
       setFinishing(false);
     }
