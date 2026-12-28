@@ -43,9 +43,18 @@ const SUBJECT_LIST: ClassSubjectId[] = [
   'homeroom',
   'english',
   'math',
-  'science',
   'hebrew',
+  'science',
   'bible',
+  'history',
+  'geography',
+  'literature',
+  'civics',
+  'cs',
+  'pe',
+  'art',
+  'arabic',
+  'custom',
 ];
 
 export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
@@ -72,8 +81,71 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
     restrictToLicensedOnly: false,
   });
   const [showSchoolSuggestions, setShowSchoolSuggestions] = useState(false);
+  const [cityQuery, setCityQuery] = useState('');
+  const [officialCities, setOfficialCities] = useState<string[]>([]);
+  const [loadingCities, setLoadingCities] = useState(false);
+  const [showCityDropdown, setShowCityDropdown] = useState(false);
+  const [officialSchools, setOfficialSchools] = useState<
+    Array<{ semel: string; name: string; city: string; stage: string }>
+  >([]);
+  const [loadingSchools, setLoadingSchools] = useState(false);
   const [gradeBand, setGradeBand] = useState<KidsGradeBand>('g5_6');
   const [teacherSubject, setTeacherSubject] = useState<ClassSubjectId>('homeroom');
+  const [customSubjectInput, setCustomSubjectInput] = useState('');
+  const [savedCustomSubjects, setSavedCustomSubjects] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('smartshare_teacher_custom_subjects_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((s) => typeof s === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Fetch official Israeli localities from data.gov.il via cached /api/israel-schools
+  useEffect(() => {
+    if (viewMode !== 'create' || !showCityDropdown) return;
+    let alive = true;
+    setLoadingCities(true);
+    const t = window.setTimeout(() => {
+      fetch(`/api/israel-schools?mode=cities&q=${encodeURIComponent(cityQuery.trim())}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (alive && d?.ok && Array.isArray(d.cities)) setOfficialCities(d.cities);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (alive) setLoadingCities(false);
+        });
+    }, 140);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [viewMode, showCityDropdown, cityQuery]);
+
+  // Fetch official Ministry of Education active schools for the selected city!
+  useEffect(() => {
+    if (viewMode !== 'create' || !cityName.trim()) {
+      setOfficialSchools([]);
+      return;
+    }
+    let alive = true;
+    setLoadingSchools(true);
+    fetch(`/api/israel-schools?mode=schools&city=${encodeURIComponent(cityName.trim())}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (alive && d?.ok && Array.isArray(d.schools)) setOfficialSchools(d.schools);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setLoadingSchools(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [viewMode, cityName]);
 
   // Join class form
   const [joinCode, setJoinCode] = useState(initialJoinCode || '');
@@ -348,15 +420,15 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
           </button>
         </div>
 
-        {/* Navigation Strip */}
+        {/* Navigation Strip — Clean 3-column grid so tabs NEVER clip on narrow mobile screens */}
         <div
           style={{
-            padding: '0.55rem 0.85rem',
+            padding: '0.5rem 0.7rem',
             background: '#ffffff',
             borderBottom: '1px solid #e2e8f0',
-            display: 'flex',
-            gap: '0.4rem',
-            overflowX: 'auto',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '0.35rem',
           }}
         >
           <button
@@ -364,46 +436,52 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
             onClick={() => setViewMode('list')}
             style={{
               border: 'none',
-              borderRadius: '999px',
-              padding: '0.38rem 0.8rem',
-              fontSize: '0.76rem',
+              borderRadius: '10px',
+              padding: '0.42rem 0.25rem',
+              fontSize: '0.73rem',
               fontWeight: 900,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
               background: viewMode === 'list' ? '#4f46e5' : '#f1f5f9',
               color: viewMode === 'list' ? '#ffffff' : '#334155',
             }}
           >
-            🏫 הכיתות שלי ({myClasses.length})
+            🏫 הכיתות ({myClasses.length})
           </button>
           <button
             type="button"
             onClick={() => setViewMode('create')}
             style={{
               border: 'none',
-              borderRadius: '999px',
-              padding: '0.38rem 0.8rem',
-              fontSize: '0.76rem',
+              borderRadius: '10px',
+              padding: '0.42rem 0.25rem',
+              fontSize: '0.73rem',
               fontWeight: 900,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
               background: viewMode === 'create' ? '#10b981' : '#ecfdf5',
               color: viewMode === 'create' ? '#ffffff' : '#047857',
             }}
           >
-            ➕ פתח כיתה (למורה)
+            ➕ פתח כיתה
           </button>
           <button
             type="button"
             onClick={() => setViewMode('join')}
             style={{
               border: 'none',
-              borderRadius: '999px',
-              padding: '0.38rem 0.8rem',
-              fontSize: '0.76rem',
+              borderRadius: '10px',
+              padding: '0.42rem 0.25rem',
+              fontSize: '0.73rem',
               fontWeight: 900,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
               background: viewMode === 'join' ? '#2563eb' : '#eff6ff',
               color: viewMode === 'join' ? '#ffffff' : '#1d4ed8',
             }}
@@ -482,107 +560,235 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+              {/* Step 3A: Official Israel City Picker (1,331 official localities from data.gov.il — ZERO overflow!) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
                 <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569' }}>
-                  3. בחר בית ספר מהרשימה (או הוסף אם אינו קיים עדיין):
+                  3. בחר עיר / יישוב (מרשימת היישובים הרשמית):
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: '0.45rem' }}>
-                  <input
-                    type="text"
-                    placeholder="חפש / הקלד שם בית ספר..."
-                    value={schoolName}
-                    onFocus={() => setShowSchoolSuggestions(true)}
-                    onChange={(e) => {
-                      setSchoolName(e.target.value);
-                      setShowSchoolSuggestions(true);
+                <input
+                  type="text"
+                  placeholder="הקלד עיר או יישוב (למשל: חדרה, חיפה, תל אביב)..."
+                  value={cityQuery || cityName}
+                  onFocus={() => setShowCityDropdown(true)}
+                  onChange={(e) => {
+                    setCityQuery(e.target.value);
+                    setCityName('');
+                    setSchoolName('');
+                    setShowCityDropdown(true);
+                  }}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '0.62rem 0.75rem',
+                    borderRadius: '12px',
+                    border: cityName ? '1.5px solid #16a34a' : '1.5px solid #cbd5e1',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                  }}
+                />
+                {showCityDropdown && (
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '12px',
+                      padding: '0.3rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.2rem',
+                      maxHeight: '165px',
+                      overflowY: 'auto',
                     }}
-                    style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 700 }}
-                  />
-                  <input
-                    type="text"
-                    placeholder="עיר / יישוב"
-                    value={cityName}
-                    onChange={(e) => setCityName(e.target.value)}
-                    style={{ padding: '0.65rem', borderRadius: '12px', border: '1.5px solid #cbd5e1', fontSize: '0.84rem', fontWeight: 600 }}
-                  />
-                </div>
-                {showSchoolSuggestions && (
-                  <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', maxHeight: '150px', overflowY: 'auto' }}>
-                    {filteredSchools.map((s) => (
-                      <button
-                        key={s.schoolKey}
-                        type="button"
-                        onClick={() => {
-                          setSchoolName(s.name);
-                          setCityName(s.city);
-                          setShowSchoolSuggestions(false);
-                        }}
-                        style={{
-                          textAlign: 'right',
-                          border: 'none',
-                          background: '#ffffff',
-                          borderRadius: '9px',
-                          padding: '0.42rem 0.6rem',
-                          fontSize: '0.78rem',
-                          fontWeight: 800,
-                          color: '#0f172a',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <span>🏫 בי״ס {s.name}</span>
-                        <span style={{ color: '#64748b', fontWeight: 700 }}>{s.city}</span>
-                      </button>
-                    ))}
-                    {schoolName.trim() &&
-                      !filteredSchools.some((s) => s.name.trim() === schoolName.trim()) &&
-                      (schoolsPolicy.allowUsersToAddSchools ? (
+                  >
+                    {loadingCities ? (
+                      <div style={{ padding: '0.6rem', textAlign: 'center', fontSize: '0.76rem', color: '#64748b' }}>
+                        טוען רשימת יישובים רשמית...
+                      </div>
+                    ) : officialCities.length === 0 ? (
+                      <div style={{ padding: '0.6rem', textAlign: 'center', fontSize: '0.76rem', color: '#94a3b8' }}>
+                        לא נמצא יישוב תואם
+                      </div>
+                    ) : (
+                      officialCities.map((c) => (
                         <button
+                          key={c}
                           type="button"
-                          onClick={async () => {
-                            const added = await registerSchoolInDirectory(schoolName, cityName);
-                            if (added) {
-                              setSchoolsList((prev) => [added, ...prev.filter((x) => x.schoolKey !== added.schoolKey)]);
-                            }
-                            setShowSchoolSuggestions(false);
+                          onClick={() => {
+                            setCityName(c);
+                            setCityQuery(c);
+                            setSchoolName('');
+                            setShowCityDropdown(false);
+                            setShowSchoolSuggestions(true);
                           }}
                           style={{
                             textAlign: 'right',
-                            border: '1px dashed #10b981',
-                            background: '#ecfdf5',
-                            borderRadius: '9px',
-                            padding: '0.45rem 0.6rem',
-                            fontSize: '0.78rem',
-                            fontWeight: 900,
-                            color: '#047857',
+                            border: 'none',
+                            background: '#ffffff',
+                            borderRadius: '8px',
+                            padding: '0.45rem 0.65rem',
+                            fontSize: '0.8rem',
+                            fontWeight: 800,
+                            color: '#0f172a',
                             cursor: 'pointer',
                           }}
                         >
-                          ➕ הוסף את &quot;בי״ס {schoolName.trim()}&quot; לרשימת בתי הספר
+                          📍 {c}
                         </button>
-                      ) : (
-                        <div
-                          style={{
-                            textAlign: 'right',
-                            background: '#fffbeb',
-                            border: '1px solid #fde68a',
-                            borderRadius: '9px',
-                            padding: '0.42rem 0.6rem',
-                            fontSize: '0.72rem',
-                            fontWeight: 800,
-                            color: '#92400e',
-                          }}
-                        >
-                          🔒 רשימת בתי הספר מנוהלת ע״י מנהל המערכת — בחר בית ספר מהרשימה או פנה לאדמין להוספה.
-                        </div>
-                      ))}
+                      ))
+                    )}
                   </div>
                 )}
               </div>
+
+              {/* Step 3B: Official Ministry of Education School Picker for the chosen city! */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569' }}>
+                  4. בחר בית ספר {cityName ? `ב${cityName} (מאגר משרד החינוך)` : '(בחר קודם יישוב)'}:
+                </div>
+                <input
+                  type="text"
+                  placeholder={cityName ? `חפש בית ספר ב${cityName}...` : 'בחר יישוב למעלה תחילה...'}
+                  value={schoolName}
+                  onFocus={() => setShowSchoolSuggestions(true)}
+                  onChange={(e) => {
+                    setSchoolName(e.target.value);
+                    setShowSchoolSuggestions(true);
+                  }}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '0.62rem 0.75rem',
+                    borderRadius: '12px',
+                    border: '1.5px solid #cbd5e1',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                  }}
+                />
+                {showSchoolSuggestions && (cityName || schoolName.trim()) && (() => {
+                  const q = schoolName.trim().toLowerCase();
+                  const govMatches = officialSchools.filter(
+                    (s) => !q || s.name.toLowerCase().includes(q) || s.stage.toLowerCase().includes(q)
+                  );
+                  const dirMatches = !cityName ? filteredSchools : [];
+                  return (
+                    <div
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '12px',
+                        padding: '0.35rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.25rem',
+                        maxHeight: '190px',
+                        overflowY: 'auto',
+                      }}
+                    >
+                      {loadingSchools ? (
+                        <div style={{ padding: '0.7rem', textAlign: 'center', fontSize: '0.76rem', color: '#64748b' }}>
+                          טוען בתי ספר רשמיים ב{cityName} ממשרד החינוך...
+                        </div>
+                      ) : govMatches.length > 0 ? (
+                        govMatches.slice(0, 80).map((s) => (
+                          <button
+                            key={`${s.semel}_${s.name}`}
+                            type="button"
+                            onClick={() => {
+                              setSchoolName(s.name);
+                              setCityName(s.city);
+                              setShowSchoolSuggestions(false);
+                            }}
+                            style={{
+                              textAlign: 'right',
+                              border: 'none',
+                              background: '#ffffff',
+                              borderRadius: '9px',
+                              padding: '0.45rem 0.6rem',
+                              fontSize: '0.78rem',
+                              fontWeight: 800,
+                              color: '#0f172a',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                            }}
+                          >
+                            <span style={{ minWidth: 0 }}>🏫 {s.name}</span>
+                            <span style={{ color: '#64748b', fontWeight: 700, fontSize: '0.7rem', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                              {s.stage}
+                            </span>
+                          </button>
+                        ))
+                      ) : dirMatches.length > 0 ? (
+                        dirMatches.map((s) => (
+                          <button
+                            key={s.schoolKey}
+                            type="button"
+                            onClick={() => {
+                              setSchoolName(s.name);
+                              setCityName(s.city);
+                              setCityQuery(s.city);
+                              setShowSchoolSuggestions(false);
+                            }}
+                            style={{
+                              textAlign: 'right',
+                              border: 'none',
+                              background: '#ffffff',
+                              borderRadius: '9px',
+                              padding: '0.42rem 0.6rem',
+                              fontSize: '0.78rem',
+                              fontWeight: 800,
+                              color: '#0f172a',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                            }}
+                          >
+                            <span>🏫 {s.name}</span>
+                            <span style={{ color: '#64748b', fontWeight: 700 }}>{s.city}</span>
+                          </button>
+                        ))
+                      ) : (
+                        <div style={{ padding: '0.55rem', textAlign: 'center', fontSize: '0.75rem', color: '#64748b' }}>
+                          לא נמצאו בתי ספר תואמים ב{cityName || 'רשימה'}
+                        </div>
+                      )}
+                      {schoolName.trim() &&
+                        !govMatches.some((s) => s.name.trim() === schoolName.trim()) && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (schoolsPolicy.allowUsersToAddSchools) {
+                                const added = await registerSchoolInDirectory(schoolName, cityName);
+                                if (added) {
+                                  setSchoolsList((prev) => [added, ...prev.filter((x) => x.schoolKey !== added.schoolKey)]);
+                                }
+                              }
+                              setShowSchoolSuggestions(false);
+                            }}
+                            style={{
+                              textAlign: 'right',
+                              border: '1px dashed #10b981',
+                              background: '#ecfdf5',
+                              borderRadius: '9px',
+                              padding: '0.45rem 0.6rem',
+                              fontSize: '0.77rem',
+                              fontWeight: 900,
+                              color: '#047857',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ➕ השתמש ב-&quot;{schoolName.trim()}&quot;{cityName ? ` (${cityName})` : ''}
+                          </button>
+                        )}
+                    </div>
+                  );
+                })()}
+              </div>
               <div>
                 <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569', marginBottom: '0.35rem' }}>
-                  המקצוע שלי בכיתה:
+                  5. המקצוע שלי בכיתה:
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
                   {SUBJECT_LIST.map((sId) => {
@@ -594,13 +800,13 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                         type="button"
                         onClick={() => setTeacherSubject(sId)}
                         style={{
-                          padding: '0.38rem 0.65rem',
+                          padding: '0.36rem 0.62rem',
                           borderRadius: '999px',
                           border: active ? `2px solid ${meta.color}` : '1px solid #cbd5e1',
                           background: active ? meta.bg : '#ffffff',
                           color: active ? meta.color : '#334155',
                           fontWeight: 800,
-                          fontSize: '0.76rem',
+                          fontSize: '0.75rem',
                           cursor: 'pointer',
                         }}
                       >
@@ -608,7 +814,80 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
                       </button>
                     );
                   })}
+                  {savedCustomSubjects.map((customLabel) => {
+                    const active = teacherSubject === 'custom' && customSubjectInput === customLabel;
+                    return (
+                      <button
+                        key={customLabel}
+                        type="button"
+                        onClick={() => {
+                          setTeacherSubject('custom');
+                          setCustomSubjectInput(customLabel);
+                        }}
+                        style={{
+                          padding: '0.36rem 0.62rem',
+                          borderRadius: '999px',
+                          border: active ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                          background: active ? '#eef2ff' : '#ffffff',
+                          color: active ? '#312e81' : '#334155',
+                          fontWeight: 800,
+                          fontSize: '0.75rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ✨ {customLabel}
+                      </button>
+                    );
+                  })}
                 </div>
+                {teacherSubject === 'custom' && (
+                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.45rem' }}>
+                    <input
+                      type="text"
+                      value={customSubjectInput}
+                      onChange={(e) => setCustomSubjectInput(e.target.value)}
+                      placeholder="הקלד שם מקצוע (למשל: פיזיקה, רובוטיקה, תיאטרון)..."
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        boxSizing: 'border-box',
+                        padding: '0.5rem 0.7rem',
+                        borderRadius: '10px',
+                        border: '1.5px solid #4f46e5',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={!customSubjectInput.trim()}
+                      onClick={() => {
+                        const clean = customSubjectInput.trim();
+                        if (!clean) return;
+                        setSavedCustomSubjects((prev) => {
+                          const next = [clean, ...prev.filter((x) => x !== clean)].slice(0, 12);
+                          try {
+                            window.localStorage.setItem('smartshare_teacher_custom_subjects_v1', JSON.stringify(next));
+                          } catch {}
+                          return next;
+                        });
+                      }}
+                      style={{
+                        border: 'none',
+                        borderRadius: '10px',
+                        padding: '0.5rem 0.75rem',
+                        background: customSubjectInput.trim() ? '#4f46e5' : '#cbd5e1',
+                        color: '#ffffff',
+                        fontSize: '0.78rem',
+                        fontWeight: 900,
+                        cursor: customSubjectInput.trim() ? 'pointer' : 'not-allowed',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      שמור
+                    </button>
+                  </div>
+                )}
               </div>
               <button
                 type="button"

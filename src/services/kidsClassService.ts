@@ -25,7 +25,16 @@ export type ClassSubjectId =
   | 'math'
   | 'science'
   | 'hebrew'
-  | 'bible';
+  | 'bible'
+  | 'history'
+  | 'geography'
+  | 'literature'
+  | 'civics'
+  | 'cs'
+  | 'pe'
+  | 'art'
+  | 'arabic'
+  | 'custom';
 
 export const CLASS_SUBJECT_META: Record<
   ClassSubjectId,
@@ -33,16 +42,26 @@ export const CLASS_SUBJECT_META: Record<
 > = {
   homeroom: { label: 'מחנך/ת', emoji: '🏫', color: '#4f46e5', bg: '#eef2ff' },
   english: { label: 'אנגלית', emoji: '🇬🇧', color: '#2563eb', bg: '#eff6ff' },
-  math: { label: 'חשבון', emoji: '🔢', color: '#ea580c', bg: '#fff7ed' },
+  math: { label: 'חשבון / מתמטיקה', emoji: '🔢', color: '#ea580c', bg: '#fff7ed' },
+  hebrew: { label: 'עברית / לשון', emoji: '📖', color: '#0891b2', bg: '#ecfeff' },
   science: { label: 'מדעים', emoji: '🔬', color: '#059669', bg: '#ecfdf5' },
-  hebrew: { label: 'עברית', emoji: '📖', color: '#0891b2', bg: '#ecfeff' },
   bible: { label: 'תנ״ך', emoji: '📜', color: '#7c3aed', bg: '#f5f3ff' },
+  history: { label: 'היסטוריה', emoji: '🏛️', color: '#b45309', bg: '#fffbeb' },
+  geography: { label: 'גאוגרפיה', emoji: '🌍', color: '#0d9488', bg: '#f0fdfa' },
+  literature: { label: 'ספרות', emoji: '📚', color: '#be185d', bg: '#fdf2f8' },
+  civics: { label: 'אזרחות', emoji: '⚖️', color: '#1d4ed8', bg: '#eff6ff' },
+  cs: { label: 'מחשבים / סייבר', emoji: '💻', color: '#4338ca', bg: '#eef2ff' },
+  pe: { label: 'חינוך גופני', emoji: '⚽', color: '#15803d', bg: '#f0fdf4' },
+  art: { label: 'אמנות / מוזיקה', emoji: '🎨', color: '#c026d3', bg: '#fdf4ff' },
+  arabic: { label: 'ערבית', emoji: '🗣️', color: '#0369a1', bg: '#f0f9ff' },
+  custom: { label: 'מקצוע אחר', emoji: '➕', color: '#334155', bg: '#f1f5f9' },
 };
 
 export interface ClassTeacherInfo {
   uid: string;
   name: string;
   subject: ClassSubjectId;
+  customSubjectLabel?: string;
   role: 'homeroom' | 'subject';
   joinedAt: string;
 }
