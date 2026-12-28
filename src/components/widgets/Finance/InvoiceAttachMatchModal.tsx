@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Invoice, InboxItem, useSpaces } from '../../../app/context/SpacesContext';
+import { Invoice, InboxItem, InvoiceSupportingDoc, useSpaces } from '../../../app/context/SpacesContext';
 import { useAuth } from '../../../app/context/AuthContext';
 import {
   matchInvoiceToExpenses,
@@ -64,8 +64,13 @@ export default function InvoiceAttachMatchModal({
   onFallbackToNewExpense,
   onScanNewForExpense,
 }: InvoiceAttachMatchModalProps) {
-  const { attachFileToInvoice, removeInboxItem } = useSpaces();
+  const { attachFileToInvoice, updateInvoice, removeInboxItem } = useSpaces();
   const { user } = useAuth();
+
+  // Document role: 'invoice' (official tax invoice / receipt -> clears missing-invoice alert)
+  // vs 'supporting' (bank transfer, delivery note, etc. -> saved to supportingDocs ONLY, NEVER fakes a tax invoice!)
+  const [attachRole, setAttachRole] = useState<'invoice' | 'supporting'>('invoice');
+  const [detectedDocType, setDetectedDocType] = useState<string | null>(null);
 
   // Queue index when processing multiple receipts one by one
   const [queueIdx, setQueueIdx] = useState(0);
@@ -90,18 +95,27 @@ export default function InvoiceAttachMatchModal({
   // Full-screen preview via UniversalViewerModal
   const [previewDoc, setPreviewDoc] = useState<ViewerDocument | null>(null);
 
-  // Active expenses without attachment in this space
-  const unattachedExpenses: Invoice[] = useMemo(() => {
+  // All active expenses in this space (used when attaching as supporting doc — includes expenses that already have a main invoice!)
+  const allActiveExpenses: Invoice[] = useMemo(() => {
     return (space?.invoices || []).filter(
       (inv: any) =>
         inv.isActive !== false &&
         inv.type !== 'transfer' &&
         inv.type !== 'income' &&
         inv.category !== 'cashbox_equity' &&
-        inv.category !== 'cashbox_withdrawal' &&
-        !inv.hasAttachment
+        inv.category !== 'cashbox_withdrawal'
     );
   }, [space?.invoices]);
+
+  // Active expenses without main tax invoice attachment
+  const unattachedExpenses: Invoice[] = useMemo(() => {
+    return allActiveExpenses.filter((inv: any) => !inv.hasAttachment);
+  }, [allActiveExpenses]);
+
+  // Candidate pool depends on attachRole:
+  // - 'invoice': only expenses missing a main tax invoice
+  // - 'supporting': ALL active expenses (even ones that already have a main invoice, or still need one!)
+  const candidateExpenses: Invoice[] = attachRole === 'supporting' ? allActiveExpenses : unattachedExpenses;
 
   // Waiting inbox items in this space (Direction 2)
   const waitingInboxItems: InboxItem[] = useMemo(() => {
@@ -150,6 +164,19 @@ export default function InvoiceAttachMatchModal({
       };
       setExtractedDoc(nextDoc);
       setOcrDurationSec(Number(((performance.now() - t0) / 1000).toFixed(1)));
+
+      // Smart Auto-Classification: if OCR recognizes a bank transfer / delivery note / supporting doc,
+      // automatically switch to 'supporting' so it NEVER falsely marks an expense as having a Tax Invoice!
+      const rawDocType = typeof data?.documentType === 'string' ? data.documentType.trim() : '';
+      if (rawDocType) {
+        setDetectedDocType(rawDocType);
+        const isNonInvoiceDoc =
+          /העברה|אסמכתא|משלוח|הצעת מחיר|הזמנת עבודה|ביט|פייבוקס/i.test(rawDocType);
+        if (isNonInvoiceDoc) {
+          setAttachRole('supporting');
+          setSelectedId(null);
+        }
+      }
 
       if (!nextDoc.supplier && !nextDoc.amount) {
         setOcrErrorMsg('לא זוהו שם ספק או סכום במסמך — ניתן לנסות סריקה חוזרת או לבחור הוצאה ידנית.');
@@ -287,9 +314,9 @@ export default function InvoiceAttachMatchModal({
   // Ranked matches for Direction 1 (Receipt -> Unattached Expenses)
   const expenseMatches: MatchResult<Invoice>[] = useMemo(() => {
     if (!currentReceipt) return [];
-    const ranked = matchInvoiceToExpenses(extractedDoc, unattachedExpenses, { minScore: 30, limit: 5 });
+    const ranked = matchInvoiceToExpenses(extractedDoc, candidateExpenses, { minScore: 30, limit: 5 });
     return ranked;
-  }, [currentReceipt, extractedDoc, unattachedExpenses]);
+  }, [currentReceipt, extractedDoc, candidateExpenses]);
 
   // Ranked matches for Direction 2 (Target Expense -> Waiting Inbox Items)
   const inboxMatches: MatchResult<InboxItem>[] = useMemo(() => {
@@ -321,7 +348,7 @@ export default function InvoiceAttachMatchModal({
   // Currently selected comparison pair
   const activeComparison = useMemo(() => {
     if (currentReceipt) {
-      const exp = unattachedExpenses.find((e) => e.id === selectedId);
+      const exp = candidateExpenses.find((e) => e.id === selectedId);
       if (!exp) return null;
       const scored = scorePair(extractedDoc, exp);
       return {
@@ -410,12 +437,45 @@ export default function InvoiceAttachMatchModal({
         }
       }
 
-      attachFileToInvoice(
-        space.id,
-        activeComparison.expense.id,
-        { url: finalUrl, pages: finalPages, rawPdfUrl: finalRawPdfUrl, newAmount },
-        performer
-      );
+      const shouldSaveAsSupporting =
+        attachRole === 'supporting' || Boolean(activeComparison.expense.hasAttachment);
+
+      if (shouldSaveAsSupporting) {
+        const existingDocs: InvoiceSupportingDoc[] = Array.isArray(activeComparison.expense.supportingDocs)
+          ? activeComparison.expense.supportingDocs
+          : [];
+        const docKind: NonNullable<InvoiceSupportingDoc['kind']> =
+          detectedDocType && /משלוח/i.test(detectedDocType)
+            ? 'delivery_note'
+            : detectedDocType && /העברה|ביט|פייבוקס/i.test(detectedDocType)
+            ? 'bank_transfer'
+            : 'other';
+        const newSupportingDoc: InvoiceSupportingDoc = {
+          id: `sdoc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          title: detectedDocType
+            ? `${detectedDocType}${activeComparison.invoiceDoc.supplier ? ` — ${activeComparison.invoiceDoc.supplier}` : ''}`
+            : `אסמכתא${activeComparison.invoiceDoc.supplier ? ` — ${activeComparison.invoiceDoc.supplier}` : ''}`,
+          url: finalRawPdfUrl || finalUrl,
+          mimeType: finalRawPdfUrl ? 'application/pdf' : 'image/webp',
+          kind: docKind,
+          uploadedAt: new Date().toISOString(),
+          uploadedBy: performer.name,
+        };
+        // Appends ONLY to supportingDocs[] — NEVER sets hasAttachment=true, so missing-invoice warning stays truthful!
+        updateInvoice(
+          space.id,
+          activeComparison.expense.id,
+          { supportingDocs: [...existingDocs, newSupportingDoc] },
+          performer.name
+        );
+      } else {
+        attachFileToInvoice(
+          space.id,
+          activeComparison.expense.id,
+          { url: finalUrl, pages: finalPages, rawPdfUrl: finalRawPdfUrl, newAmount },
+          performer
+        );
+      }
 
       // Remove from project inbox if it came from there
       const inboxIdToRemove = currentReceipt?.inboxItemId || activeComparison.inboxItem?.id;
@@ -425,8 +485,8 @@ export default function InvoiceAttachMatchModal({
 
       advanceOrClose();
     } catch (e) {
-      console.error('Failed to attach invoice:', e);
-      alert('שגיאה בצירוף החשבונית. נסה שוב.');
+      console.error('Failed to attach document:', e);
+      setOcrErrorMsg('שגיאה בצירוף המסמך. נסה שוב.');
     } finally {
       setIsSaving(false);
     }
@@ -440,7 +500,7 @@ export default function InvoiceAttachMatchModal({
     return { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1' };
   };
 
-  const manualFilteredExpenses = unattachedExpenses.filter((e) => {
+  const manualFilteredExpenses = candidateExpenses.filter((e) => {
     if (!manualSearch.trim()) return true;
     const q = manualSearch.toLowerCase();
     return (
@@ -654,6 +714,75 @@ export default function InvoiceAttachMatchModal({
                         ? `✅ פוענח אוטומטית תוך ${ocrDurationSec} שנ׳ והוצלב מול ההוצאות (ניתן לערוך):`
                         : 'הנתונים שחולצו מהמסמך שלך (ניתן לערוך ידנית):'}
                 </div>
+              </div>
+            </div>
+
+            {/* Explicit Document Role Switch: Tax Invoice vs Supporting Document (Never fakes a tax invoice!) */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.35rem',
+                padding: '0.55rem 0.65rem',
+                borderRadius: '12px',
+                background: attachRole === 'supporting' ? '#fffbeb' : '#f8fafc',
+                border: `1.5px solid ${attachRole === 'supporting' ? '#fcd34d' : '#e2e8f0'}`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
+                  סוג המסמך לצירוף:
+                </span>
+                {detectedDocType && (
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#6366f1', background: '#eef2ff', padding: '0.1rem 0.45rem', borderRadius: '999px' }}>
+                    🤖 זוהה: {detectedDocType}
+                  </span>
+                )}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachRole('invoice');
+                    setSelectedId(null);
+                  }}
+                  style={{
+                    padding: '0.44rem 0.4rem',
+                    borderRadius: '9px',
+                    border: attachRole === 'invoice' ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                    background: attachRole === 'invoice' ? '#eff6ff' : '#ffffff',
+                    color: attachRole === 'invoice' ? '#1d4ed8' : '#475569',
+                    fontSize: '0.75rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🧾 חשבונית מס / קבלה
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachRole('supporting');
+                    setSelectedId(null);
+                  }}
+                  style={{
+                    padding: '0.44rem 0.4rem',
+                    borderRadius: '9px',
+                    border: attachRole === 'supporting' ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                    background: attachRole === 'supporting' ? '#fef3c7' : '#ffffff',
+                    color: attachRole === 'supporting' ? '#92400e' : '#475569',
+                    fontSize: '0.75rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  📎 אסמכתא / אישור תשלום
+                </button>
+              </div>
+              <div style={{ fontSize: '0.69rem', fontWeight: 700, color: attachRole === 'supporting' ? '#92400e' : '#64748b' }}>
+                {attachRole === 'supporting'
+                  ? '📎 יישמר כאסמכתא תומכת בלבד — לא יסמן ״יש חשבונית מס״ אם עדיין חסרה חשבונית, ומאפשר שיוך גם להוצאות שכבר יש להן חשבונית.'
+                  : '🧾 יישמר כחשבונית הראשית של ההוצאה ויסיר את התראת ״חסרה חשבונית״.'}
               </div>
             </div>
 
@@ -1176,7 +1305,11 @@ export default function InvoiceAttachMatchModal({
               boxShadow: !activeComparison || isSaving ? 'none' : '0 4px 12px rgba(22, 163, 74, 0.3)',
             }}
           >
-            {isSaving ? 'מצרף חשבונית...' : '✅ אשר וצרף להוצאה זו'}
+            {isSaving
+              ? 'מצרף מסמך...'
+              : attachRole === 'supporting' || activeComparison?.expense?.hasAttachment
+              ? '📎 אשר וצרף כאסמכתא להוצאה זו'
+              : '✅ אשר וצרף כחשבונית להוצאה זו'}
           </button>
         </div>
       </div>

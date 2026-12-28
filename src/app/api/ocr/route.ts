@@ -126,7 +126,7 @@ Be strict about INVOICE/RECEIPT/BILL — require visible monetary amounts and in
         "clientName": "Name of the CUSTOMER buying the service (לכבוד / עבור). Do not write the vendor's name here.",
         "amount": Total amount to pay as a NUMBER (סה"כ לתשלום).,
         "vatAmount": The VAT amount as a NUMBER.,
-        "documentType": "String: One of ['חשבונית מס', 'קבלה', 'חשבונית מס קבלה', 'תעודת משלוח', 'הצעת מחיר', 'הזמנת עבודה', 'אחר']. Be precise.",
+        "documentType": "String: One of ['חשבונית מס', 'קבלה', 'חשבונית מס קבלה', 'אישור העברה בנקאית', 'אסמכתא', 'תעודת משלוח', 'הצעת מחיר', 'הזמנת עבודה', 'אחר']. Be precise — if it is a bank transfer confirmation, Bit/PayBox screenshot, or wire receipt, ALWAYS choose 'אישור העברה בנקאית' (NOT 'קבלה' and NOT 'חשבונית מס').",
         "date": "Date of invoice in YYYY-MM-DD format. IMPORTANT: Israeli dates are written DD/MM/YY or DD/MM/YYYY. For example, handwritten '12/10/26' means 2026-10-12 (NOT 2021, and NOT month 12). Also beware: the year digits are almost always within 2-3 years of the current year (${currentYear}). Do NOT mistake handwritten '26' for '21'.",
         "isCreditInvoice": true/false (True ONLY if it says "חשבונית זיכוי"),
         "invoiceNumber": "Invoice or Receipt number",
