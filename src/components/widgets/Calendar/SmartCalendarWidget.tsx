@@ -3884,7 +3884,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               );
               if (correctCount >= Math.ceil(totalCount * 0.6)) {
                 // Works even when NO exam is scheduled: Daily Study also lights up 10m ⚡ ×2.5 Supercharged XP!
-                activateKidsSupercharge(liveStudyLayer.id, user.id, 'אתגר לימודי יומי');
+                const mult = liveStudyLayer.kidsXpRules?.boostMultiplier ?? 2.5;
+                activateKidsSupercharge(liveStudyLayer.id, user.id, 'אתגר לימודי יומי', undefined, mult);
+                showToast(`⚡ בוסט ×${mult} הופעל ל-15 דקות! שחק עכשיו ותרוויח פי ${mult} נקודות!`);
               }
               if (res.xpAwarded > 0) {
                 void syncKidsLeaderboardStats(user.id, {
@@ -4094,7 +4096,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onFinishSession={async (res) => {
               const boostedXp = Math.max(40, Math.round(res.xpEarned * 1.4));
               // Activate 10-minute ⚡ ×2.5 Supercharged XP in Adventure & Arena!
-              activateKidsSupercharge(liveMatchLayer.id, user.id, 'חיבור מילים');
+              const mult = liveMatchLayer.kidsXpRules?.boostMultiplier ?? 2.5;
+              activateKidsSupercharge(liveMatchLayer.id, user.id, 'חיבור מילים', undefined, mult);
+              showToast(`⚡ בוסט ×${mult} הופעל ל-15 דקות! כנס למשחק עכשיו עם שעון העצר!`);
               // Reuse Single-Source-of-Truth mastery + XP + Coins + streak + Parent Report persistence!
               await completeKidsArenaBattle(liveMatchLayer, user.id, {
                 won: res.matchedCount >= 6,
@@ -4136,7 +4140,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onFinishSession={async (res) => {
               const boostedXp = Math.max(50, Math.round(res.xpEarned * 1.6));
               // Activate 10-minute ⚡ ×2.5 Supercharged XP in Adventure & Arena!
-              activateKidsSupercharge(liveSpellLayer.id, user.id, 'תרגול הכתבה');
+              const mult = liveSpellLayer.kidsXpRules?.boostMultiplier ?? 2.5;
+              activateKidsSupercharge(liveSpellLayer.id, user.id, 'תרגול הכתבה', undefined, mult);
+              showToast(`⚡ בוסט ×${mult} הופעל ל-15 דקות! כנס למשחק עכשיו עם שעון העצר!`);
               await completeKidsArenaBattle(liveSpellLayer, user.id, {
                 won: res.correctCount >= Math.ceil(res.totalCount * 0.6),
                 bossName: '🔤 הכתבה באנגלית — הרכב מילה',
@@ -4352,10 +4358,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               await saveKidsAdventurePurchase(liveAdvLayer, user.id, exactCoins, advProg);
             }}
             onFinishAdventure={async (res) => {
-              const sc = applyKidsSupercharge(res.xpEarned, liveAdvLayer.id, user.id);
+              // Scale earned stage XP according to parent's custom gameStageXp (default 100 vs baseline 50 -> ×2!)
+              const targetGameXp = Math.max(25, Number(liveAdvLayer.kidsXpRules?.gameStageXp ?? 100));
+              const scaledBaseXp = Math.round(res.xpEarned * (targetGameXp / 50));
+              const sc = applyKidsSupercharge(scaledBaseXp, liveAdvLayer.id, user.id);
               await completeKidsArenaBattle(liveAdvLayer, user.id, {
                 won: sc.finalXp > 0 || res.bossDefeated || res.chestsOpened > 0,
-                bossName: `🌍 עולם ההרפתקאות (שלב ${res.stageCompleted})${sc.bonusXp > 0 ? ' ⚡×2.5' : ''}`,
+                bossName: `🌍 עולם ההרפתקאות (שלב ${res.stageCompleted})${sc.bonusXp > 0 ? ` ⚡×${sc.multiplier}` : ''}`,
                 correctCount: Math.max(1, res.chestsOpened + res.enemiesDefeated),
                 totalAnswered: Math.max(1, res.chestsOpened + res.enemiesDefeated),
                 maxCombo: Math.max(1, res.enemiesDefeated),

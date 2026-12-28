@@ -1,12 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import type { StandaloneCalendarLayer } from '@/services/calendarLayerService';
+import type { KidsXpRules, StandaloneCalendarLayer } from '@/services/calendarLayerService';
 import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
-import {
-  calculateParentGoalForecast,
-  KIDS_REWARD_MENU_ROWS,
-} from '@/utils/kidsEconomyEngine';
+import { calculateParentGoalForecast } from '@/utils/kidsEconomyEngine';
 
 interface ParentHubSettingsTabProps {
   ownedKidsLayers: StandaloneCalendarLayer[];
@@ -16,6 +13,7 @@ interface ParentHubSettingsTabProps {
       kidsRewardTitle?: string;
       kidsRewardGoalXp?: number;
       kidsStudyGrade?: KidsGradeBand;
+      kidsXpRules?: KidsXpRules;
     }
   ) => Promise<void>;
   onOpenAdvancedCurriculum: (layer: StandaloneCalendarLayer) => void;
@@ -36,7 +34,11 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
   const [rewardTitle, setRewardTitle] = useState<string>(activeLayer?.kidsRewardTitle || '');
   const [goalXpInput, setGoalXpInput] = useState<string>(String(activeLayer?.kidsRewardGoalXp || 500));
   const [studyGrade, setStudyGrade] = useState<KidsGradeBand>(activeLayer?.kidsStudyGrade || 'g5_6');
-  const [showRewardMenu, setShowRewardMenu] = useState(false);
+  const [gameStageXp, setGameStageXp] = useState<number>(activeLayer?.kidsXpRules?.gameStageXp ?? 100);
+  const [studyRoundXp, setStudyRoundXp] = useState<number>(activeLayer?.kidsXpRules?.studyRoundXp ?? 120);
+  const [lessonXp, setLessonXp] = useState<number>(activeLayer?.kidsXpRules?.lesson ?? 100);
+  const [boostMultiplier, setBoostMultiplier] = useState<number>(activeLayer?.kidsXpRules?.boostMultiplier ?? 2.5);
+  const [showRewardMenu, setShowRewardMenu] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -45,7 +47,17 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     setRewardTitle(activeLayer.kidsRewardTitle || '');
     setGoalXpInput(String(activeLayer.kidsRewardGoalXp || 500));
     setStudyGrade(activeLayer.kidsStudyGrade || 'g5_6');
-  }, [activeLayer?.id, activeLayer?.kidsRewardGoalXp, activeLayer?.kidsRewardTitle, activeLayer?.kidsStudyGrade]);
+    setGameStageXp(activeLayer.kidsXpRules?.gameStageXp ?? 100);
+    setStudyRoundXp(activeLayer.kidsXpRules?.studyRoundXp ?? 120);
+    setLessonXp(activeLayer.kidsXpRules?.lesson ?? 100);
+    setBoostMultiplier(activeLayer.kidsXpRules?.boostMultiplier ?? 2.5);
+  }, [
+    activeLayer?.id,
+    activeLayer?.kidsRewardGoalXp,
+    activeLayer?.kidsRewardTitle,
+    activeLayer?.kidsStudyGrade,
+    activeLayer?.kidsXpRules,
+  ]);
 
   if (!activeLayer) return null;
 
@@ -69,6 +81,13 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
         kidsRewardTitle: rewardTitle.trim() || 'פרס מיוחד 🏆',
         kidsRewardGoalXp: numericGoal,
         kidsStudyGrade: studyGrade,
+        kidsXpRules: {
+          ...(activeLayer.kidsXpRules || {}),
+          gameStageXp: Math.max(20, Math.min(1000, gameStageXp)),
+          studyRoundXp: Math.max(20, Math.min(1000, studyRoundXp)),
+          lesson: Math.max(10, Math.min(1000, lessonXp)),
+          boostMultiplier: Math.max(1.5, Math.min(5, boostMultiplier)),
+        },
       });
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 1800);
@@ -289,26 +308,175 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
           <span style={{ color: '#94a3b8' }}>{showRewardMenu ? '⌃' : '⌄'}</span>
         </button>
         {showRewardMenu && (
-          <div style={{ padding: '0 0.9rem 0.85rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            {KIDS_REWARD_MENU_ROWS.map((row) => (
+          <div style={{ padding: '0 0.9rem 0.9rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#64748b' }}>
+              שלוט ישירות בכמות הנקודות שהילד מקבל בכל פעילות (ולחץ ״שמור ניקוד״):
+            </div>
+
+            {[
+              {
+                icon: '⚔️',
+                label: 'שלב משחק (הרפתקאות / בוסים)',
+                sub: `עם בוסט ×${boostMultiplier} ל-15 דק׳: +${Math.round(gameStageXp * boostMultiplier)} ⭐`,
+                val: gameStageXp,
+                step: 25,
+                min: 25,
+                max: 500,
+                onChange: setGameStageXp,
+              },
+              {
+                icon: '📖',
+                label: 'תרגול מילים / הכתבה / אתגר יומי',
+                sub: `מדליק אוטומטית בוסט ×${boostMultiplier} למשחקים (15 דק׳)`,
+                val: studyRoundXp,
+                step: 20,
+                min: 40,
+                max: 500,
+                onChange: setStudyRoundXp,
+              },
+              {
+                icon: '📚',
+                label: 'שיעור פרטי / מטלת הורה',
+                sub: 'ברירת מחדל לשיעורים פרטיים ביומן',
+                val: lessonXp,
+                step: 10,
+                min: 20,
+                max: 500,
+                onChange: setLessonXp,
+              },
+            ].map((item) => (
               <div
-                key={row.label}
+                key={item.label}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '0.45rem 0.6rem',
-                  borderRadius: '10px',
+                  gap: '0.5rem',
+                  padding: '0.55rem 0.65rem',
+                  borderRadius: '12px',
                   background: '#f8fafc',
-                  fontSize: '0.75rem',
+                  border: '1px solid #e2e8f0',
                 }}
               >
-                <span style={{ fontWeight: 800, color: '#0f172a' }}>
-                  {row.icon} {row.label}
-                </span>
-                <span style={{ fontWeight: 900, color: '#2563eb', whiteSpace: 'nowrap' }}>{row.xpText}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: '0.79rem', fontWeight: 900, color: '#0f172a' }}>
+                    {item.icon} {item.label}
+                  </div>
+                  <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', marginTop: '0.1rem' }}>
+                    {item.sub}
+                  </div>
+                </div>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => item.onChange(Math.max(item.min, item.val - item.step))}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      fontWeight: 900,
+                      fontSize: '0.95rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    −
+                  </button>
+                  <span
+                    dir="ltr"
+                    style={{
+                      minWidth: '52px',
+                      textAlign: 'center',
+                      fontSize: '0.82rem',
+                      fontWeight: 900,
+                      color: '#2563eb',
+                    }}
+                  >
+                    +{item.val} ⭐
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => item.onChange(Math.min(item.max, item.val + item.step))}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      fontWeight: 900,
+                      fontSize: '0.95rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
               </div>
             ))}
+
+            {/* Boost Multiplier Picker */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                padding: '0.55rem 0.65rem',
+                borderRadius: '12px',
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '0.79rem', fontWeight: 900, color: '#92400e' }}>
+                  ⚡ עוצמת בוסט (15 דק׳ אחרי תרגול)
+                </div>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#b45309' }}>
+                  מכפיל נקודות במשחקים עם שעון עצר חי
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '0.25rem', flexShrink: 0 }}>
+                {[2, 2.5, 3].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setBoostMultiplier(m)}
+                    style={{
+                      border: boostMultiplier === m ? '1.5px solid #d97706' : '1px solid #fcd34d',
+                      background: boostMultiplier === m ? '#f59e0b' : '#ffffff',
+                      color: boostMultiplier === m ? '#ffffff' : '#92400e',
+                      borderRadius: '8px',
+                      padding: '0.26rem 0.48rem',
+                      fontSize: '0.74rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ×{m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSave()}
+              style={{
+                width: '100%',
+                padding: '0.56rem',
+                borderRadius: '11px',
+                border: 'none',
+                background: savedNotice ? '#16a34a' : '#2563eb',
+                color: '#ffffff',
+                fontSize: '0.8rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {saving ? 'שומר...' : savedNotice ? '✓ הניקוד נשמר!' : 'שמור ניקוד ותגמולים'}
+            </button>
           </div>
         )}
       </div>

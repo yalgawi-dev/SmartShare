@@ -6,6 +6,7 @@ import { useHardwareBack } from '@/hooks/useHardwareBack';
 import type { CalendarEventItem } from '@/types/calendar';
 import {
   computeEventKidsXp,
+  type KidsXpRules,
   type StandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
@@ -39,6 +40,7 @@ export interface CalendarParentCommandHubModalProps {
       kidsRewardTitle?: string;
       kidsRewardGoalXp?: number;
       kidsStudyGrade?: KidsGradeBand;
+      kidsXpRules?: KidsXpRules;
     }
   ) => Promise<void>;
   onScanVocabPhoto: (layer: StandaloneCalendarLayer) => void;

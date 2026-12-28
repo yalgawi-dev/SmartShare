@@ -14,7 +14,7 @@
  *    never guess arbitrary goal numbers.
  */
 
-export const KIDS_SUPERCHARGE_DURATION_MS = 10 * 60 * 1000; // 10 minutes (calibrated to real kid burst sessions)
+export const KIDS_SUPERCHARGE_DURATION_MS = 15 * 60 * 1000; // 15 minutes (with live countdown timer!)
 export const KIDS_SUPERCHARGE_MULTIPLIER = 2.5;
 
 export const KIDS_ECONOMY_RATES = {

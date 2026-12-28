@@ -177,6 +177,12 @@ export interface KidsXpRules {
   task?: number;
   homework?: number;
   lesson?: number;
+  /** Parent-configurable target XP per completed game stage (Adventure / Boss Arena). Default 100. */
+  gameStageXp?: number;
+  /** Parent-configurable target XP per word/spelling/study round. Default 120. */
+  studyRoundXp?: number;
+  /** Parent-configurable Supercharge boost multiplier (15 min timer after study). Default 2.5. */
+  boostMultiplier?: number;
 }
 
 export const KIDS_STREAK_MILESTONES: ReadonlyArray<{ days: number; bonusXp: number; label: string }> = [

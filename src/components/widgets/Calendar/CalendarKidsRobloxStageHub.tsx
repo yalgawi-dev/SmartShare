@@ -525,6 +525,90 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       <div style={{ flex: 1, overflowY: 'auto', padding: '0.65rem 0.75rem' }}>
         {hubTab === 'games' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            {/* SUPERCHARGED 15-MIN BOOST CALLOUT (So the child ALWAYS knows how to multiply XP!) */}
+            {supercharge.active ? (
+              <div
+                style={{
+                  borderRadius: '14px',
+                  padding: '0.58rem 0.75rem',
+                  background: 'linear-gradient(135deg, rgba(245,158,11,0.28), rgba(234,88,12,0.34))',
+                  border: '1.5px solid #fbbf24',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#fef08a' }}>
+                    🔥 בוסט ×{supercharge.multiplier} פעיל עכשיו!
+                  </div>
+                  <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#fde68a' }}>
+                    שחק עכשיו ותרוויח פי {supercharge.multiplier} נקודות בכל שלב!
+                  </div>
+                </div>
+                <span
+                  dir="ltr"
+                  style={{
+                    background: '#f59e0b',
+                    color: '#1e1b4b',
+                    padding: '0.26rem 0.6rem',
+                    borderRadius: '999px',
+                    fontSize: '0.82rem',
+                    fontWeight: 900,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  ⏱️ {formatSuperchargeRemaining(supercharge.remainingMs)}
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  onLaunchGameMode('word_match', selectedStage);
+                }}
+                style={{
+                  width: '100%',
+                  textAlign: 'right',
+                  borderRadius: '14px',
+                  padding: '0.6rem 0.75rem',
+                  background: 'linear-gradient(135deg, rgba(99,102,241,0.3), rgba(168,85,247,0.32))',
+                  border: '1.5px solid #a78bfa',
+                  color: '#ffffff',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#fde047' }}>
+                    ⚡ רוצה לקבל פי 2.5 נקודות במשחק?
+                  </div>
+                  <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#e0e7ff', marginTop: '0.1rem' }}>
+                    עשה תרגול מילים קצר וקבל 15 דקות בוסט ×2.5 עם שעון עצר!
+                  </div>
+                </div>
+                <span
+                  style={{
+                    background: '#facc15',
+                    color: '#1e1b4b',
+                    padding: '0.3rem 0.6rem',
+                    borderRadius: '10px',
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  הפעל בוסט ›
+                </span>
+              </button>
+            )}
             {GAME_MODES.map((gm) => {
               const active = selectedMode === gm.id;
               return (
