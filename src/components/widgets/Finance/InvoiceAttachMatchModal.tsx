@@ -314,9 +314,13 @@ export default function InvoiceAttachMatchModal({
   // Ranked matches for Direction 1 (Receipt -> Unattached Expenses)
   const expenseMatches: MatchResult<Invoice>[] = useMemo(() => {
     if (!currentReceipt) return [];
-    const ranked = matchInvoiceToExpenses(extractedDoc, candidateExpenses, { minScore: 30, limit: 5 });
+    const ranked = matchInvoiceToExpenses(extractedDoc, candidateExpenses, {
+      minScore: 30,
+      limit: 5,
+      includeAttached: attachRole === 'supporting',
+    });
     return ranked;
-  }, [currentReceipt, extractedDoc, candidateExpenses]);
+  }, [currentReceipt, extractedDoc, candidateExpenses, attachRole]);
 
   // Ranked matches for Direction 2 (Target Expense -> Waiting Inbox Items)
   const inboxMatches: MatchResult<InboxItem>[] = useMemo(() => {

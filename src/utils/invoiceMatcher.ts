@@ -209,6 +209,8 @@ interface RankOptions {
   /** Hide candidates below this score (UI always offers a manual list as well). Default 30. */
   minScore?: number;
   limit?: number;
+  /** When true (e.g. attaching a supporting doc / bank transfer), also match expenses that already have a main invoice! */
+  includeAttached?: boolean;
 }
 
 function rank<T>(source: MatchableDoc, candidates: T[], toDoc: (c: T) => MatchableDoc, opts: RankOptions = {}): MatchResult<T>[] {
@@ -226,8 +228,10 @@ export function matchInvoiceToExpenses<E extends MatchableDoc & { hasAttachment?
   expenses: E[],
   opts?: RankOptions
 ): MatchResult<E>[] {
-  const unattached = expenses.filter((e) => !e.hasAttachment || !e.attachmentUrl || String(e.attachmentUrl).trim() === '');
-  return rank(invoice, unattached, (e) => e, opts);
+  const pool = opts?.includeAttached
+    ? expenses
+    : expenses.filter((e) => !e.hasAttachment || !e.attachmentUrl || String(e.attachmentUrl).trim() === '');
+  return rank(invoice, pool, (e) => e, opts);
 }
 
 /** Direction 2: an expense → waiting (unassigned) scanned invoices. */
