@@ -3160,13 +3160,18 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                       const isExtracting = extractingVocabEventId === ev.id;
                       const extractRes = extractVocabResultByEventId[ev.id];
                       const vocabItems = ownedKidsLayer.customVocabItems || [];
-                      // Count ONLY words linked to THIS specific exam event/date so two different exam dates
-                      // (e.g., Dec 28 vs Jan 4) never display each other's word counts!
-                      const eventVocabCount = vocabItems.filter(
+                      const directMatchCount = vocabItems.filter(
                         (w) =>
                           (w.examEventId && w.examEventId === ev.id) ||
                           (w.examDate && w.examDate === ev.date)
                       ).length;
+                      // Also recognize legacy unscheduled words (extracted before examDate tagging) so an
+                      // already-extracted exam image does NOT misleadingly ask to extract again!
+                      const legacyUnscheduledCount =
+                        directMatchCount === 0
+                          ? vocabItems.filter((w) => !w.examDate && !w.examEventId).length
+                          : 0;
+                      const eventVocabCount = directMatchCount > 0 ? directMatchCount : legacyUnscheduledCount;
                       return (
                         <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
@@ -3599,11 +3604,34 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                         border: `1px solid ${isPending ? '#86efac' : '#ddd6fe'}`,
                       }}
                     >
-                      <span style={{ fontSize: '0.73rem', fontWeight: 800, color: isPending ? '#166534' : '#5b21b6' }}>
-                        {isPending
-                          ? `✋ ${ev.kidsSubmittedByName || 'הילד/ה'} סימן שביצע`
-                          : '🏆 משימה לפרס'}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem' }}>
+                        <span style={{ fontSize: '0.73rem', fontWeight: 800, color: isPending ? '#166534' : '#5b21b6' }}>
+                          {isPending
+                            ? `✋ ${ev.kidsSubmittedByName || 'הילד/ה'} סימן שביצע`
+                            : '🏆 משימה לפרס'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInlineXpEditEventId((prev) => (prev === ev.id ? null : ev.id));
+                            setInlineXpDraft(String(xpPts));
+                          }}
+                          style={{
+                            border: '1px solid #c4b5fd',
+                            background: '#ffffff',
+                            color: '#6d28d9',
+                            borderRadius: '8px',
+                            padding: '0.16rem 0.45rem',
+                            fontSize: '0.68rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          ✏️ שנה ניקוד
+                        </button>
+                      </div>
                       <div style={{ display: 'flex', gap: '0.32rem' }}>
                         <button
                           type="button"

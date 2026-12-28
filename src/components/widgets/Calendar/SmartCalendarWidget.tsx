@@ -4204,7 +4204,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               setKidsCurriculumLayer(targetLayer);
             }}
             onOpenAdvancedLayerSettings={(targetLayer) => {
-              setParentCommandHubLayer(null);
+              // Keep Parent Hub open underneath so pressing ✕ returns 1 step back!
               setSettingsLayerId(`layer:${targetLayer.id}`);
               setShowSettingsSheet(true);
             }}

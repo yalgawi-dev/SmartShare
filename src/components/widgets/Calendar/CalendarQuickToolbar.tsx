@@ -160,6 +160,47 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
             </button>
           )}
 
+          {onOpenParentHub && (
+            <button
+              type="button"
+              onClick={onOpenParentHub}
+              title="מרכז ההורה (ניהול ילדים, הכתבות, אישורים והגדרות)"
+              style={{
+                flexShrink: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+                padding: '0.34rem 0.68rem',
+                borderRadius: '999px',
+                border: '1px solid #c7d2fe',
+                background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
+                color: '#ffffff',
+                fontSize: '0.74rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 6px rgba(49, 46, 129, 0.2)',
+              }}
+            >
+              <span>🧭</span>
+              <span>הורה</span>
+              {parentHubPendingCount > 0 && (
+                <span
+                  style={{
+                    background: '#ef4444',
+                    color: '#ffffff',
+                    fontSize: '0.62rem',
+                    fontWeight: 900,
+                    padding: '0.04rem 0.34rem',
+                    borderRadius: '999px',
+                  }}
+                >
+                  {parentHubPendingCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {layers.map((layer) => {
             const isChecked = selectedLayerIds.includes(layer.id);
             const isSoloActive = !allSelected && selectedLayerIds.length === 1 && selectedLayerIds[0] === layer.id;
@@ -328,49 +369,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
             </button>
           </div>
         ) : (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
-            {onOpenParentHub && (
-              <button
-                type="button"
-                onClick={onOpenParentHub}
-                title="מרכז ההורה (ניהול ילדים, הכתבות, אישורים והגדרות)"
-                aria-label="מרכז ההורה"
-                style={{
-                  position: 'relative',
-                  height: '32px',
-                  padding: '0 0.55rem',
-                  borderRadius: '999px',
-                  border: '1px solid #c7d2fe',
-                  background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
-                  color: '#ffffff',
-                  fontSize: '0.73rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.22rem',
-                  whiteSpace: 'nowrap',
-                  boxShadow: '0 2px 6px rgba(49, 46, 129, 0.22)',
-                }}
-              >
-                <span>🧭</span>
-                <span>הורה</span>
-                {parentHubPendingCount > 0 && (
-                  <span
-                    style={{
-                      background: '#ef4444',
-                      color: '#ffffff',
-                      fontSize: '0.62rem',
-                      fontWeight: 900,
-                      padding: '0.04rem 0.32rem',
-                      borderRadius: '999px',
-                    }}
-                  >
-                    {parentHubPendingCount}
-                  </span>
-                )}
-              </button>
-            )}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem', flexShrink: 0 }}>
             {!allSelected && selectedLayerIds.length > 1 && (
               <button
                 type="button"

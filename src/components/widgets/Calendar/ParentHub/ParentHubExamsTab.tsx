@@ -359,36 +359,77 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
                   }}
                 >
                   {isEditing ? (
-                    <div style={{ display: 'flex', gap: '0.35rem', flex: 1 }}>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={editEn}
-                        onChange={(e) => setEditEn(e.target.value)}
-                        style={{ flex: 1, padding: '0.35rem 0.5rem', borderRadius: '8px', border: '1px solid #007AFF', fontSize: '0.8rem' }}
-                      />
-                      <input
-                        type="text"
-                        value={editHe}
-                        onChange={(e) => setEditHe(e.target.value)}
-                        style={{ flex: 1, padding: '0.35rem 0.5rem', borderRadius: '8px', border: '1px solid #007AFF', fontSize: '0.8rem' }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleSaveEdit(w.en)}
-                        style={{
-                          border: 'none',
-                          borderRadius: '8px',
-                          padding: '0.35rem 0.6rem',
-                          background: '#16a34a',
-                          color: '#ffffff',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        שמור
-                      </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', width: '100%' }}>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={editEn}
+                          onChange={(e) => setEditEn(e.target.value)}
+                          placeholder="English"
+                          style={{
+                            width: '100%',
+                            minWidth: 0,
+                            boxSizing: 'border-box',
+                            padding: '0.44rem 0.6rem',
+                            borderRadius: '9px',
+                            border: '1.5px solid #007AFF',
+                            fontSize: '0.82rem',
+                            fontWeight: 700,
+                          }}
+                        />
+                        <input
+                          type="text"
+                          value={editHe}
+                          onChange={(e) => setEditHe(e.target.value)}
+                          placeholder="פירוש בעברית"
+                          style={{
+                            width: '100%',
+                            minWidth: 0,
+                            boxSizing: 'border-box',
+                            padding: '0.44rem 0.6rem',
+                            borderRadius: '9px',
+                            border: '1.5px solid #007AFF',
+                            fontSize: '0.82rem',
+                            fontWeight: 700,
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveEdit(w.en)}
+                          style={{
+                            flex: 1,
+                            border: 'none',
+                            borderRadius: '9px',
+                            padding: '0.42rem',
+                            background: '#16a34a',
+                            color: '#ffffff',
+                            fontSize: '0.78rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✓ שמור שינוי
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingWordKey(null)}
+                          style={{
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '9px',
+                            padding: '0.42rem 0.75rem',
+                            background: '#ffffff',
+                            color: '#475569',
+                            fontSize: '0.78rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ביטול
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <>

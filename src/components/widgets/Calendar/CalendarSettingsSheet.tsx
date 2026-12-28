@@ -264,7 +264,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 999995,
+        zIndex: 2147483642,
         background: 'rgba(15, 23, 42, 0.52)',
         backdropFilter: 'blur(2px)',
         display: 'flex',
