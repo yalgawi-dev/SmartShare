@@ -186,3 +186,100 @@ export async function fetchCommunityVocabForGrade(
     return cached?.words || [];
   }
 }
+
+export interface CommunityExamTemplate {
+  id: string;
+  title: string;
+  gradeBand: KidsGradeBand;
+  words: Array<{ en: string; he: string }>;
+  wordCount: number;
+  updatedAt: string;
+}
+
+const COMMUNITY_EXAMS_COLLECTION = 'kids_community_exams';
+const examTemplateCache = new Map<KidsGradeBand, { fetchedAt: number; exams: CommunityExamTemplate[] }>();
+
+/**
+ * Publishes an anonymized whole-exam template to the shared Community Exam Library
+ * (zero personal data / student names — App Store & Google Play compliant, Rule 22).
+ */
+export async function publishCommunityExamTemplate(params: {
+  title: string;
+  gradeBand: KidsGradeBand;
+  words: Array<{ en: string; he: string }>;
+}): Promise<void> {
+  const cleanWords = (params.words || [])
+    .map((w) => ({ en: String(w.en || '').trim(), he: String(w.he || '').trim() }))
+    .filter((w) => w.en && w.he)
+    .slice(0, 60);
+  if (cleanWords.length < 3) return;
+  const safeTitle = (params.title || 'הכתבה באנגלית').trim().slice(0, 80);
+  const slug = safeTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0590-\u05ff]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  const docId = `${params.gradeBand}__${slug || 'exam'}__${cleanWords.length}`;
+  try {
+    await setDoc(
+      doc(db, COMMUNITY_EXAMS_COLLECTION, docId),
+      {
+        title: safeTitle,
+        gradeBand: params.gradeBand,
+        words: cleanWords,
+        wordCount: cleanWords.length,
+        usesCount: increment(1),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+    examTemplateCache.delete(params.gradeBand);
+  } catch (err) {
+    console.warn('[CommunityExams] publish warning:', err);
+  }
+}
+
+/**
+ * Fetches anonymized shared whole-exam templates by grade band (cached 10 min).
+ */
+export async function fetchCommunityExamTemplates(
+  gradeBand: KidsGradeBand
+): Promise<CommunityExamTemplate[]> {
+  const cached = examTemplateCache.get(gradeBand);
+  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+    return cached.exams;
+  }
+  try {
+    const q = query(
+      collection(db, COMMUNITY_EXAMS_COLLECTION),
+      where('gradeBand', '==', gradeBand),
+      limit(40)
+    );
+    const snap = await getDocs(q);
+    const exams: CommunityExamTemplate[] = [];
+    snap.docs.forEach((d) => {
+      const data = d.data() as any;
+      const words = Array.isArray(data?.words)
+        ? data.words
+            .map((w: any) => ({ en: String(w?.en || '').trim(), he: String(w?.he || '').trim() }))
+            .filter((w: any) => w.en && w.he)
+        : [];
+      if (words.length >= 2) {
+        exams.push({
+          id: d.id,
+          title: String(data?.title || 'הכתבה באנגלית'),
+          gradeBand,
+          words,
+          wordCount: words.length,
+          updatedAt: String(data?.updatedAt || ''),
+        });
+      }
+    });
+    exams.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    examTemplateCache.set(gradeBand, { fetchedAt: Date.now(), exams });
+    return exams;
+  } catch (err) {
+    console.warn('[CommunityExams] fetch warning:', err);
+    return cached?.exams || [];
+  }
+}

@@ -919,20 +919,51 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       setViewMonth(d.getMonth());
       setSelectedDate(toYMD(d));
     };
+    const onOpenLearningHub = () => {
+      const ownedKids = user?.id
+        ? standaloneLayers.filter((l) => l.isKidsLayer && l.ownerId === user.id)
+        : [];
+      if (ownedKids.length > 0) {
+        setParentCommandHubLayer(ownedKids[0]);
+      } else {
+        setClassHubState({ open: true });
+      }
+    };
 
     window.addEventListener('smartshare:calendar_quick_add', onQuickAdd);
     window.addEventListener('smartshare:calendar_open_layers', onOpenLayers);
     window.addEventListener('smartshare:calendar_toggle_swap', onToggleSwap);
     window.addEventListener('smartshare:calendar_open_settings', onOpenSettings);
     window.addEventListener('smartshare:calendar_go_today', onGoToday);
+    window.addEventListener('smartshare:calendar_open_learning_hub', onOpenLearningHub);
     return () => {
       window.removeEventListener('smartshare:calendar_quick_add', onQuickAdd);
       window.removeEventListener('smartshare:calendar_open_layers', onOpenLayers);
       window.removeEventListener('smartshare:calendar_toggle_swap', onToggleSwap);
       window.removeEventListener('smartshare:calendar_open_settings', onOpenSettings);
       window.removeEventListener('smartshare:calendar_go_today', onGoToday);
+      window.removeEventListener('smartshare:calendar_open_learning_hub', onOpenLearningHub);
     };
-  }, [resolution, selectedLayerIds]);
+  }, [resolution, selectedLayerIds, standaloneLayers, user?.id]);
+
+  // User-customizable layer pill order (Long-Press & Drag in CalendarQuickToolbar, persisted in localStorage)
+  const [customLayerOrder, setCustomLayerOrder] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('smartshare_calendar_layer_order_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const handleReorderLayers = useCallback((orderedIds: string[]) => {
+    setCustomLayerOrder(orderedIds);
+    try {
+      window.localStorage.setItem('smartshare_calendar_layer_order_v1', JSON.stringify(orderedIds));
+    } catch {}
+  }, []);
 
   // Build Layer Descriptors for CalendarLayersDrawer
   const layerDescriptors: CalendarLayerDescriptor[] = useMemo(() => {
@@ -1035,8 +1066,17 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         eventCount: visibleEvs.length,
       });
     });
+    if (customLayerOrder.length > 0) {
+      const orderIndex = new Map<string, number>();
+      customLayerOrder.forEach((id, idx) => orderIndex.set(id, idx));
+      list.sort((a, b) => {
+        const ia = orderIndex.has(a.id) ? orderIndex.get(a.id)! : 9999;
+        const ib = orderIndex.has(b.id) ? orderIndex.get(b.id)! : 9999;
+        return ia - ib;
+      });
+    }
     return list;
-  }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, guestDocsBySpaceId, guestSpaceCalendarsOnly, eventsBySpaceId, personalEvents.length, syncedBookingEvents.length, space?.id, user?.id]);
+  }, [standaloneLayers, eventsByStandaloneLayerId, calendarSpaces, guestDocsBySpaceId, guestSpaceCalendarsOnly, eventsBySpaceId, personalEvents.length, syncedBookingEvents.length, space?.id, user?.id, customLayerOrder]);
 
   // Quick lookup of layer color/icon/title for colored dots on Month Grid & badges in Day Drawer
   const layerMetaMap = useMemo(() => {
@@ -1956,6 +1996,29 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     const unsub = subscribeMyClasses(user.id, setMyClasses);
     return () => unsub();
   }, [user?.id]);
+
+  // Broadcast Learning Hub availability + pending approval count to the standalone Bottom Tab Bar (`🎓 למידה`)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ownedKids = user?.id
+      ? standaloneLayers.filter((l) => l.isKidsLayer && l.ownerId === user.id)
+      : [];
+    const teacherOwned = user?.id
+      ? myClasses.filter((c) => Array.isArray(c.teacherUids) && c.teacherUids.includes(user.id))
+      : [];
+    const pendingCount = ownedKids.reduce((sum, l) => {
+      const evs = eventsByStandaloneLayerId[l.id] || [];
+      return sum + evs.filter((e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent').length;
+    }, 0);
+    window.dispatchEvent(
+      new CustomEvent('smartshare:calendar_learning_hub_meta', {
+        detail: {
+          hasHub: ownedKids.length > 0 || teacherOwned.length > 0,
+          pendingCount,
+        },
+      })
+    );
+  }, [standaloneLayers, eventsByStandaloneLayerId, myClasses, user?.id]);
   const [kidsDuelState, setKidsDuelState] = useState<{
     layer?: StandaloneCalendarLayer | null;
     initialDuel?: KidsDuelChallenge | null;
@@ -2743,16 +2806,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           document.body
         )}
 
-      {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + INSTANT EVENT SEARCH BAR (hidden inside dedicated Co-Parenting & Rental spaces so unrelated calendars never clutter the view) */}
-      {!isDedicatedIsolatedSpace && (() => {
-        const ownedKidsLayers = user?.id
-          ? standaloneLayers.filter((l) => l.isKidsLayer && l.ownerId === user.id)
-          : [];
-        const totalPendingKidsApprovals = ownedKidsLayers.reduce((sum, l) => {
-          const evs = eventsByStandaloneLayerId[l.id] || [];
-          return sum + evs.filter((e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent').length;
-        }, 0);
-        return (
+      {/* 1-TAP QUICK CALENDAR SWITCHER PILLS + DRAG-TO-REORDER + INSTANT EVENT SEARCH BAR */}
+      {!isDedicatedIsolatedSpace && (
         <CalendarQuickToolbar
           layers={layerDescriptors}
           selectedLayerIds={selectedLayerIds}
@@ -2761,12 +2816,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           layerMetaMap={layerMetaMap}
           myClasses={myClasses.map((c) => ({ id: c.id, name: c.name }))}
           onOpenClass={(classId) => setClassHubState({ open: true, classId })}
-          onOpenParentHub={
-            ownedKidsLayers.length > 0
-              ? () => setParentCommandHubLayer(ownedKidsLayers[0])
-              : undefined
-          }
-          parentHubPendingCount={totalPendingKidsApprovals}
+          onReorderLayers={handleReorderLayers}
           onSelectSingleLayer={(layerId) => updateSelectedLayers([layerId])}
           onToggleLayer={(layerId) =>
             updateSelectedLayers((prev) =>
@@ -2787,8 +2837,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             setShowDaySheet(true);
           }}
         />
-        );
-      })()}
+      )}
 
       {/* RESOLUTION 1: GLANCEABLE FULL-MONTH GRID WITH INLINE EVENT TITLES (Swipe Left/Right supported!) */}
       {(() => {
@@ -4118,13 +4167,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         const allOwnedKidsLayers = standaloneLayers.filter(
           (l) => l.isKidsLayer && l.ownerId === user.id
         );
+        const teacherClasses = myClasses.filter(
+          (c) => Array.isArray(c.teacherUids) && c.teacherUids.includes(user.id)
+        );
         const layersForHub = allOwnedKidsLayers.length > 0 ? allOwnedKidsLayers : [parentCommandHubLayer];
         return (
           <CalendarParentCommandHubModal
             ownedKidsLayers={layersForHub}
+            teacherClasses={teacherClasses}
             initialLayerId={parentCommandHubLayer.id}
             eventsByLayerId={eventsByStandaloneLayerId}
             todayIso={toYMD(new Date())}
+            onOpenTeacherClass={(classId) => setClassHubState({ open: true, classId })}
             onApproveEvent={async (targetLayer, ev, xpVal) => {
               await handleApproveKidTask(targetLayer, ev, xpVal);
             }}

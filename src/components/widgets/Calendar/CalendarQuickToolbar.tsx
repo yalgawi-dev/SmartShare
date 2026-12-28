@@ -14,9 +14,8 @@ interface CalendarQuickToolbarProps {
   /** 1-Tap Apple-style Class pills shown ONLY when user belongs to >= 1 class (Teacher/Student/Parent) */
   myClasses?: Array<{ id: string; name: string }>;
   onOpenClass?: (classId: string) => void;
-  /** Global Parent/Teacher Hub trigger (shown whenever user owns >= 1 kids/class layer — accessible from ANY tab!) */
-  onOpenParentHub?: () => void;
-  parentHubPendingCount?: number;
+  /** Drag-to-reorder callback persisted in localStorage */
+  onReorderLayers?: (orderedIds: string[]) => void;
   onSelectSingleLayer: (layerId: string) => void;
   onToggleLayer: (layerId: string) => void;
   onSelectAllLayers: () => void;
@@ -37,8 +36,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
   layerMetaMap,
   myClasses = [],
   onOpenClass,
-  onOpenParentHub,
-  parentHubPendingCount = 0,
+  onReorderLayers,
   onSelectSingleLayer,
   onToggleLayer,
   onSelectAllLayers,
@@ -46,6 +44,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [draggingLayerId, setDraggingLayerId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const longPressTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -59,27 +58,53 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
     touchStartRef.current = null;
   };
 
-  const startPillLongPress = (e: React.TouchEvent, layerId: string) => {
+  const startPillPointerDown = (e: React.PointerEvent, layerId: string) => {
     cancelLongPress();
-    const t = e.touches[0];
-    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+    touchStartRef.current = { x: e.clientX, y: e.clientY };
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
       longPressFiredAtRef.current = Date.now();
-      try { navigator.vibrate?.(22); } catch {}
-      setMultiSelectMode(true);
-      if (!selectedLayerIds.includes(layerId)) {
-        onToggleLayer(layerId);
+      try { navigator.vibrate?.(20); } catch {}
+      if (onReorderLayers) {
+        setDraggingLayerId(layerId);
+      } else {
+        setMultiSelectMode(true);
+        if (!selectedLayerIds.includes(layerId)) {
+          onToggleLayer(layerId);
+        }
       }
-    }, 400);
+    }, 360);
   };
 
-  const handlePillTouchMove = (e: React.TouchEvent) => {
+  const handlePillPointerMove = (e: React.PointerEvent) => {
+    if (draggingLayerId && onReorderLayers) {
+      const els = document.elementsFromPoint(e.clientX, e.clientY);
+      const hit = els.find((el) => el.hasAttribute('data-layer-pill-id'));
+      const targetId = hit?.getAttribute('data-layer-pill-id');
+      if (targetId && targetId !== draggingLayerId) {
+        const ids = layers.map((l) => l.id);
+        const fromIdx = ids.indexOf(draggingLayerId);
+        const toIdx = ids.indexOf(targetId);
+        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+          const next = [...ids];
+          const [moved] = next.splice(fromIdx, 1);
+          next.splice(toIdx, 0, moved);
+          try { navigator.vibrate?.(10); } catch {}
+          onReorderLayers(next);
+        }
+      }
+      return;
+    }
     if (!touchStartRef.current || longPressTimerRef.current === null) return;
-    const t = e.touches[0];
-    if (!t) return;
-    if (Math.hypot(t.clientX - touchStartRef.current.x, t.clientY - touchStartRef.current.y) > 10) {
+    if (Math.hypot(e.clientX - touchStartRef.current.x, e.clientY - touchStartRef.current.y) > 10) {
       cancelLongPress();
+    }
+  };
+
+  const handlePillPointerEnd = () => {
+    cancelLongPress();
+    if (draggingLayerId) {
+      setDraggingLayerId(null);
     }
   };
 
@@ -160,67 +185,24 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
             </button>
           )}
 
-          {onOpenParentHub && (
-            <button
-              type="button"
-              onClick={onOpenParentHub}
-              title="מרכז ההורה (ניהול ילדים, הכתבות, אישורים והגדרות)"
-              style={{
-                flexShrink: 0,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                padding: '0.34rem 0.68rem',
-                borderRadius: '999px',
-                border: '1px solid #c7d2fe',
-                background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
-                color: '#ffffff',
-                fontSize: '0.74rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                boxShadow: '0 2px 6px rgba(49, 46, 129, 0.2)',
-              }}
-            >
-              <span>🧭</span>
-              <span>הורה</span>
-              {parentHubPendingCount > 0 && (
-                <span
-                  style={{
-                    background: '#ef4444',
-                    color: '#ffffff',
-                    fontSize: '0.62rem',
-                    fontWeight: 900,
-                    padding: '0.04rem 0.34rem',
-                    borderRadius: '999px',
-                  }}
-                >
-                  {parentHubPendingCount}
-                </span>
-              )}
-            </button>
-          )}
-
           {layers.map((layer) => {
             const isChecked = selectedLayerIds.includes(layer.id);
             const isSoloActive = !allSelected && selectedLayerIds.length === 1 && selectedLayerIds[0] === layer.id;
             const isMultiActive = !allSelected && selectedLayerIds.length > 1 && isChecked;
             const isHighlighted = multiSelectMode ? isChecked : (isSoloActive || isMultiActive);
             const isDefault = defaultOpenMode === layer.id;
+            const isDragging = draggingLayerId === layer.id;
             return (
               <button
                 key={layer.id}
                 type="button"
-                onTouchStart={(e) => startPillLongPress(e, layer.id)}
-                onTouchMove={handlePillTouchMove}
-                onTouchEnd={cancelLongPress}
-                onTouchCancel={cancelLongPress}
+                data-layer-pill-id={layer.id}
+                onPointerDown={(e) => startPillPointerDown(e, layer.id)}
+                onPointerMove={handlePillPointerMove}
+                onPointerUp={handlePillPointerEnd}
+                onPointerCancel={handlePillPointerEnd}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setMultiSelectMode(true);
-                  if (!selectedLayerIds.includes(layer.id)) {
-                    onToggleLayer(layer.id);
-                  }
                 }}
                 onClick={(e) => {
                   if (Date.now() - longPressFiredAtRef.current < 500) return;
@@ -230,7 +212,7 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                   }
                   onSelectSingleLayer(layer.id);
                 }}
-                title="לחיצה רגילה: שכבה זו בלבד • לחיצה ארוכה: בחירת מספר שכבות במקביל"
+                title="לחיצה רגילה: שכבה זו בלבד • לחיצה ארוכה וגרירה: סידור מיקום השכבה"
                 style={{
                   flexShrink: 0,
                   display: 'inline-flex',
@@ -238,7 +220,9 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                   gap: '0.28rem',
                   padding: '0.34rem 0.68rem',
                   borderRadius: '999px',
-                  border: isHighlighted
+                  border: isDragging
+                    ? '2px solid #4f46e5'
+                    : isHighlighted
                     ? `1.5px solid ${layer.color}`
                     : multiSelectMode
                       ? '1.5px dashed #94a3b8'
@@ -247,12 +231,18 @@ export const CalendarQuickToolbar: React.FC<CalendarQuickToolbarProps> = ({
                   color: isHighlighted ? '#ffffff' : '#1e293b',
                   fontSize: '0.74rem',
                   fontWeight: 800,
-                  cursor: 'pointer',
-                  boxShadow: isHighlighted ? `0 3px 10px ${layer.color}40` : 'none',
+                  cursor: isDragging ? 'grabbing' : 'pointer',
+                  boxShadow: isDragging
+                    ? '0 8px 20px rgba(79,70,229,0.35)'
+                    : isHighlighted
+                    ? `0 3px 10px ${layer.color}40`
+                    : 'none',
+                  transform: isDragging ? 'scale(1.08)' : 'scale(1)',
+                  touchAction: draggingLayerId ? 'none' : 'pan-x',
                   whiteSpace: 'nowrap',
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
-                  transition: 'all 0.14s ease',
+                  transition: isDragging ? 'transform 0.1s ease' : 'all 0.14s ease',
                 }}
               >
                 {(multiSelectMode || isMultiActive) && isChecked && (

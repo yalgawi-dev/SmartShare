@@ -29,6 +29,24 @@ export default function StandaloneCalendarPage() {
   const { spaces } = useSpaces() as any;
   const hasInstalledCalendarIcon = Boolean(user?.calendarIconInstalled);
   const [isParentingMode, setIsParentingMode] = useState(false);
+  const [learningHubMeta, setLearningHubMeta] = useState<{ hasHub: boolean; pendingCount: number }>({
+    hasHub: false,
+    pendingCount: 0,
+  });
+
+  useEffect(() => {
+    const onHubMeta = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail && typeof detail.hasHub === 'boolean') {
+        setLearningHubMeta({
+          hasHub: detail.hasHub,
+          pendingCount: Number(detail.pendingCount || 0),
+        });
+      }
+    };
+    window.addEventListener('smartshare:calendar_learning_hub_meta', onHubMeta);
+    return () => window.removeEventListener('smartshare:calendar_learning_hub_meta', onHubMeta);
+  }, []);
   const [startInCalendar, setStartInCalendar] = useState(false);
   const [isCalendarOrigin, setIsCalendarOrigin] = useState(false);
   const [isStandaloneMode, setIsStandaloneMode] = useState(true);
@@ -615,6 +633,44 @@ export default function StandaloneCalendarPage() {
             >
               <span style={{ fontSize: '1.2rem' }}>🔄</span>
               <span style={{ fontSize: '0.62rem', fontWeight: 800 }}>החלף יום</span>
+            </button>
+          ) : learningHubMeta.hasHub ? (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('smartshare:calendar_open_learning_hub'))}
+              style={{
+                position: 'relative',
+                background: 'transparent',
+                border: 'none',
+                padding: '0.4rem 0.25rem',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.15rem',
+                cursor: 'pointer',
+                color: '#312e81',
+              }}
+            >
+              <span style={{ fontSize: '1.2rem' }}>🎓</span>
+              <span style={{ fontSize: '0.62rem', fontWeight: 900 }}>למידה</span>
+              {learningHubMeta.pendingCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '2px',
+                    right: '2px',
+                    background: '#ef4444',
+                    color: '#ffffff',
+                    fontSize: '0.58rem',
+                    fontWeight: 900,
+                    padding: '0.02rem 0.3rem',
+                    borderRadius: '999px',
+                  }}
+                >
+                  {learningHubMeta.pendingCount}
+                </span>
+              )}
             </button>
           ) : (
             <button

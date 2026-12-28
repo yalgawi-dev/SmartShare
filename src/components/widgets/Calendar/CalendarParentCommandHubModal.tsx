@@ -11,12 +11,14 @@ import {
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 import type { KidsGradeBand } from '@/utils/kidsStudyEngine';
 import { APP_VERSION } from '@/constants/version';
+import type { KidsClassDoc } from '@/services/kidsClassService';
 import { ParentHubOverviewTab, type ParentHubKidEntry } from './ParentHub/ParentHubOverviewTab';
 import { ParentHubExamsTab, type ExamsSubView } from './ParentHub/ParentHubExamsTab';
 import { ParentHubSettingsTab } from './ParentHub/ParentHubSettingsTab';
 
 export interface CalendarParentCommandHubModalProps {
   ownedKidsLayers: StandaloneCalendarLayer[];
+  teacherClasses?: KidsClassDoc[];
   initialLayerId?: string;
   eventsByLayerId: Record<string, CalendarEventItem[]>;
   todayIso: string;
@@ -42,6 +44,7 @@ export interface CalendarParentCommandHubModalProps {
   onScanVocabPhoto: (layer: StandaloneCalendarLayer) => void;
   onOpenAdvancedCurriculum: (layer: StandaloneCalendarLayer) => void;
   onOpenAdvancedLayerSettings: (layer: StandaloneCalendarLayer) => void;
+  onOpenTeacherClass?: (classId?: string) => void;
   onClose: () => void;
 }
 
@@ -49,6 +52,7 @@ type HubTab = 'overview' | 'exams' | 'approvals' | 'settings';
 
 export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubModalProps> = ({
   ownedKidsLayers,
+  teacherClasses = [],
   initialLayerId,
   eventsByLayerId,
   todayIso,
@@ -62,8 +66,12 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
   onScanVocabPhoto,
   onOpenAdvancedCurriculum,
   onOpenAdvancedLayerSettings,
+  onOpenTeacherClass,
   onClose,
 }) => {
+  const [roleScope, setRoleScope] = useState<'family' | 'teacher'>(
+    ownedKidsLayers.length > 0 ? 'family' : 'teacher'
+  );
   const [activeTab, setActiveTab] = useState<HubTab>('overview');
   const [selectedKidKey, setSelectedKidKey] = useState<string | null>(null);
   const [examsSubView, setExamsSubView] = useState<ExamsSubView>({ kind: 'list' });
@@ -170,12 +178,16 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
       ? examsSubView.examTitle
       : activeTab === 'exams' && examsSubView.kind === 'builder'
       ? 'הכתבה חדשה'
-      : 'מרכז ההורה';
+      : activeTab === 'exams' && examsSubView.kind === 'monthly'
+      ? 'תכנון חודשי'
+      : activeTab === 'exams' && examsSubView.kind === 'community_exams'
+      ? 'הכתבות מהקהילה'
+      : 'מרכז למידה';
 
   const modalContent = (
     <div
       dir="rtl"
-      onClick={onClose}
+      onClick={handleStepBack}
       style={{
         position: 'fixed',
         inset: 0,
@@ -274,8 +286,9 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
 
             <button
               type="button"
-              onClick={onClose}
-              aria-label="סגור"
+              onClick={handleStepBack}
+              aria-label={isDrilledIn ? 'חזרה צעד אחד אחורה' : 'סגור'}
+              title={isDrilledIn ? 'חזרה צעד אחד אחורה' : 'סגור'}
               style={{
                 width: '32px',
                 height: '32px',
@@ -296,8 +309,58 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
             </button>
           </div>
 
-          {/* 4 Clean Apple Segmented Tabs (hidden while drilled into exam detail/builder to keep focus!) */}
-          {!isDrilledIn && (
+          {/* Parent vs Teacher Role Separation (so Parent-Teachers NEVER mix family kids with school classes!) */}
+          {!isDrilledIn && (teacherClasses.length > 0 || onOpenTeacherClass) && ownedKidsLayers.length > 0 && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '3px',
+                background: '#eef2ff',
+                padding: '3px',
+                borderRadius: '11px',
+                marginTop: '0.55rem',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setRoleScope('family')}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.36rem 0.25rem',
+                  fontSize: '0.76rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  background: roleScope === 'family' ? '#ffffff' : 'transparent',
+                  color: roleScope === 'family' ? '#1e1b4b' : '#4f46e5',
+                  boxShadow: roleScope === 'family' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                🏠 הילדים שלי (משפחה)
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleScope('teacher')}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.36rem 0.25rem',
+                  fontSize: '0.76rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  background: roleScope === 'teacher' ? '#ffffff' : 'transparent',
+                  color: roleScope === 'teacher' ? '#1e1b4b' : '#4f46e5',
+                  boxShadow: roleScope === 'teacher' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                🏫 הכיתות שלי (מורה{teacherClasses.length > 0 ? ` • ${teacherClasses.length}` : ''})
+              </button>
+            </div>
+          )}
+
+          {/* 4 Clean Apple Segmented Tabs (hidden while drilled into exam detail/builder or in teacher class view) */}
+          {!isDrilledIn && roleScope === 'family' && (
             <div
               style={{
                 display: 'grid',
@@ -365,6 +428,83 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
 
         {/* Scrollable Content Area */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem 0.85rem 1.4rem' }}>
+          {roleScope === 'teacher' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              <div
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '18px',
+                  padding: '1rem',
+                  boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.6rem',
+                }}
+              >
+                <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0f172a' }}>
+                  🏫 ניהול כיתות ותלמידים (מצב מורה)
+                </div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#64748b' }}>
+                  כאן מנוהלות הכיתות והתלמידים שלך בנפרד לחלוטין מהילדים הפרטיים בבית.
+                </div>
+                {teacherClasses.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    {teacherClasses.map((cls) => (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => onOpenTeacherClass?.(cls.id)}
+                        style={{
+                          width: '100%',
+                          textAlign: 'right',
+                          padding: '0.75rem 0.85rem',
+                          borderRadius: '13px',
+                          border: '1px solid #e2e8f0',
+                          background: '#f8fafc',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a' }}>
+                            🏫 {cls.name}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b' }}>
+                            קוד הצטרפות: {cls.joinCode}
+                          </div>
+                        </div>
+                        <span style={{ color: '#007AFF', fontWeight: 900, fontSize: '0.8rem' }}>פתח כיתה ‹</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>
+                    עדיין לא פתחת כיתה. תוכל לפתוח כיתה חדשה, לצרף 30 תלמידים בקוד אחד, ולתכנן להם הכתבות חודשיות.
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenTeacherClass?.(undefined)}
+                  style={{
+                    width: '100%',
+                    padding: '0.68rem',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #4f46e5, #2563eb)',
+                    color: '#ffffff',
+                    fontSize: '0.84rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  + פתח או נהל כיתה
+                </button>
+              </div>
+            </div>
+          ) : (
+          <>
           {activeTab === 'overview' && (
             <ParentHubOverviewTab
               kidEntries={allKidEntries}
@@ -522,6 +662,8 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
               onOpenAdvancedCurriculum={onOpenAdvancedCurriculum}
               onOpenAdvancedLayerSettings={onOpenAdvancedLayerSettings}
             />
+          )}
+          </>
           )}
         </div>
       </div>

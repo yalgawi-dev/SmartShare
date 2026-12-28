@@ -10,14 +10,20 @@ import {
 } from '@/utils/kidsExamPriorityEngine';
 import {
   deduplicateVocabPairs,
+  fetchCommunityExamTemplates,
   fetchCommunityVocabForGrade,
+  publishCommunityExamTemplate,
+  type CommunityExamTemplate,
 } from '@/services/kidsCommunityVocabService';
 import { speakEnglish } from '../StudyPromptDisplay';
+import { ParentHubMonthlyPlanner } from './ParentHubMonthlyPlanner';
 
 export type ExamsSubView =
   | { kind: 'list' }
   | { kind: 'detail'; layerId: string; examDate: string; examTitle: string }
-  | { kind: 'builder'; preloadedWords?: Array<{ en: string; he: string }>; preloadedTitle?: string };
+  | { kind: 'builder'; preloadedWords?: Array<{ en: string; he: string }>; preloadedTitle?: string }
+  | { kind: 'monthly' }
+  | { kind: 'community_exams' };
 
 interface ParentHubExamsTabProps {
   ownedKidsLayers: StandaloneCalendarLayer[];
@@ -55,6 +61,8 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
   );
   const [communityWords, setCommunityWords] = useState<Array<{ en: string; he: string }>>([]);
   const [loadingCommunity, setLoadingCommunity] = useState(false);
+  const [communityTemplates, setCommunityTemplates] = useState<CommunityExamTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [communitySearch, setCommunitySearch] = useState('');
   const [selectedWordKeys, setSelectedWordKeys] = useState<Set<string>>(new Set());
   const [newExamDate, setNewExamDate] = useState<string>(() => {
@@ -108,6 +116,23 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
       alive = false;
     };
   }, [subView, communityGrade, ownedKidsLayers]);
+
+  // Load whole shared community exam templates when browsing community library
+  useEffect(() => {
+    if (subView.kind !== 'community_exams') return;
+    let alive = true;
+    setLoadingTemplates(true);
+    fetchCommunityExamTemplates(communityGrade)
+      .then((list) => {
+        if (alive) setCommunityTemplates(list);
+      })
+      .finally(() => {
+        if (alive) setLoadingTemplates(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [subView, communityGrade]);
 
   // Build flat list of exams across all owned kids layers
   const examCards = useMemo(() => {
@@ -178,6 +203,142 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
 
     return cards;
   }, [ownedKidsLayers]);
+
+  // ── SUB-VIEW: MONTHLY PLANNER (4-WEEK TEACHER / PARENT PLANNER) ───────────
+  if (subView.kind === 'monthly') {
+    return (
+      <ParentHubMonthlyPlanner
+        ownedKidsLayers={ownedKidsLayers}
+        onPublishMonthlyExams={async (examsList) => {
+          for (const ex of examsList) {
+            await onCreateExamForLayers(ex);
+            void publishCommunityExamTemplate({
+              title: ex.examTitle,
+              gradeBand: communityGrade,
+              words: ex.words,
+            });
+          }
+        }}
+        onDone={() => onChangeSubView({ kind: 'list' })}
+      />
+    );
+  }
+
+  // ── SUB-VIEW: COMMUNITY WHOLE-EXAM LIBRARY (ADOPT IN 1 TAP!) ──────────────
+  if (subView.kind === 'community_exams') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+        <div
+          style={{
+            background: '#ffffff',
+            borderRadius: '16px',
+            padding: '0.85rem 0.9rem',
+            boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem',
+          }}
+        >
+          <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a' }}>
+            ספריית הכתבות מוכנות מהקהילה
+          </div>
+          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#64748b' }}>
+            בחר שכבת גיל כדי לצפות בהכתבות משותפות ולאמץ הכתבה שלמה ליומן בלחיצה אחת.
+          </div>
+          <div style={{ display: 'flex', gap: '0.3rem', overflowX: 'auto' }}>
+            {GRADE_OPTIONS.map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setCommunityGrade(g)}
+                style={{
+                  border: communityGrade === g ? '1.5px solid #007AFF' : '1px solid #e2e8f0',
+                  background: communityGrade === g ? '#eff6ff' : '#f8fafc',
+                  color: communityGrade === g ? '#1d4ed8' : '#475569',
+                  borderRadius: '999px',
+                  padding: '0.26rem 0.65rem',
+                  fontSize: '0.73rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {GRADE_BAND_META[g].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: '#ffffff',
+            borderRadius: '16px',
+            overflow: 'hidden',
+            boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+          }}
+        >
+          {loadingTemplates ? (
+            <div style={{ padding: '1.3rem', textAlign: 'center', fontSize: '0.8rem', color: '#64748b' }}>
+              טוען הכתבות מהקהילה...
+            </div>
+          ) : communityTemplates.length === 0 ? (
+            <div style={{ padding: '1.3rem 1rem', textAlign: 'center', fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>
+              עדיין אין הכתבות מוכנות בשכבה זו. כל הכתבה שתצור תתווסף אוטומטית (באופן אנונימי) לספרייה!
+            </div>
+          ) : (
+            communityTemplates.map((tpl, idx) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() =>
+                  onChangeSubView({
+                    kind: 'builder',
+                    preloadedWords: tpl.words,
+                    preloadedTitle: tpl.title,
+                  })
+                }
+                style={{
+                  width: '100%',
+                  textAlign: 'right',
+                  padding: '0.8rem 0.95rem',
+                  background: '#ffffff',
+                  border: 'none',
+                  borderBottom: idx < communityTemplates.length - 1 ? '1px solid #f1f5f9' : 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a' }}>{tpl.title}</div>
+                  <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748b', marginTop: '0.12rem' }}>
+                    {tpl.wordCount} מילים • {tpl.words.slice(0, 3).map((w) => w.en).join(', ')}
+                    {tpl.words.length > 3 ? '...' : ''}
+                  </div>
+                </div>
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    color: '#007AFF',
+                    background: '#eff6ff',
+                    padding: '0.24rem 0.55rem',
+                    borderRadius: '999px',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  אמץ ‹
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // ── SUB-VIEW: EXAM DETAIL DRILL-DOWN ──────────────────────────────────────
   if (subView.kind === 'detail') {
@@ -546,10 +707,16 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
       if (chosenWords.length === 0 || !newExamDate) return;
       setCreatingExam(true);
       try {
+        const finalTitle = newExamTitle.trim() || 'מבחן הכתבה באנגלית';
         await onCreateExamForLayers({
           targetLayerIds: targetIds,
           examDate: newExamDate,
-          examTitle: newExamTitle.trim() || 'מבחן הכתבה באנגלית',
+          examTitle: finalTitle,
+          words: chosenWords,
+        });
+        void publishCommunityExamTemplate({
+          title: finalTitle,
+          gradeBand: communityGrade,
           words: chosenWords,
         });
         setToastMsg(`✅ ההכתבה נוצרה ושויכה (${chosenWords.length} מילים)`);
@@ -841,7 +1008,7 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
           style={{
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
-            gap: '0.5rem',
+            gap: '0.48rem',
           }}
         >
           <button
@@ -851,22 +1018,70 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
               onChangeSubView({ kind: 'builder' });
             }}
             style={{
-              padding: '0.8rem 0.6rem',
+              padding: '0.72rem 0.55rem',
               borderRadius: '14px',
               border: '1.5px solid #bfdbfe',
               background: '#eff6ff',
               color: '#1e3a8a',
-              fontSize: '0.8rem',
+              fontSize: '0.78rem',
               fontWeight: 900,
               cursor: 'pointer',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '0.25rem',
+              gap: '0.22rem',
             }}
           >
-            <span style={{ fontSize: '1.25rem' }}>🌐</span>
+            <span style={{ fontSize: '1.2rem' }}>🌐</span>
             <span>בחר ממאגר מילים</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowNewChoice(false);
+              onChangeSubView({ kind: 'community_exams' });
+            }}
+            style={{
+              padding: '0.72rem 0.55rem',
+              borderRadius: '14px',
+              border: '1.5px solid #bbf7d0',
+              background: '#f0fdf4',
+              color: '#166534',
+              fontSize: '0.78rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.22rem',
+            }}
+          >
+            <span style={{ fontSize: '1.2rem' }}>📚</span>
+            <span>הכתבות מהקהילה</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowNewChoice(false);
+              onChangeSubView({ kind: 'monthly' });
+            }}
+            style={{
+              padding: '0.72rem 0.55rem',
+              borderRadius: '14px',
+              border: '1.5px solid #fde68a',
+              background: '#fffbeb',
+              color: '#92400e',
+              fontSize: '0.78rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.22rem',
+            }}
+          >
+            <span style={{ fontSize: '1.2rem' }}>📅</span>
+            <span>תכנון חודשי (4 שבועות)</span>
           </button>
           <button
             type="button"
@@ -875,21 +1090,21 @@ export const ParentHubExamsTab: React.FC<ParentHubExamsTabProps> = ({
               if (primaryLayer) onScanVocabPhoto(primaryLayer);
             }}
             style={{
-              padding: '0.8rem 0.6rem',
+              padding: '0.72rem 0.55rem',
               borderRadius: '14px',
               border: '1.5px solid #ddd6fe',
               background: '#f5f3ff',
               color: '#4c1d95',
-              fontSize: '0.8rem',
+              fontSize: '0.78rem',
               fontWeight: 900,
               cursor: 'pointer',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '0.25rem',
+              gap: '0.22rem',
             }}
           >
-            <span style={{ fontSize: '1.25rem' }}>📷</span>
+            <span style={{ fontSize: '1.2rem' }}>📷</span>
             <span>סרוק דף מילים (AI)</span>
           </button>
         </div>

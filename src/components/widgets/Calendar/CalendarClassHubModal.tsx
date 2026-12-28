@@ -289,7 +289,7 @@ export const CalendarClassHubModal: React.FC<CalendarClassHubModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1000085,
+        zIndex: 2147483642,
         background: 'rgba(15, 23, 42, 0.74)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
