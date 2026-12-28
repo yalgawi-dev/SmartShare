@@ -121,11 +121,11 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
   const [financeTab, setFinanceTabState] = useState<'summary' | 'transactions' | 'inbox' | 'shelves' | 'documents' | 'fileshare' | 'smart_calendar' | 'income'>(() => { if (typeof window !== 'undefined') { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'inbox' || t === 'transactions' || t === 'documents' || t === 'shelves' || t === 'fileshare' || t === 'smart_calendar' || t === 'income') return t as any; } return 'summary'; });
   const tabHistoryRef = useRef<Array<'summary' | 'transactions' | 'inbox' | 'shelves' | 'documents' | 'fileshare' | 'smart_calendar' | 'income'>>([]);
   const [tabStepDepth, setTabStepDepth] = useState(0);
-  const setFinanceTab = useCallback((next: any, opts?: { replace?: boolean }) => {
+  const setFinanceTab = useCallback((next: any, opts?: { replace?: boolean; preserveFolder?: boolean }) => {
     setFinanceTabState((prev) => {
       const resolved = typeof next === 'function' ? next(prev) : next;
       if (resolved === prev) {
-        if (resolved === 'documents' || resolved === 'shelves') {
+        if (!opts?.preserveFolder && (resolved === 'documents' || resolved === 'shelves')) {
           documentsRef.current?.resetToRoot?.();
         }
         return prev;
@@ -1959,7 +1959,10 @@ export default function SpaceWallPage({ params }: { params: Promise<{ id: string
                 } else if (routingType === 'receipt' || !routingType) {
                     financeRef.current?.processScan(url, allPages); 
                 } else if (routingType === 'document' || routingType === 'image') {
-                    setFinanceTab('documents');
+                    // NEVER reset the user's current folder when saving a document/DWG inside an already-open folder!
+                    if (financeTab !== 'documents' && financeTab !== 'shelves') {
+                      setFinanceTab('documents', { preserveFolder: true });
+                    }
                     const previewDocUrl = (allPages && allPages.length > 0) ? allPages[0] : url;
                     if (targetEventId) {
                       window.dispatchEvent(new CustomEvent('smartshare:doc_upload_started', { 
