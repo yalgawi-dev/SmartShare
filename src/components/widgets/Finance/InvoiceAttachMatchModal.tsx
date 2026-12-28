@@ -517,7 +517,7 @@ export default function InvoiceAttachMatchModal({
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(15, 23, 42, 0.78)',
-        zIndex: 100010,
+        zIndex: 2147483641,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -556,10 +556,12 @@ export default function InvoiceAttachMatchModal({
         >
           <div>
             <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>
-              🔗 שיוך חשבונית להוצאה קיימת
+              {attachRole === 'supporting' ? '📎 שיוך אסמכתא להוצאה קיימת' : '🔗 שיוך חשבונית להוצאה קיימת'}
             </div>
             <div style={{ fontSize: '0.75rem', opacity: 0.85, marginTop: '2px' }}>
-              ללא הוספה לסה&quot;כ ההוצאות • מציג רק הוצאות ללא חשבונית ({unattachedExpenses.length})
+              {attachRole === 'supporting'
+                ? `ללא הוספה לסה"כ ההוצאות • מציג את כל ההוצאות (${candidateExpenses.length})`
+                : `ללא הוספה לסה"כ ההוצאות • מציג רק הוצאות ללא חשבונית (${unattachedExpenses.length})`}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -679,10 +681,10 @@ export default function InvoiceAttachMatchModal({
                     {isScanningOcr ? (
                       <>
                         <div style={{ width: '12px', height: '12px', border: '2px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-                        <span style={{ color: '#2563eb' }}>⚡ מפענח חשבונית (AI OCR)...</span>
+                        <span style={{ color: '#2563eb' }}>⚡ מפענח מסמך (AI OCR)...</span>
                       </>
                     ) : (
-                      <span>📄 נתוני החשבונית החדשה:</span>
+                      <span>{attachRole === 'supporting' ? '📎 נתוני האסמכתא:' : '📄 נתוני החשבונית החדשה:'}</span>
                     )}
                   </div>
                   {!isScanningOcr && ocrSourceBlob && (
@@ -812,7 +814,7 @@ export default function InvoiceAttachMatchModal({
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
-                  סכום החשבונית:
+                  {attachRole === 'supporting' ? 'סכום התשלום:' : 'סכום החשבונית:'}
                 </label>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <input
@@ -863,10 +865,14 @@ export default function InvoiceAttachMatchModal({
           <div style={{ marginTop: '0.4rem', borderTop: '1px solid #e2e8f0', paddingTop: '0.75rem' }}>
             <div style={{ marginBottom: '0.35rem' }}>
               <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a' }}>
-                📋 שייך להוצאה קיימת במרחב (ללא חשבונית):
+                {attachRole === 'supporting'
+                  ? '📋 שייך אסמכתא להוצאה קיימת במרחב:'
+                  : '📋 שייך להוצאה קיימת במרחב (ללא חשבונית):'}
               </div>
               <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                בחר הוצאה שכבר נרשמה וחסרה לה חשבונית, כדי להצמיד אליה את הקובץ:
+                {attachRole === 'supporting'
+                  ? 'בחר את ההוצאה שאליה תוצמד האסמכתא (כולל הוצאות שכבר יש להן חשבונית):'
+                  : 'בחר הוצאה שכבר נרשמה וחסרה לה חשבונית, כדי להצמיד אליה את הקובץ:'}
               </div>
             </div>
 
@@ -893,11 +899,11 @@ export default function InvoiceAttachMatchModal({
                   gap: '0.3rem',
                 }}
               >
-                <span>{showAllManual ? '🎯 חזור להתאמות מומלצות' : `🔍 בחר ידנית מכל ההוצאות (${unattachedExpenses.length})`}</span>
+                <span>{showAllManual ? '🎯 חזור להתאמות מומלצות' : `🔍 בחר ידנית מכל ההוצאות (${candidateExpenses.length})`}</span>
               </button>
             </div>
 
-            {unattachedExpenses.length === 0 ? (
+            {candidateExpenses.length === 0 ? (
               <div
                 style={{
                   padding: '1.25rem',
@@ -962,7 +968,11 @@ export default function InvoiceAttachMatchModal({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <input
                   type="text"
-                  placeholder="חפש הוצאה ללא חשבונית לפי ספק או סכום..."
+                  placeholder={
+                    attachRole === 'supporting'
+                      ? 'חפש הוצאה לפי ספק או סכום...'
+                      : 'חפש הוצאה ללא חשבונית לפי ספק או סכום...'
+                  }
                   value={manualSearch}
                   onChange={(e) => setManualSearch(e.target.value)}
                   style={{
@@ -1268,7 +1278,7 @@ export default function InvoiceAttachMatchModal({
             </button>
           )}
 
-          {currentReceipt && onFallbackToNewExpense && (
+          {currentReceipt && onFallbackToNewExpense && attachRole !== 'supporting' && (
             <button
               type="button"
               onClick={() => onFallbackToNewExpense(currentReceipt)}

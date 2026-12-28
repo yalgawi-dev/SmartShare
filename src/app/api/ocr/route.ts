@@ -122,8 +122,8 @@ Be strict about INVOICE/RECEIPT/BILL — require visible monetary amounts and in
       Return ONLY a valid JSON object with the following keys. If a field is missing, use null.
       
       {
-        "vendor": "Name of the business (ספק). Look for the biggest text or logo.",
-        "clientName": "Name of the CUSTOMER buying the service (לכבוד / עבור). Do not write the vendor's name here.",
+        "vendor": "Name of the business/supplier receiving payment (ספק). CRITICAL FOR BANK TRANSFERS (אישור העברה בנקאית): In Israeli bank transfers (e.g. Mizrahi Tefahot, Leumi, Hapoalim, Discount), 'מחשבון' is the SENDER/PAYER even if it says 'שם המוטב' underneath it, whereas 'עבור' / 'לחשבון' / 'לזכות' is ALWAYS the RECIPIENT/VENDOR! Always put the 'עבור' / 'לחשבון' recipient name in 'vendor' and the 'מחשבון' sender name in 'clientName'.",
+        "clientName": "Name of the CUSTOMER/PAYER buying the service (on invoices: לכבוד/עבור; on bank transfers: מחשבון/משלם).",
         "amount": Total amount to pay as a NUMBER (סה"כ לתשלום).,
         "vatAmount": The VAT amount as a NUMBER.,
         "documentType": "String: One of ['חשבונית מס', 'קבלה', 'חשבונית מס קבלה', 'אישור העברה בנקאית', 'אסמכתא', 'תעודת משלוח', 'הצעת מחיר', 'הזמנת עבודה', 'אחר']. Be precise — if it is a bank transfer confirmation, Bit/PayBox screenshot, or wire receipt, ALWAYS choose 'אישור העברה בנקאית' (NOT 'קבלה' and NOT 'חשבונית מס').",
