@@ -96,6 +96,10 @@ interface CalendarKidsAdventureModalProps {
   customVocab?: KidsCustomVocabItem[];
   masteredWords?: string[];
   weakWords?: string[];
+  /** Parent-configured target XP per completed stage (default 100) so HUD & Firestore save match 100%! */
+  targetStageXp?: number;
+  /** Active Supercharge boost multiplier (e.g. 2.5 when 15-min boost is active, else 1) */
+  activeBoostMultiplier?: number;
   /** Called IMMEDIATELY on every Garage purchase / equip / stage unlock so items are NEVER lost! */
   onInstantSavePurchase?: (
     exactCoins: number,
@@ -138,6 +142,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   customVocab = [],
   masteredWords = [],
   weakWords = [],
+  targetStageXp = 100,
+  activeBoostMultiplier = 1,
   onInstantSavePurchase,
   onFinishAdventure,
   onBackToLobby,
@@ -1859,6 +1865,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     dailyQuests,
   });
 
+  const computedBaseSessionXp = stageBossDefeated
+    ? Math.max(targetStageXp, Math.round(sessionXpEarned * (targetStageXp / 65)))
+    : Math.round(sessionXpEarned * (targetStageXp / 65));
+  const displayedFinalXp = Math.round(computedBaseSessionXp * Math.max(1, activeBoostMultiplier));
+
   const handleExitAndSave = async () => {
     if (liveRoomId) {
       const playerCount = liveRoom?.players ? Object.keys(liveRoom.players).length : 1;
@@ -1870,7 +1881,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       await onFinishAdventure({
         coinsEarned: sessionCoinsEarned,
         exactCoinsAfterSession: coins,
-        xpEarned: sessionXpEarned,
+        xpEarned: computedBaseSessionXp,
         chestsOpened,
         enemiesDefeated,
         bossDefeated: stageBossDefeated,
@@ -2191,7 +2202,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               🤖 {aiPartnerEnabled ? 'שותף AI פעיל' : 'צרף AI'}
             </button>
             <span style={{ background: 'rgba(16,185,129,0.24)', border: '1px solid #34d399', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#6ee7b7' }}>
-              ⭐ +{sessionXpEarned} נק׳
+              ⭐ +{displayedFinalXp} נק׳{activeBoostMultiplier > 1 ? ` ⚡×${activeBoostMultiplier}` : ''}
             </span>
             <span style={{ background: 'rgba(250,204,21,0.18)', border: '1px solid #facc15', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#fde047' }}>
               🪙 {coins}

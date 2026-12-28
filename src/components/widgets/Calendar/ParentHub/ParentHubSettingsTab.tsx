@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { KidsXpRules, StandaloneCalendarLayer } from '@/services/calendarLayerService';
 import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
 import { calculateParentGoalForecast } from '@/utils/kidsEconomyEngine';
@@ -39,8 +39,9 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
   const [lessonXp, setLessonXp] = useState<number>(activeLayer?.kidsXpRules?.lesson ?? 100);
   const [boostMultiplier, setBoostMultiplier] = useState<number>(activeLayer?.kidsXpRules?.boostMultiplier ?? 2.5);
   const [showRewardMenu, setShowRewardMenu] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const debounceRef = useRef<number | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!activeLayer) return;
@@ -74,26 +75,50 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     streakDays: Number(primaryKidProg?.streakDays || 0),
   });
 
-  const handleSave = async () => {
-    setSaving(true);
+  const persistSettings = async (overrides?: {
+    rewardTitle?: string;
+    goalXp?: number;
+    studyGrade?: KidsGradeBand;
+    gameStageXp?: number;
+    studyRoundXp?: number;
+    lessonXp?: number;
+    boostMultiplier?: number;
+  }) => {
+    const nextTitle = (overrides?.rewardTitle ?? rewardTitle).trim() || 'פרס מיוחד 🏆';
+    const nextGoal = Math.max(20, overrides?.goalXp ?? numericGoal);
+    const nextGrade = overrides?.studyGrade ?? studyGrade;
+    const nextGameXp = Math.max(20, Math.min(1000, overrides?.gameStageXp ?? gameStageXp));
+    const nextStudyXp = Math.max(20, Math.min(1000, overrides?.studyRoundXp ?? studyRoundXp));
+    const nextLessonXp = Math.max(10, Math.min(1000, overrides?.lessonXp ?? lessonXp));
+    const nextBoost = Math.max(1.5, Math.min(5, overrides?.boostMultiplier ?? boostMultiplier));
+
+    setSaveState('saving');
     try {
       await onSaveLayerSettings(activeLayer.id, {
-        kidsRewardTitle: rewardTitle.trim() || 'פרס מיוחד 🏆',
-        kidsRewardGoalXp: numericGoal,
-        kidsStudyGrade: studyGrade,
+        kidsRewardTitle: nextTitle,
+        kidsRewardGoalXp: nextGoal,
+        kidsStudyGrade: nextGrade,
         kidsXpRules: {
           ...(activeLayer.kidsXpRules || {}),
-          gameStageXp: Math.max(20, Math.min(1000, gameStageXp)),
-          studyRoundXp: Math.max(20, Math.min(1000, studyRoundXp)),
-          lesson: Math.max(10, Math.min(1000, lessonXp)),
-          boostMultiplier: Math.max(1.5, Math.min(5, boostMultiplier)),
+          gameStageXp: nextGameXp,
+          studyRoundXp: nextStudyXp,
+          lesson: nextLessonXp,
+          boostMultiplier: nextBoost,
         },
       });
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 1800);
-    } finally {
-      setSaving(false);
+      setSaveState('saved');
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => setSaveState('idle'), 1600);
+    } catch {
+      setSaveState('idle');
     }
+  };
+
+  const scheduleTextAutoSave = (overrides: { rewardTitle?: string; goalXp?: number }) => {
+    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(() => {
+      void persistSettings(overrides);
+    }, 550);
   };
 
   return (
@@ -139,17 +164,37 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
           gap: '0.65rem',
         }}
       >
-        <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#0f172a' }}>יעד ופרס</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+          <span style={{ fontSize: '0.9rem', fontWeight: 900, color: '#0f172a' }}>יעד ופרס</span>
+          <span
+            style={{
+              fontSize: '0.7rem',
+              fontWeight: 800,
+              color: saveState === 'saved' ? '#15803d' : saveState === 'saving' ? '#2563eb' : '#94a3b8',
+              background: saveState === 'saved' ? '#dcfce7' : saveState === 'saving' ? '#eff6ff' : '#f1f5f9',
+              padding: '0.16rem 0.5rem',
+              borderRadius: '999px',
+            }}
+          >
+            {saveState === 'saving' ? 'שומר...' : saveState === 'saved' ? '✓ נשמר אוטומטית' : 'שמירה אוטומטית פעילה'}
+          </span>
+        </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
           <label style={{ fontSize: '0.73rem', fontWeight: 800, color: '#475569' }}>שם הפרס</label>
           <input
             type="text"
             value={rewardTitle}
-            onChange={(e) => setRewardTitle(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              setRewardTitle(v);
+              scheduleTextAutoSave({ rewardTitle: v });
+            }}
+            onBlur={() => void persistSettings({ rewardTitle })}
             placeholder="לדוגמה: Fortnite / V-Bucks או שעת משחק"
             style={{
               width: '100%',
+              boxSizing: 'border-box',
               padding: '0.54rem 0.75rem',
               borderRadius: '11px',
               border: '1px solid #d1d5db',
@@ -166,9 +211,18 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
             min={20}
             step={50}
             value={goalXpInput}
-            onChange={(e) => setGoalXpInput(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              setGoalXpInput(v);
+              const parsed = Number(v);
+              if (Number.isFinite(parsed) && parsed >= 20) {
+                scheduleTextAutoSave({ goalXp: parsed });
+              }
+            }}
+            onBlur={() => void persistSettings({ goalXp: numericGoal })}
             style={{
               width: '100%',
+              boxSizing: 'border-box',
               padding: '0.54rem 0.75rem',
               borderRadius: '11px',
               border: '1px solid #d1d5db',
@@ -214,7 +268,10 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
               <button
                 key={preset.label}
                 type="button"
-                onClick={() => setGoalXpInput(String(preset.val))}
+                onClick={() => {
+                  setGoalXpInput(String(preset.val));
+                  void persistSettings({ goalXp: preset.val });
+                }}
                 style={{
                   border: '1px solid #cbd5e1',
                   background: '#ffffff',
@@ -240,7 +297,10 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
               <button
                 key={g}
                 type="button"
-                onClick={() => setStudyGrade(g)}
+                onClick={() => {
+                  setStudyGrade(g);
+                  void persistSettings({ studyGrade: g });
+                }}
                 style={{
                   border: studyGrade === g ? '1.5px solid #007AFF' : '1px solid #e2e8f0',
                   background: studyGrade === g ? '#eff6ff' : '#f8fafc',
@@ -257,25 +317,6 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
             ))}
           </div>
         </div>
-
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void handleSave()}
-          style={{
-            width: '100%',
-            padding: '0.66rem',
-            borderRadius: '12px',
-            border: 'none',
-            background: savedNotice ? '#16a34a' : '#007AFF',
-            color: '#ffffff',
-            fontSize: '0.85rem',
-            fontWeight: 900,
-            cursor: 'pointer',
-          }}
-        >
-          {saving ? 'שומר...' : savedNotice ? '✓ נשמר בהצלחה!' : 'שמור הגדרות'}
-        </button>
       </div>
 
       {/* Collapsible Reward Menu Table */}
@@ -310,7 +351,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
         {showRewardMenu && (
           <div style={{ padding: '0 0.9rem 0.9rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#64748b' }}>
-              שלוט ישירות בכמות הנקודות שהילד מקבל בכל פעילות (ולחץ ״שמור ניקוד״):
+              כל שינוי נשמר אוטומטית ומיידית ללא צורך בלחיצת שמור:
             </div>
 
             {[
@@ -322,7 +363,10 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
                 step: 25,
                 min: 25,
                 max: 500,
-                onChange: setGameStageXp,
+                onChange: (v: number) => {
+                  setGameStageXp(v);
+                  void persistSettings({ gameStageXp: v });
+                },
               },
               {
                 icon: '📖',
@@ -332,7 +376,10 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
                 step: 20,
                 min: 40,
                 max: 500,
-                onChange: setStudyRoundXp,
+                onChange: (v: number) => {
+                  setStudyRoundXp(v);
+                  void persistSettings({ studyRoundXp: v });
+                },
               },
               {
                 icon: '📚',
@@ -342,7 +389,10 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
                 step: 10,
                 min: 20,
                 max: 500,
-                onChange: setLessonXp,
+                onChange: (v: number) => {
+                  setLessonXp(v);
+                  void persistSettings({ lessonXp: v });
+                },
               },
             ].map((item) => (
               <div
@@ -441,7 +491,10 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
                   <button
                     key={m}
                     type="button"
-                    onClick={() => setBoostMultiplier(m)}
+                    onClick={() => {
+                      setBoostMultiplier(m);
+                      void persistSettings({ boostMultiplier: m });
+                    }}
                     style={{
                       border: boostMultiplier === m ? '1.5px solid #d97706' : '1px solid #fcd34d',
                       background: boostMultiplier === m ? '#f59e0b' : '#ffffff',
@@ -458,25 +511,6 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
                 ))}
               </div>
             </div>
-
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSave()}
-              style={{
-                width: '100%',
-                padding: '0.56rem',
-                borderRadius: '11px',
-                border: 'none',
-                background: savedNotice ? '#16a34a' : '#2563eb',
-                color: '#ffffff',
-                fontSize: '0.8rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              {saving ? 'שומר...' : savedNotice ? '✓ הניקוד נשמר!' : 'שמור ניקוד ותגמולים'}
-            </button>
           </div>
         )}
       </div>

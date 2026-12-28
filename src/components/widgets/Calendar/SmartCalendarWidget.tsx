@@ -4359,14 +4359,16 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             customVocab={liveAdvLayer.kidsCustomVocab || []}
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
+            targetStageXp={Math.max(25, Number(liveAdvLayer.kidsXpRules?.gameStageXp ?? 100))}
+            activeBoostMultiplier={
+              applyKidsSupercharge(100, liveAdvLayer.id, user.id).multiplier
+            }
             onInstantSavePurchase={async (exactCoins, advProg) => {
               await saveKidsAdventurePurchase(liveAdvLayer, user.id, exactCoins, advProg);
             }}
             onFinishAdventure={async (res) => {
-              // Scale earned stage XP according to parent's custom gameStageXp (default 100 vs baseline 50 -> ×2!)
-              const targetGameXp = Math.max(25, Number(liveAdvLayer.kidsXpRules?.gameStageXp ?? 100));
-              const scaledBaseXp = Math.round(res.xpEarned * (targetGameXp / 50));
-              const sc = applyKidsSupercharge(scaledBaseXp, liveAdvLayer.id, user.id);
+              // CalendarKidsAdventureModal already scaled res.xpEarned to parent's exact targetStageXp (guaranteeing 100% match with HUD!)
+              const sc = applyKidsSupercharge(res.xpEarned, liveAdvLayer.id, user.id);
               await completeKidsArenaBattle(liveAdvLayer, user.id, {
                 won: sc.finalXp > 0 || res.bossDefeated || res.chestsOpened > 0,
                 bossName: `🌍 עולם ההרפתקאות (שלב ${res.stageCompleted})${sc.bonusXp > 0 ? ` ⚡×${sc.multiplier}` : ''}`,
