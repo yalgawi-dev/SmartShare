@@ -21,6 +21,7 @@ import {
   generateShortCode,
   sanitizeFirestoreData,
   buildWhatsAppShareUrl,
+  buildEmailShareUrl,
 } from '@/utils/fileShareUtils';
 import { RegisteredMemberPickerModal, SelectableMember } from './RegisteredMemberPickerModal';
 import {
@@ -102,9 +103,11 @@ export function CreateShareLinkModal({
   const [newRecipientProfession, setNewRecipientProfession] = useState('');
   const [newRecipientRole, setNewRecipientRole] = useState<RecipientRole>('provider');
   const [newRecipientPhone, setNewRecipientPhone] = useState('');
+  const [newRecipientEmail, setNewRecipientEmail] = useState('');
+  const [isAddRecipientModalOpen, setIsAddRecipientModalOpen] = useState(false);
+  const [justAddedRecipientId, setJustAddedRecipientId] = useState<string | null>(null);
   const [newRecipientInternalNote, setNewRecipientInternalNote] = useState('');
   const [newRecipientPublicMessage, setNewRecipientPublicMessage] = useState('');
-  const [showNoteFields, setShowNoteFields] = useState(false);
   const [copiedRecipientId, setCopiedRecipientId] = useState<string | null>(null);
   const [supportsContactPicker, setSupportsContactPicker] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
@@ -269,8 +272,10 @@ export function CreateShareLinkModal({
       setNewRecipientName('');
       setNewRecipientProfession('');
       setNewRecipientPhone('');
-      setNewRecipientRole('client');
-      setShowNoteFields(false);
+      setNewRecipientEmail('');
+      setIsAddRecipientModalOpen(false);
+      setJustAddedRecipientId(null);
+      setNewRecipientRole('provider');
       setQuickPickPanel('none');
       setEditingRecipientId(null);
       setSaveSuccessMsg(null);
@@ -479,7 +484,10 @@ export function CreateShareLinkModal({
       recipientName: contact.name.trim(),
       role: contact.role || newRecipientRole,
       phone: contact.phone || '',
-      ...(newRecipientProfession.trim() ? { profession: newRecipientProfession.trim() } : {}),
+      ...(contact.email ? { email: contact.email } : {}),
+      ...(contact.profession || newRecipientProfession.trim()
+        ? { profession: contact.profession || newRecipientProfession.trim() }
+        : {}),
       token: recipientToken,
       enabled: true,
       createdAt: Date.now(),
@@ -514,6 +522,8 @@ export function CreateShareLinkModal({
         recipientName: c.name.trim(),
         role: c.role || newRecipientRole,
         phone: c.phone || '',
+        ...(c.email ? { email: c.email } : {}),
+        ...(c.profession ? { profession: c.profession } : {}),
         token: recipientToken,
         enabled: true,
         createdAt: Date.now(),
@@ -536,6 +546,7 @@ export function CreateShareLinkModal({
     if (!isEnabled) setIsEnabled(true);
     const recipientToken = generateShareToken();
     const phoneVal = newRecipientPhone.trim();
+    const emailVal = newRecipientEmail.trim();
     const cleanName = newRecipientName.trim();
     const cleanProfession = newRecipientProfession.trim();
     const newRecipient: RecipientShareLink = {
@@ -544,6 +555,7 @@ export function CreateShareLinkModal({
       role: newRecipientRole,
       profession: cleanProfession,
       phone: phoneVal || '',
+      ...(emailVal ? { email: emailVal } : {}),
       token: recipientToken,
       enabled: true,
       createdAt: Date.now(),
@@ -557,15 +569,24 @@ export function CreateShareLinkModal({
 
     const nextRecipients = [newRecipient, ...recipients];
     setRecipients(nextRecipients);
+    setJustAddedRecipientId(newRecipient.id);
+    setSaveSuccessMsg(`✅ "${cleanName}" נוסף בהצלחה — בחר שליחה בוואטסאפ או במייל!`);
+    setTimeout(() => setSaveSuccessMsg(null), 4500);
     setNewRecipientName('');
     setNewRecipientProfession('');
     setNewRecipientPhone('');
+    setNewRecipientEmail('');
     setNewRecipientInternalNote('');
     setNewRecipientPublicMessage('');
-    setShowNoteFields(false);
 
     if (user?.id) {
-      upsertSavedContact(user.id, { name: cleanName, phone: phoneVal || undefined, role: newRecipientRole })
+      upsertSavedContact(user.id, {
+        name: cleanName,
+        phone: phoneVal || undefined,
+        email: emailVal || undefined,
+        profession: cleanProfession,
+        role: newRecipientRole,
+      })
         .then(setSavedDirectory)
         .catch(() => {});
     }
@@ -606,11 +627,13 @@ export function CreateShareLinkModal({
   const handlePickFromContacts = async () => {
     try {
       if ('contacts' in navigator && 'ContactsManager' in window) {
-        const contacts = await (navigator as any).contacts.select(['name', 'tel'], { multiple: false });
+        const contacts = await (navigator as any).contacts.select(['name', 'tel', 'email'], { multiple: false });
         if (contacts && contacts.length > 0) {
           const c = contacts[0];
           if (c.name?.[0]) setNewRecipientName(c.name[0]);
           if (c.tel?.[0]) setNewRecipientPhone(c.tel[0].replace(/[^\d+]/g, ''));
+          if (c.email?.[0]) setNewRecipientEmail(String(c.email[0]).trim());
+          setIsAddRecipientModalOpen(true);
         }
       } else {
         setSaveSuccessMsg('הבחירה מאנשי קשר בטלפון נתמכת במכשיר הנייד (Android Chrome / PWA).');
@@ -674,6 +697,26 @@ export function CreateShareLinkModal({
       businessCard,
     });
     window.open(buildWhatsAppShareUrl(message, r.phone), '_blank');
+  };
+
+  const handleEmailRecipient = async (r: RecipientShareLink) => {
+    if (pendingPersistRef.current) {
+      await pendingPersistRef.current.catch(() => false);
+    }
+    const url = `${currentOrigin}/share/${r.token}`;
+    const subject = `שיתוף ${item.type === 'folder' ? 'תיקייה' : 'מסמך'}: ${item.name}${spaceTitle ? ` (${spaceTitle})` : ''}`;
+    const body = buildPersonalHebrewShareMessage({
+      recipientName: r.recipientName,
+      senderRawName,
+      businessName: businessCard?.businessName,
+      spaceTitle,
+      itemName: item.name,
+      itemType: item.type === 'folder' ? 'folder' : 'file',
+      url,
+      pin: requirePin && pin ? pin : undefined,
+      businessCard,
+    });
+    window.location.href = buildEmailShareUrl(subject, body, r.email);
   };
 
   const handleCopyUrlOnly = async () => {
@@ -1049,23 +1092,26 @@ export function CreateShareLinkModal({
               savedDirectory={savedDirectory}
               registeredMembers={registeredMembers}
               supportsContactPicker={supportsContactPicker}
+              isAddModalOpen={isAddRecipientModalOpen}
+              setIsAddModalOpen={setIsAddRecipientModalOpen}
               newRecipientName={newRecipientName}
               setNewRecipientName={setNewRecipientName}
               newRecipientProfession={newRecipientProfession}
               setNewRecipientProfession={setNewRecipientProfession}
               newRecipientPhone={newRecipientPhone}
               setNewRecipientPhone={setNewRecipientPhone}
+              newRecipientEmail={newRecipientEmail}
+              setNewRecipientEmail={setNewRecipientEmail}
               newRecipientRole={newRecipientRole}
               setNewRecipientRole={setNewRecipientRole}
               newRecipientInternalNote={newRecipientInternalNote}
               setNewRecipientInternalNote={setNewRecipientInternalNote}
               newRecipientPublicMessage={newRecipientPublicMessage}
               setNewRecipientPublicMessage={setNewRecipientPublicMessage}
-              showNoteFields={showNoteFields}
-              setShowNoteFields={setShowNoteFields}
               quickPickPanel={quickPickPanel}
               setQuickPickPanel={setQuickPickPanel}
               copiedRecipientId={copiedRecipientId}
+              justAddedRecipientId={justAddedRecipientId}
               editingRecipientId={editingRecipientId}
               setEditingRecipientId={setEditingRecipientId}
               editInternalNote={editInternalNote}
@@ -1078,6 +1124,7 @@ export function CreateShareLinkModal({
               onAddSavedGroup={handleAddSavedGroup}
               onAddRecipient={handleAddRecipient}
               onWhatsAppRecipient={handleWhatsAppRecipient}
+              onEmailRecipient={handleEmailRecipient}
               onCopyRecipientLink={handleCopyRecipientLink}
               onToggleRecipientBlock={handleToggleRecipientBlock}
               onRemoveRecipient={handleRemoveRecipient}
@@ -1201,6 +1248,7 @@ export function CreateShareLinkModal({
             setNewRecipientName(m.name);
             if (m.phone) setNewRecipientPhone(m.phone);
             setIsMemberPickerOpen(false);
+            setIsAddRecipientModalOpen(true);
           }}
         />
       )}

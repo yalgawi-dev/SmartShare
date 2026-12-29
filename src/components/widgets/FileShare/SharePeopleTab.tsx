@@ -5,6 +5,7 @@ import type { RecipientShareLink, RecipientRole } from '@/utils/fileShareUtils';
 import type { SavedShareContact, SavedShareDirectory, SavedShareGroup } from '@/utils/shareContactsStore';
 import type { SelectableMember } from './RegisteredMemberPickerModal';
 import { filterAndSortContacts } from '@/utils/contactSearch';
+import { AddShareRecipientModal } from './AddShareRecipientModal';
 
 const ROLE_LABELS: Record<RecipientRole, string> = {
   client: 'לקוח',
@@ -18,23 +19,26 @@ interface SharePeopleTabProps {
   savedDirectory: SavedShareDirectory;
   registeredMembers: SelectableMember[];
   supportsContactPicker: boolean;
+  isAddModalOpen: boolean;
+  setIsAddModalOpen: (v: boolean) => void;
   newRecipientName: string;
   setNewRecipientName: (v: string) => void;
   newRecipientProfession: string;
   setNewRecipientProfession: (v: string) => void;
   newRecipientPhone: string;
   setNewRecipientPhone: (v: string) => void;
+  newRecipientEmail: string;
+  setNewRecipientEmail: (v: string) => void;
   newRecipientRole: RecipientRole;
   setNewRecipientRole: (v: RecipientRole) => void;
   newRecipientInternalNote: string;
   setNewRecipientInternalNote: (v: string) => void;
   newRecipientPublicMessage: string;
   setNewRecipientPublicMessage: (v: string) => void;
-  showNoteFields: boolean;
-  setShowNoteFields: (v: boolean) => void;
   quickPickPanel: 'none' | 'contacts' | 'groups';
   setQuickPickPanel: (v: 'none' | 'contacts' | 'groups') => void;
   copiedRecipientId: string | null;
+  justAddedRecipientId?: string | null;
   editingRecipientId: string | null;
   setEditingRecipientId: (v: string | null) => void;
   editInternalNote: string;
@@ -45,8 +49,9 @@ interface SharePeopleTabProps {
   onPickFromContacts: () => void;
   onAddSavedContact: (c: SavedShareContact) => void;
   onAddSavedGroup: (g: SavedShareGroup) => void;
-  onAddRecipient: () => void;
+  onAddRecipient: () => Promise<void> | void;
   onWhatsAppRecipient: (r: RecipientShareLink) => void;
+  onEmailRecipient: (r: RecipientShareLink) => void;
   onCopyRecipientLink: (r: RecipientShareLink) => void;
   onToggleRecipientBlock: (id: string) => void;
   onRemoveRecipient: (id: string) => void;
@@ -60,23 +65,26 @@ export function SharePeopleTab({
   savedDirectory,
   registeredMembers,
   supportsContactPicker,
+  isAddModalOpen,
+  setIsAddModalOpen,
   newRecipientName,
   setNewRecipientName,
   newRecipientProfession,
   setNewRecipientProfession,
   newRecipientPhone,
   setNewRecipientPhone,
+  newRecipientEmail,
+  setNewRecipientEmail,
   newRecipientRole,
   setNewRecipientRole,
   newRecipientInternalNote,
   setNewRecipientInternalNote,
   newRecipientPublicMessage,
   setNewRecipientPublicMessage,
-  showNoteFields,
-  setShowNoteFields,
   quickPickPanel,
   setQuickPickPanel,
   copiedRecipientId,
+  justAddedRecipientId,
   editingRecipientId,
   setEditingRecipientId,
   editInternalNote,
@@ -89,6 +97,7 @@ export function SharePeopleTab({
   onAddSavedGroup,
   onAddRecipient,
   onWhatsAppRecipient,
+  onEmailRecipient,
   onCopyRecipientLink,
   onToggleRecipientBlock,
   onRemoveRecipient,
@@ -108,6 +117,7 @@ export function SharePeopleTab({
           (r) =>
             String(r.recipientName || '').toLowerCase().includes(q) ||
             String(r.phone || '').toLowerCase().includes(q) ||
+            String(r.email || '').toLowerCase().includes(q) ||
             String(r.profession || '').toLowerCase().includes(q)
         );
     return [...base].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
@@ -118,15 +128,9 @@ export function SharePeopleTab({
     [savedDirectory.contacts, contactSearchQuery]
   );
 
-  // Live smart autocomplete when typing a name in the quick-add box
-  const inlineMatchingContacts = useMemo(() => {
-    if (quickPickPanel === 'contacts' || newRecipientName.trim().length < 2) return [];
-    return filterAndSortContacts(savedDirectory.contacts || [], newRecipientName).slice(0, 6);
-  }, [savedDirectory.contacts, newRecipientName, quickPickPanel]);
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      {/* Intuitive 2-Step Add Recipient Card: Tactile Source Buttons + Full-Width Manual Entry */}
+      {/* Clean Apple Action Header: Prominent 1-Tap Add Modal Trigger + Quick Sources */}
       <div
         style={{
           background: '#f8fafc',
@@ -135,25 +139,40 @@ export function SharePeopleTab({
           padding: '0.85rem',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.7rem',
+          gap: '0.6rem',
         }}
       >
-        {/* Step 1: Clear Header + Tactile Source Grid */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-          <div>
-            <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#0f172a' }}>
-              ➕ הוסף אדם לשיתוף
-            </div>
-            <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '1px' }}>
-              בחר מאיפה לצרף נמען, או הקלד שם חדש למטה:
-            </div>
-          </div>
+        <button
+          type="button"
+          onClick={() => setIsAddModalOpen(true)}
+          style={{
+            width: '100%',
+            padding: '0.82rem 1rem',
+            borderRadius: '13px',
+            border: 'none',
+            background: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)',
+            color: '#ffffff',
+            fontSize: '0.94rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.45rem',
+            boxShadow: '0 6px 16px rgba(37, 99, 235, 0.25)',
+          }}
+        >
+          <span>➕</span>
+          <span>הוסף נמען חדש לשיתוף (וואטסאפ / מייל)</span>
+        </button>
 
+        {/* Secondary Quick-Import Sources */}
+        {(supportsContactPicker || savedDirectory.contacts.length > 0 || registeredMembers.length > 0 || savedDirectory.groups.length > 0) && (
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: '0.45rem',
+              gap: '0.4rem',
             }}
           >
             {supportsContactPicker && (
@@ -256,7 +275,7 @@ export function SharePeopleTab({
               </button>
             )}
           </div>
-        </div>
+        )}
 
         {/* Expandable Quick-Pick Chips */}
         {quickPickPanel === 'groups' && (
@@ -332,236 +351,30 @@ export function SharePeopleTab({
             </div>
           </div>
         )}
-
-        {/* Live Smart Suggestions when typing in the name field (any word order!) */}
-        {inlineMatchingContacts.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', padding: '0.35rem 0.45rem', background: '#f0f9ff', borderRadius: '9px', border: '1px solid #bae6fd' }}>
-            <span style={{ width: '100%', fontSize: '0.68rem', fontWeight: 800, color: '#0369a1' }}>
-              ✨ התאמות מאנשי הקשר השמורים:
-            </span>
-            {inlineMatchingContacts.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onAddSavedContact(c)}
-                style={{
-                  padding: '0.25rem 0.55rem',
-                  borderRadius: '999px',
-                  border: '1px solid #7dd3fc',
-                  background: '#ffffff',
-                  color: '#0369a1',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                + {c.name}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Visual Divider */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '0.1rem 0' }}>
-          <div style={{ flex: 1, height: '1px', background: '#cbd5e1' }} />
-          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b' }}>או הוסף שם ידנית</span>
-          <div style={{ flex: 1, height: '1px', background: '#cbd5e1' }} />
-        </div>
-
-        {/* Full-Width Name + Mandatory Profession/Trade Input + 1-Tap Profession Chips */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-          <input
-            type="text"
-            value={newRecipientName}
-            onChange={(e) => setNewRecipientName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && newRecipientName.trim() && newRecipientProfession.trim()) {
-                e.preventDefault();
-                onAddRecipient();
-              }
-            }}
-            placeholder="שם הנמען * (למשל: אדם / משה כהן)..."
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '0.62rem 0.75rem',
-              borderRadius: '11px',
-              border: '1.5px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#0f172a',
-              fontSize: '0.88rem',
-              fontWeight: 600,
-              outline: 'none',
-            }}
-          />
-
-          <input
-            type="text"
-            value={newRecipientProfession}
-            onChange={(e) => setNewRecipientProfession(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && newRecipientName.trim() && newRecipientProfession.trim()) {
-                e.preventDefault();
-                onAddRecipient();
-              }
-            }}
-            placeholder="מקצוע / עיסוק * (חובה — למשל: גבס, חשמלאי, אינסטלטור, לקוח)..."
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '0.62rem 0.75rem',
-              borderRadius: '11px',
-              border: newRecipientName.trim() && !newRecipientProfession.trim() ? '1.5px solid #f59e0b' : '1.5px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#0f172a',
-              fontSize: '0.86rem',
-              fontWeight: 600,
-              outline: 'none',
-            }}
-          />
-
-          {/* 1-Tap Quick Profession Chips so mandatory profession takes 1 second */}
-          <div style={{ display: 'flex', gap: '0.3rem', overflowX: 'auto', paddingBottom: '0.1rem' }}>
-            {['חשמלאי', 'גבס / שיפוץ', 'אינסטלטור', 'אלומיניום', 'צבעי', 'אדריכל', 'קבלן', 'לקוח', 'אחר'].map((prof) => {
-              const active = newRecipientProfession.trim() === prof;
-              return (
-                <button
-                  key={prof}
-                  type="button"
-                  onClick={() => setNewRecipientProfession(prof)}
-                  style={{
-                    flexShrink: 0,
-                    padding: '0.26rem 0.55rem',
-                    borderRadius: '999px',
-                    border: active ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-                    background: active ? '#eff6ff' : '#ffffff',
-                    color: active ? '#1d4ed8' : '#475569',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  🏷️ {prof}
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr)', gap: '0.45rem' }}>
-            <select
-              value={newRecipientRole}
-              onChange={(e) => setNewRecipientRole(e.target.value as RecipientRole)}
-              aria-label="תפקיד נמען"
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '0.6rem 0.55rem',
-                borderRadius: '11px',
-                border: '1.5px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#0f172a',
-                fontSize: '0.84rem',
-                fontWeight: 700,
-              }}
-            >
-              <option value="provider">תפקיד: קבלן / בעל מקצוע</option>
-              <option value="client">תפקיד: לקוח</option>
-              <option value="general">תפקיד: שותף / כללי</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={onAddRecipient}
-              disabled={!newRecipientName.trim() || !newRecipientProfession.trim()}
-              style={{
-                width: '100%',
-                padding: '0.6rem 0.85rem',
-                borderRadius: '11px',
-                border: newRecipientName.trim() && newRecipientProfession.trim() ? 'none' : '1.5px solid #cbd5e1',
-                background:
-                  newRecipientName.trim() && newRecipientProfession.trim()
-                    ? 'linear-gradient(135deg, #4f46e5, #2563eb)'
-                    : '#e2e8f0',
-                color: newRecipientName.trim() && newRecipientProfession.trim() ? '#ffffff' : '#64748b',
-                fontWeight: 900,
-                fontSize: '0.86rem',
-                cursor: newRecipientName.trim() && newRecipientProfession.trim() ? 'pointer' : 'not-allowed',
-                boxShadow: newRecipientName.trim() && newRecipientProfession.trim() ? '0 4px 12px rgba(79,70,229,0.28)' : 'none',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              ➕ הוסף לשיתוף
-            </button>
-          </div>
-          {newRecipientName.trim() && !newRecipientProfession.trim() && (
-            <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#b45309' }}>
-              * חובה להזין או לבחור מקצוע / עיסוק למעלה כדי להוסיף (כך נוכל למיין בעלי מקצוע בעתיד).
-            </div>
-          )}
-        </div>
-
-        {/* Optional Phone & Notes Toggle (Progressive Disclosure) */}
-        <button
-          type="button"
-          onClick={() => setShowNoteFields(!showNoteFields)}
-          style={{
-            alignSelf: 'flex-start',
-            background: 'none',
-            border: 'none',
-            padding: 0,
-            color: '#4f46e5',
-            fontSize: '0.75rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          {showNoteFields ? '▲ הסתר טלפון והודעה אישית' : '+ הוסף טלפון / הודעה אישית לנמען (אופציונלי)'}
-        </button>
-
-        {showNoteFields && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', paddingTop: '0.2rem' }}>
-            <input
-              type="tel"
-              value={newRecipientPhone}
-              onChange={(e) => setNewRecipientPhone(e.target.value)}
-              placeholder="מספר טלפון (אופציונלי)"
-              style={{
-                padding: '0.48rem 0.65rem',
-                borderRadius: '9px',
-                border: '1px solid var(--border-color)',
-                background: '#fff',
-                fontSize: '0.82rem',
-              }}
-            />
-            <input
-              type="text"
-              value={newRecipientPublicMessage}
-              onChange={(e) => setNewRecipientPublicMessage(e.target.value)}
-              placeholder="✉️ הודעה אישית שתוצג לנמען בדף השיתוף"
-              style={{
-                padding: '0.48rem 0.65rem',
-                borderRadius: '9px',
-                border: '1px solid var(--border-color)',
-                background: '#fff',
-                fontSize: '0.82rem',
-              }}
-            />
-            <input
-              type="text"
-              value={newRecipientInternalNote}
-              onChange={(e) => setNewRecipientInternalNote(e.target.value)}
-              placeholder="🔒 הערה פנימית פרטית (רק לעיניך)"
-              style={{
-                padding: '0.48rem 0.65rem',
-                borderRadius: '9px',
-                border: '1px solid var(--border-color)',
-                background: '#fff',
-                fontSize: '0.82rem',
-              }}
-            />
-          </div>
-        )}
       </div>
+
+      {/* Dedicated Apple Add-Recipient Modal */}
+      <AddShareRecipientModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        savedContacts={savedDirectory.contacts || []}
+        name={newRecipientName}
+        setName={setNewRecipientName}
+        profession={newRecipientProfession}
+        setProfession={setNewRecipientProfession}
+        phone={newRecipientPhone}
+        setPhone={setNewRecipientPhone}
+        email={newRecipientEmail}
+        setEmail={setNewRecipientEmail}
+        role={newRecipientRole}
+        setRole={setNewRecipientRole}
+        publicMessage={newRecipientPublicMessage}
+        setPublicMessage={setNewRecipientPublicMessage}
+        internalNote={newRecipientInternalNote}
+        setInternalNote={setNewRecipientInternalNote}
+        onSubmit={onAddRecipient}
+        onQuickSelectSavedContact={onAddSavedContact}
+      />
 
       {/* Recipients List */}
       {recipients.length === 0 ? (
@@ -617,6 +430,7 @@ export function SharePeopleTab({
           )}
           {filteredRecipients.map((r) => {
             const isCopied = copiedRecipientId === r.id;
+            const isJustAdded = justAddedRecipientId === r.id;
             const isEditing = editingRecipientId === r.id;
             const isMenuOpen = openMenuId === r.id;
             const recipientUrl = `${currentOrigin}/share/${r.token}`;
@@ -625,8 +439,16 @@ export function SharePeopleTab({
               <div
                 key={r.id}
                 style={{
-                  border: r.enabled ? '1px solid var(--border-color)' : '1px solid rgba(239,68,68,0.35)',
-                  background: r.enabled ? 'var(--bg-secondary)' : 'rgba(239,68,68,0.04)',
+                  border: !r.enabled
+                    ? '1px solid rgba(239,68,68,0.35)'
+                    : isJustAdded
+                    ? '2px solid #10b981'
+                    : '1px solid var(--border-color)',
+                  background: !r.enabled
+                    ? 'rgba(239,68,68,0.04)'
+                    : isJustAdded
+                    ? '#ecfdf5'
+                    : 'var(--bg-secondary)',
                   borderRadius: '13px',
                   padding: '0.7rem 0.75rem',
                   display: 'flex',
@@ -715,6 +537,11 @@ export function SharePeopleTab({
                           • 📱 {r.phone}
                         </span>
                       )}
+                      {r.email && (
+                        <span dir="ltr" style={{ fontWeight: 700, color: '#0369a1' }}>
+                          • 📧 {r.email}
+                        </span>
+                      )}
                       {r.profession && (
                         <span style={{ fontWeight: 700, color: '#4f46e5' }}>
                           • 🏷️ {r.profession}
@@ -755,42 +582,59 @@ export function SharePeopleTab({
                   </button>
                 </div>
 
-                {/* Row 2: 2 Clean Primary Action Buttons ONLY */}
+                {/* Row 2: 3 Clean Primary Action Buttons (WhatsApp, Email, Copy Link) */}
                 {r.enabled && (
-                  <div style={{ display: 'flex', gap: '0.45rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
                     <button
                       type="button"
                       onClick={() => onWhatsAppRecipient(r)}
                       style={{
-                        flex: 1,
-                        padding: '0.46rem 0.65rem',
+                        padding: '0.48rem 0.4rem',
                         borderRadius: '9px',
                         border: 'none',
                         background: '#16a34a',
                         color: '#fff',
                         fontWeight: 800,
-                        fontSize: '0.8rem',
+                        fontSize: '0.78rem',
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
                       }}
                     >
-                      💬 שלח בוואטסאפ
+                      💬 וואטסאפ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEmailRecipient(r)}
+                      style={{
+                        padding: '0.48rem 0.4rem',
+                        borderRadius: '9px',
+                        border: 'none',
+                        background: '#0284c7',
+                        color: '#fff',
+                        fontWeight: 800,
+                        fontSize: '0.78rem',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      📧 מייל
                     </button>
                     <button
                       type="button"
                       onClick={() => onCopyRecipientLink(r)}
                       style={{
-                        flex: 1,
-                        padding: '0.46rem 0.65rem',
+                        padding: '0.48rem 0.4rem',
                         borderRadius: '9px',
                         border: isCopied ? '1px solid #16a34a' : '1px solid rgba(37,99,235,0.3)',
                         background: isCopied ? '#dcfce7' : '#eff6ff',
                         color: isCopied ? '#15803d' : '#1d4ed8',
                         fontWeight: 800,
-                        fontSize: '0.8rem',
+                        fontSize: '0.78rem',
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
                       }}
                     >
-                      {isCopied ? '✓ הועתק!' : '📋 העתק קישור'}
+                      {isCopied ? '✓ הועתק!' : '📋 העתק'}
                     </button>
                   </div>
                 )}

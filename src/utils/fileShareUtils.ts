@@ -8,6 +8,7 @@ export interface RecipientShareLink {
   recipientName: string;
   role?: RecipientRole; // 'client' = מקבל שירות, 'provider' = נותן שירות, 'general' = שותף/כללי
   phone?: string;
+  email?: string;
   token: string;
   enabled: boolean;
   createdAt: number;
@@ -678,6 +679,15 @@ export function buildWhatsAppShareUrl(message: string, phone?: string): string {
     return `https://api.whatsapp.com/send?phone=${intlPhone}&text=${encodeURIComponent(message)}`;
   }
   return `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Builds a clean `mailto:` link pre-filled with recipient email (if available),
+ * Hebrew subject, and full personal share message + tracking link.
+ */
+export function buildEmailShareUrl(subject: string, body: string, email?: string): string {
+  const cleanEmail = String(email || '').trim();
+  return `mailto:${encodeURIComponent(cleanEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 /**

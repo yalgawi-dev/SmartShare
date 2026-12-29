@@ -10,6 +10,8 @@ export interface SavedShareContact {
   id: string;
   name: string;
   phone?: string;
+  email?: string;
+  profession?: string;
   role?: RecipientRole;
   createdAt: number;
 }
@@ -95,18 +97,21 @@ export async function saveSavedShareDirectory(uid: string | undefined, dir: Save
 
 export async function upsertSavedContact(
   uid: string | undefined,
-  input: { name: string; phone?: string; role?: RecipientRole }
+  input: { name: string; phone?: string; email?: string; profession?: string; role?: RecipientRole }
 ): Promise<SavedShareDirectory> {
   const dir = loadSavedShareDirectorySync(uid);
   const cleanName = (input.name || '').trim();
   if (!uid || !cleanName) return dir;
 
   const cleanPhone = (input.phone || '').trim() || undefined;
+  const cleanEmail = (input.email || '').trim() || undefined;
+  const cleanProfession = (input.profession || '').trim() || undefined;
   const normName = cleanName.toLowerCase();
   const existingIdx = dir.contacts.findIndex(
     (c) =>
       c.name.toLowerCase() === normName ||
-      (cleanPhone && c.phone && c.phone.replace(/\D/g, '') === cleanPhone.replace(/\D/g, ''))
+      (cleanPhone && c.phone && c.phone.replace(/\D/g, '') === cleanPhone.replace(/\D/g, '')) ||
+      (cleanEmail && c.email && c.email.toLowerCase() === cleanEmail.toLowerCase())
   );
 
   const nextContacts = [...dir.contacts];
@@ -115,6 +120,8 @@ export async function upsertSavedContact(
       ...nextContacts[existingIdx],
       name: cleanName,
       phone: cleanPhone || nextContacts[existingIdx].phone,
+      email: cleanEmail || nextContacts[existingIdx].email,
+      profession: cleanProfession || nextContacts[existingIdx].profession,
       role: input.role || nextContacts[existingIdx].role,
     };
   } else {
@@ -122,6 +129,8 @@ export async function upsertSavedContact(
       id: `cnt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: cleanName,
       phone: cleanPhone,
+      email: cleanEmail,
+      profession: cleanProfession,
       role: input.role || 'client',
       createdAt: Date.now(),
     });
