@@ -38,16 +38,26 @@ export default function GlobalUploadProgressDock() {
       ? Math.min(99, Math.round((transferredBytes / totalBytes) * 100))
       : Math.round(relevant.reduce((s, u) => s + u.percent, 0) / Math.max(1, relevant.length));
 
+  // Filter out internal companion uploads (e.g. _original.pdf / thumb_ / page_ uploaded alongside 1 invoice/doc)
+  // when computing the user-facing file count, while STILL summing 100% of real bytesTransferred / totalBytes!
+  const isCompanionFile = (name: string) =>
+    /_original\.pdf$|thumb_|_thumb\.|^עמוד\s+\d+$/i.test((name || '').trim());
+  const logicalUploading = uploadingItems.filter((u) => !isCompanionFile(u.fileName));
+  const logicalAll = uploads.filter((u) => !isCompanionFile(u.fileName));
+  const displayUploadingCount = uploadingItems.length > 0 ? Math.max(1, logicalUploading.length) : 0;
+  const displayDoneCount = uploads.length > 0 ? Math.max(1, logicalAll.length) : 0;
+  const primaryDisplayItem = logicalUploading[0] || uploadingItems[0] || logicalAll[0] || uploads[0];
+
   const primaryLabel =
-    uploadingItems.length > 1
-      ? `מעלה ${uploadingItems.length} קבצים לענן...`
-      : uploadingItems.length === 1
-        ? `מעלה: ${uploadingItems[0].fileName}`
+    displayUploadingCount > 1
+      ? `מעלה ${displayUploadingCount} קבצים לענן...`
+      : displayUploadingCount === 1
+        ? `מעלה: ${primaryDisplayItem.fileName}`
         : hasError
           ? `שגיאה בהעלאת ${errorItems[0].fileName}`
-          : uploads.length > 1
-            ? `${uploads.length} קבצים הועלו בהצלחה לענן!`
-            : `הועלה בהצלחה: ${uploads[0].fileName}`;
+          : displayDoneCount > 1
+            ? `${displayDoneCount} קבצים הועלו בהצלחה לענן!`
+            : `הועלה בהצלחה: ${primaryDisplayItem.fileName}`;
 
   const accent = hasError
     ? '#dc2626'

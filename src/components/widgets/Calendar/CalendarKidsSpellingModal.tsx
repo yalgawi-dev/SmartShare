@@ -156,6 +156,25 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
     [currentWord]
   );
 
+  // Adaptive Scaffolding Hints (Rule 8):
+  // - New / unmastered word: up to 4 free learning hints (leaving at least 1 letter for the child to place)
+  // - Already mastered word: gradually tightens to 2 hints so the child builds full independence!
+  const masteredLowerSet = useMemo(
+    () => new Set((masteredWords || []).map((w) => w.trim().toLowerCase())),
+    [masteredWords]
+  );
+  const isCurrentWordMastered = Boolean(
+    currentWord && masteredLowerSet.has(currentWord.en.trim().toLowerCase())
+  );
+  const maxFreeHintsForWord = useMemo(() => {
+    const len = targetLetters.length;
+    if (len <= 2) return 1;
+    return isCurrentWordMastered
+      ? Math.min(2, Math.max(1, len - 2))
+      : Math.min(4, Math.max(1, len - 1));
+  }, [targetLetters.length, isCurrentWordMastered]);
+  const remainingFreeHints = Math.max(0, maxFreeHintsForWord - hintsUsedOnCurrent);
+
   useEffect(() => {
     if (!currentWord || stage !== 'playing') return;
     setTiles(buildTilesForTarget(currentWord.spellTarget));
@@ -220,9 +239,8 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
 
     if (built === expected) {
       // 🔥🐉 DRAGON FIRE SPELLING VICTORY!!
-      // Anti-cheat fairness: a word solved with 2+ auto-placed hints is marked for review (0 mastery credit)
-      // so kids can't farm XP by tapping "רמז" repeatedly!
-      const solvedIndependently = wrongAttemptsOnCurrent === 0 && hintsUsedOnCurrent <= 1;
+      // Adaptive Scaffolding: new words allow up to 4 learning hints (gradually drops to 2 on mastered words).
+      const solvedIndependently = wrongAttemptsOnCurrent === 0 && hintsUsedOnCurrent <= maxFreeHintsForWord;
       const nextCombo = solvedIndependently ? combo + 1 : 0;
       const nextMax = Math.max(maxCombo, nextCombo);
       const nextCorrect = solvedIndependently ? correctCount + 1 : correctCount;
@@ -296,9 +314,9 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
         const nextPlaced = [...cleanPrefix, matchingTile.uid];
         setPlacedTileUids(nextPlaced);
         setHintMessage(
-          nextHintCount >= 2
-            ? `💡 השתמשת ב-${nextHintCount} רמזים במילה זו — נלמד אותה יחד והיא תחזור לתרגול עצמאי לניקוד מלא! האות הבאה: [[${neededChar.toUpperCase()}]]`
-            : `האות הבאה במקום #${mismatchIdx + 1} היא [[${neededChar.toUpperCase()}]]! נסה להשלים את שאר המילה לבד לניקוד מלא.`
+          nextHintCount > maxFreeHintsForWord
+            ? `💡 השתמשת ביותר מ-${maxFreeHintsForWord} רמזים במילה זו — נלמד אותה יחד והיא תחזור לתרגול נוסף לניקוד מלא! האות הבאה: [[${neededChar.toUpperCase()}]]`
+            : `האות הבאה במקום #${mismatchIdx + 1} היא [[${neededChar.toUpperCase()}]]! נותרו לך עוד ${Math.max(0, maxFreeHintsForWord - nextHintCount)} רמזים חינם במילה זו.`
         );
         setHintOpen(true);
         if (nextPlaced.length === targetLetters.length) {
@@ -597,7 +615,7 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
                   cursor: 'pointer',
                 }}
               >
-                💡 גלה אות הבאה + 🔊
+                💡 גלה אות ({remainingFreeHints > 0 ? `נותרו ${remainingFreeHints}` : 'למידה'}) + 🔊
               </button>
               <button
                 type="button"
