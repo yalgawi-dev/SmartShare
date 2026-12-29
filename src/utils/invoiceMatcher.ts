@@ -19,6 +19,9 @@ export interface MatchableDoc {
   date?: string | null;
   invoiceNumber?: string | null;
   vatNumber?: string | null;
+  payerSplits?: Record<string, number> | null;
+  payerSplitMode?: string | null;
+  payerName?: string | null;
 }
 
 export type MatchSignalStatus = 'match' | 'close' | 'diff' | 'unknown';
@@ -129,14 +132,59 @@ function daysBetween(a?: string | null, b?: string | null): number | null {
 
 const clean = (v?: string | null) => (v || '').replace(/\D/g, '');
 
+function extractPartialSubAmounts(doc: MatchableDoc): number[] {
+  const nums = new Set<number>();
+  // 1. Direct values from payerSplits (e.g. { yehuda: 4760, mike: 3500 })
+  if (doc.payerSplits && typeof doc.payerSplits === 'object') {
+    const vals = Object.values(doc.payerSplits)
+      .map((v) => Number(v))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    vals.forEach((v) => nums.add(Number(v.toFixed(2))));
+    // Also include pairwise differences for 2-partner equal-share top-up (e.g. 4760 - 3500 = 1260, and 3500 * 2 = 7000)
+    if (vals.length === 2) {
+      const diff = Math.abs(vals[0] - vals[1]);
+      if (diff >= 1) nums.add(Number(diff.toFixed(2)));
+      const impliedEqualJoint = Math.min(vals[0], vals[1]) * 2;
+      if (impliedEqualJoint >= 1) nums.add(Number(impliedEqualJoint.toFixed(2)));
+    }
+  }
+  // 2. Explicit ₪ amounts documented in payerName (e.g. "🏦 משותף (₪7,000) + 👤 Yehuda Algwi (₪1,260)")
+  if (doc.payerName && typeof doc.payerName === 'string') {
+    const matches = doc.payerName.match(/₪\s*([\d,]+(?:\.\d+)?)/g);
+    if (matches) {
+      matches.forEach((m) => {
+        const parsed = parseCleanAmount(m);
+        if (parsed && parsed > 0) nums.add(Number(parsed.toFixed(2)));
+      });
+    }
+  }
+  return Array.from(nums);
+}
+
 /** Scores one (invoice, expense) pair. Order of arguments does not matter. */
 export function scorePair(a: MatchableDoc, b: MatchableDoc): Omit<MatchResult<never>, 'item'> {
   const signals: MatchSignal[] = [];
   let earned = 0;
   let presentWeight = 0;
 
-  const amt = amountSimilarity(a.amount, b.amount);
-  signals.push({ key: 'amount', label: 'סכום', status: amt.status });
+  let amt = amountSimilarity(a.amount, b.amount);
+  let amountSignalLabel = 'סכום';
+
+  // Partial payment / private top-up / joint-part match (e.g. ₪1,260 private top-up transfer → ₪8,260 expense!)
+  if (amt.status === 'diff') {
+    const numA = parseCleanAmount(a.amount);
+    const numB = parseCleanAmount(b.amount);
+    const subB = extractPartialSubAmounts(b);
+    const subA = extractPartialSubAmounts(a);
+    const matchedSubB = numA != null ? subB.find((s) => Math.abs(s - numA) <= 2) : undefined;
+    const matchedSubA = numB != null ? subA.find((s) => Math.abs(s - numB) <= 2) : undefined;
+    if (matchedSubB !== undefined || matchedSubA !== undefined) {
+      amt = { value: 0.92, status: 'match', diff: null };
+      amountSignalLabel = 'סכום (השלמה / חלק יחסי)';
+    }
+  }
+
+  signals.push({ key: 'amount', label: amountSignalLabel, status: amt.status });
   if (amt.status !== 'unknown') {
     earned += WEIGHTS.amount * amt.value;
     presentWeight += WEIGHTS.amount;

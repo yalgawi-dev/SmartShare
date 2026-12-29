@@ -629,6 +629,113 @@ export function FinanceTransactions({
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
                     
                     <div style={{ flex: '1 1 100%', marginBottom: '-0.5rem' }}><h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>{inv.supplier || (inv.type === 'income' ? inv.clientName : '') || 'עסק/לקוח'}</h3></div>
+
+                    {/* Transparent Payment Funding Breakdown (Joint + Private Top-Up or Custom Split) */}
+                    {inv.type !== 'transfer' && inv.type !== 'income' && inv.payerSplits && typeof inv.payerSplits === 'object' && Object.keys(inv.payerSplits).length > 0 && (() => {
+                      const topUpInfo = inv.payerSplitMode === 'all_by_shares'
+                        ? detectJointTopUp(Math.abs(Number(inv.amount || 0)), inv.payerSplits, allPartnerOptions)
+                        : null;
+                      const topUpPartner = topUpInfo?.hasTopUp
+                        ? allPartnerOptions.find((p) => p.userId === topUpInfo.topUpPartnerId)
+                        : null;
+                      const totalPctSum = allPartnerOptions.reduce((acc, p) => acc + (p.defaultSharePct || 0), 0) || 100;
+                      const topUpCredit = topUpInfo?.hasTopUp && topUpPartner
+                        ? Number((topUpInfo.topUpAmount * (1 - (topUpPartner.defaultSharePct || 0) / totalPctSum)).toFixed(2))
+                        : 0;
+
+                      return (
+                        <div
+                          style={{
+                            flex: '1 1 100%',
+                            background: topUpInfo?.hasTopUp ? '#eff6ff' : '#f8fafc',
+                            border: topUpInfo?.hasTopUp ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                            borderRadius: '12px',
+                            padding: '0.7rem 0.85rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.35rem',
+                            fontSize: '0.82rem',
+                          }}
+                        >
+                          <div style={{ fontWeight: 800, color: topUpInfo?.hasTopUp ? '#1e3a8a' : '#334155', fontSize: '0.8rem' }}>
+                            {topUpInfo?.hasTopUp ? '🏦 פירוט מימון (חשבון משותף + השלמה פרטית)' : '⚖️ פירוט משלמים על הוצאה זו'}
+                          </div>
+
+                          {topUpInfo?.hasTopUp && topUpPartner ? (
+                            <>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#334155' }}>
+                                <span>🏦 מהחשבון המשותף:</span>
+                                <span dir="ltr" style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
+                                  ₪{topUpInfo.jointAmount.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#1d4ed8', fontWeight: 700 }}>
+                                <span>
+                                  👤 השלמה פרטית (<bdi>{topUpPartner.name}</bdi>):
+                                </span>
+                                <span dir="ltr" style={{ fontWeight: 900, whiteSpace: 'nowrap' }}>
+                                  ₪{topUpInfo.topUpAmount.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                                </span>
+                              </div>
+                              {topUpCredit > 0 && (
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    borderTop: '1px dashed #bfdbfe',
+                                    paddingTop: '0.3rem',
+                                    marginTop: '0.1rem',
+                                    color: '#047857',
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  <span>
+                                    💡 מגיע ל-<bdi>{topUpPartner.name}</bdi> בהתחשבנות:
+                                  </span>
+                                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                                    +₪{topUpCredit.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                                  </span>
+                                </div>
+                              )}
+                            </>
+                          ) : null}
+
+                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', paddingTop: topUpInfo?.hasTopUp ? '0.2rem' : 0 }}>
+                            {Object.entries(inv.payerSplits).map(([uid, val]) => {
+                              const numVal = Number(val) || 0;
+                              if (numVal <= 0) return null;
+                              const pName =
+                                allPartnerOptions.find((p) => p.userId === uid)?.name ||
+                                allUsers.find((u) => u.id === uid)?.name ||
+                                'שותף';
+                              return (
+                                <span
+                                  key={uid}
+                                  style={{
+                                    background: '#ffffff',
+                                    border: '1px solid #cbd5e1',
+                                    borderRadius: '999px',
+                                    padding: '2px 8px',
+                                    fontSize: '0.73rem',
+                                    fontWeight: 700,
+                                    color: '#0f172a',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                  }}
+                                >
+                                  <bdi>{pName}</bdi>:
+                                  <span dir="ltr" style={{ fontWeight: 800, color: '#059669' }}>
+                                    ₪{numVal.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {/* Action Details for Transfers and Incomes */}
                     {(inv.type === 'transfer' || inv.type === 'income') && (
                       <div style={{ flex: '1 1 100%', padding: '0.75rem', background: 'var(--bg-card)', borderRadius: '12px', border: '1px dashed var(--border-light)' }}>
