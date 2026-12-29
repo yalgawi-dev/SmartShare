@@ -34,23 +34,40 @@ export const LinkDocumentsModal: React.FC<LinkDocumentsModalProps> = ({
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('same_folder');
 
   const activeFolders = useMemo(() => folders.filter(f => !f.deletedAt), [folders]);
+  const activeFolderIds = useMemo(() => new Set(activeFolders.map(f => f.id)), [activeFolders]);
+  const contextDocIdSet = useMemo(
+    () => new Set((contextDocs || []).filter(d => d && !d.deletedAt).map(d => d.id)),
+    [contextDocs]
+  );
+
+  // Normalize stale/orphaned folderIds (pointing to a deleted/non-existent folder) to null (root),
+  // matching DocumentsWidget's exact display behavior!
+  const resolveEffectiveFolderId = (fid?: string | null): string | null => {
+    if (!fid) return null;
+    return activeFolderIds.has(fid) ? fid : null;
+  };
 
   useEffect(() => {
     if (doc) {
       setSelectedIds(doc.linkedDocIds || []);
       setSearchTerm('');
-      // Default to same_folder if there are documents in the same folder, otherwise nearby
-      const docFolderId = doc.folderId || null;
+      // Default to same_folder if there are documents in the same folder (or visible in contextDocs), otherwise nearby
+      const effectiveDocFolderId = resolveEffectiveFolderId(doc.folderId);
       const sameFolderCount = allDocs.filter(
-        d => d.id !== doc.id && !d.deletedAt && d.shelfId === doc.shelfId && (d.folderId || null) === docFolderId
+        d =>
+          d.id !== doc.id &&
+          !d.deletedAt &&
+          (contextDocIdSet.has(d.id) ||
+            (d.shelfId === doc.shelfId && resolveEffectiveFolderId(d.folderId) === effectiveDocFolderId))
       ).length;
       setScopeFilter(sameFolderCount > 0 ? 'same_folder' : 'nearby');
     }
-  }, [doc, allDocs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, allDocs, contextDocIdSet, activeFolderIds]);
 
   if (!isOpen || !doc) return null;
 
-  const docFolderId = doc.folderId || null;
+  const docFolderId = resolveEffectiveFolderId(doc.folderId);
   const currentFolder = docFolderId ? activeFolders.find(f => f.id === docFolderId) : null;
   const parentFolderId = currentFolder ? (currentFolder.parentId || null) : null;
   const currentShelf = shelves.find(s => s.id === doc.shelfId);
@@ -71,13 +88,16 @@ export const LinkDocumentsModal: React.FC<LinkDocumentsModalProps> = ({
     badgeColor: string;
     badgeBg: string;
   } => {
-    const candFolderId = candidate.folderId || null;
+    const candFolderId = resolveEffectiveFolderId(candidate.folderId);
 
-    // 1. Exact same folder in the same shelf
-    if (candidate.shelfId === doc.shelfId && candFolderId === docFolderId) {
+    // 1. Exact same folder in the same shelf — OR explicitly visible alongside `doc` in `contextDocs`!
+    if (
+      (contextDocIdSet.size > 0 && contextDocIdSet.has(candidate.id)) ||
+      (candidate.shelfId === doc.shelfId && candFolderId === docFolderId)
+    ) {
       return {
         group: 'same_folder',
-        badgeText: docFolderId ? `📁 באותה תיקייה (${getFolderLabel(docFolderId, doc.shelfId)})` : '📂 באותה רמה ראשית',
+        badgeText: docFolderId ? `📁 באותה תיקייה (${getFolderLabel(docFolderId, doc.shelfId)})` : '📂 באותה תיקייה',
         badgeColor: '#047857',
         badgeBg: '#d1fae5'
       };
@@ -179,7 +199,7 @@ export const LinkDocumentsModal: React.FC<LinkDocumentsModalProps> = ({
         inset: 0,
         background: 'rgba(15, 23, 42, 0.7)',
         backdropFilter: 'blur(8px)',
-        zIndex: 100030,
+        zIndex: 2147483641,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -584,7 +604,7 @@ export const LinkedDocsPreviewModal: React.FC<LinkedDocsPreviewModalProps> = ({
         inset: 0,
         background: 'rgba(15, 23, 42, 0.7)',
         backdropFilter: 'blur(8px)',
-        zIndex: 100030,
+        zIndex: 2147483641,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
