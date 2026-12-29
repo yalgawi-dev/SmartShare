@@ -10,6 +10,26 @@ import {
 import { HEBREW_MONTHS, parseYMD } from '@/utils/calendarCustodyEngine';
 import { lookupEnglishWordHe } from '@/utils/kidsEnglishGlossary';
 import { CalendarKidParentReportTab } from '../CalendarKidParentReportTab';
+import { ParentLearningCurveCard } from './ParentLearningCurveCard';
+
+/**
+ * Distinguishes real child reward/study tasks from general family/medical calendar events
+ * (doctor appointments, Bat Mitzvah, parents' day) so non-task events never show as "פוספסו".
+ */
+function isTrackableKidsTask(ev: CalendarEventItem): boolean {
+  if (Number(ev.kidsXpValue || 0) > 10) return true;
+  const title = String(ev.title || '');
+  const isNonTaskEvent =
+    /תור|רופא|אף אוזן|שיניים|קופת חולים|בדיקה רפואית|בת מצווה|בר מצווה|יום הולדת|יום הורים|אסיפת הורים|חתונה|חופשה|טיול משפחתי/i.test(
+      title
+    );
+  if (isNonTaskEvent) return false;
+  return (
+    ev.category === 'task' ||
+    ev.category === 'school' ||
+    /מבחן|הכתבה|שיעור|משימה|מטלה|שיעורי בית|תרגול|חוג|למידה|לימוד|למד/i.test(title)
+  );
+}
 
 export interface ParentHubKidEntry {
   layer: StandaloneCalendarLayer;
@@ -344,13 +364,17 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
     });
   }, [activeKid.weakWords, activeKid.layer.kidsCustomVocab]);
 
-  // Filtered task history feed
+  // Filtered task history feed (excludes regular family/medical events from "פוספסו"!)
   const feedItems = useMemo(() => {
     return layerEvents
       .filter((ev) => {
         const isApproved = ev.kidsCompletionStatus === 'approved' || Boolean(ev.completed);
         const isPending = ev.kidsCompletionStatus === 'pending_parent';
-        const isMissed = !isApproved && !isPending && Boolean(ev.date && ev.date < todayIso);
+        const isMissed =
+          !isApproved &&
+          !isPending &&
+          Boolean(ev.date && ev.date < todayIso) &&
+          isTrackableKidsTask(ev);
         if (feedFilter === 'completed') return isApproved;
         if (feedFilter === 'pending') return isPending;
         if (feedFilter === 'missed') return isMissed;
@@ -416,12 +440,19 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
       </div>
 
       {detailSubTab === 'report' ? (
-        <CalendarKidParentReportTab
-          kidUserId={activeKid.uid}
-          kidName={activeKid.name}
-          progress={activeKid.progress}
-          onOpenCurriculum={onOpenSettingsTab}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <ParentLearningCurveCard
+            progress={activeKid.progress}
+            customVocab={activeKid.layer.kidsCustomVocab || []}
+            todayIso={todayIso}
+          />
+          <CalendarKidParentReportTab
+            kidUserId={activeKid.uid}
+            kidName={activeKid.name}
+            progress={activeKid.progress}
+            onOpenCurriculum={onOpenSettingsTab}
+          />
+        </div>
       ) : (
         <>
           {/* CARD 1: Apple Fitness Hero Goal Card */}
@@ -850,7 +881,7 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
                           {formatShortDate(ev.date)} • +{xpVal} ⭐
                         </div>
                       </div>
-                      {isPending ? (
+                      {isPending || (!isApproved && ev.date < todayIso && isTrackableKidsTask(ev)) ? (
                         <button
                           type="button"
                           onClick={() => void onApproveEvent(activeKid.layer, ev, xpVal)}
@@ -858,15 +889,15 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
                             border: 'none',
                             borderRadius: '9px',
                             padding: '0.32rem 0.65rem',
-                            background: '#16a34a',
-                            color: '#ffffff',
+                            background: isPending ? '#16a34a' : '#eff6ff',
+                            color: isPending ? '#ffffff' : '#1d4ed8',
                             fontSize: '0.72rem',
                             fontWeight: 900,
                             cursor: 'pointer',
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          ✓ אשר
+                          {isPending ? '✓ אשר' : '✓ אשר בדיעבד'}
                         </button>
                       ) : (
                         <span
@@ -877,7 +908,7 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {isApproved ? '✓ אושר' : ev.date < todayIso ? 'פוספס' : 'מתוכנן'}
+                          {isApproved ? '✓ אושר' : ev.date < todayIso ? 'אירוע עבר' : 'מתוכנן'}
                         </span>
                       )}
                     </div>

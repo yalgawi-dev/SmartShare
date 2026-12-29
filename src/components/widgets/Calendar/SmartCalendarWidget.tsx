@@ -4170,6 +4170,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 winXp: boostedXp,
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
+                attempts: res.attempts,
               });
               if (boostedXp > 0) {
                 void syncKidsLeaderboardStats(user.id, {

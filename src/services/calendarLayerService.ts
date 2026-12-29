@@ -92,7 +92,9 @@ export interface StudyAttemptRecord {
   correctOption: string;
   isCorrect: boolean;
   skipped?: boolean;
-  mode: 'daily' | 'weekly_boss' | 'curriculum' | 'arena';
+  /** Number of hints used before solving (0 = solved completely independently!) */
+  hintsUsed?: number;
+  mode: 'daily' | 'weekly_boss' | 'curriculum' | 'arena' | 'spelling';
 }
 
 export interface KidsLayerProgress {

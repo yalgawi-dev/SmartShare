@@ -17,6 +17,7 @@ import {
 } from '@/utils/kidsSoundEngine';
 import { speakEnglish } from './StudyPromptDisplay';
 import { SmartRuleHintBox } from './SmartRuleHintBox';
+import type { StudyAttemptRecord } from '@/services/calendarLayerService';
 
 interface SpellingWordItem {
   en: string;
@@ -45,6 +46,7 @@ interface CalendarKidsSpellingModalProps {
     xpEarned: number;
     correctWords: string[];
     wrongWords: string[];
+    attempts: StudyAttemptRecord[];
   }) => Promise<void>;
   onClose: () => void;
 }
@@ -157,6 +159,7 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
 
   const correctWordsRef = useRef<Set<string>>(new Set());
   const wrongWordsRef = useRef<Set<string>>(new Set());
+  const attemptsRef = useRef<StudyAttemptRecord[]>([]);
   const finishedRef = useRef(false);
 
   const currentWord = wordList[wordIdx];
@@ -212,6 +215,7 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
     setEarnedXpSummary(0);
     correctWordsRef.current = new Set();
     wrongWordsRef.current = new Set();
+    attemptsRef.current = [];
     finishedRef.current = false;
     setStage('playing');
   };
@@ -241,6 +245,7 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
         xpEarned: rawXp,
         correctWords: Array.from(correctWordsRef.current),
         wrongWords: Array.from(wrongWordsRef.current),
+        attempts: attemptsRef.current,
       });
     } else {
       setWordIdx((i) => i + 1);
@@ -270,6 +275,21 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
       } else {
         wrongWordsRef.current.add(currentWord.en);
       }
+      const nowIso = new Date().toISOString();
+      const todayYmd = nowIso.slice(0, 10);
+      attemptsRef.current.push({
+        id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        date: todayYmd,
+        timestamp: nowIso,
+        subject: 'english',
+        topicLabel: '🔤 הכתבה — הרכב מילה',
+        prompt: currentWord.he || currentWord.en,
+        chosenOption: currentWord.en,
+        correctOption: currentWord.en,
+        isCorrect: solvedIndependently,
+        hintsUsed: hintsUsedOnCurrent,
+        mode: 'spelling',
+      });
       setFeedbackState('dragon_correct');
       // Speak word clearly as positive auditory reinforcement!
       speakEnglish(currentWord.spellTarget);
