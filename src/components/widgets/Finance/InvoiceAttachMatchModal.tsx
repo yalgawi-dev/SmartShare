@@ -942,12 +942,46 @@ export default function InvoiceAttachMatchModal({
                         gap: '0.5rem',
                       }}
                     >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>
-                          {m.item.supplier || 'ללא שם ספק'} • ₪{Number(m.item.amount || 0).toLocaleString()}
+                      <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <span>{m.item.supplier || 'ללא שם ספק'}</span>
+                          <span>•</span>
+                          <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>₪{Number(m.item.amount || 0).toLocaleString()}</span>
                         </div>
-                        <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
-                          שולם ע&quot;י {m.item.payerName || 'שותף'} • {m.item.date}
+                        <div style={{ fontSize: '0.73rem', color: '#475569', lineHeight: 1.35 }}>
+                          שולם ע&quot;י <bdi>{m.item.payerName || 'שותף'}</bdi>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', fontSize: '0.71rem', color: '#64748b', marginTop: '1px' }}>
+                          <span dir="ltr">{m.item.date}</span>
+                          {(m.item.attachmentUrl || m.item.rawPdfUrl) ? (
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                const targetUrl = m.item.rawPdfUrl || m.item.attachmentUrl || '';
+                                setPreviewDoc({
+                                  id: `saved-${m.item.id}`,
+                                  title: `חשבונית שמורה • ${m.item.supplier || ''}`,
+                                  url: targetUrl,
+                                  pages: Array.isArray(m.item.attachmentPages) && m.item.attachmentPages.length > 0 ? m.item.attachmentPages : [targetUrl],
+                                });
+                              }}
+                              style={{
+                                background: '#eff6ff',
+                                border: '1px solid #bfdbfe',
+                                color: '#1d4ed8',
+                                borderRadius: '999px',
+                                padding: '1px 7px',
+                                fontSize: '0.7rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              👁️ צפה בחשבונית השמורה
+                            </button>
+                          ) : (
+                            <span style={{ color: '#b45309', fontWeight: 700 }}>⚠️ ללא חשבונית מס</span>
+                          )}
                         </div>
                       </div>
                       <span
@@ -1130,9 +1164,11 @@ export default function InvoiceAttachMatchModal({
               gap: '0.65rem',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
               <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>
-                ⚖️ אימות דו-צדדי לפני צירוף החשבונית:
+                {attachRole === 'supporting'
+                  ? '⚖️ אימות דו-צדדי לפני צירוף האסמכתא:'
+                  : '⚖️ אימות דו-צדדי לפני צירוף החשבונית:'}
               </span>
               <span
                 style={{
@@ -1144,11 +1180,30 @@ export default function InvoiceAttachMatchModal({
                   borderRadius: '999px',
                   fontSize: '0.76rem',
                   fontWeight: 800,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 מדד ביטחון: {activeComparison.score}%
               </span>
             </div>
+
+            {/* Explicit Match Explanation Banner when matched via partial / private top-up amount */}
+            {activeComparison.signals.some((s) => s.key === 'amount' && s.label.includes('השלמה')) && activeComparison.invoiceDoc.amount != null && (
+              <div
+                style={{
+                  background: '#ecfdf5',
+                  border: '1px solid #a7f3d0',
+                  color: '#065f46',
+                  borderRadius: '10px',
+                  padding: '0.45rem 0.65rem',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                }}
+              >
+                ✓ סכום האסמכתא (<span dir="ltr">₪{Number(activeComparison.invoiceDoc.amount).toLocaleString()}</span>) תואם בדיוק להשלמה הפרטית / חלק יחסי בהוצאה זו!
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
               {/* Side A: Existing Expense */}
@@ -1158,50 +1213,116 @@ export default function InvoiceAttachMatchModal({
                   border: '1px solid #e2e8f0',
                   borderRadius: '12px',
                   padding: '0.65rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '3px',
                 }}
               >
-                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b', marginBottom: '4px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b' }}>
                   📝 ההוצאה הקיימת בפרויקט
                 </div>
-                <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#1e293b' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#1e293b' }}>
                   {activeComparison.expense.supplier || 'ללא ספק'}
                 </div>
-                <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#0f172a', marginTop: '2px' }}>
+                <div dir="ltr" style={{ fontWeight: 900, fontSize: '1.02rem', color: '#0f172a', textAlign: 'right' }}>
                   ₪{Number(activeComparison.expense.amount || 0).toLocaleString()}
                 </div>
-                <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
-                  תאריך: {activeComparison.expense.date || '---'}
+                <div style={{ fontSize: '0.71rem', color: '#64748b' }}>
+                  תאריך: <span dir="ltr">{activeComparison.expense.date || '---'}</span>
                 </div>
+                {(activeComparison.expense.attachmentUrl || activeComparison.expense.rawPdfUrl) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetUrl = activeComparison.expense.rawPdfUrl || activeComparison.expense.attachmentUrl || '';
+                      setPreviewDoc({
+                        id: `verify-exp-${activeComparison.expense.id}`,
+                        title: `חשבונית שמורה • ${activeComparison.expense.supplier || ''}`,
+                        url: targetUrl,
+                        pages:
+                          Array.isArray(activeComparison.expense.attachmentPages) && activeComparison.expense.attachmentPages.length > 0
+                            ? activeComparison.expense.attachmentPages
+                            : [targetUrl],
+                      });
+                    }}
+                    style={{
+                      marginTop: '4px',
+                      padding: '0.32rem 0.5rem',
+                      borderRadius: '8px',
+                      border: '1px solid #bfdbfe',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    👁️ צפה בחשבונית השמורה
+                  </button>
+                ) : (
+                  <div style={{ marginTop: '3px', fontSize: '0.7rem', color: '#b45309', fontWeight: 700 }}>
+                    ⚠️ טרם צורפה חשבונית מס
+                  </div>
+                )}
               </div>
 
-              {/* Side B: Scanned Invoice */}
+              {/* Side B: Scanned Document (Invoice OR Supporting Doc!) */}
               <div
                 style={{
                   background: '#ffffff',
                   border: '1px solid #e2e8f0',
                   borderRadius: '12px',
                   padding: '0.65rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '3px',
                 }}
               >
-                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b', marginBottom: '4px' }}>
-                  🧾 החשבונית המצורפת
+                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: attachRole === 'supporting' ? '#92400e' : '#64748b' }}>
+                  {attachRole === 'supporting' ? '🏦 האסמכתא המצורפת' : '🧾 החשבונית המצורפת'}
                 </div>
-                <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#1e293b' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#1e293b' }}>
                   {activeComparison.invoiceDoc.supplier || 'לא זוהה ספק'}
                 </div>
-                <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#0f172a', marginTop: '2px' }}>
+                <div dir="ltr" style={{ fontWeight: 900, fontSize: '1.02rem', color: '#0f172a', textAlign: 'right' }}>
                   {activeComparison.invoiceDoc.amount != null
                     ? `₪${Number(activeComparison.invoiceDoc.amount).toLocaleString()}`
                     : 'לא זוהה סכום'}
                 </div>
-                <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
-                  תאריך: {activeComparison.invoiceDoc.date || '---'}
+                <div style={{ fontSize: '0.71rem', color: '#64748b' }}>
+                  תאריך: <span dir="ltr">{activeComparison.invoiceDoc.date || '---'}</span>
                 </div>
+                {currentReceipt && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewDoc({
+                        id: 'verify-scanned-doc',
+                        title: attachRole === 'supporting' ? 'אסמכתא שנסרקה' : 'חשבונית שנסרקה',
+                        url: uploadedUrls?.url || localFirstPageThumb || currentReceipt.url,
+                        pages: uploadedUrls?.pages || (localFirstPageThumb ? [localFirstPageThumb] : currentReceipt.pages),
+                      })
+                    }
+                    style={{
+                      marginTop: '4px',
+                      padding: '0.32rem 0.5rem',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#334155',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    👁️ צפה במסמך שנסרק
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Amount discrepancy offer */}
-            {activeComparison.amountDiff != null && activeComparison.invoiceDoc.amount != null && (
+            {/* Amount discrepancy offer (ONLY for primary tax invoices, NEVER for supporting bank transfers!) */}
+            {attachRole !== 'supporting' && activeComparison.amountDiff != null && activeComparison.invoiceDoc.amount != null && (
               <label
                 style={{
                   display: 'flex',
