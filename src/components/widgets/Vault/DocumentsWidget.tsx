@@ -1250,10 +1250,47 @@ export const DocumentsWidget = forwardRef<DocumentsWidgetRef, DocumentsWidgetPro
     }
   }, [showTimeline, activeTab]);
 
+  const prevActiveShelfIdRef = useRef<string | null>(activeShelfId);
   React.useEffect(() => {
-    setCurrentFolderId(null);
-    setActiveTab('vault');
+    // ONLY reset currentFolderId when actually switching between two different shelves —
+    // NEVER wipe currentFolderId on initial mount / browser refresh!
+    if (prevActiveShelfIdRef.current !== activeShelfId) {
+      prevActiveShelfIdRef.current = activeShelfId;
+      setCurrentFolderId(null);
+      setActiveTab('vault');
+    }
   }, [activeShelfId]);
+
+  // Keep URL query params (?shelfId & ?folderId) synced with current navigation so browser refresh
+  // ALWAYS stays inside the exact same folder and never hides files!
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      if (activeShelfId) {
+        if (url.searchParams.get('shelfId') !== activeShelfId) {
+          url.searchParams.set('shelfId', activeShelfId);
+          changed = true;
+        }
+      } else if (url.searchParams.has('shelfId')) {
+        url.searchParams.delete('shelfId');
+        changed = true;
+      }
+      if (activeShelfId && currentFolderId) {
+        if (url.searchParams.get('folderId') !== currentFolderId) {
+          url.searchParams.set('folderId', currentFolderId);
+          changed = true;
+        }
+      } else if (url.searchParams.has('folderId')) {
+        url.searchParams.delete('folderId');
+        changed = true;
+      }
+      if (changed) {
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
+    } catch {}
+  }, [activeShelfId, currentFolderId]);
 
   React.useEffect(() => {
     if (activeShelfId) {

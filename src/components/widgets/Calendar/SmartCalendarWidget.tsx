@@ -4137,6 +4137,19 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             customVocab={liveSpellLayer.kidsCustomVocab || []}
             masteredWords={prog?.masteredWords || []}
             weakWords={prog?.weakWords || []}
+            initialCoins={Number(prog?.arenaCoins || 0)}
+            onSpendCoins={async (cost) => {
+              const curCoins = Math.max(0, Number(prog?.arenaCoins || 0));
+              if (curCoins < cost) return false;
+              const nextCoins = Math.max(0, curCoins - cost);
+              await saveKidsAdventurePurchase(
+                liveSpellLayer,
+                user.id,
+                nextCoins,
+                prog?.adventureProgress || { stage: 1, unlockedVehicles: [], unlockedWeapons: [], unlockedUpgrades: [] }
+              );
+              return true;
+            }}
             onFinishSession={async (res) => {
               const targetStudyXp = Math.max(40, Number(liveSpellLayer.kidsXpRules?.studyRoundXp ?? 120));
               const boostedXp = res.xpEarned > 0

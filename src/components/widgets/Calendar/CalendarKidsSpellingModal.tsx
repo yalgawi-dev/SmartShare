@@ -36,6 +36,8 @@ interface CalendarKidsSpellingModalProps {
   customVocab?: KidsCustomVocabItem[];
   masteredWords?: string[];
   weakWords?: string[];
+  initialCoins?: number;
+  onSpendCoins?: (cost: number, reason: string) => Promise<boolean>;
   onFinishSession: (result: {
     correctCount: number;
     totalCount: number;
@@ -92,9 +94,16 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
   customVocab = [],
   masteredWords = [],
   weakWords = [],
+  initialCoins = 0,
+  onSpendCoins,
   onFinishSession,
   onClose,
 }) => {
+  const HINT_COIN_COST = 15;
+  const [liveCoins, setLiveCoins] = useState<number>(Math.max(0, Number(initialCoins || 0)));
+  useEffect(() => {
+    setLiveCoins(Math.max(0, Number(initialCoins || 0)));
+  }, [initialCoins]);
   const { wordList, examBanner } = useMemo(() => {
     const part = partitionVocabByExamDate(customVocab, masteredWords, weakWords);
     const out: SpellingWordItem[] = [];
@@ -156,9 +165,10 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
     [currentWord]
   );
 
-  // Adaptive Scaffolding Hints (Rule 8):
-  // - New / unmastered word: up to 4 free learning hints (leaving at least 1 letter for the child to place)
-  // - Already mastered word: gradually tightens to 2 hints so the child builds full independence!
+  // Adaptive Scaffolding + Coin-Powered Extra Hints with Hard 60% Anti-Cheat Cap (Rule 8):
+  // - Free hints: 2 on new words (1 on mastered/short words)
+  // - Extra coin hints (🪙 15 coins each): up to 2 more, STRICTLY capped so total hints NEVER exceed 60% of word length
+  //   (and ALWAYS leave at least 2 letters for the child to spell on words of length 4+!)
   const masteredLowerSet = useMemo(
     () => new Set((masteredWords || []).map((w) => w.trim().toLowerCase())),
     [masteredWords]
@@ -166,14 +176,20 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
   const isCurrentWordMastered = Boolean(
     currentWord && masteredLowerSet.has(currentWord.en.trim().toLowerCase())
   );
-  const maxFreeHintsForWord = useMemo(() => {
+  const { freeHintLimit, hardMaxHints } = useMemo(() => {
     const len = targetLetters.length;
-    if (len <= 2) return 1;
-    return isCurrentWordMastered
-      ? Math.min(2, Math.max(1, len - 2))
-      : Math.min(4, Math.max(1, len - 1));
+    if (len <= 2) return { freeHintLimit: 1, hardMaxHints: 1 };
+    if (len === 3) return { freeHintLimit: 1, hardMaxHints: 1 };
+    const cap60 = Math.max(1, Math.min(Math.floor(len * 0.6), len - 2));
+    const free = Math.min(cap60, isCurrentWordMastered ? 1 : 2);
+    const maxWithCoins = Math.min(cap60, free + 2);
+    return { freeHintLimit: free, hardMaxHints: maxWithCoins };
   }, [targetLetters.length, isCurrentWordMastered]);
-  const remainingFreeHints = Math.max(0, maxFreeHintsForWord - hintsUsedOnCurrent);
+  const remainingFreeHints = Math.max(0, freeHintLimit - hintsUsedOnCurrent);
+  const remainingTotalHints = Math.max(0, hardMaxHints - hintsUsedOnCurrent);
+  const isNextHintPaid = remainingFreeHints === 0 && remainingTotalHints > 0;
+  const isHintCapReached = remainingTotalHints === 0;
+  const maxFreeHintsForWord = hardMaxHints;
 
   useEffect(() => {
     if (!currentWord || stage !== 'playing') return;
@@ -292,8 +308,24 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
     setPlacedTileUids((prev) => prev.filter((_, i) => i !== idxToRemove));
   };
 
-  const handleRevealSmartHint = () => {
+  const handleRevealSmartHint = async () => {
     if (!currentWord || feedbackState === 'dragon_correct') return;
+    if (isHintCapReached) {
+      setHintMessage('🔒 הגעת למגבלת הרמזים למילה זו — השלם לבד את שאר האותיות כדי להוכיח שליטה!');
+      setHintOpen(true);
+      return;
+    }
+    if (isNextHintPaid) {
+      if (liveCoins < HINT_COIN_COST) {
+        setHintMessage(`🪙 צריך ${HINT_COIN_COST} מטבעות לרמז נוסף (יש לך כרגע ${liveCoins}). שחק שלב כדי להרוויח מטבעות!`);
+        setHintOpen(true);
+        return;
+      }
+      setLiveCoins((c) => Math.max(0, c - HINT_COIN_COST));
+      if (onSpendCoins) {
+        void onSpendCoins(HINT_COIN_COST, `רמז הכתבה (${currentWord.en})`);
+      }
+    }
     unlockKidsAudio();
     triggerSpeakCurrent();
     const nextHintCount = hintsUsedOnCurrent + 1;
@@ -603,19 +635,32 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
               <button
                 type="button"
-                onClick={handleRevealSmartHint}
+                disabled={isHintCapReached}
+                onClick={() => void handleRevealSmartHint()}
                 style={{
-                  border: '1px solid rgba(250, 204, 21, 0.55)',
-                  background: 'rgba(250, 204, 21, 0.16)',
-                  color: '#fde047',
+                  border: isHintCapReached
+                    ? '1px solid rgba(148,163,184,0.3)'
+                    : isNextHintPaid
+                    ? '1px solid rgba(251,146,60,0.65)'
+                    : '1px solid rgba(250, 204, 21, 0.55)',
+                  background: isHintCapReached
+                    ? 'rgba(148,163,184,0.12)'
+                    : isNextHintPaid
+                    ? 'rgba(249,115,22,0.22)'
+                    : 'rgba(250, 204, 21, 0.16)',
+                  color: isHintCapReached ? '#94a3b8' : isNextHintPaid ? '#fdba74' : '#fde047',
                   borderRadius: '999px',
                   padding: '0.32rem 0.8rem',
-                  fontSize: '0.76rem',
+                  fontSize: '0.75rem',
                   fontWeight: 900,
-                  cursor: 'pointer',
+                  cursor: isHintCapReached ? 'not-allowed' : 'pointer',
                 }}
               >
-                💡 גלה אות ({remainingFreeHints > 0 ? `נותרו ${remainingFreeHints}` : 'למידה'}) + 🔊
+                {isHintCapReached
+                  ? '🔒 השלם לבד את השאר'
+                  : isNextHintPaid
+                  ? `🪙 רמז נוסף (${HINT_COIN_COST} מטבעות • יש ${liveCoins})`
+                  : `💡 רמז חינם (נותרו ${remainingFreeHints}) + 🔊`}
               </button>
               <button
                 type="button"
