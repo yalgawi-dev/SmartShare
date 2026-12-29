@@ -164,7 +164,7 @@ export interface AdventureEnemy {
 
 export interface AdventureLandmark {
   id: string;
-  kind: 'house' | 'tree' | 'palm' | 'rock' | 'castle' | 'garage';
+  kind: 'house' | 'tree' | 'palm' | 'rock' | 'castle' | 'garage' | 'bush';
   x: number;
   y: number;
   size: number;
@@ -652,6 +652,20 @@ export function createAdventureWorldForStage(stageNum: number): {
     { id: 'c1', kind: 'castle', x: 1380, y: 820, size: 78, label: 'טירת מלך הבוסים' },
     { id: 'r2', kind: 'rock', x: 1040, y: 700, size: 36 },
     { id: 'r3', kind: 'rock', x: 1120, y: 960, size: 38 },
+    // 🌿 Brawl Stars Tactical Stealth Bushes (hide from chasing enemies!)
+    { id: 'b1', kind: 'bush', x: 260, y: 240, size: 46 },
+    { id: 'b2', kind: 'bush', x: 560, y: 310, size: 50 },
+    { id: 'b3', kind: 'bush', x: 340, y: 470, size: 48 },
+    { id: 'b4', kind: 'bush', x: 960, y: 370, size: 48 },
+    { id: 'b5', kind: 'bush', x: 1340, y: 340, size: 46 },
+    { id: 'b6', kind: 'bush', x: 250, y: 810, size: 50 },
+    { id: 'b7', kind: 'bush', x: 560, y: 820, size: 48 },
+    { id: 'b8', kind: 'bush', x: 950, y: 830, size: 50 },
+    { id: 'b9', kind: 'bush', x: 1210, y: 730, size: 46 },
+    // Extra tactical 2.5D trees & cover rocks
+    { id: 't5', kind: 'tree', x: 240, y: 410, size: 36 },
+    { id: 't6', kind: 'tree', x: 670, y: 380, size: 36 },
+    { id: 'r4', kind: 'rock', x: 920, y: 200, size: 34 },
   ];
 
   // Guarantee at least `keysRequired` chests carry a golden Stage Key!

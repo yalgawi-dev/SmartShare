@@ -1,3 +1,3 @@
-export const APP_VERSION = 'v3.5.819';
+export const APP_VERSION = 'v3.5.820';
 export const CALENDAR_APP_ORIGIN = 'https://myspace-calendar.vercel.app';
 export const MAIN_APP_ORIGIN = 'https://smart-share-tvwn-delta.vercel.app';

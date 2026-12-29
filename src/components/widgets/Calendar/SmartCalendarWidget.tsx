@@ -4121,7 +4121,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               });
               showToast(`🐉🔥 כל הכבוד! +${boostedXp} ⭐ • ⚡ ×2.5 Supercharged למשחקים ל-10 דק׳!`);
             }}
-            onClose={() => setKidsWordMatchLayer(null)}
+            onClose={() => {
+              setKidsWordMatchLayer(null);
+              setKidsStageHubLayer(liveMatchLayer);
+            }}
           />
         );
       })()}
@@ -4183,7 +4186,10 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 });
               }
             }}
-            onClose={() => setKidsSpellingLayer(null)}
+            onClose={() => {
+              setKidsSpellingLayer(null);
+              setKidsStageHubLayer(liveSpellLayer);
+            }}
           />
         );
       })()}

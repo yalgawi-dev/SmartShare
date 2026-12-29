@@ -26,6 +26,13 @@ import {
   type AdventureVehicleId,
   type AdventureWeaponId,
 } from '@/utils/kidsAdventureEngine';
+import {
+  bake25dStaticWorldCanvas,
+  drawInteractive25dBushes,
+  drawSuperShockwave,
+  resolve25dObstacleCollision,
+  type SuperShockwave,
+} from '@/utils/kidsAdventure25dRenderer';
 import { ARENA_HEROES, getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import {
   extractEnglishVocabWord,
@@ -256,6 +263,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [aiPartnerEnabled, setAiPartnerEnabled] = useState<boolean>(true);
   const [quizStreak, setQuizStreak] = useState<number>(0);
   const [superModeUntil, setSuperModeUntil] = useState<number>(0);
+  const [superCharge, setSuperCharge] = useState<number>(40); // Brawl Stars Ult meter (0..100)
+  const [isStealthedInBush, setIsStealthedInBush] = useState<boolean>(false);
+  const isStealthedRef = useRef<boolean>(false);
+  const superShockwaveRef = useRef<SuperShockwave | null>(null);
+  const enemiesFrozenUntilRef = useRef<number>(0);
   const [stageBossDefeated, setStageBossDefeated] = useState(false);
   const [stageClearBanner, setStageClearBanner] = useState<boolean>(false);
 
@@ -834,6 +846,49 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     fireProjectileVolley(false);
   };
 
+  // ⚡ Brawl Stars SUPER Power-Up: 2.5D Nova Shockwave that blasts & freezes all nearby enemies!
+  const handleTriggerSuperPower = () => {
+    unlockKidsAudio();
+    if (stateRef.current.paused || superCharge < 100) return;
+    const p = playerRef.current;
+    setSuperCharge(0);
+    setSuperModeUntil(Date.now() + 5000);
+    p.invulnUntil = Math.max(p.invulnUntil, Date.now() + 3500);
+    enemiesFrozenUntilRef.current = Date.now() + 3500;
+    superShockwaveRef.current = { x: p.x, y: p.y, radius: 18, maxRadius: 340, alpha: 1 };
+    playDragonFireMatchSound(4);
+    addFloat(p.x, p.y - 46, '⚡🔥 SUPER NOVA! הקפאה + פיצוץ אויבים!', '#fde047');
+
+    let hitCount = 0;
+    for (const e of worldRef.current.enemies) {
+      if (e.defeated) continue;
+      if (Math.hypot(e.x - p.x, e.y - p.y) <= 340) {
+        hitCount += 1;
+        e.hp -= 4;
+        if (e.isStageBoss) playerBossDamageRef.current += 4;
+        e.hitFlashUntil = Date.now() + 350;
+        addFloat(e.x, e.y - 26, '-4 ⚡❄️', '#38bdf8');
+        if (e.hp <= 0) {
+          e.defeated = true;
+          playVictoryFanfareSound();
+          const cGain = Math.round(e.rewardCoins * (stateRef.current.hasMagnet ? 1.5 : 1));
+          setCoins((c) => c + cGain);
+          setSessionCoinsEarned((s) => s + cGain);
+          setSessionXpEarned((x) => x + e.rewardXp);
+          setEnemiesDefeated((n) => n + 1);
+          bumpDailyQuest('q_enemies', 1);
+          if (e.isStageBoss) {
+            setStageBossDefeated(true);
+            addFloat(e.x, e.y - 42, `👑 הבסת את ${e.name}! שער הניצחון נפתח!`, '#fde047');
+          }
+        }
+      }
+    }
+    if (hitCount === 0) {
+      addFloat(p.x, p.y - 26, '⚡ טורבו + חסינות ל-5 שניות!', '#38bdf8');
+    }
+  };
+
   const handleInteractNearestChest = () => {
     unlockKidsAudio();
     const p = playerRef.current;
@@ -931,8 +986,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
             const canFly = vDef.canFlyOverWater && st.fuel > 0;
             if (!isBlockedByRiver(nextX, nextY, canFly)) {
-              p.x = nextX;
-              p.y = nextY;
+              const slid = resolve25dObstacleCollision(nextX, nextY, 18, worldRef.current.landmarks);
+              p.x = Math.max(40, Math.min(WORLD_WIDTH - 40, slid.x));
+              p.y = Math.max(40, Math.min(WORLD_HEIGHT - 40, slid.y));
               if (st.activeTrailType && tick % 3 === 0) {
                 trailPointsRef.current.push({ x: p.x, y: p.y + 8, hue: (tick * 7) % 360 });
                 if (trailPointsRef.current.length > 22) trailPointsRef.current.shift();
@@ -1105,8 +1161,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 }
                 e.hitFlashUntil = Date.now() + 180;
                 addFloat(e.x, e.y - 22, `-${pr.damage} 💥`, '#fb923c');
+                if (!pr.id.startsWith('ai_pr_')) {
+                  setSuperCharge((sc) => Math.min(100, sc + 18));
+                }
                 if (e.hp <= 0) {
                   e.defeated = true;
+                  setSuperCharge((sc) => Math.min(100, sc + 25));
                   playVictoryFanfareSound();
                   const cGain = Math.round(e.rewardCoins * (st.hasMagnet ? 1.5 : 1));
                   setCoins((c) => c + cGain);
@@ -1129,13 +1189,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
           projectilesRef.current = nextProjs;
 
-          // 6. Enemy patrol / chase + Plasma Bumper shield absorption
+          // 6. Enemy patrol / chase + Stealth Bush hiding + Super Freeze + Plasma Bumper shield absorption
+          const enemiesFrozen = Date.now() < enemiesFrozenUntilRef.current;
           for (const e of worldRef.current.enemies) {
-            if (e.defeated) continue;
+            if (e.defeated || enemiesFrozen) continue;
             const dToPlayer = Math.hypot(p.x - e.x, p.y - e.y);
-            if (dToPlayer < 240 && dToPlayer > e.radius + 16) {
-              e.x += ((p.x - e.x) / dToPlayer) * e.speed;
-              e.y += ((p.y - e.y) / dToPlayer) * e.speed;
+            const canSeePlayer = !isStealthedRef.current || dToPlayer < 58;
+            if (canSeePlayer && dToPlayer < 240 && dToPlayer > e.radius + 16) {
+              const stepX = e.x + ((p.x - e.x) / dToPlayer) * e.speed;
+              const stepY = e.y + ((p.y - e.y) / dToPlayer) * e.speed;
+              const slidE = resolve25dObstacleCollision(stepX, stepY, e.radius * 0.7, worldRef.current.landmarks);
+              e.x = slidE.x;
+              e.y = slidE.y;
             } else if (dToPlayer <= e.radius + 18 && Date.now() > p.invulnUntil) {
               p.invulnUntil = Date.now() + 1400;
               if (st.shieldHitsLeft > 0) {
@@ -1186,71 +1251,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ctx.clearRect(0, 0, vw, vh);
         ctx.translate(-camX, -camY);
 
-        // Lazily bake static biomes + roads + river + all emoji landmarks ONCE per stage onto an offscreen canvas
+        // Lazily bake rich 2.5D biomes + shadows + 3D trees/rocks/buildings ONCE per stage onto an offscreen canvas
         const wRefAny = worldRef.current as any;
         let staticMapCanvas: HTMLCanvasElement | null = wRefAny.__staticMapCanvas || null;
-        if (!staticMapCanvas && typeof document !== 'undefined') {
-          staticMapCanvas = document.createElement('canvas');
-          staticMapCanvas.width = WORLD_WIDTH;
-          staticMapCanvas.height = WORLD_HEIGHT;
-          const sCtx = staticMapCanvas.getContext('2d');
-          if (sCtx) {
-            // 4 Biome Grounds
-            sCtx.fillStyle = '#14532d';
-            sCtx.fillRect(0, 0, 800, 560);
-            sCtx.fillStyle = '#1e293b';
-            sCtx.fillRect(800, 0, 800, 560);
-            sCtx.fillStyle = '#334155';
-            sCtx.fillRect(800, 260, 800, 54);
-            sCtx.fillRect(1140, 0, 54, 560);
-            sCtx.strokeStyle = '#facc15';
-            sCtx.setLineDash([14, 14]);
-            sCtx.lineWidth = 3;
-            sCtx.beginPath();
-            sCtx.moveTo(800, 287);
-            sCtx.lineTo(1600, 287);
-            sCtx.stroke();
-            sCtx.setLineDash([]);
-
-            sCtx.fillStyle = '#92400e';
-            sCtx.fillRect(0, 560, 800, 540);
-            sCtx.fillStyle = '#450a0a';
-            sCtx.fillRect(800, 560, 800, 540);
-
-            // River & Wooden Bridge
-            sCtx.fillStyle = '#0284c7';
-            sCtx.fillRect(780, 560, 60, 540);
-            sCtx.fillStyle = '#b45309';
-            sCtx.fillRect(772, 745, 76, 80);
-            sCtx.strokeStyle = '#fde68a';
-            sCtx.lineWidth = 2;
-            sCtx.strokeRect(772, 745, 76, 80);
-
-            // Bake all static landmarks once (0 CPU cost per frame!)
-            for (const lm of worldRef.current.landmarks) {
-              sCtx.font = `${lm.size}px system-ui`;
-              sCtx.textAlign = 'center';
-              sCtx.textBaseline = 'middle';
-              const icon =
-                lm.kind === 'house'
-                  ? '🏠'
-                  : lm.kind === 'garage'
-                    ? '⛽'
-                    : lm.kind === 'castle'
-                      ? '🏰'
-                      : lm.kind === 'palm'
-                        ? '🌴'
-                        : lm.kind === 'rock'
-                          ? '🪨'
-                          : '🌲';
-              sCtx.fillText(icon, lm.x, lm.y);
-              if (lm.label) {
-                sCtx.font = 'bold 12px system-ui';
-                sCtx.fillStyle = '#ffffff';
-                sCtx.fillText(lm.label, lm.x, lm.y + lm.size * 0.65);
-              }
-            }
-          }
+        if (!staticMapCanvas) {
+          staticMapCanvas = bake25dStaticWorldCanvas(WORLD_WIDTH, WORLD_HEIGHT, worldRef.current.landmarks);
           wRefAny.__staticMapCanvas = staticMapCanvas;
         }
         if (staticMapCanvas) {
@@ -1730,6 +1735,34 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ctx.restore();
         }
 
+        // 🌿 Interactive 2.5D Brawl Stars Stealth Bushes (drawn over entities so hero hides inside!)
+        const insideBushNow = drawInteractive25dBushes(
+          ctx,
+          worldRef.current.landmarks,
+          p.x,
+          p.y,
+          camX,
+          camY,
+          vw,
+          vh,
+          tick
+        );
+        if (insideBushNow !== isStealthedRef.current) {
+          isStealthedRef.current = insideBushNow;
+          setIsStealthedInBush(insideBushNow);
+        }
+
+        // ⚡ Expanding 2.5D Super Nova Shockwave Ring
+        if (superShockwaveRef.current) {
+          const w = superShockwaveRef.current;
+          w.radius += 14;
+          w.alpha = Math.max(0, 1 - w.radius / w.maxRadius);
+          drawSuperShockwave(ctx, w);
+          if (w.radius >= w.maxRadius) {
+            superShockwaveRef.current = null;
+          }
+        }
+
         // Floating Texts
         const nextFloats: AdventureFloatingText[] = [];
         for (const fl of floatsRef.current) {
@@ -1786,6 +1819,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const vocabWord = extractEnglishVocabWord(q.prompt, q.options[q.correctIndex]);
     if (isCorrect) {
       playDragonFireMatchSound(2);
+      setSuperCharge((sc) => Math.min(100, sc + 45));
       if (vocabWord) {
         correctWordsRef.current.add(vocabWord);
         // Auto-pronounce the mastered English word before returning to gameplay!
@@ -1959,8 +1993,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   {stageDef.difficultyLabel}
                 </span>
               </div>
-              <div style={{ fontSize: '0.65rem', color: '#cbd5e1', fontWeight: 700 }}>
-                {kidName} • {zoneBanner.name}
+              <div style={{ fontSize: '0.65rem', color: isStealthedInBush ? '#4ade80' : '#cbd5e1', fontWeight: 700 }}>
+                {isStealthedInBush ? '🌿 מוסתר בשיח! האויבים לא רואים אותך' : `${kidName} • ${zoneBanner.name}`}
               </div>
             </div>
           </div>
@@ -2517,15 +2551,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         />
       </div>
 
-      {/* Bottom Action Controls */}
+      {/* Bottom Action Controls (with Brawl Stars ⚡ SUPER Power-Up!) */}
       <div
         style={{
-          padding: '0.55rem 0.75rem',
+          padding: '0.55rem 0.65rem',
           background: '#0f172a',
           borderTop: '1px solid rgba(255,255,255,0.12)',
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-          gap: '0.45rem',
+          gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+          gap: '0.38rem',
         }}
       >
         <button
@@ -2534,16 +2568,39 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           style={{
             border: 'none',
             borderBottom: '4px solid #0369a1',
-            borderRadius: '14px',
-            padding: '0.62rem 0.3rem',
+            borderRadius: '13px',
+            padding: '0.58rem 0.2rem',
             background: ammo > 0 ? 'linear-gradient(135deg, #0ea5e9, #2563eb)' : 'linear-gradient(135deg, #dc2626, #991b1b)',
             color: '#ffffff',
             fontWeight: 900,
-            fontSize: '0.78rem',
+            fontSize: '0.73rem',
             cursor: 'pointer',
           }}
         >
-          {ammo > 0 ? `${weaponDef.emoji} ירה (${ammo})` : '⚡ טען נשק!'}
+          {ammo > 0 ? `${weaponDef.emoji} ירה (${ammo})` : '⚡ טען!'}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleTriggerSuperPower}
+          disabled={superCharge < 100}
+          style={{
+            border: superCharge >= 100 ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.15)',
+            borderBottom: superCharge >= 100 ? '4px solid #ca8a04' : '4px solid #1e293b',
+            borderRadius: '13px',
+            padding: '0.58rem 0.2rem',
+            background:
+              superCharge >= 100
+                ? 'linear-gradient(135deg, #facc15, #f97316)'
+                : `linear-gradient(90deg, rgba(250,204,21,0.35) ${superCharge}%, #1e293b ${superCharge}%)`,
+            color: superCharge >= 100 ? '#0f172a' : '#e2e8f0',
+            fontWeight: 900,
+            fontSize: '0.73rem',
+            cursor: superCharge >= 100 ? 'pointer' : 'not-allowed',
+            boxShadow: superCharge >= 100 ? '0 0 16px rgba(250,204,21,0.65)' : 'none',
+          }}
+        >
+          {superCharge >= 100 ? '⚡ SUPER!' : `⚡ ${superCharge}%`}
         </button>
 
         <button
