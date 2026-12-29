@@ -336,7 +336,7 @@ export default function UniversalViewerModal({
         right: 0,
         bottom: 0,
         backgroundColor: 'rgba(15, 23, 42, 0.96)',
-        zIndex: 200000,
+        zIndex: 2147483645,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',

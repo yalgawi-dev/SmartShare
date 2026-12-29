@@ -931,22 +931,42 @@ export default function InvoiceAttachMatchModal({
                       key={m.item.id}
                       onClick={() => setSelectedId(m.item.id)}
                       style={{
-                        padding: '0.7rem 0.85rem',
-                        borderRadius: '12px',
-                        border: isSel ? '2px solid #2563eb' : '1px solid #e2e8f0',
-                        background: isSel ? '#eff6ff' : '#ffffff',
+                        padding: '0.8rem 0.9rem',
+                        borderRadius: '14px',
+                        border: isSel ? '2px solid #10b981' : '1px solid #e2e8f0',
+                        background: isSel
+                          ? 'linear-gradient(135deg, #ecfdf5 0%, #eff6ff 100%)'
+                          : '#ffffff',
+                        boxShadow: isSel ? '0 6px 18px rgba(16, 185, 129, 0.16)' : 'none',
                         cursor: 'pointer',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         gap: '0.5rem',
+                        transition: 'all 0.18s ease',
                       }}
                     >
                       <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        {isSel && (
+                          <span
+                            style={{
+                              alignSelf: 'flex-start',
+                              background: '#059669',
+                              color: '#ffffff',
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              padding: '1px 7px',
+                              borderRadius: '999px',
+                              marginBottom: '2px',
+                            }}
+                          >
+                            ✓ נבחר לשיוך
+                          </span>
+                        )}
+                        <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                           <span>{m.item.supplier || 'ללא שם ספק'}</span>
                           <span>•</span>
-                          <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>₪{Number(m.item.amount || 0).toLocaleString()}</span>
+                          <span dir="ltr" style={{ whiteSpace: 'nowrap', color: isSel ? '#047857' : '#0f172a', fontWeight: 900 }}>₪{Number(m.item.amount || 0).toLocaleString()}</span>
                         </div>
                         <div style={{ fontSize: '0.73rem', color: '#475569', lineHeight: 1.35 }}>
                           שולם ע&quot;י <bdi>{m.item.payerName || 'שותף'}</bdi>
@@ -1209,8 +1229,9 @@ export default function InvoiceAttachMatchModal({
               {/* Side A: Existing Expense */}
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  borderTop: '3px solid #10b981',
                   borderRadius: '12px',
                   padding: '0.65rem',
                   display: 'flex',
@@ -1269,8 +1290,9 @@ export default function InvoiceAttachMatchModal({
               {/* Side B: Scanned Document (Invoice OR Supporting Doc!) */}
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: attachRole === 'supporting' ? '#fffbeb' : '#eff6ff',
+                  border: attachRole === 'supporting' ? '1px solid #fde68a' : '1px solid #bfdbfe',
+                  borderTop: attachRole === 'supporting' ? '3px solid #f59e0b' : '3px solid #3b82f6',
                   borderRadius: '12px',
                   padding: '0.65rem',
                   display: 'flex',
