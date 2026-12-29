@@ -68,6 +68,60 @@ export function buildSpacePartnerOptions(
 }
 
 /**
+ * Pure helper (Single Source of Truth): detects if an `all_by_shares` split
+ * contains a private top-up by one partner on top of the joint bank account.
+ * Works accurately for any number of partners and any share percentages.
+ */
+export function detectJointTopUp(
+  totalAmount: number,
+  splits: Record<string, number> | undefined,
+  allPartners: SplitPartnerOption[]
+): { hasTopUp: boolean; jointAmount: number; topUpAmount: number; topUpPartnerId: string } {
+  const cleanTotal = Number(totalAmount) || 0;
+  if (cleanTotal <= 0 || !splits || allPartners.length < 2) {
+    return { hasTopUp: false, jointAmount: cleanTotal, topUpAmount: 0, topUpPartnerId: allPartners[0]?.userId || '' };
+  }
+  const totalPct = allPartners.reduce((acc, p) => acc + (p.defaultSharePct || 0), 0) || 100;
+  let minImpliedJoint = cleanTotal;
+  let maxExcess = 0;
+  let maxExcessUid = allPartners[0].userId;
+
+  allPartners.forEach((p) => {
+    const frac = (p.defaultSharePct || 0) / totalPct;
+    if (frac <= 0) return;
+    const paid = Number(splits[p.userId] || 0);
+    const impliedJoint = paid / frac;
+    if (impliedJoint < minImpliedJoint) {
+      minImpliedJoint = impliedJoint;
+    }
+  });
+
+  const jointAmount = Number(Math.max(0, Math.min(cleanTotal, minImpliedJoint)).toFixed(2));
+  const topUpAmount = Number(Math.max(0, cleanTotal - jointAmount).toFixed(2));
+
+  if (topUpAmount < 1) {
+    return { hasTopUp: false, jointAmount: cleanTotal, topUpAmount: 0, topUpPartnerId: allPartners[0].userId };
+  }
+
+  allPartners.forEach((p) => {
+    const frac = (p.defaultSharePct || 0) / totalPct;
+    const paid = Number(splits[p.userId] || 0);
+    const excess = paid - jointAmount * frac;
+    if (excess > maxExcess) {
+      maxExcess = excess;
+      maxExcessUid = p.userId;
+    }
+  });
+
+  return {
+    hasTopUp: maxExcess >= 1,
+    jointAmount,
+    topUpAmount: Number(maxExcess.toFixed(2)),
+    topUpPartnerId: maxExcessUid,
+  };
+}
+
+/**
  * Converts a percentage map ({ [uid]: pct }) into exact ₪ amounts matching totalAmount.
  */
 export function computeSplitsFromPercents(
@@ -146,6 +200,20 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
     return !isNaN(num) && num > 0 ? num : 0;
   }, [totalAmount]);
 
+  // Private Top-Up over Joint Account ("שולם מחשבון משותף + השלמה מחשבון פרטי")
+  const initialTopUp = useMemo(
+    () => (splitMode === 'all_by_shares' ? detectJointTopUp(cleanTotal, payerSplits, allPartners) : { hasTopUp: false, jointAmount: cleanTotal, topUpAmount: 0, topUpPartnerId: allPartners[0]?.userId || '' }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const [showPrivateTopUp, setShowPrivateTopUp] = useState<boolean>(initialTopUp.hasTopUp);
+  const [privateTopUpPartnerId, setPrivateTopUpPartnerId] = useState<string>(
+    initialTopUp.topUpPartnerId || allPartners[0]?.userId || ''
+  );
+  const [privateTopUpInput, setPrivateTopUpInput] = useState<string>(
+    initialTopUp.hasTopUp && initialTopUp.topUpAmount > 0 ? String(initialTopUp.topUpAmount) : ''
+  );
+
   // When totalAmount is not known yet (e.g. external share modal or before typing amount) and percent callback is provided,
   // operate directly in % mode so the user can configure custom percentages upfront.
   const isPercentOnlyMode = cleanTotal <= 0 && typeof onChangePayerSplitPercents === 'function';
@@ -159,6 +227,9 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
       const filtered = prev.filter(id => validIds.has(id));
       return filtered.length > 0 ? filtered : allPartners.map(p => p.userId);
     });
+    if (allPartners.length > 0 && !allPartners.some((p) => p.userId === privateTopUpPartnerId)) {
+      setPrivateTopUpPartnerId(allPartners[0].userId);
+    }
   }, [partnerIdsSignature]);
 
   // Helper: compute shares distribution across all partners
@@ -179,6 +250,24 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
     return result;
   };
 
+  // Helper: compute Joint Bank Account + Private Top-Up splits cleanly
+  const computeJointWithPrivateTopUp = (amt: number, topUpRaw: number, topUpUid: string): Record<string, number> => {
+    const clampedTopUp = Math.max(0, Math.min(amt, Number(topUpRaw) || 0));
+    const jointPart = Number(Math.max(0, amt - clampedTopUp).toFixed(2));
+    const splits = computeAllByShares(jointPart);
+    if (clampedTopUp > 0 && topUpUid) {
+      splits[topUpUid] = Number(((splits[topUpUid] || 0) + clampedTopUp).toFixed(2));
+    }
+    return splits;
+  };
+
+  const parsedPrivateTopUp = useMemo(() => {
+    if (!showPrivateTopUp) return 0;
+    const n = parseFloat(stripAmountCommas(privateTopUpInput));
+    if (isNaN(n) || n <= 0) return 0;
+    return Number(Math.min(cleanTotal, n).toFixed(2));
+  }, [showPrivateTopUp, privateTopUpInput, cleanTotal]);
+
   // Helper: compute equal distribution across checked partners (works for both ₪ and 100%)
   const computeEqualAmongChecked = (amt: number, ids: string[]): Record<string, number> => {
     const result: Record<string, number> = {};
@@ -196,12 +285,23 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
     return result;
   };
 
-  // Keep 'all_by_shares' synchronized whenever totalAmount changes
+  // Keep 'all_by_shares' synchronized whenever totalAmount or private top-up changes
   useEffect(() => {
     if (splitMode === 'all_by_shares') {
-      onChangePayerSplits(computeAllByShares(cleanTotal));
+      const targetUid = privateTopUpPartnerId || allPartners[0]?.userId || '';
+      const nextSplits = showPrivateTopUp && parsedPrivateTopUp > 0
+        ? computeJointWithPrivateTopUp(cleanTotal, parsedPrivateTopUp, targetUid)
+        : computeAllByShares(cleanTotal);
+      onChangePayerSplits(nextSplits);
+      if (onChangePayerSplitPercents && cleanTotal > 0) {
+        const nextPcts: Record<string, number> = {};
+        Object.entries(nextSplits).forEach(([k, v]) => {
+          nextPcts[k] = Number(((v / cleanTotal) * 100).toFixed(2));
+        });
+        onChangePayerSplitPercents(nextPcts);
+      }
     }
-  }, [splitMode, cleanTotal, allPartners.length]);
+  }, [splitMode, cleanTotal, allPartners.length, showPrivateTopUp, parsedPrivateTopUp, privateTopUpPartnerId]);
 
   const handleModeSwitch = (newMode: PayerSplitMode) => {
     onChangeSplitMode(newMode);
@@ -436,34 +536,181 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
         </select>
       )}
 
-      {/* MODE 2: ALL PARTNERS TOGETHER / JOINT LOAN ACCOUNT */}
-      {splitMode === 'all_by_shares' && (
-        <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-          <div style={{ fontSize: '0.78rem', color: '#065f46', fontWeight: 700, lineHeight: 1.35 }}>
-            🏦 <strong>שולם ע"י כל השותפים יחד (חשבון משותף / הלוואה משותפת):</strong>
-            <br />
-            התשלום נרשם לזכות כל שותף בדיוק לפי אחוז האחזקה שלו, כך שאף שותף לא חייב לשני על הוצאה זו:
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.2rem' }}>
-            {allPartners.map(p => {
-              const paidAmt = payerSplits[p.userId] ?? Number(((cleanTotal * p.defaultSharePct) / 100).toFixed(2));
-              return (
-                <div key={p.userId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid #d1fae5', fontSize: '0.8rem' }}>
-                  <span style={{ fontWeight: 700, color: '#0f172a' }}>{p.name}</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    {cleanTotal > 0 && (
-                      <span style={{ color: '#059669', fontWeight: 800 }}>₪{paidAmt.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</span>
-                    )}
-                    <span style={{ background: '#d1fae5', color: '#047857', padding: '1px 6px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700 }}>
-                      {Number(p.defaultSharePct.toFixed(1))}%
-                    </span>
+      {/* MODE 2: ALL PARTNERS TOGETHER / JOINT ACCOUNT (+ Optional Private Top-Up!) */}
+      {splitMode === 'all_by_shares' && (() => {
+        const jointBankPart = Number(Math.max(0, cleanTotal - parsedPrivateTopUp).toFixed(2));
+        const topUpPartner = allPartners.find((p) => p.userId === privateTopUpPartnerId) || allPartners[0];
+        const totalPctSum = allPartners.reduce((acc, p) => acc + (p.defaultSharePct || 0), 0) || 100;
+        const topUpPartnerFrac = topUpPartner ? (topUpPartner.defaultSharePct || 0) / totalPctSum : 0.5;
+        const netCreditForTopUpPartner = parsedPrivateTopUp > 0
+          ? Number((parsedPrivateTopUp * (1 - topUpPartnerFrac)).toFixed(2))
+          : 0;
+
+        return (
+          <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ fontSize: '0.78rem', color: '#065f46', fontWeight: 700, lineHeight: 1.35 }}>
+              🏦 <strong>שולם מחשבון משותף{parsedPrivateTopUp > 0 ? ' + השלמה פרטית' : ''}:</strong>
+              <br />
+              {parsedPrivateTopUp > 0
+                ? 'החלק מהחשבון המשותף מתחלק לפי אחוזי השותפות, וההשלמה הפרטית נזקפת ישירות למשלים בהתחשבנות:'
+                : 'התשלום נרשם לזכות כל שותף בדיוק לפי אחוז האחזקה שלו, כך שאף שותף לא חייב לשני על הוצאה זו:'}
+            </div>
+
+            {/* Clean 1-Tap Apple Toggle for Private Supplement over Joint Account */}
+            {cleanTotal > 0 && allPartners.length >= 2 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showPrivateTopUp;
+                    setShowPrivateTopUp(next);
+                    if (!next) setPrivateTopUpInput('');
+                  }}
+                  style={{
+                    alignSelf: 'flex-start',
+                    padding: '0.34rem 0.65rem',
+                    borderRadius: '999px',
+                    border: showPrivateTopUp ? '1.5px solid #2563eb' : '1px solid #6ee7b7',
+                    background: showPrivateTopUp ? '#eff6ff' : '#ffffff',
+                    color: showPrivateTopUp ? '#1d4ed8' : '#047857',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {showPrivateTopUp ? '✕ בטל השלמה פרטית (100% משותף)' : '+ חלק הושלם מחשבון פרטי?'}
+                </button>
+
+                {showPrivateTopUp && (
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      border: '1.5px solid #bfdbfe',
+                      borderRadius: '11px',
+                      padding: '0.65rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155' }}>
+                          כמה הושלם מהפרטי? (₪)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={formatAmountInputDisplay(privateTopUpInput)}
+                          onChange={(e) => setPrivateTopUpInput(stripAmountCommas(e.target.value))}
+                          placeholder="למשל 3,260"
+                          dir="ltr"
+                          style={{
+                            padding: '0.48rem 0.6rem',
+                            borderRadius: '9px',
+                            border: '1px solid #93c5fd',
+                            fontSize: '0.88rem',
+                            fontWeight: 800,
+                            color: '#0f172a',
+                            textAlign: 'right',
+                            width: '100%',
+                            boxSizing: 'border-box',
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155' }}>
+                          מי השלים מהפרטי?
+                        </label>
+                        <select
+                          value={privateTopUpPartnerId}
+                          onChange={(e) => setPrivateTopUpPartnerId(e.target.value)}
+                          style={{
+                            padding: '0.48rem 0.5rem',
+                            borderRadius: '9px',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '0.84rem',
+                            fontWeight: 700,
+                            color: '#0f172a',
+                            background: '#ffffff',
+                            width: '100%',
+                            boxSizing: 'border-box',
+                          }}
+                        >
+                          {allPartners.map((p) => (
+                            <option key={p.userId} value={p.userId}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Real-time Source Breakdown + Settlement Impact */}
+                    <div
+                      style={{
+                        background: '#eff6ff',
+                        borderRadius: '9px',
+                        padding: '0.45rem 0.6rem',
+                        fontSize: '0.74rem',
+                        color: '#1e3a8a',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.2rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                        <span>🏦 מהחשבון המשותף:</span>
+                        <span>₪{jointBankPart.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</span>
+                      </div>
+                      {parsedPrivateTopUp > 0 && topUpPartner && (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: '#1d4ed8' }}>
+                            <span>👤 השלמה פרטית ({topUpPartner.name}):</span>
+                            <span>₪{parsedPrivateTopUp.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</span>
+                          </div>
+                          {netCreditForTopUpPartner > 0 && (
+                            <div style={{ borderTop: '1px dashed #bfdbfe', paddingTop: '0.22rem', marginTop: '0.1rem', fontWeight: 800, color: '#047857' }}>
+                              💡 בהתחשבנות: מגיע ל{topUpPartner.name} +₪{netCreditForTopUpPartner.toLocaleString('he-IL', { maximumFractionDigits: 2 })} על הוצאה זו
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                )}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.1rem' }}>
+              {allPartners.map((p) => {
+                const paidAmt = payerSplits[p.userId] ?? Number(((cleanTotal * p.defaultSharePct) / 100).toFixed(2));
+                const isTopUpPayer = parsedPrivateTopUp > 0 && p.userId === topUpPartner?.userId;
+                return (
+                  <div key={p.userId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', padding: '0.4rem 0.65rem', borderRadius: '8px', border: isTopUpPayer ? '1.5px solid #93c5fd' : '1px solid #d1fae5', fontSize: '0.8rem' }}>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                      {p.name}
+                      {isTopUpPayer && (
+                        <span style={{ fontSize: '0.68rem', color: '#1d4ed8', fontWeight: 800, marginRight: '0.3rem' }}>
+                          (+השלמה פרטית)
+                        </span>
+                      )}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      {cleanTotal > 0 && (
+                        <span style={{ color: isTopUpPayer ? '#1d4ed8' : '#059669', fontWeight: 800 }}>₪{paidAmt.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</span>
+                      )}
+                      <span style={{ background: '#d1fae5', color: '#047857', padding: '1px 6px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700 }}>
+                        {Number(p.defaultSharePct.toFixed(1))}%
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODE 3: CUSTOM SPLIT (BY EXACT AMOUNT ₪ OR PERCENTAGE %, PARTIAL OR ALL PARTNERS) */}
       {splitMode === 'custom_split' && (

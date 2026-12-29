@@ -19,6 +19,7 @@ import { calculateCurrentSharesSnapshot, getOtherSpaceParticipants } from '../..
 import { parseFormattedAmount } from '../../utils/numberFormat';
 import { FinanceTransactions } from './Finance/FinanceTransactions';
 import { FinanceAddExpenseForm } from './Finance/FinanceAddExpenseForm';
+import { buildSpacePartnerOptions, detectJointTopUp } from './Finance/PayerSplitEditor';
 import { FinanceTransferModal } from './Finance/FinanceTransferModal';
 import { ContractLedgersHub } from './Finance/Contracts/ContractLedgersHub';
 import { isLedgerActive, recordContractPropertyExpense, subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
@@ -655,7 +656,17 @@ const [isMounted, setIsMounted] = useState(false);
     let payerId: string | undefined = myEffectiveId;
 
     if (parsedPayerSplits && rawSplitMode === 'all_by_shares') {
-      payerName = '🏦 כל השותפים יחד (חשבון משותף)';
+      const destPartnerOpts = buildSpacePartnerOptions(destinationSpace || space, user, destMembers);
+      const topUpCheck = detectJointTopUp(Math.abs(amount), parsedPayerSplits, destPartnerOpts);
+      if (topUpCheck.hasTopUp) {
+        const topUpPartnerName =
+          (topUpCheck.topUpPartnerId === myEffectiveId || topUpCheck.topUpPartnerId === user?.id || topUpCheck.topUpPartnerId === 'me')
+            ? (user?.realName || 'אני')
+            : (destMembers.find((m: any) => m.userId === topUpCheck.topUpPartnerId)?.name || 'שותף');
+        payerName = `🏦 משותף (₪${topUpCheck.jointAmount.toLocaleString('he-IL')}) + 👤 ${topUpPartnerName} (₪${topUpCheck.topUpAmount.toLocaleString('he-IL')})`;
+      } else {
+        payerName = '🏦 כל השותפים יחד (חשבון משותף)';
+      }
       payerId = myEffectiveId;
     } else if (parsedPayerSplits && rawSplitMode === 'custom_split') {
       const splitKeys = Object.keys(parsedPayerSplits);

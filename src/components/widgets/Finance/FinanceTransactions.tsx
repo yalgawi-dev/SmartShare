@@ -15,7 +15,7 @@ import UniversalViewerModal, { ViewerDocument } from '../../common/ViewerEngine/
 import { CreateShareLinkModal } from '../FileShare/CreateShareLinkModal';
 import { FileShareItem, ShareLinkConfig } from '@/utils/fileShareUtils';
 import { calculateCurrentSharesSnapshot } from '../../../utils/partnerUtils';
-import { PayerSplitEditor, PayerSplitMode, SplitPartnerOption } from './PayerSplitEditor';
+import { PayerSplitEditor, PayerSplitMode, SplitPartnerOption, detectJointTopUp } from './PayerSplitEditor';
 import { formatAmountInputDisplay, stripAmountCommas, parseFormattedAmount } from '@/utils/numberFormat';
 
 /**
@@ -371,8 +371,12 @@ export function FinanceTransactions({
           payerSplits: null
         };
       } else if (editSplitMode === 'all_by_shares') {
+        const topUpCheck = detectJointTopUp(Math.abs(newAmount), editPayerSplits, allPartnerOptions);
+        const topUpPartnerName = allPartnerOptions.find((p) => p.userId === topUpCheck.topUpPartnerId)?.name || 'שותף';
         payerUpdates = {
-          payerName: '🏦 כל השותפים יחד (חשבון משותף)',
+          payerName: topUpCheck.hasTopUp
+            ? `🏦 משותף (₪${topUpCheck.jointAmount.toLocaleString('he-IL')}) + 👤 ${topUpPartnerName} (₪${topUpCheck.topUpAmount.toLocaleString('he-IL')})`
+            : '🏦 כל השותפים יחד (חשבון משותף)',
           payerSplitMode: 'all_by_shares',
           payerSplits: editPayerSplits
         };
@@ -1675,7 +1679,9 @@ export function FinanceTransactions({
               const statusColor = isActuallyApproved ? '#10b981' : inv.status === 'pending' ? '#f59e0b' : '#ef4444';
               const statusLabel = isActuallyApproved ? 'מאושר' : inv.status === 'pending' ? 'ממתין לאישור' : 'במחלוקת';
               const payerShortLabel = (() => {
-                if (inv.payerSplitMode === 'all_by_shares') return '🏦 משותף';
+                if (inv.payerSplitMode === 'all_by_shares') {
+                  return String(inv.payerName || '').includes('+') ? '🏦+👤 משותף+השלמה' : '🏦 משותף';
+                }
                 if (inv.payerSplitMode === 'custom_split' || (inv.payerSplits && Object.keys(inv.payerSplits).length > 1)) {
                   return '⚖️ פיצול';
                 }
