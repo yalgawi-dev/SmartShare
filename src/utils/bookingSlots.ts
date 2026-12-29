@@ -150,23 +150,38 @@ export function toLocalIsoDate(date: Date): string {
 
 const HEB_DAYS_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const HEB_DAYS_FULL = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+export const HEB_MONTHS_FULL = [
+  'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני',
+  'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר',
+];
+
+export function formatHebrewMonthYear(isoDate: string): string {
+  if (!isoDate) return '';
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1]) return '';
+  return `${HEB_MONTHS_FULL[parts[1] - 1] || ''} ${parts[0]}`;
+}
 
 export function getDayLabelShort(dayIndex: number): string {
   return HEB_DAYS_SHORT[dayIndex] || '';
 }
 
-export function getNextDays(count = 14): Array<{
+export function getNextDays(count = 14, startIso?: string): Array<{
   iso: string;
   dayOfWeek: number;
   dayShort: string;
   dayFull: string;
   dayNum: number;
   monthNum: number;
+  year: number;
   isToday: boolean;
   holiday: IsraeliHolidayInfo | null;
 }> {
   const result = [];
-  const base = new Date();
+  const todayIso = toLocalIsoDate(new Date());
+  const base = startIso && /^\d{4}-\d{2}-\d{2}$/.test(startIso)
+    ? new Date(Number(startIso.slice(0, 4)), Number(startIso.slice(5, 7)) - 1, Number(startIso.slice(8, 10)), 12, 0, 0, 0)
+    : new Date();
   base.setHours(12, 0, 0, 0);
   for (let i = 0; i < count; i++) {
     const d = new Date(base);
@@ -180,7 +195,8 @@ export function getNextDays(count = 14): Array<{
       dayFull: HEB_DAYS_FULL[dow],
       dayNum: d.getDate(),
       monthNum: d.getMonth() + 1,
-      isToday: i === 0,
+      year: d.getFullYear(),
+      isToday: iso === todayIso,
       holiday: getIsraeliHoliday(iso),
     });
   }

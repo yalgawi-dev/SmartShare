@@ -586,6 +586,7 @@ export default function ClientBookingsDashboard() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
               {providers.map((p) => {
                 const catIcon = BUSINESS_CATEGORIES.find((c) => c.id === p.category)?.icon || '✨';
+                const isMyBusiness = Boolean(user?.id && p.ownerId && user.id === p.ownerId);
                 const waUrl = buildWhatsAppUrl(p.whatsapp || p.phone || '', `היי ${p.businessName}, `);
                 return (
                   <div
@@ -594,7 +595,7 @@ export default function ClientBookingsDashboard() {
                       background: '#ffffff',
                       borderRadius: '18px',
                       padding: '0.9rem',
-                      border: '1px solid #e2e8f0',
+                      border: isMyBusiness ? '1.5px solid #bfdbfe' : '1px solid #e2e8f0',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.6rem',
@@ -623,9 +624,28 @@ export default function ClientBookingsDashboard() {
                         )}
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 900, fontSize: '0.96rem', color: '#0f172a' }}>{p.businessName}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 900, fontSize: '0.96rem', color: '#0f172a' }}>{p.businessName}</span>
+                          {isMyBusiness && (
+                            <span
+                              style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 800,
+                                background: '#eff6ff',
+                                color: '#1d4ed8',
+                                border: '1px solid #bfdbfe',
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                              }}
+                            >
+                              👑 העסק שלי
+                            </span>
+                          )}
+                        </div>
                         <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                          {p.nextBookingDate
+                          {isMyBusiness
+                            ? 'אתה בעל העסק — לחץ לניהול היומן או לקביעת תור ללקוח'
+                            : p.nextBookingDate
                             ? `תור קרוב: ${formatHebrewDate(p.nextBookingDate)} • ${p.nextBookingTime}`
                             : `${p.totalBookings} ביקורים`}
                         </div>
@@ -633,65 +653,106 @@ export default function ClientBookingsDashboard() {
                     </div>
 
                     <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setActiveRoomProvider({
-                            spaceId: p.spaceId,
-                            businessName: p.businessName,
-                            logoUrl: p.logoUrl,
-                            phone: p.whatsapp || p.phone,
-                          })
-                        }
-                        style={{
-                          flex: 1,
-                          minWidth: '125px',
-                          padding: '0.58rem 0.7rem',
-                          borderRadius: '11px',
-                          border: 'none',
-                          background: '#0f172a',
-                          color: '#ffffff',
-                          fontWeight: 800,
-                          fontSize: '0.8rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        🤝 חדר אישי{p.roomItemCount ? ` (${p.roomItemCount})` : ''}
-                      </button>
-                      <Link
-                        href={`/b/${p.slug}?returnTo=/my-bookings`}
-                        style={{
-                          flex: 1,
-                          minWidth: '105px',
-                          padding: '0.58rem 0.7rem',
-                          borderRadius: '11px',
-                          background: '#2563eb',
-                          color: '#ffffff',
-                          fontWeight: 800,
-                          fontSize: '0.8rem',
-                          textDecoration: 'none',
-                          textAlign: 'center',
-                        }}
-                      >
-                        📅 קבע תור
-                      </Link>
-                      {waUrl && (
-                        <a
-                          href={waUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            padding: '0.58rem 0.85rem',
-                            borderRadius: '11px',
-                            background: '#dcfce7',
-                            color: '#15803d',
-                            fontWeight: 800,
-                            fontSize: '0.8rem',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          💬 וואטסאפ
-                        </a>
+                      {isMyBusiness ? (
+                        <>
+                          <Link
+                            href={`/space/${p.spaceId}`}
+                            style={{
+                              flex: 1,
+                              minWidth: '125px',
+                              padding: '0.58rem 0.7rem',
+                              borderRadius: '11px',
+                              background: '#0f172a',
+                              color: '#ffffff',
+                              fontWeight: 800,
+                              fontSize: '0.8rem',
+                              textDecoration: 'none',
+                              textAlign: 'center',
+                            }}
+                          >
+                            🏪 לניהול העסק
+                          </Link>
+                          <Link
+                            href={`/b/${p.slug}?returnTo=/my-bookings`}
+                            style={{
+                              flex: 1,
+                              minWidth: '125px',
+                              padding: '0.58rem 0.7rem',
+                              borderRadius: '11px',
+                              background: '#2563eb',
+                              color: '#ffffff',
+                              fontWeight: 800,
+                              fontSize: '0.8rem',
+                              textDecoration: 'none',
+                              textAlign: 'center',
+                            }}
+                          >
+                            📅 קבע תור ללקוח
+                          </Link>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveRoomProvider({
+                                spaceId: p.spaceId,
+                                businessName: p.businessName,
+                                logoUrl: p.logoUrl,
+                                phone: p.whatsapp || p.phone,
+                              })
+                            }
+                            style={{
+                              flex: 1,
+                              minWidth: '125px',
+                              padding: '0.58rem 0.7rem',
+                              borderRadius: '11px',
+                              border: 'none',
+                              background: '#0f172a',
+                              color: '#ffffff',
+                              fontWeight: 800,
+                              fontSize: '0.8rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            🤝 חדר אישי{p.roomItemCount ? ` (${p.roomItemCount})` : ''}
+                          </button>
+                          <Link
+                            href={`/b/${p.slug}?returnTo=/my-bookings`}
+                            style={{
+                              flex: 1,
+                              minWidth: '105px',
+                              padding: '0.58rem 0.7rem',
+                              borderRadius: '11px',
+                              background: '#2563eb',
+                              color: '#ffffff',
+                              fontWeight: 800,
+                              fontSize: '0.8rem',
+                              textDecoration: 'none',
+                              textAlign: 'center',
+                            }}
+                          >
+                            📅 קבע תור
+                          </Link>
+                          {waUrl && (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                padding: '0.58rem 0.85rem',
+                                borderRadius: '11px',
+                                background: '#dcfce7',
+                                color: '#15803d',
+                                fontWeight: 800,
+                                fontSize: '0.8rem',
+                                textDecoration: 'none',
+                              }}
+                            >
+                              💬 וואטסאפ
+                            </a>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

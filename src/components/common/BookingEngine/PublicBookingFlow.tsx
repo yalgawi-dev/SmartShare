@@ -3,18 +3,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/app/context/AuthContext';
-import type { BookingAppointment, BookingBusinessProfile, BookingService } from '@/types/booking';
+import type { BookingAppointment, BookingBusinessProfile, BookingService, CrmClient } from '@/types/booking';
 import {
   buildCustomerDaySchedule,
   buildWazeUrl,
   buildWhatsAppUrl,
   formatHebrewDate,
+  formatHebrewMonthYear,
   getNextDays,
   resolveDaySchedule,
+  toLocalIsoDate,
   validateIsraeliPhone,
   type OccupiedSlot,
 } from '@/utils/bookingSlots';
 import { BUSINESS_CATEGORIES, resolveClientServicePrice } from '@/types/booking';
+import BookingMonthPicker from './BookingMonthPicker';
 
 interface PublicBookingFlowProps {
   slug: string;
@@ -63,21 +66,67 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
   const [wlError, setWlError] = useState<string | null>(null);
   const [wlJoined, setWlJoined] = useState(false);
 
-  const upcomingDays = useMemo(() => getNextDays(14), []);
+  // Monthly calendar jump picker + dynamic 14-day horizontal strip anchor
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [stripStartIso, setStripStartIso] = useState<string>('');
+
+  // Owner-Aware Mode (when business owner opens `/b/[slug]` directly or from `/my-bookings`)
+  const [ownerPreviewAsClient, setOwnerPreviewAsClient] = useState(false);
+  const [crmClients, setCrmClients] = useState<CrmClient[]>([]);
+  const [crmSearch, setCrmSearch] = useState('');
+
+  const isBusinessOwner = Boolean(user?.id && profile?.ownerId && user.id === profile.ownerId);
+  const isOwnerMode = isBusinessOwner && !ownerPreviewAsClient;
+  const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
+
+  const upcomingDays = useMemo(() => getNextDays(14, stripStartIso || undefined), [stripStartIso]);
+
+  // Load CRM clients list ONLY when verified owner is booking for a client
+  useEffect(() => {
+    if (!isOwnerMode || !profile?.spaceId) return;
+    let cancelled = false;
+    fetch(`/api/booking/clients?spaceId=${encodeURIComponent(profile.spaceId)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.clients)) {
+          setCrmClients(data.clients);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwnerMode, profile?.spaceId]);
+
+  // Clear owner's own auto-filled identity when entering Owner Mode so they don't accidentally book themselves!
+  const prevOwnerModeRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (isOwnerMode && !prevOwnerModeRef.current) {
+      setClientName('');
+      setClientPhone('');
+      setBackupPhone('');
+      setNotes('');
+    } else if (!isOwnerMode && prevOwnerModeRef.current) {
+      if (user?.realName) setClientName(user.realName);
+      if (user?.phone) setClientPhone(user.phone);
+    }
+    prevOwnerModeRef.current = isOwnerMode;
+  }, [isOwnerMode, user?.realName, user?.phone]);
 
   // Auto-fill ONCE from verified logged-in MySpace profile first, fallback to localStorage
-  // (NEVER re-fill after the user intentionally clears or edits the field!)
+  // (NEVER auto-fill when the logged-in user IS the business owner booking for a client!)
   const hasAutoFilledUserRef = useRef(false);
   useEffect(() => {
-    if (hasAutoFilledUserRef.current) return;
+    if (hasAutoFilledUserRef.current || isOwnerMode) return;
     if (user?.realName || user?.phone) {
       hasAutoFilledUserRef.current = true;
       if (user?.realName) setClientName((prev) => prev || user.realName);
       if (user?.phone) setClientPhone((prev) => prev || user.phone || '');
     }
-  }, [user?.realName, user?.phone]);
+  }, [user?.realName, user?.phone, isOwnerMode]);
 
   useEffect(() => {
+    if (isOwnerMode) return;
     try {
       const saved = localStorage.getItem(CLIENT_STORAGE_KEY);
       if (saved) {
@@ -88,7 +137,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
     } catch {
       // ignore storage errors in restricted iframes
     }
-  }, [user?.realName, user?.phone]);
+  }, [user?.realName, user?.phone, isOwnerMode]);
 
   const fetchProfile = async () => {
     setLoading(true);
@@ -258,7 +307,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
       setSubmitError(phoneCheck.error || 'מספר טלפון אינו תקין');
       return;
     }
-    if (!agreedTerms) {
+    if (!isOwnerMode && !agreedTerms) {
       setSubmitError('נא לאשר את תנאי השימוש כדי לקבוע תור');
       return;
     }
@@ -285,20 +334,22 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
           clientName: clientName.trim(),
           clientPhone: phoneCheck.normalized,
           notes: combinedNotes,
-          source: embedMode ? 'embed' : 'public_link',
+          source: isOwnerMode ? 'manual' : embedMode ? 'embed' : 'public_link',
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || 'לא ניתן היה לקבוע את התור');
       }
-      try {
-        localStorage.setItem(
-          CLIENT_STORAGE_KEY,
-          JSON.stringify({ name: clientName.trim(), phone: clientPhone.trim() })
-        );
-      } catch {
-        // ignore
+      if (!isOwnerMode) {
+        try {
+          localStorage.setItem(
+            CLIENT_STORAGE_KEY,
+            JSON.stringify({ name: clientName.trim(), phone: clientPhone.trim() })
+          );
+        } catch {
+          // ignore
+        }
       }
       setConfirmedAppt(data.appointment);
     } catch (err: any) {
@@ -358,7 +409,11 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
         >
           <div style={{ fontSize: '3rem', marginBottom: '0.4rem' }}>{isPending ? '⏳' : '✅'}</div>
           <h1 style={{ margin: '0 0 0.35rem', fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
-            {isPending ? 'בקשת התור נשלחה לאישור' : 'התור שלך אושר!'}
+            {isOwnerMode
+              ? `התור נקבע עבור ${confirmedAppt.clientName}!`
+              : isPending
+              ? 'בקשת התור נשלחה לאישור'
+              : 'התור שלך אושר!'}
           </h1>
           <p style={{ margin: '0 0 1.25rem', color: '#64748b', fontSize: '0.9rem' }}>
             {profile.businessName} • {confirmedAppt.serviceName}
@@ -377,84 +432,144 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               textAlign: 'right',
             }}
           >
-            <div style={{ fontWeight: 700, color: '#0f172a' }}>📅 {formatHebrewDate(confirmedAppt.date)}</div>
+            {isOwnerMode && (
+              <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.92rem' }}>
+                👤 לקוח: {confirmedAppt.clientName} ({confirmedAppt.clientPhone})
+              </div>
+            )}
+            <div style={{ fontWeight: 700, color: '#0f172a' }}>
+              📅 {formatHebrewDate(confirmedAppt.date)} ({formatHebrewMonthYear(confirmedAppt.date)})
+            </div>
             <div style={{ fontWeight: 700, color: '#2563eb', fontSize: '1.05rem' }}>
               🕒 {confirmedAppt.startTime} – {confirmedAppt.endTime} ({confirmedAppt.durationMinutes} דק׳)
             </div>
-            {confirmedAppt.price > 0 && profile.showPricesPublicly !== false && (
+            {confirmedAppt.price > 0 && (isOwnerMode || profile.showPricesPublicly !== false) && (
               <div style={{ color: '#334155', fontSize: '0.88rem' }}>💳 מחיר שירות: ₪{confirmedAppt.price}</div>
             )}
-            {profile.address && (
+            {profile.address && !isOwnerMode && (
               <div style={{ color: '#475569', fontSize: '0.86rem' }}>📍 {profile.address}</div>
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-            {wazeUrl && (
-              <a
-                href={wazeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+          {isOwnerMode ? (
+            <>
+              <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                {confirmedAppt.clientPhone && (
+                  <a
+                    href={buildWhatsAppUrl(
+                      confirmedAppt.clientPhone,
+                      `היי ${confirmedAppt.clientName}, קבעתי לך תור ל-${confirmedAppt.serviceName} אצל ${profile.businessName} בתאריך ${formatHebrewDate(confirmedAppt.date)} בשעה ${confirmedAppt.startTime} 📅✨`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      flex: 1,
+                      minWidth: '150px',
+                      padding: '0.78rem 1rem',
+                      borderRadius: '14px',
+                      background: '#16a34a',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    💬 שלח אישור ללקוח בוואטסאפ
+                  </a>
+                )}
+              </div>
+              <Link
+                href={`/space/${profile.spaceId}`}
                 style={{
-                  flex: 1,
-                  minWidth: '130px',
-                  padding: '0.78rem 1rem',
+                  display: 'block',
+                  marginTop: '0.75rem',
+                  padding: '0.72rem 1rem',
                   borderRadius: '14px',
-                  background: '#0ea5e9',
+                  background: '#0f172a',
                   color: '#ffffff',
-                  fontWeight: 700,
-                  fontSize: '0.9rem',
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
                   textDecoration: 'none',
                 }}
               >
-                🚗 נווט ב-Waze
-              </a>
-            )}
-            {waUrl && (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  flex: 1,
-                  minWidth: '130px',
-                  padding: '0.78rem 1rem',
-                  borderRadius: '14px',
-                  background: '#16a34a',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  fontSize: '0.9rem',
-                  textDecoration: 'none',
-                }}
-              >
-                💬 הודעה לעסק
-              </a>
-            )}
-          </div>
+                🏪 לניהול העסק והיומן
+              </Link>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                {wazeUrl && (
+                  <a
+                    href={wazeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      flex: 1,
+                      minWidth: '130px',
+                      padding: '0.78rem 1rem',
+                      borderRadius: '14px',
+                      background: '#0ea5e9',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    🚗 נווט ב-Waze
+                  </a>
+                )}
+                {waUrl && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      flex: 1,
+                      minWidth: '130px',
+                      padding: '0.78rem 1rem',
+                      borderRadius: '14px',
+                      background: '#16a34a',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    💬 הודעה לעסק
+                  </a>
+                )}
+              </div>
 
-          <Link
-            href="/my-bookings"
-            style={{
-              display: 'block',
-              marginTop: '0.75rem',
-              padding: '0.72rem 1rem',
-              borderRadius: '14px',
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
-              color: '#1d4ed8',
-              fontWeight: 800,
-              fontSize: '0.88rem',
-              textDecoration: 'none',
-            }}
-          >
-            📅 לכל התורים שלי (נהל / בטל תור)
-          </Link>
+              <Link
+                href="/my-bookings"
+                style={{
+                  display: 'block',
+                  marginTop: '0.75rem',
+                  padding: '0.72rem 1rem',
+                  borderRadius: '14px',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  color: '#1d4ed8',
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
+                  textDecoration: 'none',
+                }}
+              >
+                📅 לכל התורים שלי (נהל / בטל תור)
+              </Link>
+            </>
+          )}
 
           <button
             type="button"
             onClick={() => {
               setConfirmedAppt(null);
               setSelectedTime('');
+              if (isOwnerMode) {
+                setClientName('');
+                setClientPhone('');
+                setNotes('');
+              }
               fetchProfile();
             }}
             style={{
@@ -467,7 +582,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               cursor: 'pointer',
             }}
           >
-            קבע תור נוסף
+            {isOwnerMode ? '➕ קבע תור נוסף ללקוח' : 'קבע תור נוסף'}
           </button>
         </div>
       </div>
@@ -531,7 +646,9 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
                 )}
               </div>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b' }}>קביעת תור אצל</div>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: isOwnerMode ? '#1d4ed8' : '#64748b' }}>
+                  {isOwnerMode ? '👑 קביעת תור ללקוח • בעל העסק' : 'קביעת תור אצל'}
+                </div>
                 <div
                   style={{
                     fontWeight: 900,
@@ -589,6 +706,61 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
       )}
 
       <div style={{ maxWidth: '520px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+        {/* Owner Mode Command Bar (ONLY visible to the verified business owner!) */}
+        {isBusinessOwner && !embedMode && (
+          <div
+            style={{
+              background: isOwnerMode ? '#eff6ff' : '#fefce8',
+              border: isOwnerMode ? '1.5px solid #93c5fd' : '1.5px solid #fde047',
+              borderRadius: '16px',
+              padding: '0.7rem 0.9rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: isOwnerMode ? '#1e40af' : '#854d0e' }}>
+              {isOwnerMode
+                ? '👑 מצב בעל עסק — קובע תור עבור לקוח'
+                : '👁️ תצוגה מקדימה כלקוח'}
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+              <Link
+                href={`/space/${profile.spaceId}`}
+                style={{
+                  padding: '0.35rem 0.68rem',
+                  borderRadius: '999px',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                }}
+              >
+                🏪 לניהול העסק
+              </Link>
+              <button
+                type="button"
+                onClick={() => setOwnerPreviewAsClient((v) => !v)}
+                style={{
+                  padding: '0.35rem 0.68rem',
+                  borderRadius: '999px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {isOwnerMode ? '👁️ צפה כלקוח' : '👑 חזור למצב בעל עסק'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Clean Business Header Card (shows real Business Logo or Category Icon) */}
         <header
           style={{
@@ -633,8 +805,8 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
             </div>
           </div>
 
-          {/* Quick Contact / Navigation Pills */}
-          {(wazeUrl || waUrl || profile.websiteUrl) && (
+          {/* Quick Contact / Navigation Pills (hidden in Owner Mode so owner doesn't message themselves!) */}
+          {!isOwnerMode && (wazeUrl || waUrl || profile.websiteUrl) && (
             <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.85rem' }}>
               {wazeUrl && (
                 <a
@@ -831,7 +1003,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               border: '1px solid #e2e8f0',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.55rem', flexWrap: 'wrap' }}>
               <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>
                 2. בחר יום ושעה
               </div>
@@ -839,6 +1011,84 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
                 ⏱️ {selectedService.durationMinutes} דק׳
               </span>
             </div>
+
+            {/* Clear Time Orientation Bar: Active Month + Year + Monthly Calendar Jump Picker */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.45rem',
+                marginBottom: '0.6rem',
+                padding: '0.45rem 0.65rem',
+                borderRadius: '12px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <span style={{ fontWeight: 900, fontSize: '0.88rem', color: '#0f172a' }}>
+                  🗓️ {formatHebrewMonthYear(selectedDate || todayIso)}
+                </span>
+                {stripStartIso && stripStartIso > todayIso && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStripStartIso('');
+                      setSelectedDate(todayIso);
+                      setSelectedTime('');
+                    }}
+                    style={{
+                      padding: '0.2rem 0.5rem',
+                      borderRadius: '999px',
+                      border: '1px solid #bfdbfe',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ↩ חזור להיום
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMonthPicker((v) => !v)}
+                style={{
+                  padding: '0.32rem 0.65rem',
+                  borderRadius: '10px',
+                  border: showMonthPicker ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                  background: showMonthPicker ? '#2563eb' : '#ffffff',
+                  color: showMonthPicker ? '#ffffff' : '#1d4ed8',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {showMonthPicker ? '✕ סגור לוח שנה' : '📅 בחר בלוח שנה'}
+              </button>
+            </div>
+
+            {showMonthPicker && (
+              <BookingMonthPicker
+                profile={profile}
+                selectedDate={selectedDate || todayIso}
+                onSelectDate={(iso) => {
+                  setSelectedDate(iso);
+                  setSelectedTime('');
+                  setTappedOccupiedTime(null);
+                  // If jumped outside the current 14-day strip, anchor the strip cleanly around the chosen date
+                  const inCurrentStrip = upcomingDays.some((d) => d.iso === iso);
+                  if (!inCurrentStrip) {
+                    setStripStartIso(iso > todayIso ? iso : '');
+                  }
+                }}
+                onClose={() => setShowMonthPicker(false)}
+              />
+            )}
 
             {/* Horizontal Day Strip */}
             <div
@@ -893,7 +1143,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
                     </span>
                     <span style={{ fontSize: '1rem', fontWeight: 800 }}>{d.dayNum}</span>
                     <span style={{ fontSize: '0.66rem', opacity: 0.8 }}>
-                      {!enabled && resolved.reason ? 'סגור' : `${d.monthNum}/${d.dayNum}`}
+                      {!enabled && resolved.reason ? 'סגור' : `${d.dayNum}/${d.monthNum}`}
                     </span>
                   </button>
                 );
@@ -1104,7 +1354,8 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               </>
             )}
 
-            {/* Waitlist & Direct Owner Contact Card ("לא מצאת שעה שמתאימה לך?") */}
+            {/* Waitlist & Direct Owner Contact Card ("לא מצאת שעה שמתאימה לך?" — client-only, hidden in Owner Mode!) */}
+            {!isOwnerMode && (
             <div
               style={{
                 marginTop: '0.85rem',
@@ -1267,10 +1518,11 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
                 </form>
               )}
             </div>
+            )}
           </section>
         )}
 
-        {/* STEP 3: Quick Client Confirm */}
+        {/* STEP 3: Quick Client Confirm (or Owner CRM Client Picker when Owner Mode is active!) */}
         {selectedService && selectedDate && selectedTime && (
           <form
             onSubmit={handleBook}
@@ -1278,21 +1530,93 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               background: '#ffffff',
               borderRadius: '20px',
               padding: '1rem',
-              border: '1px solid #e2e8f0',
+              border: isOwnerMode ? '1.5px solid #93c5fd' : '1px solid #e2e8f0',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.65rem',
             }}
           >
             <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>
-              3. אישור מהיר • {formatHebrewDate(selectedDate)} בשעה {selectedTime}
+              {isOwnerMode
+                ? `3. פרטי הלקוח • ${formatHebrewDate(selectedDate)} (${formatHebrewMonthYear(selectedDate)}) בשעה ${selectedTime}`
+                : `3. אישור מהיר • ${formatHebrewDate(selectedDate)} בשעה ${selectedTime}`}
             </div>
+
+            {isOwnerMode && crmClients.length > 0 && (
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '14px',
+                  padding: '0.65rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                }}
+              >
+                <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#334155' }}>
+                  👥 בחירה מהירה מלקוחות העסק ({crmClients.length})
+                </div>
+                {crmClients.length > 5 && (
+                  <input
+                    type="text"
+                    value={crmSearch}
+                    onChange={(e) => setCrmSearch(e.target.value)}
+                    placeholder="חפש לקוח לפי שם או טלפון..."
+                    style={{
+                      padding: '0.48rem 0.7rem',
+                      borderRadius: '10px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.82rem',
+                      background: '#ffffff',
+                    }}
+                  />
+                )}
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', maxHeight: '110px', overflowY: 'auto' }}>
+                  {crmClients
+                    .filter((c) => {
+                      const q = crmSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        String(c.name || '').toLowerCase().includes(q) ||
+                        String(c.phone || '').includes(q)
+                      );
+                    })
+                    .slice(0, 12)
+                    .map((c) => {
+                      const isPicked = clientPhone && c.phone && clientPhone === c.phone;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setClientName(c.name || '');
+                            setClientPhone(c.phone || '');
+                          }}
+                          style={{
+                            padding: '0.36rem 0.65rem',
+                            borderRadius: '999px',
+                            border: isPicked ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                            background: isPicked ? '#eff6ff' : '#ffffff',
+                            color: isPicked ? '#1d4ed8' : '#0f172a',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          👤 {c.name}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
 
             <input
               type="text"
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
-              placeholder="שם מלא *"
+              placeholder={isOwnerMode ? 'שם הלקוח *' : 'שם מלא *'}
               required
               style={{ padding: '0.75rem 0.9rem', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '0.92rem' }}
             />
@@ -1300,7 +1624,7 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               type="tel"
               value={clientPhone}
               onChange={(e) => setClientPhone(e.target.value)}
-              placeholder="טלפון נייד * (למשל 050-1234567)"
+              placeholder={isOwnerMode ? 'טלפון הלקוח * (למשל 050-1234567)' : 'טלפון נייד * (למשל 050-1234567)'}
               dir="ltr"
               required
               style={{
@@ -1348,11 +1672,11 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="הערה לבעל המקצוע (אופציונלי)"
+              placeholder={isOwnerMode ? 'הערה פנימית לתור (אופציונלי)' : 'הערה לבעל המקצוע (אופציונלי)'}
               style={{ padding: '0.7rem 0.9rem', borderRadius: '12px', border: '1px solid #e2e8f0', fontSize: '0.88rem' }}
             />
 
-            {(profile.cancellationPolicy || profile.depositNote) && (
+            {!isOwnerMode && (profile.cancellationPolicy || profile.depositNote) && (
               <div
                 style={{
                   background: '#f8fafc',
@@ -1368,20 +1692,22 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
               </div>
             )}
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.78rem', color: '#475569' }}>
-              <input
-                type="checkbox"
-                checked={agreedTerms}
-                onChange={(e) => setAgreedTerms(e.target.checked)}
-                style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
-              />
-              <span>
-                אני מאשר/ת את{' '}
-                <Link href="/legal" target="_blank" style={{ color: '#2563eb', fontWeight: 700 }}>
-                  תנאי השימוש ומדיניות הפרטיות
-                </Link>
-              </span>
-            </label>
+            {!isOwnerMode && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.78rem', color: '#475569' }}>
+                <input
+                  type="checkbox"
+                  checked={agreedTerms}
+                  onChange={(e) => setAgreedTerms(e.target.checked)}
+                  style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
+                />
+                <span>
+                  אני מאשר/ת את{' '}
+                  <Link href="/legal" target="_blank" style={{ color: '#2563eb', fontWeight: 700 }}>
+                    תנאי השימוש ומדיניות הפרטיות
+                  </Link>
+                </span>
+              </label>
+            )}
 
             {submitError && (
               <div style={{ color: '#dc2626', fontSize: '0.84rem', fontWeight: 700 }}>{submitError}</div>
@@ -1403,7 +1729,13 @@ export default function PublicBookingFlow({ slug, embedMode = false, returnTo = 
                 boxShadow: '0 6px 18px rgba(37, 99, 235, 0.28)',
               }}
             >
-              {submitting ? 'שומר תור...' : profile.requireApproval ? '⏳ שלח בקשה לתור' : '✅ אשר וקבע תור'}
+              {submitting
+                ? 'שומר תור...'
+                : isOwnerMode
+                ? '✅ קבע תור ללקוח'
+                : profile.requireApproval
+                ? '⏳ שלח בקשה לתור'
+                : '✅ אשר וקבע תור'}
             </button>
           </form>
         )}

@@ -22,6 +22,7 @@ export interface EnrichedClientAppointment extends BookingAppointment {
 export interface ClientProviderSummary {
   slug: string;
   spaceId: string;
+  ownerId?: string;
   businessName: string;
   logoUrl?: string;
   category?: string;
@@ -177,6 +178,7 @@ export async function GET(request: Request) {
         providerMap[key] = {
           slug: a.slug,
           spaceId: a.spaceId,
+          ownerId: profileBySlug[a.slug]?.ownerId || a.ownerId || '',
           businessName: a.businessName,
           logoUrl: a.businessLogoUrl,
           category: a.businessCategory,
@@ -214,6 +216,7 @@ export async function GET(request: Request) {
                 providerMap[key] = {
                   slug: p.slug,
                   spaceId: sId,
+                  ownerId: p.ownerId || '',
                   businessName: p.businessName || 'עסק',
                   logoUrl: p.logoUrl || '',
                   category: p.category || 'other',
