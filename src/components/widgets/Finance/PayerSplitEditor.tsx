@@ -547,18 +547,17 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
           : 0;
 
         return (
-          <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '12px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <div style={{ fontSize: '0.78rem', color: '#065f46', fontWeight: 700, lineHeight: 1.35 }}>
-              🏦 <strong>שולם מחשבון משותף{parsedPrivateTopUp > 0 ? ' + השלמה פרטית' : ''}:</strong>
-              <br />
+          <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '14px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+            <div style={{ fontSize: '0.78rem', color: '#065f46', fontWeight: 700, lineHeight: 1.4 }}>
+              🏦{' '}
               {parsedPrivateTopUp > 0
-                ? 'החלק מהחשבון המשותף מתחלק לפי אחוזי השותפות, וההשלמה הפרטית נזקפת ישירות למשלים בהתחשבנות:'
-                : 'התשלום נרשם לזכות כל שותף בדיוק לפי אחוז האחזקה שלו, כך שאף שותף לא חייב לשני על הוצאה זו:'}
+                ? 'חשבון משותף + השלמה פרטית — ההשלמה נזקפת ישירות למשלים.'
+                : 'שולם מהחשבון המשותף לפי אחוזי השותפות (מאוזן בין כולם).'}
             </div>
 
             {/* Clean 1-Tap Apple Toggle for Private Supplement over Joint Account */}
             {cleanTotal > 0 && allPartners.length >= 2 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -568,12 +567,12 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
                   }}
                   style={{
                     alignSelf: 'flex-start',
-                    padding: '0.34rem 0.65rem',
+                    padding: '0.36rem 0.72rem',
                     borderRadius: '999px',
                     border: showPrivateTopUp ? '1.5px solid #2563eb' : '1px solid #6ee7b7',
                     background: showPrivateTopUp ? '#eff6ff' : '#ffffff',
                     color: showPrivateTopUp ? '#1d4ed8' : '#047857',
-                    fontSize: '0.74rem',
+                    fontSize: '0.75rem',
                     fontWeight: 800,
                     cursor: 'pointer',
                   }}
@@ -586,50 +585,81 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
                     style={{
                       background: '#ffffff',
                       border: '1.5px solid #bfdbfe',
-                      borderRadius: '11px',
-                      padding: '0.65rem',
+                      borderRadius: '12px',
+                      padding: '0.75rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.5rem',
+                      gap: '0.6rem',
                     }}
                   >
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155' }}>
-                          כמה הושלם מהפרטי? (₪)
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={formatAmountInputDisplay(privateTopUpInput)}
-                          onChange={(e) => setPrivateTopUpInput(stripAmountCommas(e.target.value))}
-                          placeholder="למשל 3,260"
-                          dir="ltr"
-                          style={{
-                            padding: '0.48rem 0.6rem',
-                            borderRadius: '9px',
-                            border: '1px solid #93c5fd',
-                            fontSize: '0.88rem',
-                            fontWeight: 800,
-                            color: '#0f172a',
-                            textAlign: 'right',
-                            width: '100%',
-                            boxSizing: 'border-box',
-                          }}
-                        />
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155' }}>
-                          מי השלים מהפרטי?
-                        </label>
+                    {/* Field 1: Full-width Private Top-Up Amount */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155' }}>
+                        סכום שהושלם מהחשבון הפרטי (₪)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={formatAmountInputDisplay(privateTopUpInput)}
+                        onChange={(e) => setPrivateTopUpInput(stripAmountCommas(e.target.value))}
+                        placeholder="למשל 1,260"
+                        dir="ltr"
+                        style={{
+                          padding: '0.55rem 0.75rem',
+                          borderRadius: '10px',
+                          border: '1.5px solid #93c5fd',
+                          fontSize: '0.95rem',
+                          fontWeight: 800,
+                          color: '#0f172a',
+                          textAlign: 'right',
+                          width: '100%',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    </div>
+
+                    {/* Field 2: Full-name Apple Partner Pills (zero text clipping!) */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                      <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155' }}>
+                        מי השלים מהחשבון הפרטי?
+                      </label>
+                      {allPartners.length <= 4 ? (
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          {allPartners.map((p) => {
+                            const active = p.userId === privateTopUpPartnerId;
+                            return (
+                              <button
+                                key={p.userId}
+                                type="button"
+                                onClick={() => setPrivateTopUpPartnerId(p.userId)}
+                                style={{
+                                  flex: 1,
+                                  minWidth: '110px',
+                                  padding: '0.45rem 0.65rem',
+                                  borderRadius: '10px',
+                                  border: active ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                                  background: active ? '#eff6ff' : '#f8fafc',
+                                  color: active ? '#1d4ed8' : '#334155',
+                                  fontSize: '0.82rem',
+                                  fontWeight: active ? 800 : 600,
+                                  cursor: 'pointer',
+                                  textAlign: 'center',
+                                }}
+                              >
+                                <bdi>{p.name}</bdi>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
                         <select
                           value={privateTopUpPartnerId}
                           onChange={(e) => setPrivateTopUpPartnerId(e.target.value)}
                           style={{
-                            padding: '0.48rem 0.5rem',
-                            borderRadius: '9px',
+                            padding: '0.55rem 0.7rem',
+                            borderRadius: '10px',
                             border: '1px solid #cbd5e1',
-                            fontSize: '0.84rem',
+                            fontSize: '0.88rem',
                             fontWeight: 700,
                             color: '#0f172a',
                             background: '#ffffff',
@@ -643,35 +673,58 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
                             </option>
                           ))}
                         </select>
-                      </div>
+                      )}
                     </div>
 
-                    {/* Real-time Source Breakdown + Settlement Impact */}
+                    {/* Real-time Source Breakdown + Settlement Impact (BiDi-safe!) */}
                     <div
                       style={{
                         background: '#eff6ff',
-                        borderRadius: '9px',
-                        padding: '0.45rem 0.6rem',
-                        fontSize: '0.74rem',
+                        borderRadius: '10px',
+                        padding: '0.55rem 0.7rem',
+                        fontSize: '0.78rem',
                         color: '#1e3a8a',
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: '0.2rem',
+                        gap: '0.28rem',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', fontWeight: 700 }}>
                         <span>🏦 מהחשבון המשותף:</span>
-                        <span>₪{jointBankPart.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</span>
+                        <span dir="ltr" style={{ whiteSpace: 'nowrap', fontWeight: 800 }}>
+                          ₪{jointBankPart.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                        </span>
                       </div>
                       {parsedPrivateTopUp > 0 && topUpPartner && (
                         <>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: '#1d4ed8' }}>
-                            <span>👤 השלמה פרטית ({topUpPartner.name}):</span>
-                            <span>₪{parsedPrivateTopUp.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</span>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#1d4ed8' }}>
+                            <span>
+                              👤 השלמה פרטית (<bdi>{topUpPartner.name}</bdi>):
+                            </span>
+                            <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                              ₪{parsedPrivateTopUp.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                            </span>
                           </div>
                           {netCreditForTopUpPartner > 0 && (
-                            <div style={{ borderTop: '1px dashed #bfdbfe', paddingTop: '0.22rem', marginTop: '0.1rem', fontWeight: 800, color: '#047857' }}>
-                              💡 בהתחשבנות: מגיע ל{topUpPartner.name} +₪{netCreditForTopUpPartner.toLocaleString('he-IL', { maximumFractionDigits: 2 })} על הוצאה זו
+                            <div
+                              style={{
+                                borderTop: '1px dashed #bfdbfe',
+                                paddingTop: '0.32rem',
+                                marginTop: '0.1rem',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '0.5rem',
+                                fontWeight: 800,
+                                color: '#047857',
+                              }}
+                            >
+                              <span>
+                                💡 מגיע ל-<bdi>{topUpPartner.name}</bdi> בהתחשבנות:
+                              </span>
+                              <span dir="ltr" style={{ whiteSpace: 'nowrap', fontSize: '0.84rem' }}>
+                                +₪{netCreditForTopUpPartner.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                              </span>
                             </div>
                           )}
                         </>
@@ -682,25 +735,29 @@ export const PayerSplitEditor: React.FC<PayerSplitEditorProps> = ({
               </div>
             )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.1rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.1rem' }}>
               {allPartners.map((p) => {
                 const paidAmt = payerSplits[p.userId] ?? Number(((cleanTotal * p.defaultSharePct) / 100).toFixed(2));
                 const isTopUpPayer = parsedPrivateTopUp > 0 && p.userId === topUpPartner?.userId;
                 return (
-                  <div key={p.userId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ffffff', padding: '0.4rem 0.65rem', borderRadius: '8px', border: isTopUpPayer ? '1.5px solid #93c5fd' : '1px solid #d1fae5', fontSize: '0.8rem' }}>
-                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
-                      {p.name}
+                  <div key={p.userId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', background: '#ffffff', padding: '0.45rem 0.7rem', borderRadius: '10px', border: isTopUpPayer ? '1.5px solid #93c5fd' : '1px solid #d1fae5', fontSize: '0.82rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0 }}>
+                      <span style={{ fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <bdi>{p.name}</bdi>
+                      </span>
                       {isTopUpPayer && (
-                        <span style={{ fontSize: '0.68rem', color: '#1d4ed8', fontWeight: 800, marginRight: '0.3rem' }}>
-                          (+השלמה פרטית)
+                        <span style={{ fontSize: '0.68rem', color: '#1d4ed8', fontWeight: 700 }}>
+                          כולל השלמה פרטית
                         </span>
                       )}
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
                       {cleanTotal > 0 && (
-                        <span style={{ color: isTopUpPayer ? '#1d4ed8' : '#059669', fontWeight: 800 }}>₪{paidAmt.toLocaleString('he-IL', { maximumFractionDigits: 2 })}</span>
+                        <span dir="ltr" style={{ color: isTopUpPayer ? '#1d4ed8' : '#059669', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                          ₪{paidAmt.toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                        </span>
                       )}
-                      <span style={{ background: '#d1fae5', color: '#047857', padding: '1px 6px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700 }}>
+                      <span style={{ background: '#d1fae5', color: '#047857', padding: '2px 6px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         {Number(p.defaultSharePct.toFixed(1))}%
                       </span>
                     </div>

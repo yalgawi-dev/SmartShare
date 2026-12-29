@@ -1175,79 +1175,303 @@ export function FinanceSummary({
         document.body
       )}
 
-      {/* Settlement Breakdown Modal */}
+      {/* Settlement Breakdown Modal (with full Invoice-Level Balance Drivers!) */}
       {showSettlementBreakdown && typeof document !== 'undefined' && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div className="bottom-sheet-overlay" onClick={() => setShowSettlementBreakdown(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)' }}></div>
-          <div className="bottom-sheet" style={{ position: 'relative', width: '90%', maxWidth: '400px', background: 'var(--bg-card)', borderRadius: '24px', padding: '1.5rem', boxShadow: '0 10px 40px rgba(0,0,0,0.2)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.25rem' }}>💸 התחשבנות וקיזוזים</h3>
-              <button onClick={() => setShowSettlementBreakdown(false)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>×</button>
-            </div>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {settlements.length === 0 ? (
-                <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  <span style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}>⚖️</span>
-                  כולם מאוזנים! אין חובות במרחב הזה.
+        (() => {
+          const myBalObj = balances.find((b) => b.userId === myLookupId) || null;
+          type BalanceDriver = {
+            id: string;
+            title: string;
+            dateLabel: string;
+            sortKey: string;
+            totalAmount: number;
+            badge: string;
+            delta: number;
+          };
+          const balanceDrivers: BalanceDriver[] = [];
+
+          if (myBalObj) {
+            expensesOnly.forEach((inv: any) => {
+              const invAmount = Number(inv.amount || 0);
+              if (Math.abs(invAmount) < 0.01) return;
+              let myPaid = 0;
+              if (inv.payerSplits && typeof inv.payerSplits === 'object' && Object.keys(inv.payerSplits).length > 0) {
+                if (!(inv.isStoreCredit && invAmount < 0)) {
+                  Object.entries(inv.payerSplits).forEach(([splitUid, splitAmt]) => {
+                    if (resolveSingleUserId(splitUid) === myLookupId) {
+                      myPaid += Number(splitAmt) || 0;
+                    }
+                  });
+                }
+              } else {
+                const matchedId = resolveUserId(inv, 'payerId', 'payerName');
+                if (matchedId === myLookupId && !(inv.isStoreCredit && invAmount < 0)) {
+                  myPaid = invAmount;
+                }
+              }
+
+              const { participating, getShare, totalParticipatingShares } = resolveEffectiveSharesForInvoice(inv);
+              const amIParticipating = participating.some((b) => b.userId === myLookupId);
+              const myExpected =
+                amIParticipating && totalParticipatingShares > 0
+                  ? invAmount * (getShare(myBalObj) / totalParticipatingShares)
+                  : 0;
+
+              const delta = Number((myPaid - myExpected).toFixed(2));
+              if (Math.abs(delta) >= 0.5) {
+                const ymd = normalizeToYMD(inv.date || inv.createdAt) || '';
+                const dateLabel = ymd ? ymd.split('-').reverse().join('.') : '';
+                const badge =
+                  inv.payerSplitMode === 'all_by_shares' && String(inv.payerName || '').includes('+')
+                    ? '🏦+👤 משותף+השלמה'
+                    : inv.payerSplitMode === 'custom_split' || (inv.payerSplits && Object.keys(inv.payerSplits).length > 1)
+                    ? '⚖️ פיצול'
+                    : myPaid > 0
+                    ? '👤 שילמתי'
+                    : `👤 ${String(inv.payerName || 'שותף').split(' ')[0]}`;
+                balanceDrivers.push({
+                  id: inv.id || `exp_${balanceDrivers.length}`,
+                  title: inv.supplier || inv.category || 'הוצאה',
+                  dateLabel,
+                  sortKey: ymd || String(inv.createdAt || ''),
+                  totalAmount: invAmount,
+                  badge,
+                  delta,
+                });
+              }
+            });
+
+            transfersOnly.forEach((tr: any) => {
+              const amt = Number(tr.amount || 0);
+              if (amt < 0.5) return;
+              const senderId = resolveUserId(tr, 'payerId', 'payerName');
+              const receiverId = resolveUserId(tr, 'targetId', 'targetName');
+              let delta = 0;
+              if (senderId === myLookupId) delta += amt;
+              if (receiverId === myLookupId) delta -= amt;
+              if (Math.abs(delta) >= 0.5) {
+                const ymd = normalizeToYMD(tr.date || tr.createdAt) || '';
+                const dateLabel = ymd ? ymd.split('-').reverse().join('.') : '';
+                balanceDrivers.push({
+                  id: tr.id || `tr_${balanceDrivers.length}`,
+                  title: tr.supplier || tr.category || (delta > 0 ? 'העברה שביצעתי' : 'החזר שקיבלתי'),
+                  dateLabel,
+                  sortKey: ymd || String(tr.createdAt || ''),
+                  totalAmount: amt,
+                  badge: delta > 0 ? '💸 העברה ממני' : '💸 החזר אליי',
+                  delta: Number(delta.toFixed(2)),
+                });
+              }
+            });
+
+            incomesOnly.forEach((inc: any) => {
+              const incAmt = Number(inc.amount || 0);
+              if (Math.abs(incAmt) < 0.01) return;
+              const isDirectSplit =
+                inc.payerId === '__shared_direct__' ||
+                inc.targetId === '__shared_direct__' ||
+                inc.splitDirectly === true;
+              if (isDirectSplit) return;
+              const { participating, getShare, totalParticipatingShares } = resolveEffectiveSharesForInvoice(inc);
+              const amIParticipating = participating.some((b) => b.userId === myLookupId);
+              const myIncExpected =
+                amIParticipating && totalParticipatingShares > 0
+                  ? incAmt * (getShare(myBalObj) / totalParticipatingShares)
+                  : 0;
+              let holderId = inc.targetId || inc.payerId || creatorId;
+              if ((isCreatorMe && holderId === user?.id) || (space.creatorId && holderId === space.creatorId) || (space.createdBy && holderId === space.createdBy)) {
+                holderId = creatorId;
+              }
+              const myIncHeld = holderId === myLookupId ? incAmt : 0;
+              const delta = Number((myIncExpected - myIncHeld).toFixed(2));
+              if (Math.abs(delta) >= 0.5) {
+                const ymd = normalizeToYMD(inc.date || inc.createdAt) || '';
+                const dateLabel = ymd ? ymd.split('-').reverse().join('.') : '';
+                balanceDrivers.push({
+                  id: inc.id || `inc_${balanceDrivers.length}`,
+                  title: inc.clientName || inc.supplier || 'הכנסה',
+                  dateLabel,
+                  sortKey: ymd || String(inc.createdAt || ''),
+                  totalAmount: incAmt,
+                  badge: myIncHeld > 0 ? '💰 התקבלה אצלי' : '💰 הכנסה אצל שותף',
+                  delta,
+                });
+              }
+            });
+
+            balanceDrivers.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+          }
+
+          return (
+            <div style={{ position: 'fixed', inset: 0, zIndex: 2147483641, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0.75rem' }}>
+              <div className="bottom-sheet-overlay" onClick={() => setShowSettlementBreakdown(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(15,23,42,0.52)', backdropFilter: 'blur(3px)' }}></div>
+              <div
+                dir="rtl"
+                className="bottom-sheet"
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  maxWidth: '440px',
+                  maxHeight: '88dvh',
+                  overflowY: 'auto',
+                  background: 'var(--bg-card)',
+                  borderRadius: '24px',
+                  padding: '1.25rem',
+                  boxShadow: '0 16px 48px rgba(15,23,42,0.24)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.9rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900 }}>💸 התחשבנות וקיזוזים</h3>
+                  <button onClick={() => setShowSettlementBreakdown(false)} style={{ background: '#f1f5f9', border: 'none', width: '32px', height: '32px', borderRadius: '50%', fontSize: '1.15rem', color: '#475569', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
                 </div>
-              ) : (
-                settlements.map((s: any, idx: number) => {
-                  const fromName = s.from === myId ? myRealName : (unifiedBalances.get(s.from)?.name || s.from);
-                  const toName = s.to === myId ? myRealName : (unifiedBalances.get(s.to)?.name || s.to);
-                  const isCurrentDebtor = s.fromId === myId || s.fromId === user?.id || (isCreatorMe && s.fromId === creatorId);
-                  const targetPartnerId = isCurrentDebtor ? s.toId : s.fromId;
 
-                  return (
-                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', padding: '1rem', background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-light)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <span style={{ fontWeight: 'bold' }}>{fromName}</span>
-                          <span style={{ color: 'var(--text-secondary)', margin: '0 0.25rem' }}>חייב/ת ל-</span>
-                          <span style={{ fontWeight: 'bold' }}>{toName}</span>
-                        </div>
-                        <div style={{ fontWeight: 'bold', color: '#10b981', fontSize: '1.1rem' }} dir="ltr">
-                          {s.amount.toLocaleString(undefined, {maximumFractionDigits: 0})} ₪
-                        </div>
-                      </div>
-
-                      {onTriggerTransfer && targetPartnerId && (
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed var(--border-light)', paddingTop: '0.5rem' }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowSettlementBreakdown(false);
-                              const myEffId = user?.id || 'me';
-                              const isCurrentCreditor = s.toId === myId || s.toId === user?.id || (isCreatorMe && s.toId === creatorId);
-                              const resolvedFromId = isCurrentDebtor ? myEffId : s.fromId;
-                              const resolvedToId = isCurrentCreditor ? myEffId : s.toId;
-                              const cleanAmount = Math.round(Number(s.amount || 0) * 100) / 100;
-                              onTriggerTransfer(resolvedToId, cleanAmount, resolvedFromId);
-                            }}
-                            style={{ background: isCurrentDebtor ? 'var(--primary)' : '#10b981', color: 'white', border: 'none', padding: '0.45rem 0.9rem', borderRadius: '8px', fontSize: '0.85rem', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-                          >
-                            <span>💸</span>
-                            <span>{isCurrentDebtor ? 'בצע העברה וסגור חוב' : 'רשום קבלת החזר'}</span>
-                          </button>
-                        </div>
-                      )}
+                {/* Net Settlements Summary Cards */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                  {settlements.length === 0 ? (
+                    <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)', background: 'var(--bg-main)', borderRadius: '14px' }}>
+                      <span style={{ fontSize: '1.8rem', display: 'block', marginBottom: '0.35rem' }}>⚖️</span>
+                      כולם מאוזנים! אין חובות במרחב הזה.
                     </div>
-                  );
-                })
-              )}
+                  ) : (
+                    settlements.map((s: any, idx: number) => {
+                      const fromName = s.from === myId ? myRealName : (unifiedBalances.get(s.from)?.name || s.from);
+                      const toName = s.to === myId ? myRealName : (unifiedBalances.get(s.to)?.name || s.to);
+                      const isCurrentDebtor = s.fromId === myId || s.fromId === user?.id || (isCreatorMe && s.fromId === creatorId);
+                      const targetPartnerId = isCurrentDebtor ? s.toId : s.fromId;
+
+                      return (
+                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', padding: '0.95rem', background: 'var(--bg-main)', borderRadius: '14px', border: '1px solid var(--border-light)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap', fontSize: '0.92rem', minWidth: 0 }}>
+                              <span style={{ fontWeight: 800 }}><bdi>{fromName}</bdi></span>
+                              <span style={{ color: 'var(--text-secondary)' }}>חייב/ת ל-</span>
+                              <span style={{ fontWeight: 800 }}><bdi>{toName}</bdi></span>
+                            </div>
+                            <div
+                              dir="ltr"
+                              style={{
+                                fontWeight: 900,
+                                color: '#059669',
+                                fontSize: '1.12rem',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                              }}
+                            >
+                              ₪{s.amount.toLocaleString('he-IL', { maximumFractionDigits: 0 })}
+                            </div>
+                          </div>
+
+                          {onTriggerTransfer && targetPartnerId && (
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed var(--border-light)', paddingTop: '0.5rem' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowSettlementBreakdown(false);
+                                  const myEffId = user?.id || 'me';
+                                  const isCurrentCreditor = s.toId === myId || s.toId === user?.id || (isCreatorMe && s.toId === creatorId);
+                                  const resolvedFromId = isCurrentDebtor ? myEffId : s.fromId;
+                                  const resolvedToId = isCurrentCreditor ? myEffId : s.toId;
+                                  const cleanAmount = Math.round(Number(s.amount || 0) * 100) / 100;
+                                  onTriggerTransfer(resolvedToId, cleanAmount, resolvedFromId);
+                                }}
+                                style={{ background: isCurrentDebtor ? 'var(--primary)' : '#10b981', color: 'white', border: 'none', padding: '0.48rem 0.9rem', borderRadius: '10px', fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                              >
+                                <span>💸</span>
+                                <span>{isCurrentDebtor ? 'בצע העברה וסגור חוב' : 'רשום קבלת החזר'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Invoice-Level Breakdown of What Created My Balance */}
+                {balanceDrivers.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.2rem' }}>
+                      <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                        📋 פירוט החשבונות שיוצרים את היתרה ({balanceDrivers.length})
+                      </span>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                        ללא הוצאות מאוזנות
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.4rem',
+                        maxHeight: '240px',
+                        overflowY: 'auto',
+                        paddingLeft: '2px',
+                      }}
+                    >
+                      {balanceDrivers.map((d) => {
+                        const isPositive = d.delta > 0;
+                        return (
+                          <div
+                            key={d.id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '0.5rem',
+                              padding: '0.55rem 0.7rem',
+                              background: '#f8fafc',
+                              borderRadius: '11px',
+                              border: '1px solid #e2e8f0',
+                            }}
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: 1 }}>
+                              <div style={{ fontWeight: 800, fontSize: '0.83rem', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {d.title}
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.7rem', color: '#64748b' }}>
+                                <span style={{ background: '#ffffff', border: '1px solid #e2e8f0', padding: '1px 5px', borderRadius: '6px', fontWeight: 700, color: '#334155' }}>
+                                  {d.badge}
+                                </span>
+                                <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                                  סה״כ ₪{d.totalAmount.toLocaleString('he-IL', { maximumFractionDigits: 0 })}
+                                </span>
+                                {d.dateLabel && <span>• {d.dateLabel}</span>}
+                              </div>
+                            </div>
+                            <div
+                              dir="ltr"
+                              style={{
+                                fontWeight: 900,
+                                fontSize: '0.88rem',
+                                color: isPositive ? '#059669' : '#dc2626',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isPositive ? '+' : '-'}₪{Math.abs(d.delta).toLocaleString('he-IL', { maximumFractionDigits: 0 })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {onTriggerTransfer && (
+                  <button
+                    onClick={() => { setShowSettlementBreakdown(false); onTriggerTransfer(); }}
+                    style={{ width: '100%', padding: '0.88rem', background: 'var(--primary)', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 800, cursor: 'pointer', fontSize: '0.96rem', boxShadow: '0 4px 12px rgba(99,102,241,0.28)' }}>
+                    💳 תשלום חדש (העברה/הכנסה)
+                  </button>
+                )}
+              </div>
             </div>
-            {onTriggerTransfer && (
-              <button 
-                onClick={() => { setShowSettlementBreakdown(false); onTriggerTransfer(); }} 
-                style={{ width: '100%', marginTop: '1.5rem', padding: '1rem', background: 'var(--primary)', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer', fontSize: '1.05rem', boxShadow: '0 4px 12px rgba(99,102,241,0.3)' }}>
-                💳 תשלום חדש (העברה/הכנסה)
-              </button>
-            )}
-            <button onClick={() => setShowSettlementBreakdown(false)} style={{ width: '100%', marginTop: '0.75rem', padding: '1rem', background: 'transparent', color: 'var(--text-secondary)', border: 'none', fontWeight: 'bold', cursor: 'pointer' }}>
-              סגור
-            </button>
-          </div>
-        </div>,
+          );
+        })(),
         document.body
       )}
 
