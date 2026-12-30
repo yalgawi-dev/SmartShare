@@ -59,6 +59,7 @@ interface AdventureWorld3DRendererProps {
   liveRoomRef: React.MutableRefObject<LiveAdventureRoom | null>;
   myUid: string;
   stateRef: React.MutableRefObject<Adventure3DStateSnapshot>;
+  aimStateRef?: React.MutableRefObject<{ active: boolean; angle: number }>;
   onTapWorld: (wx: number, wy: number) => void;
   onWebGlFallback?: () => void;
 }
@@ -267,6 +268,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   liveRoomRef,
   myUid,
   stateRef,
+  aimStateRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -308,19 +310,35 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     sun.position.set(18, 34, 22);
     scene.add(sun);
 
-    // Ground Arena + Crisp Grid + Glowing Perimeter Wall
+    // Ground Arena + Extended Horizon Skirt + Clean 3D Perimeter Border (zero grid-in-sky!)
     const arenaW = WORLD_WIDTH / SCALE;
     const arenaH = WORLD_HEIGHT / SCALE;
     const groundMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(arenaW + 14, arenaH + 14),
-      new THREE.MeshStandardMaterial({ color: biome.ground, roughness: 0.9 })
+      new THREE.PlaneGeometry(arenaW + 90, arenaH + 90),
+      new THREE.MeshStandardMaterial({ color: biome.ground, roughness: 0.92 })
     );
     groundMesh.rotation.x = -Math.PI / 2;
     scene.add(groundMesh);
 
-    const grid = new THREE.GridHelper(Math.max(arenaW, arenaH), 26, biome.grid, biome.grid);
-    grid.position.y = 0.02;
-    scene.add(grid);
+    // 3D Glowing Arena Border Walls matching exact playable bounds (80 x 55)
+    const borderMat = new THREE.MeshStandardMaterial({
+      color: biome.border,
+      emissive: biome.accent,
+      emissiveIntensity: 0.18,
+      roughness: 0.6,
+    });
+    const wallTop = new THREE.Mesh(new THREE.BoxGeometry(arenaW + 1, 1.1, 0.7), borderMat);
+    wallTop.position.set(0, 0.55, -arenaH / 2);
+    scene.add(wallTop);
+    const wallBot = new THREE.Mesh(new THREE.BoxGeometry(arenaW + 1, 1.1, 0.7), borderMat);
+    wallBot.position.set(0, 0.55, arenaH / 2);
+    scene.add(wallBot);
+    const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, arenaH + 1), borderMat);
+    wallLeft.position.set(-arenaW / 2, 0.55, 0);
+    scene.add(wallLeft);
+    const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, arenaH + 1), borderMat);
+    wallRight.position.set(arenaW / 2, 0.55, 0);
+    scene.add(wallRight);
 
     // Horizontal road strip across map center (matches world feel!)
     const roadMesh = new THREE.Mesh(
@@ -558,6 +576,30 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       projPool.push(pm);
     }
 
+    // Brawl Stars Live 3D Aim Laser Beam + Reticle Tip (shown while dragging Fire Joystick!)
+    const aimBeamGroup = new THREE.Group();
+    const aimStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.65, 9.5),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide,
+      })
+    );
+    aimStrip.rotation.x = -Math.PI / 2;
+    aimStrip.position.set(0, 0.2, 5.2);
+    aimBeamGroup.add(aimStrip);
+    const aimTip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 1.0, 4),
+      new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    );
+    aimTip.rotation.x = Math.PI / 2;
+    aimTip.position.set(0, 0.28, 10.2);
+    aimBeamGroup.add(aimTip);
+    aimBeamGroup.visible = false;
+    scene.add(aimBeamGroup);
+
     // Remote Multiplayer 3D Players Map
     const remoteMap = new Map<string, ReturnType<typeof buildRobloxHeroMesh>>();
 
@@ -618,6 +660,17 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
 
       const isFlying = st.activeVehicle === 'heli' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount' || st.activeVehicle === 'quantum_jet';
       const hoverY = isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0;
+      const aimNow = aimStateRef?.current;
+      if (aimNow?.active) {
+        // World angle: cos(a)=dx, sin(a)=dy -> Three.js yaw around Y = atan2(dx, dz) = atan2(cos(a), sin(a))
+        const aimYaw = Math.atan2(Math.cos(aimNow.angle), Math.sin(aimNow.angle));
+        smoothYaw = aimYaw;
+        aimBeamGroup.visible = true;
+        aimBeamGroup.position.set(hx, 0, hz);
+        aimBeamGroup.rotation.y = aimYaw;
+      } else {
+        aimBeamGroup.visible = false;
+      }
       heroRig.root.position.set(hx, hoverY, hz);
       heroRig.root.rotation.y = smoothYaw;
 

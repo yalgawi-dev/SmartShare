@@ -238,6 +238,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [use3dWorld, setUse3dWorld] = useState(true);
   const use3dWorldRef = useRef(true);
   use3dWorldRef.current = use3dWorld;
+  const joyMoveRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const lastFacingRef = useRef<number>(Math.PI / 2);
+  const aimStateRef = useRef<{ active: boolean; angle: number }>({ active: false, angle: 0 });
+  const aimDragOriginRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  const moveDragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const [moveKnob, setMoveKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [aimKnob, setAimKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   useKidsFullscreenGameMode(true);
   const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
 
@@ -805,7 +812,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     }
   };
 
-  const fireProjectileVolley = (isAutoTurret = false) => {
+  const fireProjectileVolley = (isAutoTurret = false, manualAngle?: number) => {
     const p = playerRef.current;
     const st = stateRef.current;
     const wDef = ADVENTURE_WEAPONS.find((w) => w.id === st.activeWeapon) || ADVENTURE_WEAPONS[0];
@@ -814,35 +821,45 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     let targetY: number | null = null;
     let bestDist = isAutoTurret ? 250 : wDef.range + 130;
 
-    // In Live 1v1 PvP mode, prioritize aiming at the live opponent!
-    const activeLr = liveRoomRef.current;
-    if (activeLr?.mode === 'pvp' && !activeLr.pvpWinnerUid && activeLr.players) {
-      const opp = Object.values(activeLr.players).find((pl) => pl.uid !== resolvedUidRef.current);
-      if (opp) {
-        const oppPos = remoteSmoothPosRef.current[opp.uid] || { x: opp.x, y: opp.y };
-        const dOpp = Math.hypot(oppPos.x - p.x, oppPos.y - p.y);
-        if (dOpp < bestDist + 80) {
-          bestDist = dOpp;
-          targetX = oppPos.x;
-          targetY = oppPos.y;
+    if (manualAngle === undefined) {
+      // In Live 1v1 PvP mode, prioritize aiming at the live opponent!
+      const activeLr = liveRoomRef.current;
+      if (activeLr?.mode === 'pvp' && !activeLr.pvpWinnerUid && activeLr.players) {
+        const opp = Object.values(activeLr.players).find((pl) => pl.uid !== resolvedUidRef.current);
+        if (opp) {
+          const oppPos = remoteSmoothPosRef.current[opp.uid] || { x: opp.x, y: opp.y };
+          const dOpp = Math.hypot(oppPos.x - p.x, oppPos.y - p.y);
+          if (dOpp < bestDist + 80) {
+            bestDist = dOpp;
+            targetX = oppPos.x;
+            targetY = oppPos.y;
+          }
         }
       }
-    }
 
-    if (targetX === null) {
-      for (const e of enemies) {
-        const d = Math.hypot(e.x - p.x, e.y - p.y);
-        if (d < bestDist) {
-          bestDist = d;
-          targetX = e.x;
-          targetY = e.y;
+      if (targetX === null) {
+        for (const e of enemies) {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d < bestDist) {
+            bestDist = d;
+            targetX = e.x;
+            targetY = e.y;
+          }
         }
       }
     }
     if (isAutoTurret && targetX === null) return;
 
     const isSuperActive = Date.now() < st.superModeUntil;
-    const baseAngle = targetX !== null && targetY !== null ? Math.atan2(targetY - p.y, targetX - p.x) : 0;
+    const baseAngle =
+      manualAngle !== undefined
+        ? manualAngle
+        : targetX !== null && targetY !== null
+          ? Math.atan2(targetY - p.y, targetX - p.x)
+          : lastFacingRef.current;
+    if (!isAutoTurret) {
+      lastFacingRef.current = baseAngle;
+    }
     const angles = !isAutoTurret && st.hasTripleShot
       ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24]
       : !isAutoTurret && isSuperActive
@@ -882,14 +899,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     }
   };
 
-  const handleFireWeapon = () => {
+  const handleFireWeapon = (manualAngle?: number) => {
     unlockKidsAudio();
     if (stateRef.current.paused) return;
     if (ammo <= 0) {
       openRechargeModal();
       return;
     }
-    fireProjectileVolley(false);
+    fireProjectileVolley(false, manualAngle);
   };
 
   // ⚡ Brawl Stars SUPER Power-Up: scales with equipped Hero Power + Learning-Curve Hypercharge!
@@ -1036,6 +1053,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           if (keys.has('arrowup') || keys.has('w')) dy -= 1;
           if (keys.has('arrowdown') || keys.has('s')) dy += 1;
 
+          // Left-Thumb Brawl Stars Movement Joystick (overrides tap-to-walk cleanly when touched!)
+          if (joyMoveRef.current.dx !== 0 || joyMoveRef.current.dy !== 0) {
+            dx = joyMoveRef.current.dx;
+            dy = joyMoveRef.current.dy;
+            p.targetX = null;
+            p.targetY = null;
+          }
+
           if (dx === 0 && dy === 0 && p.targetX !== null && p.targetY !== null) {
             const tx = p.targetX - p.x;
             const ty = p.targetY - p.y;
@@ -1050,6 +1075,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
 
           if (dx !== 0 || dy !== 0) {
+            lastFacingRef.current = Math.atan2(dy, dx);
             const len = Math.hypot(dx, dy) || 1;
             const usingFuelVehicle = st.activeVehicle !== 'walk' && st.fuel > 0;
             const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
@@ -2137,6 +2163,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             liveRoomRef={liveRoomRef}
             myUid={resolvedUidRef.current}
             stateRef={stateRef}
+            aimStateRef={aimStateRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -2407,13 +2434,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         )}
 
-        {/* Clean Floating Combat Controls (Transparent over Canvas — Zero Solid Bar Stealing Screen!) */}
+        {/* Brawl Stars Dual-Stick Controls: Left Thumb Movement Joystick + Right Thumb Drag-to-Aim Fire Joystick! */}
         <div
           style={{
             position: 'absolute',
             bottom: 'max(14px, env(safe-area-inset-bottom))',
-            left: '12px',
-            right: '12px',
+            left: '14px',
+            right: '14px',
             zIndex: 20,
             display: 'flex',
             alignItems: 'flex-end',
@@ -2421,67 +2448,149 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             pointerEvents: 'none',
           }}
         >
-          {/* Right thumb (in RTL): Primary Fire + Super Power */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', pointerEvents: 'auto' }}>
+          {/* Right thumb (in RTL): Interact Chest above + Drag-to-Aim Fire Joystick + Super */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem', pointerEvents: 'auto' }}>
             <button
               type="button"
-              onClick={handleFireWeapon}
+              onClick={handleInteractNearestChest}
               style={{
-                width: '74px',
-                height: '74px',
-                borderRadius: '50%',
-                border: '3px solid rgba(255,255,255,0.85)',
-                background:
-                  ammo > 0
-                    ? 'linear-gradient(135deg, rgba(14,165,233,0.92), rgba(37,99,235,0.94))'
-                    : 'linear-gradient(135deg, rgba(220,38,38,0.94), rgba(153,27,27,0.94))',
+                height: '42px',
+                padding: '0 14px',
+                borderRadius: '999px',
+                border: '2px solid #fde047',
+                background: 'linear-gradient(135deg, rgba(245,158,11,0.92), rgba(217,119,6,0.94))',
                 color: '#ffffff',
                 fontWeight: 900,
-                fontSize: '0.76rem',
+                fontSize: '0.78rem',
                 cursor: 'pointer',
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
-                justifyContent: 'center',
-                gap: '1px',
-                boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
+                gap: '0.3rem',
+                boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
               }}
             >
-              <span style={{ fontSize: '1.3rem', lineHeight: 1 }}>{ammo > 0 ? weaponDef.emoji : '⚡'}</span>
-              <span>{ammo > 0 ? `ירה (${ammo})` : 'טען!'}</span>
+              <span>🎁</span>
+              <span>פתח תיבה</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleTriggerSuperPower}
-              disabled={superCharge < 100}
-              style={{
-                width: '58px',
-                height: '58px',
-                borderRadius: '50%',
-                border: superCharge >= 100 ? '3px solid #fde047' : '2px solid rgba(255,255,255,0.28)',
-                background:
-                  superCharge >= 100
-                    ? 'linear-gradient(135deg, #facc15, #f97316)'
-                    : 'rgba(15, 23, 42, 0.72)',
-                color: superCharge >= 100 ? '#0f172a' : '#cbd5e1',
-                fontWeight: 900,
-                fontSize: '0.68rem',
-                cursor: superCharge >= 100 ? 'pointer' : 'not-allowed',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: superCharge >= 100 ? '0 0 22px rgba(250,204,21,0.85)' : '0 4px 12px rgba(0,0,0,0.35)',
-              }}
-            >
-              <span style={{ fontSize: '1.05rem', lineHeight: 1 }}>⚡</span>
-              <span>{superCharge >= 100 ? 'SUPER' : `${superCharge}%`}</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              {/* Brawl Stars Drag-to-Aim Fire Joystick (Tap = Auto-Aim, Drag = 360° 3D Laser Sight!) */}
+              <div
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  unlockKidsAudio();
+                  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                  aimDragOriginRef.current = { x: e.clientX, y: e.clientY, dragged: false };
+                }}
+                onPointerMove={(e) => {
+                  const orig = aimDragOriginRef.current;
+                  if (!orig) return;
+                  const dx = e.clientX - orig.x;
+                  const dy = e.clientY - orig.y;
+                  const dist = Math.hypot(dx, dy);
+                  const maxR = 34;
+                  if (dist > 10) {
+                    orig.dragged = true;
+                    const ang = Math.atan2(dy, dx);
+                    aimStateRef.current = { active: true, angle: ang };
+                    const clamped = Math.min(maxR, dist);
+                    setAimKnob({ x: Math.cos(ang) * clamped, y: Math.sin(ang) * clamped });
+                  } else {
+                    aimStateRef.current.active = false;
+                    setAimKnob({ x: 0, y: 0 });
+                  }
+                }}
+                onPointerUp={() => {
+                  const orig = aimDragOriginRef.current;
+                  aimDragOriginRef.current = null;
+                  const wasDragged = Boolean(orig?.dragged && aimStateRef.current.active);
+                  const chosenAngle = aimStateRef.current.angle;
+                  aimStateRef.current.active = false;
+                  setAimKnob({ x: 0, y: 0 });
+                  handleFireWeapon(wasDragged ? chosenAngle : undefined);
+                }}
+                onPointerCancel={() => {
+                  aimDragOriginRef.current = null;
+                  aimStateRef.current.active = false;
+                  setAimKnob({ x: 0, y: 0 });
+                }}
+                style={{
+                  position: 'relative',
+                  width: '84px',
+                  height: '84px',
+                  borderRadius: '50%',
+                  border: aimStateRef.current.active
+                    ? '3px solid #fde047'
+                    : '2.5px solid rgba(125,211,252,0.75)',
+                  background: 'rgba(15, 23, 42, 0.45)',
+                  backdropFilter: 'blur(4px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  touchAction: 'none',
+                  userSelect: 'none',
+                  cursor: 'pointer',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
+                }}
+              >
+                <div
+                  style={{
+                    transform: `translate(${aimKnob.x}px, ${aimKnob.y}px)`,
+                    width: '62px',
+                    height: '62px',
+                    borderRadius: '50%',
+                    border: '2.5px solid rgba(255,255,255,0.9)',
+                    background:
+                      ammo > 0
+                        ? 'linear-gradient(135deg, rgba(14,165,233,0.95), rgba(37,99,235,0.95))'
+                        : 'linear-gradient(135deg, rgba(220,38,38,0.95), rgba(153,27,27,0.95))',
+                    color: '#ffffff',
+                    fontWeight: 900,
+                    fontSize: '0.7rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <span style={{ fontSize: '1.15rem', lineHeight: 1 }}>{ammo > 0 ? weaponDef.emoji : '⚡'}</span>
+                  <span>{ammo > 0 ? `ירה (${ammo})` : 'טען!'}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleTriggerSuperPower}
+                disabled={superCharge < 100}
+                style={{
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: '50%',
+                  border: superCharge >= 100 ? '3px solid #fde047' : '2px solid rgba(255,255,255,0.28)',
+                  background:
+                    superCharge >= 100
+                      ? 'linear-gradient(135deg, #facc15, #f97316)'
+                      : 'rgba(15, 23, 42, 0.72)',
+                  color: superCharge >= 100 ? '#0f172a' : '#cbd5e1',
+                  fontWeight: 900,
+                  fontSize: '0.66rem',
+                  cursor: superCharge >= 100 ? 'pointer' : 'not-allowed',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: superCharge >= 100 ? '0 0 22px rgba(250,204,21,0.85)' : '0 4px 12px rgba(0,0,0,0.35)',
+                }}
+              >
+                <span style={{ fontSize: '1rem', lineHeight: 1 }}>⚡</span>
+                <span>{superCharge >= 100 ? 'SUPER' : `${superCharge}%`}</span>
+              </button>
+            </div>
           </div>
 
-          {/* Left thumb (in RTL): Interact Chest + Optional Race Freeze */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', pointerEvents: 'auto' }}>
+          {/* Left thumb (in RTL): Authentic Brawl Stars 360° Movement Joystick (+ Optional Race Freeze above) */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.45rem', pointerEvents: 'auto' }}>
             {liveRoom?.mode === 'race' &&
               liveRoom.players &&
               Object.values(liveRoom.players).some((pl) => pl.uid !== resolvedUidRef.current) && (
@@ -2499,13 +2608,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                     addFloat(playerRef.current.x, playerRef.current.y - 36, `❄️ הקפאת את ${opp.name}!`, '#38bdf8');
                   }}
                   style={{
-                    height: '52px',
+                    height: '40px',
                     padding: '0 12px',
                     borderRadius: '999px',
                     border: '2px solid #7dd3fc',
                     background: Date.now() < freezeCooldownUntil ? 'rgba(15,23,42,0.6)' : 'rgba(14,165,233,0.9)',
                     color: '#ffffff',
-                    fontSize: '0.74rem',
+                    fontSize: '0.72rem',
                     fontWeight: 900,
                     cursor: Date.now() < freezeCooldownUntil ? 'not-allowed' : 'pointer',
                   }}
@@ -2514,28 +2623,68 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 </button>
               )}
 
-            <button
-              type="button"
-              onClick={handleInteractNearestChest}
+            <div
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                unlockKidsAudio();
+                (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                moveDragOriginRef.current = { x: e.clientX, y: e.clientY };
+              }}
+              onPointerMove={(e) => {
+                const orig = moveDragOriginRef.current;
+                if (!orig) return;
+                const dx = e.clientX - orig.x;
+                const dy = e.clientY - orig.y;
+                const dist = Math.hypot(dx, dy);
+                const maxR = 34;
+                if (dist > 4) {
+                  const ang = Math.atan2(dy, dx);
+                  const clamped = Math.min(maxR, dist);
+                  joyMoveRef.current = { dx: Math.cos(ang), dy: Math.sin(ang) };
+                  setMoveKnob({ x: Math.cos(ang) * clamped, y: Math.sin(ang) * clamped });
+                } else {
+                  joyMoveRef.current = { dx: 0, dy: 0 };
+                  setMoveKnob({ x: 0, y: 0 });
+                }
+              }}
+              onPointerUp={() => {
+                moveDragOriginRef.current = null;
+                joyMoveRef.current = { dx: 0, dy: 0 };
+                setMoveKnob({ x: 0, y: 0 });
+              }}
+              onPointerCancel={() => {
+                moveDragOriginRef.current = null;
+                joyMoveRef.current = { dx: 0, dy: 0 };
+                setMoveKnob({ x: 0, y: 0 });
+              }}
               style={{
-                height: '56px',
-                padding: '0 16px',
-                borderRadius: '999px',
-                border: '2.5px solid #fde047',
-                background: 'linear-gradient(135deg, rgba(245,158,11,0.94), rgba(217,119,6,0.94))',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '0.84rem',
-                cursor: 'pointer',
+                width: '92px',
+                height: '92px',
+                borderRadius: '50%',
+                border: '2.5px solid rgba(255,255,255,0.35)',
+                background: 'rgba(15, 23, 42, 0.42)',
+                backdropFilter: 'blur(4px)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.35rem',
-                boxShadow: '0 8px 20px rgba(0,0,0,0.42)',
+                justifyContent: 'center',
+                touchAction: 'none',
+                userSelect: 'none',
+                boxShadow: '0 8px 22px rgba(0,0,0,0.35)',
               }}
             >
-              <span>🎁</span>
-              <span>פתח תיבה</span>
-            </button>
+              <div
+                style={{
+                  transform: `translate(${moveKnob.x}px, ${moveKnob.y}px)`,
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '50%',
+                  background: 'radial-gradient(circle, rgba(255,255,255,0.92), rgba(148,163,184,0.85))',
+                  border: '2px solid #ffffff',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.45)',
+                  pointerEvents: 'none',
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
