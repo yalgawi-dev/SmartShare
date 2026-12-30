@@ -137,8 +137,10 @@ export function FinanceTransferModal({
         onClick={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-          <h2 style={{ margin: 0, fontSize: '1.22rem', color: 'var(--text-primary)' }}>💸 רישום תשלום / קבלת החזר</h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 900, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+            💸 רישום העברה / החזר
+          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
             <button
               type="button"
               onClick={() => setShowGuideModal(true)}
@@ -148,22 +150,23 @@ export function FinanceTransferModal({
                 color: '#1d4ed8',
                 borderRadius: '999px',
                 padding: '0.32rem 0.65rem',
-                fontSize: '0.74rem',
+                fontSize: '0.75rem',
                 fontWeight: 800,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              ❓ איך מחשבים?
+              ❓ הסבר
             </button>
-            <button onClick={onClose} style={{ background: 'var(--bg-hover)', border: 'none', width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>✕</button>
+            <button onClick={onClose} style={{ background: 'var(--bg-hover)', border: 'none', width: '34px', height: '34px', borderRadius: '50%', cursor: 'pointer', fontSize: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>✕</button>
           </div>
         </div>
 
         <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
           {/* Funding Source Selector in Simple Everyday Hebrew */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-            <label style={{ fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 800 }}>
-              מאיפה הגיע הכסף שמועבר?
+            <label style={{ fontSize: '0.86rem', color: 'var(--text-primary)', fontWeight: 800 }}>
+              מאיפה הכסף הגיע?
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
               <button
@@ -171,24 +174,24 @@ export function FinanceTransferModal({
                 onClick={() => handleSelectFundingSource('private_partner')}
                 style={{
                   borderRadius: '14px',
-                  padding: '0.7rem 0.55rem',
+                  padding: '0.72rem 0.6rem',
                   border: fundingSource === 'private_partner' ? '2px solid var(--primary)' : '1px solid var(--border-light)',
-                  background: fundingSource === 'private_partner' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(0,0,0,0.02)',
+                  background: fundingSource === 'private_partner' ? 'rgba(99, 102, 241, 0.09)' : 'rgba(0,0,0,0.02)',
                   textAlign: 'right',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.2rem',
+                  gap: '0.22rem',
                 }}
               >
                 <span style={{ fontSize: '0.84rem', fontWeight: 900, color: 'var(--text-primary)' }}>
-                  👤 כסף אישי של השותף
+                  👤 מהכיס של השותף
                 </span>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
-                  מהחשבון הפרטי שלו (שלא קשור לעסק, או אחרי חלוקת מכירה)
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                  העברה אישית מהחשבון שלו (או אחרי חלוקת מכירה)
                 </span>
                 {basePrivateAmount > 0 && (
-                  <span style={{ fontSize: '0.74rem', fontWeight: 900, color: 'var(--primary)', marginTop: '2px' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 900, color: 'var(--primary)', marginTop: '2px' }}>
                     לסגירת חוב: ₪{basePrivateAmount.toLocaleString('he-IL')}
                   </span>
                 )}
@@ -199,24 +202,24 @@ export function FinanceTransferModal({
                 onClick={() => handleSelectFundingSource('shared_pool')}
                 style={{
                   borderRadius: '14px',
-                  padding: '0.7rem 0.55rem',
+                  padding: '0.72rem 0.6rem',
                   border: fundingSource === 'shared_pool' ? '2px solid #0284c7' : '1px solid var(--border-light)',
-                  background: fundingSource === 'shared_pool' ? 'rgba(2, 132, 199, 0.1)' : 'rgba(0,0,0,0.02)',
+                  background: fundingSource === 'shared_pool' ? 'rgba(2, 132, 199, 0.09)' : 'rgba(0,0,0,0.02)',
                   textAlign: 'right',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.2rem',
+                  gap: '0.22rem',
                 }}
               >
                 <span style={{ fontSize: '0.84rem', fontWeight: 900, color: 'var(--text-primary)' }}>
-                  🏦 כסף משותף של העסק
+                  🏦 מכסף משותף
                 </span>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
-                  מקופה משותפת, הלוואה משותפת או מכירה לפני חלוקה
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                  מקופה, הלוואה משותפת או מכירה לפני חלוקה (100% החזר)
                 </span>
                 {sharedEquivalentForPreselected > 0 && (
-                  <span style={{ fontSize: '0.74rem', fontWeight: 900, color: '#0284c7', marginTop: '2px' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#0284c7', marginTop: '2px' }}>
                     החזר מלא: ₪{sharedEquivalentForPreselected.toLocaleString('he-IL')}
                   </span>
                 )}
@@ -226,7 +229,7 @@ export function FinanceTransferModal({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>
-              {fundingSource === 'shared_pool' ? 'כמה כסף קיבלת בפועל מהכסף המשותף? (₪)' : 'סכום שהועבר (₪)'}
+              {fundingSource === 'shared_pool' ? 'כמה כסף משכת בפועל מהכסף המשותף? (₪)' : 'סכום שהועבר (₪)'}
             </label>
             <input 
               type="number" 
@@ -239,7 +242,7 @@ export function FinanceTransferModal({
               placeholder="0.00" 
               style={{ padding: '0.875rem', borderRadius: '12px', border: '1.5px solid ' + (fundingSource === 'shared_pool' ? '#0284c7' : 'var(--primary)'), fontSize: '1.5rem', background: '#fff', fontWeight: 'bold', color: fundingSource === 'shared_pool' ? '#0284c7' : 'var(--primary)' }} 
             />
-            {fundingSource === 'shared_pool' && Number(amount) > 0 && (
+            {fundingSource === 'shared_pool' && (
               <div
                 style={{
                   marginTop: '0.35rem',
@@ -249,11 +252,19 @@ export function FinanceTransferModal({
                   border: '1px solid #bfdbfe',
                   color: '#1e3a8a',
                   fontSize: '0.76rem',
-                  lineHeight: 1.45,
+                  lineHeight: 1.48,
                   fontWeight: 700,
                 }}
               >
-                💡 <strong>למה כאן רושמים ₪{Number(amount).toLocaleString('he-IL')}?</strong> כי זה כסף משותף ששייך לשניכם יחד — משיכה של ₪{Number(amount).toLocaleString('he-IL')} מהקופה/הלוואה המשותפת תאפס במדויק <strong>₪{computePrivateDebtEquivalent(Number(amount), receiverSharePercent).toLocaleString('he-IL')}</strong> מהיתרה בין השותפים, בלי שתהפוך לחייב!
+                {Number(amount) > 0 ? (
+                  <>
+                    💡 <strong>למה רושמים כאן ₪{Number(amount).toLocaleString('he-IL')}?</strong> כי זה כסף משותף ששייך לשניכם יחד — משיכה של ₪{Number(amount).toLocaleString('he-IL')} מאפסת במדויק <strong>₪{computePrivateDebtEquivalent(Number(amount), receiverSharePercent).toLocaleString('he-IL')}</strong> מהיתרה בין השותפים, בלי שתהפוך לחייב!
+                  </>
+                ) : (
+                  <>
+                    💡 הזן את <strong>מלוא הסכום</strong> שמשכת מהכסף המשותף (למשל ₪10,000 על הוצאה של ₪10,000) — המערכת תאזן את היתרה בין השותפים אוטומטית!
+                  </>
+                )}
               </div>
             )}
           </div>

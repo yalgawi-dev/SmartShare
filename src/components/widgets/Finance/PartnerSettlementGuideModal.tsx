@@ -16,6 +16,9 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
 }) => {
   if (typeof document === 'undefined') return null;
 
+  const fullExpense = sampleSharedAmount > 0 ? Math.round(sampleSharedAmount) : 10000;
+  const halfExpense = samplePrivateAmount > 0 ? Math.round(samplePrivateAmount) : Math.round(fullExpense / 2);
+  const quarterLoss = Math.round(fullExpense / 4);
   const fmt = (n: number) => `₪${Math.round(n).toLocaleString('he-IL')}`;
 
   return createPortal(
@@ -49,17 +52,18 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           display: 'flex',
           flexDirection: 'column',
           gap: '0.85rem',
+          textAlign: 'right',
         }}
       >
         {/* Drag handle + Header */}
         <div style={{ width: '38px', height: '4.5px', borderRadius: '999px', background: '#CBD5E1', margin: '0 auto' }} />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 900, color: '#0f172a' }}>
-              ❓ מדריך פשוט להתחשבנות בין שותפים
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.3 }}>
+              ❓ איך מתחשבנים נכון בין שותפים?
             </h3>
-            <p style={{ margin: '2px 0 0', fontSize: '0.78rem', fontWeight: 600, color: '#64748b' }}>
-              מתי מקבלים חצי ({fmt(samplePrivateAmount)}) ומתי מקבלים את הכל ({fmt(sampleSharedAmount)})?
+            <p style={{ margin: '3px 0 0', fontSize: '0.78rem', fontWeight: 600, color: '#64748b' }}>
+              מדריך קצר של 30 שניות — בלי להפסיד שקל בטעות
             </p>
           </div>
           <button
@@ -83,25 +87,49 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           </button>
         </div>
 
+        {/* Step 0: Set the Story FIRST so any new user immediately understands! */}
+        <div
+          style={{
+            background: '#FEF3C7',
+            border: '1.5px solid #F59E0B',
+            borderRadius: '18px',
+            padding: '0.9rem 1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.35rem',
+          }}
+        >
+          <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#92400E' }}>
+            📌 נתחיל מהסיטואציה (דוגמה פשוטה):
+          </div>
+          <div style={{ fontSize: '0.82rem', lineHeight: 1.55, color: '#78350F', fontWeight: 600 }}>
+            נניח שאתה ושותף מחזיקים <strong>50/50</strong> בעסק, בנכס או בפרויקט.
+            <br />
+            שילמת מהכיס הפרטי שלך <strong>{fmt(fullExpense)}</strong> על הוצאה משותפת (למשל לספק או למודד).
+            <br />
+            <strong>עכשיו הגיע הזמן לקבל החזר — כמה כסף מגיע לך לקבל?</strong>
+          </div>
+        </div>
+
         {/* Golden Rule Card */}
         <div
           style={{
             background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
             color: '#ffffff',
             borderRadius: '18px',
-            padding: '0.95rem',
+            padding: '0.95rem 1rem',
             display: 'flex',
             flexDirection: 'column',
             gap: '0.45rem',
           }}
         >
           <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#fde047' }}>
-            🎯 כלל הזהב (במשפט אחד):
+            🎯 התשובה תלויה רק בשאלה אחת: מאיפה מגיע הכסף?
           </div>
-          <div style={{ fontSize: '0.82rem', lineHeight: 1.55, color: '#e2e8f0' }}>
-            • קיבלת כסף <strong>מהכיס הפרטי של השותף</strong>? → מקבלים <strong>חצי</strong> ({fmt(samplePrivateAmount)}).
+          <div style={{ fontSize: '0.82rem', lineHeight: 1.6, color: '#e2e8f0' }}>
+            • <strong>מהכיס הפרטי של השותף?</strong> → אתה מקבל <strong>חצי ({fmt(halfExpense)})</strong>.
             <br />
-            • משכת כסף <strong>מכסף משותף</strong> (הלוואה משותפת, קופה או כספי מכירה לפני חלוקה)? → מקבלים <strong>100% מלא</strong> ({fmt(sampleSharedAmount)}).
+            • <strong>מכסף משותף של שניכם</strong> (הלוואה משותפת, קופה או כספי מכירה לפני חלוקה)? → אתה מקבל <strong>100% מלא ({fmt(fullExpense)})</strong>.
           </div>
         </div>
 
@@ -110,7 +138,7 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           style={{
             background: '#ffffff',
             borderRadius: '16px',
-            padding: '0.9rem',
+            padding: '0.9rem 1rem',
             border: '1px solid #e2e8f0',
             display: 'flex',
             flexDirection: 'column',
@@ -118,11 +146,12 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           }}
         >
           <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a' }}>
-            👤 1. השותף מעביר לי מהחשבון האישי שלו (שלא קשור לעסק)
+            👤 מקרה 1: השותף מעביר לי מהחשבון האישי שלו
           </div>
           <div style={{ fontSize: '0.8rem', lineHeight: 1.55, color: '#475569' }}>
-            נניח ששילמת מהכיס <strong>₪10,000</strong> על הוצאה של הבית (בשותפות 50/50).
-            השותף מעביר לך מהכסף הפרטי שלו <strong>₪5,000</strong>. עכשיו כל אחד מכם הוציא נטו ₪5,000 — ואתם מאוזנים ב-100%!
+            השותף שולח לך מהכסף הפרטי שלו <strong>{fmt(halfExpense)}</strong> (חצי מה-{fmt(fullExpense)} ששילמת).
+            <br />
+            התוצאה: אתה הוצאת נטו {fmt(halfExpense)} וגם הוא הוציא נטו {fmt(halfExpense)} — אתם מאוזנים ב-100%!
           </div>
         </div>
 
@@ -131,7 +160,7 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           style={{
             background: '#ffffff',
             borderRadius: '16px',
-            padding: '0.9rem',
+            padding: '0.9rem 1rem',
             border: '1px solid #bfdbfe',
             display: 'flex',
             flexDirection: 'column',
@@ -139,13 +168,13 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           }}
         >
           <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#1e3a8a' }}>
-            🏦 2. לקחנו הלוואה משותפת / יש קופה משותפת של הבנייה — כמה אני לוקח?
+            🏦 מקרה 2: משיכת החזר מהלוואה משותפת / קופת העסק
           </div>
           <div style={{ fontSize: '0.8rem', lineHeight: 1.55, color: '#334155' }}>
-            כאן אתה לוקח את <strong>כל ה-₪10,000 המלאים</strong>!
+            כאן אתה לוקח את <strong>כל ה-{fmt(fullExpense)} המלאים</strong>!
             <br />
-            <strong>למה?</strong> כי חצי מהקופה/ההלוואה שייך ממילא לך (₪5,000 שלך + ₪5,000 של השותף).
-            אם היית לוקח רק ₪5,000 מהקופה המשותפת, היית מפסיד ₪2,500 (רבע!) כי חצי מה-₪5,000 שלקחת היה הכסף שלך!
+            <strong>למה לא חצי?</strong> כי חצי מהכסף המשותף שייך ממילא לך ({fmt(halfExpense)} שלך + {fmt(halfExpense)} של השותף).
+            אם היית מושך רק {fmt(halfExpense)} מהקופה המשותפת, היית מפסיד <strong>{fmt(quarterLoss)} (רבע!)</strong>.
           </div>
         </div>
 
@@ -154,7 +183,7 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           style={{
             background: '#ffffff',
             borderRadius: '16px',
-            padding: '0.9rem',
+            padding: '0.9rem 1rem',
             border: '1px solid #bbf7d0',
             display: 'flex',
             flexDirection: 'column',
@@ -162,14 +191,14 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           }}
         >
           <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#14532d' }}>
-            🏠 3. מכרנו את הנכס ב-₪1,000,000 — איך מחלקים בלי לטעות?
+            🏠 מקרה 3: מכרנו את הנכס / העסק — איך מחלקים?
           </div>
           <div style={{ fontSize: '0.8rem', lineHeight: 1.55, color: '#334155' }}>
-            שתי דרכים שנותנות <strong>בדיוק אותו שקל בכיס (₪495,000 לכל אחד)</strong>:
+            שתי דרכים שנותנות <strong>בדיוק אותו שקל בכיס</strong>:
             <br />
-            <strong>אפשרות א׳ (לפני חלוקה):</strong> קודם מחזירים לך מהמכירה את מלוא ה-₪10,000, ואת ה-₪990,000 שנשארו מחלקים 50/50.
+            <strong>א׳ (לפני חלוקת הרווחים):</strong> קודם מחזירים לך מהמכירה את מלוא ה-{fmt(fullExpense)}, ואת כל מה שנשאר מחלקים 50/50.
             <br />
-            <strong>אפשרות ב׳ (אחרי חלוקה):</strong> מחלקים ישר את המיליון 50/50 (₪500,000 לכל אחד), ואז השותף מעביר לך מהחלק שלו ₪5,000.
+            <strong>ב׳ (אחרי חלוקת המכירה 50/50):</strong> כל אחד לוקח חצי ממחיר המכירה לכיסו, ואז השותף מעביר לך מהחלק שלו {fmt(halfExpense)}.
           </div>
         </div>
 
@@ -178,7 +207,7 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
           style={{
             background: '#eff6ff',
             borderRadius: '16px',
-            padding: '0.85rem',
+            padding: '0.85rem 1rem',
             border: '1px solid #93c5fd',
             fontSize: '0.8rem',
             lineHeight: 1.55,
@@ -186,7 +215,7 @@ export const PartnerSettlementGuideModal: React.FC<PartnerSettlementGuideModalPr
             fontWeight: 700,
           }}
         >
-          ✅ <strong>איך רושמים באפליקציה?</strong> במסך "רישום העברה / קבלת החזר", פשוט בוחרים למעלה האם הכסף הגיע <strong>מהכיס האישי של השותף</strong> או <strong>מכסף משותף של העסק/הלוואה</strong> — האפליקציה כבר תחשב ותאפס את המאזן אוטומטית בלי שתצטרכו לעשות חשבון!
+          ✅ <strong>איך רושמים באפליקציה?</strong> במסך התשלום פשוט בוחרים למעלה האם הכסף הגיע <strong>מהכיס של השותף</strong> או <strong>מכסף משותף</strong> — האפליקציה כבר מחשבת ומאפסת את היתרה אוטומטית!
         </div>
 
         <button
