@@ -84,8 +84,8 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, width / h, 0.1, 50);
-    camera.position.set(0, 1.55, 4.35);
-    camera.lookAt(0, 0.95, 0);
+    camera.position.set(0, 1.48, 4.82);
+    camera.lookAt(0, 1.02, 0);
 
     let renderer: THREE.WebGLRenderer;
     try {

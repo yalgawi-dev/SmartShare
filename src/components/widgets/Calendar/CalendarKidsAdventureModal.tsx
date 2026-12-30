@@ -1,9 +1,19 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu';
+
+const AdventureWorld3DRenderer = dynamic(() => import('./AdventureWorld3DRenderer'), {
+  ssr: false,
+  loading: () => (
+    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f172a', color: '#fde047', fontSize: '0.95rem', fontWeight: 900 }}>
+      🌍 טוען עולם 3D...
+    </div>
+  ),
+});
 import {
   ADVENTURE_EMOTES,
   ADVENTURE_RARITY_META,
@@ -225,6 +235,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   );
   const [showDailyQuests, setShowDailyQuests] = useState(false);
   const [showPauseMenu, setShowPauseMenu] = useState(false);
+  const [use3dWorld, setUse3dWorld] = useState(true);
+  const use3dWorldRef = useRef(true);
+  use3dWorldRef.current = use3dWorld;
   useKidsFullscreenGameMode(true);
   const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
 
@@ -1001,10 +1014,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const loop = () => {
       tick++;
       const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        const vw = canvas.width;
-        const vh = canvas.height;
+      const ctx = !use3dWorldRef.current ? canvas?.getContext('2d') : null;
+      if (use3dWorldRef.current || (canvas && ctx)) {
+        const vw = canvas ? canvas.width : 640;
+        const vh = canvas ? canvas.height : 440;
         const p = playerRef.current;
         const st = stateRef.current;
         const sDef = st.stageDef;
@@ -1308,6 +1321,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
         // Skip expensive Canvas redraw when a modal (Garage/Skins/Eggs/Quiz/Lobby) is covering the screen!
         if (st.paused && tick > 2) {
+          rafId = window.requestAnimationFrame(loop);
+          return;
+        }
+
+        // When 3D WebGL Renderer is active, skip 2D canvas drawing completely (zero double-render CPU overhead!)
+        if (use3dWorldRef.current || !ctx) {
           rafId = window.requestAnimationFrame(loop);
           return;
         }
@@ -1936,6 +1955,19 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     }
   };
 
+  const handleTapWorld3D = (wx: number, wy: number) => {
+    unlockKidsAudio();
+    const p = playerRef.current;
+    p.targetX = wx;
+    p.targetY = wy;
+    const tappedChest = worldRef.current.chests.find(
+      (ch) => !ch.opened && Math.hypot(ch.x - wx, ch.y - wy) < 60
+    );
+    if (tappedChest && Math.hypot(tappedChest.x - p.x, tappedChest.y - p.y) < (hasMagnet ? 150 : 120)) {
+      handleInteractNearestChest();
+    }
+  };
+
   const handleQuizAnswer = (optIdx: number) => {
     if (!activeQuizModal || quizSelectedOpt !== null) return;
     unlockKidsAudio();
@@ -2093,13 +2125,28 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         touchAction: 'none',
       }}
     >
-            {/* 100% Full-Bleed 60fps 2.5D Game World (Roblox / Brawl Stars Clean Gameplay Architecture) */}
+            {/* 100% Full-Bleed 60fps 3D WebGL Game World (with automatic 2D fallback) */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handleCanvasPointer}
-          style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
-        />
+        {use3dWorld ? (
+          <AdventureWorld3DRenderer
+            stageNumber={currentStage}
+            playerRef={playerRef}
+            worldRef={worldRef}
+            projectilesRef={projectilesRef}
+            aiPartnerRef={aiPartnerRef}
+            liveRoomRef={liveRoomRef}
+            myUid={resolvedUidRef.current}
+            stateRef={stateRef}
+            onTapWorld={handleTapWorld3D}
+            onWebGlFallback={() => setUse3dWorld(false)}
+          />
+        ) : (
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handleCanvasPointer}
+            style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
+          />
+        )}
 
         {/* SINGLE Slim Translucent Top HUD Bar (~44px — Zero Cognitive Overload!) */}
         <div

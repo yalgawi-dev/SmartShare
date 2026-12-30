@@ -1,0 +1,848 @@
+'use client';
+
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import {
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  type AdventureAiPartner,
+  type AdventureChest,
+  type AdventureEnemy,
+  type AdventureLandmark,
+  type AdventureProjectile,
+  type AdventureRescuePet,
+  type AdventureStageDef,
+  type AdventureVehicleId,
+} from '@/utils/kidsAdventureEngine';
+import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
+import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
+
+const SCALE = 20; // 1 Three.js unit = 20 world px -> 80 x 55 3D arena
+const to3X = (wx: number) => (wx - WORLD_WIDTH / 2) / SCALE;
+const to3Z = (wy: number) => (wy - WORLD_HEIGHT / 2) / SCALE;
+const toWX = (x3: number) => Math.max(20, Math.min(WORLD_WIDTH - 20, x3 * SCALE + WORLD_WIDTH / 2));
+const toWY = (z3: number) => Math.max(20, Math.min(WORLD_HEIGHT - 20, z3 * SCALE + WORLD_HEIGHT / 2));
+
+export interface Adventure3DWorldRef {
+  chests: AdventureChest[];
+  enemies: AdventureEnemy[];
+  landmarks: AdventureLandmark[];
+  rescuePets: AdventureRescuePet[];
+}
+
+export interface Adventure3DPlayerRef {
+  x: number;
+  y: number;
+  targetX: number | null;
+  targetY: number | null;
+  facing?: number;
+}
+
+export interface Adventure3DStateSnapshot {
+  stageDef: AdventureStageDef;
+  activeHeroId: string;
+  activeVehicle: AdventureVehicleId;
+  shieldHitsLeft: number;
+  superModeUntil: number;
+  keysCollected: number;
+  stageBossDefeated: boolean;
+  aiPartnerEnabled: boolean;
+  paused: boolean;
+}
+
+interface AdventureWorld3DRendererProps {
+  stageNumber: number;
+  playerRef: React.MutableRefObject<Adventure3DPlayerRef>;
+  worldRef: React.MutableRefObject<Adventure3DWorldRef>;
+  projectilesRef: React.MutableRefObject<AdventureProjectile[]>;
+  aiPartnerRef: React.MutableRefObject<AdventureAiPartner>;
+  liveRoomRef: React.MutableRefObject<LiveAdventureRoom | null>;
+  myUid: string;
+  stateRef: React.MutableRefObject<Adventure3DStateSnapshot>;
+  onTapWorld: (wx: number, wy: number) => void;
+  onWebGlFallback?: () => void;
+}
+
+interface BiomeColors {
+  sky: number;
+  ground: number;
+  grid: number;
+  border: number;
+  treeFoliage: number;
+  rock: number;
+  accent: number;
+}
+
+function getBiomeColors(stage: number): BiomeColors {
+  if (stage === 2) {
+    return { sky: 0xfde68a, ground: 0xd9a05b, grid: 0xc28640, border: 0x92400e, treeFoliage: 0x16a34a, rock: 0xb45309, accent: 0xf59e0b };
+  }
+  if (stage === 3) {
+    return { sky: 0xbae6fd, ground: 0xcbe8f6, grid: 0x93c5fd, border: 0x0284c7, treeFoliage: 0x0e7490, rock: 0x64748b, accent: 0x38bdf8 };
+  }
+  if (stage === 4) {
+    return { sky: 0x2a0a0a, ground: 0x292524, grid: 0x7c2d12, border: 0xea580c, treeFoliage: 0x991b1b, rock: 0x44403c, accent: 0xf97316 };
+  }
+  if (stage >= 5) {
+    return { sky: 0x0b1026, ground: 0x111836, grid: 0x1e3a8a, border: 0x38bdf8, treeFoliage: 0x7c3aed, rock: 0x312e81, accent: 0x22d3ee };
+  }
+  // Stage 1: Lush Sunny Forest (Roblox / Brawl Stars flagship look!)
+  return { sky: 0x38bdf8, ground: 0x2d8a4e, grid: 0x257441, border: 0x14532d, treeFoliage: 0x15803d, rock: 0x64748b, accent: 0x34d399 };
+}
+
+function hexToInt(hex: string | undefined, fallback: number): number {
+  const clean = (hex || '').replace('#', '').trim();
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) return parseInt(clean, 16);
+  return fallback;
+}
+
+function buildRobloxHeroMesh(accentHex: number, bodyHex = 0x1e293b, armorHex = 0x1d4ed8) {
+  const root = new THREE.Group();
+  const matBody = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.45, metalness: 0.25 });
+  const matArmor = new THREE.MeshStandardMaterial({ color: armorHex, roughness: 0.35, metalness: 0.45 });
+  const matSkin = new THREE.MeshStandardMaterial({ color: 0xf6c9a0, roughness: 0.55 });
+  const matGlow = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.9 });
+
+  const body = new THREE.Group();
+  body.position.y = 1.05;
+  root.add(body);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.85, 0.46), matArmor);
+  body.add(torso);
+
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), matGlow);
+  core.position.set(0, 0.08, 0.26);
+  body.add(core);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.58), matSkin);
+  head.position.y = 0.74;
+  body.add(head);
+
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.64), matArmor);
+  hood.position.y = 0.95;
+  body.add(hood);
+
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.1), matGlow);
+  visor.position.set(0, 0.76, 0.28);
+  body.add(visor);
+
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.56, 0.26, 0);
+  const laMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, 0.28), matBody);
+  laMesh.position.y = -0.32;
+  leftArm.add(laMesh);
+  body.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.56, 0.26, 0);
+  const raMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, 0.28), matBody);
+  raMesh.position.y = -0.32;
+  rightArm.add(raMesh);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.88, 0.04), matGlow);
+  blade.position.set(0, -0.58, 0.52);
+  blade.rotation.x = Math.PI / 2.2;
+  rightArm.add(blade);
+  body.add(rightArm);
+
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.22, 0.6, 0);
+  const llMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.6, 0.34), matBody);
+  llMesh.position.y = -0.3;
+  leftLeg.add(llMesh);
+  root.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.22, 0.6, 0);
+  const rlMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.6, 0.34), matBody);
+  rlMesh.position.y = -0.3;
+  rightLeg.add(rlMesh);
+  root.add(rightLeg);
+
+  return { root, body, leftArm, rightArm, leftLeg, rightLeg };
+}
+
+function build3DLandmark(lm: AdventureLandmark, biome: BiomeColors): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(to3X(lm.x), 0, to3Z(lm.y));
+
+  if (lm.kind === 'tree' || lm.kind === 'palm') {
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.32, 1.5, 7),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+    );
+    trunk.position.y = 0.75;
+    g.add(trunk);
+
+    const cone1 = new THREE.Mesh(
+      new THREE.ConeGeometry(1.15, 1.8, 7),
+      new THREE.MeshStandardMaterial({ color: biome.treeFoliage, roughness: 0.7 })
+    );
+    cone1.position.y = 2.05;
+    g.add(cone1);
+
+    const cone2 = new THREE.Mesh(
+      new THREE.ConeGeometry(0.85, 1.4, 7),
+      new THREE.MeshStandardMaterial({ color: biome.accent, roughness: 0.65 })
+    );
+    cone2.position.y = 3.0;
+    g.add(cone2);
+  } else if (lm.kind === 'bush') {
+    // Brawl Stars fluffy 3D stealth bush!
+    const matBush = new THREE.MeshStandardMaterial({
+      color: 0x16a34a,
+      roughness: 0.75,
+      transparent: true,
+      opacity: 0.86,
+    });
+    const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), matBush);
+    b1.position.set(0, 0.55, 0);
+    g.add(b1);
+    const b2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), matBush);
+    b2.position.set(0.55, 0.42, 0.32);
+    g.add(b2);
+  } else if (lm.kind === 'rock') {
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(1.05, 0),
+      new THREE.MeshStandardMaterial({ color: biome.rock, roughness: 0.85, flatShading: true })
+    );
+    rock.scale.set(1.2, 0.78, 1.0);
+    rock.position.y = 0.55;
+    g.add(rock);
+  } else if (lm.kind === 'house' || lm.kind === 'garage') {
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.9, 2.3),
+      new THREE.MeshStandardMaterial({ color: lm.kind === 'garage' ? 0x3b82f6 : 0xf1f5f9, roughness: 0.6 })
+    );
+    wall.position.y = 0.95;
+    g.add(wall);
+
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(2.15, 1.35, 4),
+      new THREE.MeshStandardMaterial({ color: lm.kind === 'garage' ? 0x1e3a8a : 0xdc2626, roughness: 0.5 })
+    );
+    roof.position.y = 2.55;
+    roof.rotation.y = Math.PI / 4;
+    g.add(roof);
+
+    const win = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 0.55, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.8 })
+    );
+    win.position.set(0, 1.05, 1.16);
+    g.add(win);
+  } else if (lm.kind === 'castle') {
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 2.8, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
+    );
+    base.position.y = 1.4;
+    g.add(base);
+    const tower = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.95, 4.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 })
+    );
+    tower.position.set(0, 2.1, 0);
+    g.add(tower);
+    const spire = new THREE.Mesh(
+      new THREE.ConeGeometry(1.15, 1.7, 8),
+      new THREE.MeshStandardMaterial({ color: 0x7c3aed, emissive: 0x4c1d95, emissiveIntensity: 0.4 })
+    );
+    spire.position.set(0, 4.9, 0);
+    g.add(spire);
+  }
+  return g;
+}
+
+/**
+ * Real 60FPS WebGL Three.js 3D Adventure World Renderer (Rules 6, 8, 13).
+ * Dynamically imported ONLY when playing Adventure World (0KB impact on rest of SmartShare).
+ * Decoupled from game simulation so 100% of multiplayer, quizzes, saves, and AI work seamlessly in 3D!
+ */
+export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> = ({
+  stageNumber,
+  playerRef,
+  worldRef,
+  projectilesRef,
+  aiPartnerRef,
+  liveRoomRef,
+  myUid,
+  stateRef,
+  onTapWorld,
+  onWebGlFallback,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const onTapRef = useRef(onTapWorld);
+  onTapRef.current = onTapWorld;
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const biome = getBiomeColors(stageNumber);
+    const width = Math.max(320, container.clientWidth || window.innerWidth);
+    const height = Math.max(320, container.clientHeight || window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(biome.sky);
+    scene.fog = new THREE.Fog(biome.sky, 38, 76);
+
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 120);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      onWebGlFallback?.();
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(width, height);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    // Lighting
+    const hemi = new THREE.HemisphereLight(0xffffff, biome.ground, 1.05);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.25);
+    sun.position.set(18, 34, 22);
+    scene.add(sun);
+
+    // Ground Arena + Crisp Grid + Glowing Perimeter Wall
+    const arenaW = WORLD_WIDTH / SCALE;
+    const arenaH = WORLD_HEIGHT / SCALE;
+    const groundMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(arenaW + 14, arenaH + 14),
+      new THREE.MeshStandardMaterial({ color: biome.ground, roughness: 0.9 })
+    );
+    groundMesh.rotation.x = -Math.PI / 2;
+    scene.add(groundMesh);
+
+    const grid = new THREE.GridHelper(Math.max(arenaW, arenaH), 26, biome.grid, biome.grid);
+    grid.position.y = 0.02;
+    scene.add(grid);
+
+    // Horizontal road strip across map center (matches world feel!)
+    const roadMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(arenaW, 3.6),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
+    );
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.position.y = 0.03;
+    scene.add(roadMesh);
+
+    // Build Static 3D Landmarks (Trees, Houses, Castles, Rocks, Stealth Bushes)
+    const landmarksGroup = new THREE.Group();
+    for (const lm of worldRef.current.landmarks) {
+      landmarksGroup.add(build3DLandmark(lm, biome));
+    }
+    scene.add(landmarksGroup);
+
+    // Player 3D Hero + 360° Energy Shield Dome + 3D Vehicle Mount
+    const heroDef = getArenaHeroById(stateRef.current.activeHeroId);
+    const heroAccent = hexToInt(heroDef.accentColor, 0x38bdf8);
+    const heroRig = buildRobloxHeroMesh(heroAccent, 0x0f172a, 0x1d4ed8);
+    scene.add(heroRig.root);
+
+    // 360° Glowing Energy Shield Dome!
+    const shieldDome = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.55, 1),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.55,
+      })
+    );
+    shieldDome.position.y = 1.05;
+    shieldDome.visible = false;
+    heroRig.root.add(shieldDome);
+
+    // 3D Vehicle Chassis (Car / Hovercraft) attached under hero when vehicle !== 'walk'
+    const vehicleMesh = new THREE.Group();
+    const carBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.52, 2.15),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.6 })
+    );
+    carBody.position.y = 0.42;
+    vehicleMesh.add(carBody);
+    const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 10);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+    [
+      [-0.82, 0.28, 0.68],
+      [0.82, 0.28, 0.68],
+      [-0.82, 0.28, -0.68],
+      [0.82, 0.28, -0.68],
+    ].forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(wx, wy, wz);
+      vehicleMesh.add(w);
+    });
+    const rotorBar = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.08, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 })
+    );
+    rotorBar.position.y = 2.45;
+    rotorBar.visible = false;
+    vehicleMesh.add(rotorBar);
+    vehicleMesh.visible = false;
+    heroRig.root.add(vehicleMesh);
+
+    // AI Partner 3D Hero (CyberFox)
+    const aiRig = buildRobloxHeroMesh(0xf97316, 0x312e81, 0xc2410c);
+    scene.add(aiRig.root);
+
+    // 3D Chests Map
+    const chestMap = new Map<string, { group: THREE.Group; beam: THREE.Mesh; lid: THREE.Mesh }>();
+    for (const ch of worldRef.current.chests) {
+      const cg = new THREE.Group();
+      cg.position.set(to3X(ch.x), 0, to3Z(ch.y));
+
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 0.68, 0.88),
+        new THREE.MeshStandardMaterial({ color: ch.hasStageKey ? 0xd97706 : 0x92400e, roughness: 0.45, metalness: 0.35 })
+      );
+      box.position.y = 0.34;
+      cg.add(box);
+
+      const lid = new THREE.Mesh(
+        new THREE.BoxGeometry(1.22, 0.26, 0.94),
+        new THREE.MeshStandardMaterial({
+          color: ch.hasStageKey ? 0xfacc15 : 0xf59e0b,
+          emissive: ch.hasStageKey ? 0xb45309 : 0x000000,
+          emissiveIntensity: 0.45,
+          roughness: 0.3,
+          metalness: 0.6,
+        })
+      );
+      lid.position.y = 0.78;
+      cg.add(lid);
+
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.48, 7.5, 10, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: ch.hasStageKey ? 0xfacc15 : 0x38bdf8,
+          transparent: true,
+          opacity: ch.hasStageKey ? 0.34 : 0.14,
+          side: THREE.DoubleSide,
+        })
+      );
+      beam.position.y = 3.9;
+      cg.add(beam);
+
+      scene.add(cg);
+      chestMap.set(ch.id, { group: cg, beam, lid });
+    }
+
+    // 3D Enemies & Giant Stage Bosses Map
+    const enemyMap = new Map<string, { group: THREE.Group; hpFill: THREE.Mesh }>();
+    for (const en of worldRef.current.enemies) {
+      const eg = new THREE.Group();
+      const sc = en.isStageBoss ? 2.05 : 1.0;
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95 * sc, 1.05 * sc, 0.75 * sc),
+        new THREE.MeshStandardMaterial({
+          color: en.isStageBoss ? 0x991b1b : en.kind === 'snake' ? 0x15803d : 0x581c87,
+          roughness: 0.4,
+          metalness: 0.3,
+        })
+      );
+      body.position.y = 0.65 * sc;
+      eg.add(body);
+
+      const eyes = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62 * sc, 0.18 * sc, 0.1 * sc),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xef4444, emissiveIntensity: 1.2 })
+      );
+      eyes.position.set(0, 0.85 * sc, 0.38 * sc);
+      eg.add(eyes);
+
+      if (en.isStageBoss) {
+        const crown = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.45, 0.35, 6),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.5, metalness: 0.8 })
+        );
+        crown.position.y = 1.38 * sc;
+        eg.add(crown);
+      }
+
+      // 3D Overhead HP Bar
+      const hpBg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.4 * sc, 0.18),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+      );
+      hpBg.position.y = 1.65 * sc;
+      eg.add(hpBg);
+
+      const hpFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.34 * sc, 0.13),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+      );
+      hpFill.position.set(0, 1.65 * sc, 0.02);
+      eg.add(hpFill);
+
+      scene.add(eg);
+      enemyMap.set(en.id, { group: eg, hpFill });
+    }
+
+    // 3D Rescue Pets + Golden Cages
+    const petMap = new Map<string, { group: THREE.Group; cage: THREE.Mesh }>();
+    for (const pt of worldRef.current.rescuePets) {
+      const pg = new THREE.Group();
+      const petBody = new THREE.Mesh(
+        new THREE.SphereGeometry(0.46, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.45, roughness: 0.3 })
+      );
+      petBody.position.y = 0.55;
+      pg.add(petBody);
+
+      const cage = new THREE.Mesh(
+        new THREE.BoxGeometry(1.35, 1.35, 1.35),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
+      );
+      cage.position.y = 0.68;
+      pg.add(cage);
+
+      scene.add(pg);
+      petMap.set(pt.id, { group: pg, cage });
+    }
+
+    // 3D Swirling Victory Portal
+    const portalGroup = new THREE.Group();
+    const portalTorus = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.22, 12, 32),
+      new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x34d399, emissiveIntensity: 1.1 })
+    );
+    portalTorus.position.y = 1.65;
+    portalGroup.add(portalTorus);
+    const portalCore = new THREE.Mesh(
+      new THREE.CircleGeometry(1.32, 24),
+      new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+    );
+    portalCore.position.y = 1.65;
+    portalGroup.add(portalCore);
+    scene.add(portalGroup);
+
+    // 3D Glowing Waypoint Chevrons Pool (6 animated arrows pointing to NEAREST objective!)
+    const chevrons: THREE.Mesh[] = [];
+    const chevGeo = new THREE.ConeGeometry(0.32, 0.72, 4);
+    chevGeo.rotateX(Math.PI / 2);
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(chevGeo, chevMat);
+      m.position.y = 0.35;
+      m.visible = false;
+      scene.add(m);
+      chevrons.push(m);
+    }
+
+    // Pulsing 3D Target Beacon Ring
+    const targetRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.25, 0.1, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    targetRing.rotation.x = Math.PI / 2;
+    targetRing.position.y = 0.12;
+    targetRing.visible = false;
+    scene.add(targetRing);
+
+    // Dynamic Projectile Pool (20 glowing 3D bolts)
+    const projPool: THREE.Mesh[] = [];
+    const projGeo = new THREE.SphereGeometry(0.24, 8, 8);
+    for (let i = 0; i < 20; i++) {
+      const pm = new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      pm.visible = false;
+      scene.add(pm);
+      projPool.push(pm);
+    }
+
+    // Remote Multiplayer 3D Players Map
+    const remoteMap = new Map<string, ReturnType<typeof buildRobloxHeroMesh>>();
+
+    // Raycaster for pinpoint 3D ground taps!
+    const raycaster = new THREE.Raycaster();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hitVec = new THREE.Vector3();
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      if (raycaster.ray.intersectPlane(groundPlane, hitVec)) {
+        onTapRef.current(toWX(hitVec.x), toWY(hitVec.z));
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+
+    // Resize sync
+    const syncSize = () => {
+      if (!container) return;
+      const w = Math.max(320, container.clientWidth || window.innerWidth);
+      const h = Math.max(320, container.clientHeight || window.innerHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
+    ro?.observe(container);
+
+    // 60FPS Three.js Render Loop
+    let rafId = 0;
+    let lastPx = playerRef.current.x;
+    let lastPy = playerRef.current.y;
+    let smoothYaw = 0;
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const t = now * 0.001;
+      const p = playerRef.current;
+      const st = stateRef.current;
+      const sDef = st.stageDef;
+
+      // Hero position, smooth facing & walking swing animation
+      const hx = to3X(p.x);
+      const hz = to3Z(p.y);
+      const vx = p.x - lastPx;
+      const vy = p.y - lastPy;
+      const moveSpeed = Math.hypot(vx, vy);
+      lastPx = p.x;
+      lastPy = p.y;
+      if (moveSpeed > 0.35) {
+        smoothYaw = Math.atan2(vx, vy);
+      }
+
+      const isFlying = st.activeVehicle === 'heli' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount' || st.activeVehicle === 'quantum_jet';
+      const hoverY = isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0;
+      heroRig.root.position.set(hx, hoverY, hz);
+      heroRig.root.rotation.y = smoothYaw;
+
+      vehicleMesh.visible = st.activeVehicle !== 'walk';
+      rotorBar.visible = isFlying;
+      if (isFlying) rotorBar.rotation.y = t * 18;
+
+      if (moveSpeed > 0.35 && st.activeVehicle === 'walk') {
+        const swing = Math.sin(t * 14) * 0.65;
+        heroRig.leftLeg.rotation.x = swing;
+        heroRig.rightLeg.rotation.x = -swing;
+        heroRig.leftArm.rotation.x = -swing * 0.7;
+        heroRig.rightArm.rotation.x = swing * 0.5;
+      } else {
+        heroRig.leftLeg.rotation.x = 0;
+        heroRig.rightLeg.rotation.x = 0;
+        heroRig.leftArm.rotation.x = 0;
+        heroRig.rightArm.rotation.x = -0.2;
+      }
+
+      // 360° Shield Dome
+      const superActive = now < st.superModeUntil;
+      shieldDome.visible = st.shieldHitsLeft > 0 || superActive;
+      if (shieldDome.visible) {
+        shieldDome.rotation.y = t * 1.4;
+        shieldDome.rotation.x = t * 0.7;
+        const sm = shieldDome.material as THREE.MeshBasicMaterial;
+        sm.color.setHex(superActive ? 0xfacc15 : 0x38bdf8);
+      }
+
+      // Smooth Brawl Stars 48° Follow Camera
+      const camTargetX = hx;
+      const camTargetZ = hz + 15.5;
+      camera.position.x += (camTargetX - camera.position.x) * 0.14;
+      camera.position.y += (18.5 - camera.position.y) * 0.14;
+      camera.position.z += (camTargetZ - camera.position.z) * 0.14;
+      camera.lookAt(camera.position.x, 0.4, camera.position.z - 15.5);
+
+      // Update AI Partner
+      const ai = aiPartnerRef.current;
+      aiRig.root.visible = Boolean(st.aiPartnerEnabled && ai.enabled);
+      if (aiRig.root.visible) {
+        aiRig.root.position.set(to3X(ai.x), 0, to3Z(ai.y));
+        aiRig.leftLeg.rotation.x = Math.sin(t * 10) * 0.45;
+        aiRig.rightLeg.rotation.x = -Math.sin(t * 10) * 0.45;
+      }
+
+      // Update Chests
+      for (const ch of worldRef.current.chests) {
+        const entry = chestMap.get(ch.id);
+        if (!entry) continue;
+        entry.beam.visible = !ch.opened;
+        entry.lid.rotation.x = ch.opened ? -0.9 : 0;
+        entry.group.scale.setScalar(ch.opened ? 0.72 : 1.0);
+      }
+
+      // Update Enemies
+      for (const en of worldRef.current.enemies) {
+        const entry = enemyMap.get(en.id);
+        if (!entry) continue;
+        entry.group.visible = !en.defeated;
+        if (!en.defeated) {
+          entry.group.position.set(to3X(en.x), Math.abs(Math.sin(t * 5 + en.homeX)) * 0.18, to3Z(en.y));
+          const pct = Math.max(0.02, Math.min(1, en.hp / Math.max(1, en.maxHp)));
+          entry.hpFill.scale.x = pct;
+        }
+      }
+
+      // Update Rescue Pets
+      for (const pt of worldRef.current.rescuePets) {
+        const entry = petMap.get(pt.id);
+        if (!entry) continue;
+        entry.cage.visible = !pt.rescued;
+        const px = pt.rescued ? pt.followX : pt.x;
+        const py = pt.rescued ? pt.followY : pt.y;
+        entry.group.position.set(to3X(px), pt.rescued ? Math.abs(Math.sin(t * 7)) * 0.28 : 0, to3Z(py));
+      }
+
+      // Update Victory Portal
+      const allMapPets = worldRef.current.rescuePets.filter((pt) => pt.unlockMode === 'keys');
+      const isPortalOpen = st.keysCollected >= sDef.keysRequired && st.stageBossDefeated && allMapPets.every((pt) => pt.rescued);
+      portalGroup.position.set(to3X(sDef.portalX), 0, to3Z(sDef.portalY));
+      portalGroup.visible = isPortalOpen;
+      if (isPortalOpen) {
+        portalTorus.rotation.z = t * 2.2;
+      }
+
+      // Update Nearest-Target 3D Glowing Chevron Path (>>>)
+      let navX: number | null = null;
+      let navY: number | null = null;
+      let navHex = 0xfacc15;
+      const pickNearest = <T extends { x: number; y: number }>(items: T[]): T | null => {
+        let best: T | null = null;
+        let bestD = Infinity;
+        for (const it of items) {
+          const d = Math.hypot(it.x - p.x, it.y - p.y);
+          if (d < bestD) {
+            bestD = d;
+            best = it;
+          }
+        }
+        return best;
+      };
+      const readyPets = worldRef.current.rescuePets.filter(
+        (pt) => !pt.rescued && pt.unlockMode === 'keys' && st.keysCollected >= pt.keysNeeded
+      );
+      if (isPortalOpen) {
+        navX = sDef.portalX;
+        navY = sDef.portalY;
+        navHex = 0x34d399;
+      } else if (readyPets.length > 0) {
+        const np = pickNearest(readyPets);
+        if (np) {
+          navX = np.x;
+          navY = np.y;
+          navHex = 0x34d399;
+        }
+      } else if (st.keysCollected < sDef.keysRequired) {
+        const keyChests = worldRef.current.chests.filter((c) => !c.opened && c.hasStageKey);
+        const nc = pickNearest(keyChests.length > 0 ? keyChests : worldRef.current.chests.filter((c) => !c.opened));
+        if (nc) {
+          navX = nc.x;
+          navY = nc.y;
+        }
+      } else {
+        const boss = worldRef.current.enemies.find((e) => e.isStageBoss && !e.defeated);
+        if (boss) {
+          navX = boss.x;
+          navY = boss.y;
+          navHex = 0xf87171;
+        }
+      }
+
+      if (navX !== null && navY !== null) {
+        const tx = to3X(navX);
+        const tz = to3Z(navY);
+        targetRing.visible = true;
+        targetRing.position.set(tx, 0.14, tz);
+        const rScale = 1.0 + Math.sin(t * 7) * 0.18;
+        targetRing.scale.set(rScale, rScale, 1);
+        (targetRing.material as THREE.MeshBasicMaterial).color.setHex(navHex);
+        chevMat.color.setHex(navHex);
+
+        const dist3 = Math.hypot(tx - hx, tz - hz);
+        const ang3 = Math.atan2(tx - hx, tz - hz);
+        for (let i = 0; i < chevrons.length; i++) {
+          const frac = ((i / chevrons.length) + (t * 0.55) % 1) % 1;
+          const d = 1.8 + frac * Math.min(dist3 - 1.8, 16);
+          if (dist3 > 2.6 && d < dist3 - 1.1) {
+            chevrons[i].visible = true;
+            chevrons[i].position.set(hx + Math.sin(ang3) * d, 0.36, hz + Math.cos(ang3) * d);
+            chevrons[i].rotation.y = ang3;
+          } else {
+            chevrons[i].visible = false;
+          }
+        }
+      } else {
+        targetRing.visible = false;
+        chevrons.forEach((c) => (c.visible = false));
+      }
+
+      // Update Projectiles
+      const projs = projectilesRef.current;
+      for (let i = 0; i < projPool.length; i++) {
+        const pr = projs[i];
+        if (pr) {
+          projPool[i].visible = true;
+          projPool[i].position.set(to3X(pr.x), 0.9, to3Z(pr.y));
+          (projPool[i].material as THREE.MeshBasicMaterial).color.setHex(hexToInt(pr.color, 0x38bdf8));
+        } else {
+          projPool[i].visible = false;
+        }
+      }
+
+      // Update Remote Multiplayer Players
+      const room = liveRoomRef.current;
+      const seenUids = new Set<string>();
+      if (room?.players) {
+        for (const pl of Object.values(room.players)) {
+          if (pl.uid === myUid) continue;
+          seenUids.add(pl.uid);
+          let rig = remoteMap.get(pl.uid);
+          if (!rig) {
+            rig = buildRobloxHeroMesh(0x4ade80, 0x064e3b, 0x059669);
+            scene.add(rig.root);
+            remoteMap.set(pl.uid, rig);
+          }
+          rig.root.visible = true;
+          rig.root.position.set(to3X(pl.x), 0, to3Z(pl.y));
+        }
+      }
+      remoteMap.forEach((rig, uid) => {
+        if (!seenUids.has(uid)) rig.root.visible = false;
+      });
+
+      renderer.render(scene, camera);
+    };
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+        const mat = (obj as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat) mat.dispose();
+      });
+      renderer.dispose();
+    };
+  }, [stageNumber, playerRef, worldRef, projectilesRef, aiPartnerRef, liveRoomRef, myUid, stateRef, onWebGlFallback]);
+
+  return (
+    <div
+      ref={containerRef}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        touchAction: 'none',
+      }}
+    />
+  );
+};
+
+export default AdventureWorld3DRenderer;
