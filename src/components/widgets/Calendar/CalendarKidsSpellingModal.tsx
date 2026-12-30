@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import {
   formatHebrewExamDate,
   KidsCustomVocabItem,
@@ -102,6 +103,7 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
   onClose,
 }) => {
   const HINT_COIN_COST = 15;
+  useKidsFullscreenGameMode(true);
   const [liveCoins, setLiveCoins] = useState<number>(Math.max(0, Number(initialCoins || 0)));
   useEffect(() => {
     setLiveCoins(Math.max(0, Number(initialCoins || 0)));
@@ -194,16 +196,18 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
   const isHintCapReached = remainingTotalHints === 0;
   const maxFreeHintsForWord = hardMaxHints;
 
+  const currentSpellTarget = currentWord?.spellTarget || '';
+
   useEffect(() => {
-    if (!currentWord || stage !== 'playing') return;
-    setTiles(buildTilesForTarget(currentWord.spellTarget));
+    if (!currentSpellTarget || stage !== 'playing') return;
+    setTiles(buildTilesForTarget(currentSpellTarget));
     setPlacedTileUids([]);
     setFeedbackState('idle');
     setWrongAttemptsOnCurrent(0);
     setHintsUsedOnCurrent(0);
     setHintOpen(false);
     setHintMessage('');
-  }, [currentWord, stage]);
+  }, [wordIdx, currentSpellTarget, stage]);
 
   const handleRestart = () => {
     setWordIdx(0);
@@ -469,8 +473,11 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
                 <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
                   {isDragonAura ? `אש דרקון בהכתבה! ×${combo}` : 'הרכב את המילה — מוכן להכתבה!'}
                 </div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#cbd5e1' }}>
-                  {examBanner} • מילה {Math.min(wordIdx + 1, wordList.length)} מתוך {wordList.length}
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <span>{examBanner}</span>
+                  <span style={{ whiteSpace: 'nowrap', color: '#fde047', fontWeight: 900 }}>
+                    • מילה {Math.min(wordIdx + 1, wordList.length)}/{wordList.length}
+                  </span>
                 </div>
               </div>
             </div>

@@ -1,0 +1,427 @@
+'use client';
+
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';
+import type { ArenaHeroDef } from '@/utils/kidsArenaCatalog';
+
+interface RobloxAvatar3DStageProps {
+  hero: ArenaHeroDef;
+  activeEmoteId: AdventureEmoteId;
+  emoteBurstTick: number;
+  height?: number;
+}
+
+function hexToInt(hex: string, fallback: number): number {
+  const clean = (hex || '').replace('#', '').trim();
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) return parseInt(clean, 16);
+  return fallback;
+}
+
+function getHeroPalette(hero: ArenaHeroDef) {
+  const accent = hexToInt(hero.accentColor, 0x38bdf8);
+  const id = hero.id || '';
+  if (id.includes('phoenix') || id.includes('fire') || id.includes('dragon')) {
+    return { body: 0x7c2d12, armor: 0xea580c, accent: 0xfacc15, visor: 0xfef08a, hasCrown: false, hasCape: true };
+  }
+  if (id.includes('frost') || id.includes('ice')) {
+    return { body: 0x0c4a6e, armor: 0x38bdf8, accent: 0xe0f2fe, visor: 0x7dd3fc, hasCrown: true, hasCape: true };
+  }
+  if (id.includes('knight') || id.includes('gold') || id.includes('king')) {
+    return { body: 0x1e293b, armor: 0xf59e0b, accent: 0xfde047, visor: 0x38bdf8, hasCrown: true, hasCape: true };
+  }
+  if (id.includes('galaxy') || id.includes('prism') || id.includes('eternal') || id.includes('omega')) {
+    return { body: 0x1e1b4b, armor: 0x7c3aed, accent, visor: 0xf0abfc, hasCrown: true, hasCape: true };
+  }
+  if (id.includes('shadow') || id.includes('cyber') || id.includes('samurai')) {
+    return { body: 0x0f172a, armor: 0x312e81, accent, visor: accent, hasCrown: false, hasCape: true };
+  }
+  return {
+    body: 0x0f172a,
+    armor: 0x1e3a5f,
+    accent,
+    visor: accent,
+    hasCrown: hero.rarity === 'legendary' || hero.rarity === 'mythic' || hero.rarity === 'secret',
+    hasCape: hero.rarity !== 'common',
+  };
+}
+
+/**
+ * Real 60FPS WebGL Three.js 3D Roblox-Style Avatar Podium (Rules 6, 8, 13).
+ * Dynamically imported ONLY inside the Kids Lobby so 0KB impacts the rest of SmartShare.
+ * Supports 360° touch/mouse spin and 5 fully articulated 3D skeletal dances.
+ */
+export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
+  hero,
+  activeEmoteId,
+  emoteBurstTick,
+  height = 178,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const emoteRef = useRef<{ id: AdventureEmoteId; startedAt: number }>({
+    id: activeEmoteId,
+    startedAt: 0,
+  });
+  const dragRef = useRef<{ dragging: boolean; lastX: number; userYaw: number }>({
+    dragging: false,
+    lastX: 0,
+    userYaw: 0,
+  });
+
+  useEffect(() => {
+    emoteRef.current = {
+      id: activeEmoteId,
+      startedAt: performance.now(),
+    };
+  }, [activeEmoteId, emoteBurstTick]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const width = Math.max(220, container.clientWidth || 320);
+    const h = Math.max(150, height);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, width / h, 0.1, 50);
+    camera.position.set(0, 1.55, 4.35);
+    camera.lookAt(0, 0.95, 0);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    } catch {
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(width, h);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    // Crisp Studio Lighting (Roblox Lobby Look!)
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e1b4b, 1.15);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(2.8, 4.5, 3.6);
+    scene.add(keyLight);
+
+    const palette = getHeroPalette(hero);
+    const rimLight = new THREE.PointLight(palette.accent, 2.2, 8);
+    rimLight.position.set(-2.2, 2.2, -1.8);
+    scene.add(rimLight);
+
+    // Materials
+    const matBody = new THREE.MeshStandardMaterial({ color: palette.body, roughness: 0.45, metalness: 0.25 });
+    const matArmor = new THREE.MeshStandardMaterial({ color: palette.armor, roughness: 0.32, metalness: 0.5 });
+    const matSkin = new THREE.MeshStandardMaterial({ color: 0xf6c9a0, roughness: 0.55, metalness: 0.05 });
+    const matGlow = new THREE.MeshStandardMaterial({
+      color: palette.accent,
+      emissive: palette.accent,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    });
+    const matVisor = new THREE.MeshStandardMaterial({
+      color: palette.visor,
+      emissive: palette.visor,
+      emissiveIntensity: 1.15,
+      roughness: 0.15,
+    });
+    const matGold = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.35,
+      roughness: 0.25,
+      metalness: 0.85,
+    });
+
+    // Holographic 3D Podium
+    const podiumGroup = new THREE.Group();
+    const baseCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.12, 1.24, 0.16, 32),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.7 })
+    );
+    baseCyl.position.y = -0.08;
+    podiumGroup.add(baseCyl);
+
+    const neonRing = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.038, 12, 48), matGlow);
+    neonRing.rotation.x = Math.PI / 2;
+    neonRing.position.y = 0.01;
+    podiumGroup.add(neonRing);
+
+    const auraRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.025, 10, 40),
+      new THREE.MeshBasicMaterial({ color: palette.accent, transparent: true, opacity: 0.0 })
+    );
+    auraRing.rotation.x = Math.PI / 2;
+    auraRing.position.y = 0.6;
+    podiumGroup.add(auraRing);
+    scene.add(podiumGroup);
+
+    // Floating Energy Particles around stage
+    const orbMeshes: THREE.Mesh[] = [];
+    const orbGeo = new THREE.SphereGeometry(0.045, 8, 8);
+    for (let i = 0; i < 6; i++) {
+      const orb = new THREE.Mesh(orbGeo, matGlow);
+      podiumGroup.add(orb);
+      orbMeshes.push(orb);
+    }
+
+    // Articulated Roblox-Style 3D Hero Rig
+    const heroRoot = new THREE.Group();
+    scene.add(heroRoot);
+
+    const bodyPivot = new THREE.Group();
+    bodyPivot.position.y = 0.96;
+    heroRoot.add(bodyPivot);
+
+    // Torso + Armored Chestplate + Glowing Core
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, 0.42), matBody);
+    bodyPivot.add(torso);
+
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.46), matArmor);
+    chestPlate.position.y = 0.1;
+    bodyPivot.add(chestPlate);
+
+    const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), matGlow);
+    chestCore.position.set(0, 0.12, 0.25);
+    bodyPivot.add(chestCore);
+
+    // Optional Flowing 3D Cape
+    let capeMesh: THREE.Mesh | null = null;
+    if (palette.hasCape) {
+      capeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.88, 0.05), matArmor);
+      capeMesh.position.set(0, -0.08, -0.26);
+      capeMesh.rotation.x = 0.14;
+      bodyPivot.add(capeMesh);
+    }
+
+    // Head Group (Helmet/Hood + Face + Glowing Eyes/Visor + Optional Crown)
+    const headPivot = new THREE.Group();
+    headPivot.position.y = 0.68;
+    bodyPivot.add(headPivot);
+
+    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.54), matSkin);
+    headPivot.add(headBox);
+
+    const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.26, 0.6), matArmor);
+    hoodTop.position.y = 0.2;
+    headPivot.add(hoodTop);
+
+    const hoodBack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 0.28), matArmor);
+    hoodBack.position.set(0, 0.02, -0.17);
+    headPivot.add(hoodBack);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.08), matVisor);
+    visor.position.set(0, 0.04, 0.26);
+    headPivot.add(visor);
+
+    const maskLower = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.34), matBody);
+    maskLower.position.set(0, -0.19, 0.13);
+    headPivot.add(maskLower);
+
+    if (palette.hasCrown) {
+      const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.14, 6), matGold);
+      crownBase.position.y = 0.4;
+      headPivot.add(crownBase);
+    }
+
+    // Left Arm
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.54, 0.28, 0);
+    bodyPivot.add(leftArmPivot);
+
+    const leftPauldron = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.34), matArmor);
+    leftArmPivot.add(leftPauldron);
+    const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.66, 0.26), matBody);
+    leftArmMesh.position.y = -0.32;
+    leftArmPivot.add(leftArmMesh);
+
+    // Right Arm + Glowing Energy Blade!
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.54, 0.28, 0);
+    bodyPivot.add(rightArmPivot);
+
+    const rightPauldron = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.34), matArmor);
+    rightArmPivot.add(rightPauldron);
+    const rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.66, 0.26), matBody);
+    rightArmMesh.position.y = -0.32;
+    rightArmPivot.add(rightArmMesh);
+
+    const swordHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.24, 8), matGold);
+    swordHandle.position.set(0, -0.62, 0.18);
+    swordHandle.rotation.x = Math.PI / 2.2;
+    rightArmPivot.add(swordHandle);
+
+    const swordBlade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.03), matGlow);
+    swordBlade.position.set(0, -0.58, 0.62);
+    swordBlade.rotation.x = Math.PI / 2.2;
+    rightArmPivot.add(swordBlade);
+
+    // Legs
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.2, 0.56, 0);
+    heroRoot.add(leftLegPivot);
+    const leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.56, 0.32), matBody);
+    leftLegMesh.position.y = -0.28;
+    leftLegPivot.add(leftLegMesh);
+    const leftBoot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.38), matArmor);
+    leftBoot.position.set(0, -0.5, 0.03);
+    leftLegPivot.add(leftBoot);
+
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.2, 0.56, 0);
+    heroRoot.add(rightLegPivot);
+    const rightLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.56, 0.32), matBody);
+    rightLegMesh.position.y = -0.28;
+    rightLegPivot.add(rightLegMesh);
+    const rightBoot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.38), matArmor);
+    rightBoot.position.set(0, -0.5, 0.03);
+    rightLegPivot.add(rightBoot);
+
+    // Resize sync
+    const syncSize = () => {
+      if (!container) return;
+      const w = Math.max(220, container.clientWidth || 320);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
+    ro?.observe(container);
+
+    // 60FPS Animation Loop (Idle + 5 Articulated 3D Emote Dances!)
+    let rafId = 0;
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const t = now * 0.001;
+      const em = emoteRef.current;
+      const emAge = (now - em.startedAt) * 0.001;
+      const emActive = em.startedAt > 0 && emAge < 2.2;
+
+      // Reset transforms smoothly
+      heroRoot.position.set(0, 0, 0);
+      heroRoot.rotation.set(0, dragRef.current.userYaw + Math.sin(t * 0.9) * 0.18, 0);
+      bodyPivot.position.y = 0.96 + Math.sin(t * 2.6) * 0.025;
+      bodyPivot.rotation.set(0, 0, 0);
+      headPivot.rotation.set(0, Math.sin(t * 1.4) * 0.08, 0);
+      leftArmPivot.rotation.set(0.12, 0, 0.14);
+      rightArmPivot.rotation.set(-0.22, 0, -0.14);
+      leftLegPivot.rotation.set(0, 0, 0);
+      rightLegPivot.rotation.set(0, 0, 0);
+      (auraRing.material as THREE.MeshBasicMaterial).opacity = 0;
+
+      if (capeMesh) {
+        capeMesh.rotation.x = 0.16 + Math.sin(t * 3.2) * 0.07;
+      }
+
+      if (emActive) {
+        if (em.id === 'victory_dance') {
+          const beat = emAge * 10;
+          heroRoot.position.y = Math.abs(Math.sin(beat)) * 0.28;
+          heroRoot.rotation.y = dragRef.current.userYaw + emAge * Math.PI * 1.8;
+          leftArmPivot.rotation.z = 2.4 + Math.sin(beat) * 0.45;
+          rightArmPivot.rotation.z = -2.4 - Math.sin(beat) * 0.45;
+          leftLegPivot.rotation.x = Math.sin(beat) * 0.55;
+          rightLegPivot.rotation.x = -Math.sin(beat) * 0.55;
+          bodyPivot.rotation.z = Math.sin(beat * 0.5) * 0.14;
+        } else if (em.id === 'super_charge') {
+          const lift = Math.min(1, emAge * 1.8);
+          heroRoot.position.y = lift * 0.36 + Math.sin(emAge * 24) * 0.03;
+          leftArmPivot.rotation.z = 1.45;
+          rightArmPivot.rotation.z = -1.45;
+          leftArmPivot.rotation.x = -0.5;
+          rightArmPivot.rotation.x = -0.5;
+          headPivot.rotation.x = -0.25;
+          const auraMat = auraRing.material as THREE.MeshBasicMaterial;
+          auraMat.opacity = 0.78;
+          const sc = 0.75 + ((emAge * 1.8) % 1.0) * 1.1;
+          auraRing.scale.set(sc, sc, 1);
+          auraRing.position.y = 0.3 + ((emAge * 1.8) % 1.0) * 1.2;
+        } else if (em.id === 'rock_star') {
+          const strum = emAge * 16;
+          leftLegPivot.rotation.z = 0.2;
+          rightLegPivot.rotation.z = -0.2;
+          headPivot.rotation.x = Math.sin(strum * 0.5) * 0.35;
+          bodyPivot.rotation.z = Math.sin(strum * 0.25) * 0.16;
+          leftArmPivot.rotation.set(-1.1, 0.3, 0.55);
+          rightArmPivot.rotation.set(-0.9 + Math.sin(strum) * 0.45, -0.4, -0.4);
+        } else if (em.id === 'ninja_flip') {
+          const p = Math.min(1, emAge / 1.15);
+          const arc = Math.sin(p * Math.PI);
+          heroRoot.position.y = arc * 1.05;
+          bodyPivot.rotation.x = p * Math.PI * 2;
+          leftArmPivot.rotation.z = 0.9;
+          rightArmPivot.rotation.z = -0.9;
+          leftLegPivot.rotation.x = arc * 0.9;
+          rightLegPivot.rotation.x = -arc * 0.5;
+        } else if (em.id === 'royal_salute') {
+          const bow = Math.sin(Math.min(1, emAge / 1.6) * Math.PI);
+          bodyPivot.rotation.x = bow * 0.28;
+          rightArmPivot.rotation.set(-2.2 * bow, 0, -0.35);
+          leftArmPivot.rotation.set(0.25 * bow, 0, 0.25);
+          const auraMat = auraRing.material as THREE.MeshBasicMaterial;
+          auraMat.opacity = 0.55 * bow;
+          auraRing.scale.set(1.15, 1.15, 1);
+          auraRing.position.y = 1.65;
+        }
+      }
+
+      // Orbiting stage particles
+      orbMeshes.forEach((orb, idx) => {
+        const ang = t * 1.4 + (idx * Math.PI * 2) / orbMeshes.length;
+        const rad = 1.02 + Math.sin(t * 2 + idx) * 0.12;
+        orb.position.set(Math.cos(ang) * rad, 0.25 + Math.sin(t * 2.4 + idx) * 0.28, Math.sin(ang) * rad);
+      });
+
+      renderer.render(scene, camera);
+    };
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+        const mat = (obj as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat) mat.dispose();
+      });
+      renderer.dispose();
+    };
+  }, [hero, height]);
+
+  return (
+    <div
+      ref={containerRef}
+      onPointerDown={(e) => {
+        dragRef.current.dragging = true;
+        dragRef.current.lastX = e.clientX;
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (!dragRef.current.dragging) return;
+        const dx = e.clientX - dragRef.current.lastX;
+        dragRef.current.lastX = e.clientX;
+        dragRef.current.userYaw += dx * 0.014;
+      }}
+      onPointerUp={() => {
+        dragRef.current.dragging = false;
+      }}
+      onPointerCancel={() => {
+        dragRef.current.dragging = false;
+      }}
+      title="גרור באצבע לסובב 360°"
+      style={{
+        width: '100%',
+        height: `${height}px`,
+        cursor: 'grab',
+        touchAction: 'none',
+        position: 'relative',
+      }}
+    />
+  );
+};
+
+export default RobloxAvatar3DStage;

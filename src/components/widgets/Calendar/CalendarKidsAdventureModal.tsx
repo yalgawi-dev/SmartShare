@@ -972,6 +972,27 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ammo, activeWeapon, hasTripleShot]);
 
+  // Crisp responsive canvas sizing (matches real mobile portrait/landscape viewport with zero 2.3x cover-zoom blur!)
+  useEffect(() => {
+    const syncCanvasSize = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const nextW = Math.max(320, Math.round(rect.width));
+      const nextH = Math.max(320, Math.round(rect.height));
+      if (canvas.width !== nextW) canvas.width = nextW;
+      if (canvas.height !== nextH) canvas.height = nextH;
+    };
+    syncCanvasSize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCanvasSize) : null;
+    if (ro && canvasRef.current) ro.observe(canvasRef.current);
+    window.addEventListener('resize', syncCanvasSize);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncCanvasSize);
+    };
+  }, []);
+
   // 60FPS 2.5D Adventure Game Loop
   useEffect(() => {
     let rafId = 0;
@@ -2076,10 +2097,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
         <canvas
           ref={canvasRef}
-          width={640}
-          height={440}
           onPointerDown={handleCanvasPointer}
-          style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover', cursor: 'crosshair' }}
+          style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
         />
 
         {/* SINGLE Slim Translucent Top HUD Bar (~44px — Zero Cognitive Overload!) */}

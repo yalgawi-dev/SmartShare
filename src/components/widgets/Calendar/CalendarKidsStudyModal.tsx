@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
 import {
   generateDailyStudySession,
@@ -63,6 +64,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
   useHardwareBack(true, onClose, 'kids_study_quest_modal');
 
   const [refreshNonce, setRefreshNonce] = useState(0);
+  useKidsFullscreenGameMode(true);
   const [activeSubject, setActiveSubject] = useState<KidsStudySubject>(subject);
   const [hotStreak, setHotStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);

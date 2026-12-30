@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import {
   createKidsDuelChallenge,
   fetchKidsDuelByIdOrCode,
@@ -90,6 +91,7 @@ export const CalendarKidsDuelModal: React.FC<CalendarKidsDuelModalProps> = ({
     initialDuel?.questions ? initialDuel.questions : []
   );
   const [qIdx, setQIdx] = useState(0);
+  useKidsFullscreenGameMode(true);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   // Synchronous refs eliminate stale closures & rapid double-tap score bugs!

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import {
   formatHebrewExamDate,
   KidsCustomVocabItem,
@@ -88,6 +89,7 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
 }) => {
   const hero = useMemo(() => getArenaHeroById(heroId), [heroId]);
   const [arenaCharged, setArenaCharged] = useState(false);
+  useKidsFullscreenGameMode(true);
   // Build exam-priority deck: nearest exam words FIRST (with auto-spillover!), padded cleanly from rich themed bank if < 12
   const { deck, examBannerLabel } = useMemo(() => {
     const part = partitionVocabByExamDate(customVocab, masteredWords, weakWords);

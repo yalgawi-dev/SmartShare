@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import {
   formatHebrewExamDate,
   partitionVocabByExamDate,
@@ -130,6 +131,7 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
   const [phase, setPhase] = useState<'mock' | 'drill' | 'summary'>('mock');
   const [activeList, setActiveList] = useState<MockWordItem[]>(() => examInfo.items);
   const [idx, setIdx] = useState(0);
+  useKidsFullscreenGameMode(true);
   const [typed, setTyped] = useState('');
   const [showHeClue, setShowHeClue] = useState(true);
   const [feedback, setFeedback] = useState<{ ok: boolean; expected: string; typed: string } | null>(null);

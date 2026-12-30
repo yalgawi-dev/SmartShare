@@ -32,7 +32,12 @@ type SoundId =
   | 'victory_fanfare'
   | 'dragon_fire'
   | 'dragon_fire_combo'
-  | 'match_wrong';
+  | 'match_wrong'
+  | 'emote_victory_dance'
+  | 'emote_super_charge'
+  | 'emote_rock_star'
+  | 'emote_ninja_flip'
+  | 'emote_royal_salute';
 
 interface NoteSpec {
   start: number;
@@ -274,6 +279,62 @@ function getSoundNotes(id: SoundId): NoteSpec[] {
         { start: 0, dur: 0.16, freq: 210, endFreq: 155, vol: 0.32, wave: 'sawtooth' },
         { start: 0.12, dur: 0.18, freq: 155, endFreq: 115, vol: 0.28, wave: 'triangle' },
       ];
+    case 'emote_victory_dance':
+      // Upbeat funky 8-note disco/arcade victory groove (~1.5s)
+      return [
+        { start: 0.0, dur: 0.14, freq: 523.25, vol: 0.36, wave: 'square' },
+        { start: 0.15, dur: 0.14, freq: 659.25, vol: 0.36, wave: 'square' },
+        { start: 0.3, dur: 0.14, freq: 783.99, vol: 0.38, wave: 'square' },
+        { start: 0.45, dur: 0.18, freq: 1046.5, vol: 0.42, wave: 'triangle' },
+        { start: 0.65, dur: 0.13, freq: 880.0, vol: 0.36, wave: 'square' },
+        { start: 0.8, dur: 0.14, freq: 987.77, vol: 0.38, wave: 'square' },
+        { start: 0.96, dur: 0.16, freq: 1046.5, vol: 0.42, wave: 'triangle' },
+        { start: 1.14, dur: 0.36, freq: 1318.51, vol: 0.44, wave: 'sine' },
+      ];
+    case 'emote_super_charge':
+      // Sci-fi plasma power-up rising sweep + thunderous burst (~1.5s)
+      return [
+        { start: 0.0, dur: 0.55, freq: 140, endFreq: 640, vol: 0.34, wave: 'sawtooth' },
+        { start: 0.45, dur: 0.5, freq: 320, endFreq: 1280, vol: 0.38, wave: 'triangle' },
+        { start: 0.92, dur: 0.25, freq: 180, endFreq: 950, vol: 0.32, wave: 'noise' },
+        { start: 0.95, dur: 0.48, freq: 880, vol: 0.42, wave: 'sine' },
+        { start: 0.95, dur: 0.48, freq: 1318.51, vol: 0.34, wave: 'triangle' },
+      ];
+    case 'emote_rock_star':
+      // Electric guitar power-chord rock riff (~1.6s)
+      return [
+        { start: 0.0, dur: 0.22, freq: 164.81, vol: 0.4, wave: 'sawtooth' },
+        { start: 0.0, dur: 0.22, freq: 246.94, vol: 0.3, wave: 'sawtooth' },
+        { start: 0.25, dur: 0.16, freq: 196.0, vol: 0.4, wave: 'sawtooth' },
+        { start: 0.43, dur: 0.28, freq: 220.0, vol: 0.42, wave: 'sawtooth' },
+        { start: 0.75, dur: 0.18, freq: 164.81, vol: 0.4, wave: 'sawtooth' },
+        { start: 0.95, dur: 0.16, freq: 196.0, vol: 0.4, wave: 'sawtooth' },
+        { start: 1.13, dur: 0.14, freq: 233.08, vol: 0.42, wave: 'sawtooth' },
+        { start: 1.28, dur: 0.34, freq: 220.0, vol: 0.44, wave: 'sawtooth' },
+        { start: 1.28, dur: 0.34, freq: 329.63, vol: 0.32, wave: 'square' },
+      ];
+    case 'emote_ninja_flip':
+      // Fast katana whoosh + pentatonic ninja strike + landing (~1.35s)
+      return [
+        { start: 0.0, dur: 0.22, freq: 900, endFreq: 220, vol: 0.34, wave: 'noise' },
+        { start: 0.18, dur: 0.12, freq: 587.33, vol: 0.36, wave: 'triangle' },
+        { start: 0.31, dur: 0.12, freq: 659.25, vol: 0.36, wave: 'triangle' },
+        { start: 0.44, dur: 0.12, freq: 880.0, vol: 0.38, wave: 'triangle' },
+        { start: 0.56, dur: 0.24, freq: 1174.66, vol: 0.4, wave: 'sine' },
+        { start: 0.82, dur: 0.22, freq: 1200, endFreq: 280, vol: 0.36, wave: 'noise' },
+        { start: 1.02, dur: 0.22, freq: 140, endFreq: 65, vol: 0.42, wave: 'sine' },
+      ];
+    case 'emote_royal_salute':
+      // Majestic brass trumpet royal fanfare (~1.6s)
+      return [
+        { start: 0.0, dur: 0.16, freq: 392.0, vol: 0.38, wave: 'sawtooth' },
+        { start: 0.18, dur: 0.16, freq: 523.25, vol: 0.4, wave: 'sawtooth' },
+        { start: 0.36, dur: 0.16, freq: 659.25, vol: 0.42, wave: 'sawtooth' },
+        { start: 0.54, dur: 0.36, freq: 783.99, vol: 0.44, wave: 'sawtooth' },
+        { start: 0.94, dur: 0.16, freq: 659.25, vol: 0.4, wave: 'sawtooth' },
+        { start: 1.12, dur: 0.5, freq: 1046.5, vol: 0.46, wave: 'triangle' },
+        { start: 1.12, dur: 0.5, freq: 783.99, vol: 0.34, wave: 'sawtooth' },
+      ];
   }
 }
 
@@ -499,4 +560,26 @@ export function playDragonFireMatchSound(combo = 1): void {
 
 export function playMatchWrongSound(): void {
   playSound('match_wrong');
+}
+
+export function playEmoteRiffSound(emoteId: string): void {
+  switch (emoteId) {
+    case 'victory_dance':
+      playSound('emote_victory_dance');
+      return;
+    case 'super_charge':
+      playSound('emote_super_charge');
+      return;
+    case 'rock_star':
+      playSound('emote_rock_star');
+      return;
+    case 'ninja_flip':
+      playSound('emote_ninja_flip');
+      return;
+    case 'royal_salute':
+      playSound('emote_royal_salute');
+      return;
+    default:
+      playSound('emote_victory_dance');
+  }
 }
