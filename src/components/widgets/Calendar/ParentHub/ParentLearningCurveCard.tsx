@@ -18,6 +18,7 @@ interface ParentLearningCurveCardProps {
   customVocab?: KidsCustomVocabItem[];
   todayIso: string;
   gradeBand?: string;
+  embedded?: boolean;
   onTriggerLevelBoost?: () => void;
 }
 
@@ -34,12 +35,14 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
   customVocab = [],
   todayIso,
   gradeBand = 'g5_6',
+  embedded = false,
   onTriggerLevelBoost,
 }) => {
   const [topic, setTopic] = useState<LearningTopicKey>('spelling_vocab');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [selectedExamIdx, setSelectedExamIdx] = useState<number>(0);
   const [expandedBucket, setExpandedBucket] = useState<'independent' | 'assisted' | 'needsWork' | null>(null);
+  const [openInfoPopover, setOpenInfoPopover] = useState<'exam' | 'curriculum' | null>(null);
   const [cohortStats, setCohortStats] = useState<RealGradeCohortStats | null>(null);
 
   useEffect(() => {
@@ -85,10 +88,10 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
 
   // SVG Geometry
   const W = 320;
-  const H = 132;
+  const H = 128;
   const PAD_X = 22;
-  const PAD_TOP = 16;
-  const PAD_BOTTOM = 24;
+  const PAD_TOP = 18;
+  const PAD_BOTTOM = 22;
   const chartW = W - PAD_X * 2;
   const chartH = H - PAD_TOP - PAD_BOTTOM;
 
@@ -116,33 +119,79 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
   const targetY = PAD_TOP + chartH * (1 - 0.85);
   const showExamCard = (topic === 'spelling_vocab' || topic === 'english') && activeExam !== null;
 
+  // Latest Mock Dictation ("חזרה גנרלית") result if child completed one
+  const latestMockTest = useMemo(() => {
+    const mockAttempts = (progress.studyAttemptLog || []).filter(
+      (a) => a && a.mode === 'spelling' && String(a.topicLabel || '').includes('חזרה גנרלית')
+    );
+    if (mockAttempts.length === 0) return null;
+    const latestDate = mockAttempts.reduce((max, a) => (a.date > max ? a.date : max), mockAttempts[0].date);
+    const sameDay = mockAttempts.filter((a) => a.date === latestDate);
+    const ok = sameDay.filter((a) => a.isCorrect).length;
+    return {
+      date: latestDate,
+      correct: ok,
+      total: sameDay.length,
+      pct: sameDay.length > 0 ? Math.round((ok / sameDay.length) * 100) : 0,
+    };
+  }, [progress.studyAttemptLog]);
+
   return (
     <div
       style={{
-        background: '#ffffff',
-        borderRadius: '18px',
-        padding: '0.95rem',
-        boxShadow: '0 2px 10px rgba(15,23,42,0.05)',
-        border: '1px solid #e2e8f0',
+        ...(embedded
+          ? {}
+          : {
+              background: '#ffffff',
+              borderRadius: '18px',
+              padding: '0.9rem',
+              boxShadow: '0 2px 10px rgba(15,23,42,0.05)',
+              border: '1px solid #e2e8f0',
+            }),
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.65rem',
+        gap: '0.6rem',
+        position: 'relative',
       }}
     >
-      {/* Header + True Daily Accuracy Badge */}
+      {/* Compact Header + True Daily Accuracy Badge + Info Popover Trigger */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-        <div>
-          <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0f172a' }}>
-            📈 עקומת דיוק ושליטה לפי נושא
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <span style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a' }}>
+              דיוק ושליטה לפי נושא
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpenInfoPopover(openInfoPopover === 'curriculum' ? null : 'curriculum')}
+              title="תוכנית משרד החינוך והשוואה לשכבה"
+              style={{
+                width: '20px',
+                height: '20px',
+                borderRadius: '999px',
+                border: '1px solid #cbd5e1',
+                background: openInfoPopover === 'curriculum' ? '#2563eb' : '#f1f5f9',
+                color: openInfoPopover === 'curriculum' ? '#ffffff' : '#475569',
+                fontSize: '0.7rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              i
+            </button>
           </div>
-          <div style={{ fontSize: '0.73rem', color: '#475569', fontWeight: 600, marginTop: '2px' }}>
+          <div style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 600, marginTop: '2px' }}>
             {curve.insightText}
           </div>
         </div>
         <div
           style={{
-            padding: '0.32rem 0.65rem',
-            borderRadius: '12px',
+            padding: '0.28rem 0.6rem',
+            borderRadius: '11px',
             background: curve.latestDayAccuracyPct >= 85 ? '#ecfdf5' : '#eff6ff',
             border: curve.latestDayAccuracyPct >= 85 ? '1px solid #a7f3d0' : '1px solid #bfdbfe',
             textAlign: 'center',
@@ -152,7 +201,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
           <div
             dir="ltr"
             style={{
-              fontSize: '1rem',
+              fontSize: '0.96rem',
               fontWeight: 900,
               color: curve.latestDayAccuracyPct >= 85 ? '#059669' : '#2563eb',
               lineHeight: 1.1,
@@ -160,11 +209,83 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
           >
             {curve.latestDayAccuracyPct}%
           </div>
-          <div style={{ fontSize: '0.61rem', fontWeight: 800, color: '#64748b' }}>
-            דיוק בסשן האחרון
+          <div style={{ fontSize: '0.58rem', fontWeight: 800, color: '#64748b' }}>
+            דיוק אחרון
           </div>
         </div>
       </div>
+
+      {/* Apple Dismissible Info Popover Bubble (Zero Walls of Text!) */}
+      {openInfoPopover === 'curriculum' && (
+        <div
+          style={{
+            background: '#0f172a',
+            color: '#f8fafc',
+            borderRadius: '14px',
+            padding: '0.72rem 0.85rem',
+            fontSize: '0.72rem',
+            lineHeight: 1.48,
+            boxShadow: '0 10px 26px rgba(15,23,42,0.22)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.4rem',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+            <strong style={{ fontSize: '0.76rem', color: '#93c5fd' }}>
+              🎓 תקן משרד החינוך — {curve.curriculumContext.gradeLabel}
+            </strong>
+            <button
+              type="button"
+              onClick={() => setOpenInfoPopover(null)}
+              style={{
+                border: 'none',
+                background: 'rgba(255,255,255,0.14)',
+                color: '#ffffff',
+                borderRadius: '999px',
+                width: '22px',
+                height: '22px',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+          <div>{curve.curriculumContext.officialScopeText}</div>
+          <div style={{ color: '#cbd5e1', fontSize: '0.68rem' }}>{curve.curriculumContext.gapNoteText}</div>
+          {topic !== 'math' && (
+            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.66rem', fontWeight: 700 }}>
+              <span style={{ background: 'rgba(255,255,255,0.12)', borderRadius: '999px', padding: '2px 8px' }}>
+                מאומתות: {curve.curriculumContext.verifiedMasteredWordsCount}
+              </span>
+              <span style={{ background: 'rgba(255,255,255,0.12)', borderRadius: '999px', padding: '2px 8px' }}>
+                בסיסי: {curve.curriculumContext.qualityBreakdown.band1}
+              </span>
+              <span style={{ background: 'rgba(59,130,246,0.28)', borderRadius: '999px', padding: '2px 8px' }}>
+                בינוני: {curve.curriculumContext.qualityBreakdown.band2}
+              </span>
+              <span style={{ background: 'rgba(139,92,246,0.32)', borderRadius: '999px', padding: '2px 8px' }}>
+                מתקדם: {curve.curriculumContext.qualityBreakdown.band3}
+              </span>
+            </div>
+          )}
+          <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)', paddingTop: '0.35rem', color: '#e2e8f0', fontSize: '0.68rem' }}>
+            {cohortStats && cohortStats.realPercentileTopPct !== null ? (
+              <span>
+                📊 דירוג אמיתי מול {cohortStats.realStudentCount} תלמידים ב{curve.curriculumContext.gradeLabel}:{' '}
+                <strong style={{ color: '#34d399' }}>Top {cohortStats.realPercentileTopPct}%</strong>
+              </span>
+            ) : (
+              <span>
+                📊 השוואה אמיתית לבני גילו תיפתח ב-{cohortStats?.minRequired ?? 20} תלמידים אמיתיים בשכבה (כרגע:{' '}
+                <strong>{cohortStats ? cohortStats.realStudentCount : '...'}</strong> — ללא בוטים).
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Topic Selector Pills */}
       <div style={{ display: 'flex', gap: '0.3rem', overflowX: 'auto', paddingBottom: '2px' }}>
@@ -181,12 +302,12 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
               }}
               style={{
                 flexShrink: 0,
-                padding: '0.32rem 0.65rem',
+                padding: '0.3rem 0.62rem',
                 borderRadius: '999px',
                 border: active ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
                 background: active ? '#eff6ff' : '#f8fafc',
                 color: active ? '#1d4ed8' : '#475569',
-                fontSize: '0.74rem',
+                fontSize: '0.73rem',
                 fontWeight: active ? 800 : 600,
                 cursor: 'pointer',
               }}
@@ -197,50 +318,107 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
         })}
       </div>
 
-      {/* STRICT Per-Exam Readiness Card (NEVER mixes past exams with upcoming exam!) */}
+      {/* Compact Exam-Specific Readiness Bar (with ⓘ popover for scope details!) */}
       {showExamCard && activeExam && (
         <div
           style={{
             background: 'linear-gradient(135deg, #f0fdf4, #eff6ff)',
-            border: '1.5px solid #86efac',
-            borderRadius: '14px',
-            padding: '0.68rem 0.78rem',
+            border: '1px solid #86efac',
+            borderRadius: '13px',
+            padding: '0.58rem 0.72rem',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.4rem',
+            gap: '0.35rem',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-            <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#065f46' }}>
-              🎯 מוכנות למבחן ספציפי: {activeExam.examTitle}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', minWidth: 0 }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#065f46', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                🎯 {activeExam.examDateHebrew}
+                {typeof activeExam.daysUntil === 'number' && activeExam.daysUntil >= 0
+                  ? ` (${activeExam.daysUntil === 0 ? 'היום!' : `בעוד ${activeExam.daysUntil} י׳`})`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpenInfoPopover(openInfoPopover === 'exam' ? null : 'exam')}
+                style={{
+                  width: '18px',
+                  height: '18px',
+                  borderRadius: '999px',
+                  border: '1px solid #86efac',
+                  background: openInfoPopover === 'exam' ? '#059669' : '#ffffff',
+                  color: openInfoPopover === 'exam' ? '#ffffff' : '#059669',
+                  fontSize: '0.64rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                i
+              </button>
             </div>
             <span
               dir="ltr"
               style={{
-                fontSize: '0.82rem',
+                fontSize: '0.78rem',
                 fontWeight: 900,
                 color: activeExam.readinessPct >= 85 ? '#059669' : '#2563eb',
                 background: '#ffffff',
                 border: '1px solid #bbf7d0',
                 borderRadius: '999px',
-                padding: '2px 8px',
+                padding: '1px 8px',
+                flexShrink: 0,
               }}
             >
               {activeExam.readinessPct}% ({activeExam.independentCount}/{activeExam.totalWords})
             </span>
           </div>
 
-          <div style={{ fontSize: '0.7rem', color: '#334155', fontWeight: 700 }}>
-            📅 מועד המבחן: <strong>{activeExam.examDateHebrew}</strong>
-            {typeof activeExam.daysUntil === 'number' && activeExam.daysUntil >= 0
-              ? ` (${activeExam.daysUntil === 0 ? 'היום!' : `בעוד ${activeExam.daysUntil} ימים`})`
-              : ''}
-            {' '}• מחושב <strong>אך ורק</strong> על {activeExam.totalWords} מילות המבחן הזה (ללא ערבוב מבחנים קודמים)
-          </div>
+          {openInfoPopover === 'exam' && (
+            <div
+              style={{
+                background: '#064e3b',
+                color: '#ecfdf5',
+                borderRadius: '10px',
+                padding: '0.5rem 0.65rem',
+                fontSize: '0.69rem',
+                lineHeight: 1.45,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: '0.5rem',
+              }}
+            >
+              <span>
+                <strong>{activeExam.examTitle}</strong> — מחושב אך ורק על {activeExam.totalWords} מילות המבחן של{' '}
+                {activeExam.examDateHebrew} (ללא ערבוב מבחנים קודמים).
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpenInfoPopover(null)}
+                style={{
+                  border: 'none',
+                  background: 'rgba(255,255,255,0.16)',
+                  color: '#ffffff',
+                  borderRadius: '999px',
+                  width: '20px',
+                  height: '20px',
+                  fontSize: '0.68rem',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
-          {/* Multi-exam switcher if parent scheduled more than 1 upcoming exam */}
           {curve.upcomingExamReadiness.length > 1 && (
-            <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '0.28rem', flexWrap: 'wrap' }}>
               {curve.upcomingExamReadiness.map((ex, idx) => {
                 const isSel = idx === (selectedExamIdx < curve.upcomingExamReadiness.length ? selectedExamIdx : 0);
                 return (
@@ -251,7 +429,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                     style={{
                       padding: '2px 8px',
                       borderRadius: '999px',
-                      fontSize: '0.67rem',
+                      fontSize: '0.66rem',
                       fontWeight: 800,
                       cursor: 'pointer',
                       border: isSel ? '1.5px solid #059669' : '1px solid #cbd5e1',
@@ -266,7 +444,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
             </div>
           )}
 
-          <div style={{ height: '7px', borderRadius: '999px', background: '#dcfce7', overflow: 'hidden' }}>
+          <div style={{ height: '6px', borderRadius: '999px', background: '#dcfce7', overflow: 'hidden' }}>
             <div
               style={{
                 width: `${Math.max(4, activeExam.readinessPct)}%`,
@@ -278,34 +456,33 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
             />
           </div>
 
-          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', fontSize: '0.68rem', fontWeight: 700, color: '#334155' }}>
-            <span>✅ לבד: {activeExam.independentCount}</span>
-            {activeExam.assistedCount > 0 && <span>💡 עם רמזים: {activeExam.assistedCount}</span>}
-            {activeExam.needsWorkCount > 0 && <span style={{ color: '#dc2626' }}>🎯 לחיזוק: {activeExam.needsWorkCount}</span>}
-            {activeExam.unpracticedCount > 0 && <span style={{ color: '#64748b' }}>⏳ טרם תורגלו: {activeExam.unpracticedCount}</span>}
-          </div>
+          {latestMockTest && (
+            <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#4c1d95' }}>
+              🎧 חזרה גנרלית אחרונה: {latestMockTest.correct}/{latestMockTest.total} ({latestMockTest.pct}%)
+            </div>
+          )}
         </div>
       )}
 
-      {/* Smooth Apple SVG Daily Accuracy Curve */}
+      {/* Smooth Apple SVG Daily Accuracy Curve (ZERO label/dot collision!) */}
       {coords.length === 0 ? (
         <div
           style={{
             background: '#f8fafc',
             borderRadius: '14px',
-            padding: '1.25rem 0.85rem',
+            padding: '1.1rem 0.85rem',
             textAlign: 'center',
-            fontSize: '0.78rem',
+            fontSize: '0.76rem',
             color: '#64748b',
             fontWeight: 700,
             border: '1px dashed #cbd5e1',
           }}
         >
-          עדיין אין תרגולים מתועדים בנושא זה — ברגע שהילד יתרגל, עקומת הדיוק היומית תצויר כאן.
+          עדיין אין תרגולים מתועדים בנושא זה — ברגע שהילד יתרגל, העקומה תצויר כאן.
         </div>
       ) : (
-        <div style={{ background: '#f8fafc', borderRadius: '14px', padding: '0.45rem 0.35rem 0.3rem', border: '1px solid #e2e8f0' }}>
-          <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block', overflow: 'visible' }}>
+        <div style={{ background: '#f8fafc', borderRadius: '14px', padding: '0.4rem 0.35rem 0.3rem', border: '1px solid #e2e8f0' }}>
+          <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
             <defs>
               <linearGradient id="learningCurveAreaGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#2563eb" stopOpacity="0.24" />
@@ -313,7 +490,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
               </linearGradient>
             </defs>
 
-            {/* 85% Reference Target Line (clearly labeled "יעד 85%" — NOT generic exam readiness) */}
+            {/* 85% Reference Dashed Line — Label cleanly on LEFT with white pill so it NEVER hits right-edge 100% dot! */}
             <line
               x1={PAD_X}
               y1={targetY}
@@ -324,8 +501,17 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
               strokeDasharray="4 3"
               opacity="0.7"
             />
-            <text x={W - PAD_X} y={targetY - 4} textAnchor="end" fontSize="8.5" fill="#059669" fontWeight="700">
-              יעד דיוק 85%
+            <rect
+              x={PAD_X}
+              y={targetY - 12}
+              width="56"
+              height="11"
+              rx="4"
+              fill="#f8fafc"
+              fillOpacity="0.92"
+            />
+            <text x={PAD_X + 28} y={targetY - 3.5} textAnchor="middle" fontSize="8" fill="#059669" fontWeight="800">
+              יעד 85%
             </text>
 
             {/* Area + Line */}
@@ -350,7 +536,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                   <circle
                     cx={x}
                     cy={y}
-                    r={isSelected ? 6 : 4.2}
+                    r={isSelected ? 5.8 : 4}
                     fill={dotColor}
                     stroke="#ffffff"
                     strokeWidth="2"
@@ -358,9 +544,9 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                   {(coords.length <= 7 || i === 0 || i === coords.length - 1 || isSelected) && (
                     <text
                       x={x}
-                      y={H - 6}
+                      y={H - 5}
                       textAnchor="middle"
-                      fontSize="8.5"
+                      fontSize="8.2"
                       fill={isSelected ? '#0f172a' : '#64748b'}
                       fontWeight={isSelected ? '800' : '600'}
                     >
@@ -381,19 +567,19 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                 alignItems: 'center',
                 gap: '0.4rem',
                 flexWrap: 'wrap',
-                padding: '0.35rem 0.55rem 0.15rem',
+                padding: '0.32rem 0.5rem 0.12rem',
                 borderTop: '1px solid #e2e8f0',
-                fontSize: '0.72rem',
+                fontSize: '0.71rem',
                 color: '#334155',
                 fontWeight: 700,
               }}
             >
               <span>
-                📅 {activePoint.label} • דיוק בסשן:{' '}
+                📅 {activePoint.label} • דיוק:{' '}
                 <strong style={{ color: activePoint.dailyAccuracyPct >= 85 ? '#059669' : '#2563eb' }}>
                   {activePoint.dailyAccuracyPct}%
                 </strong>{' '}
-                ({activePoint.correctCount}/{activePoint.attemptsCount} נכון)
+                ({activePoint.correctCount}/{activePoint.attemptsCount})
               </span>
               <div style={{ display: 'flex', gap: '0.3rem' }}>
                 {activePoint.hasSpelling && <span style={{ color: '#7c3aed' }}>🔤 הכתבה</span>}
@@ -405,13 +591,13 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
         </div>
       )}
 
-      {/* 3 Mutually-Exclusive Clickable Buckets (ZERO duplicates possible!) */}
+      {/* 3 Mutually-Exclusive Clickable Buckets (Single Source of Truth — ZERO duplicate cards!) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
         {([
           {
             id: 'independent' as const,
             count: curve.independentCount,
-            label: '✅ לבד (בלי רמזים)',
+            label: '✅ לבד',
             bg: '#ecfdf5',
             border: '#a7f3d0',
             activeBorder: '#059669',
@@ -421,7 +607,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
           {
             id: 'assisted' as const,
             count: curve.assistedCount,
-            label: '💡 עם רמזים',
+            label: '💡 רמזים',
             bg: '#fffbeb',
             border: '#fde68a',
             activeBorder: '#d97706',
@@ -431,7 +617,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
           {
             id: 'needsWork' as const,
             count: curve.needsWorkCount,
-            label: '🎯 דורש חיזוק',
+            label: '🎯 לחיזוק',
             bg: '#fef2f2',
             border: '#fecaca',
             activeBorder: '#dc2626',
@@ -449,15 +635,15 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                 background: b.bg,
                 border: isOpen ? `2px solid ${b.activeBorder}` : `1px solid ${b.border}`,
                 borderRadius: '11px',
-                padding: '0.48rem 0.32rem',
+                padding: '0.44rem 0.3rem',
                 textAlign: 'center',
                 cursor: 'pointer',
               }}
             >
-              <div style={{ fontSize: '0.96rem', fontWeight: 900, color: b.numColor }}>{b.count}</div>
-              <div style={{ fontSize: '0.65rem', fontWeight: 800, color: b.textColor }}>{b.label}</div>
-              <div style={{ fontSize: '0.58rem', color: b.textColor, opacity: 0.78, marginTop: '1px' }}>
-                {isOpen ? '▲ סגור' : '▼ הצג פירוט'}
+              <div style={{ fontSize: '0.95rem', fontWeight: 900, color: b.numColor }}>{b.count}</div>
+              <div style={{ fontSize: '0.66rem', fontWeight: 800, color: b.textColor }}>{b.label}</div>
+              <div style={{ fontSize: '0.57rem', color: b.textColor, opacity: 0.75, marginTop: '1px' }}>
+                {isOpen ? '▲ סגור' : '▼ פירוט'}
               </div>
             </button>
           );
@@ -477,10 +663,10 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
         const exerciseItems = list.filter((i) => i.kind === 'exercise');
         const title =
           expandedBucket === 'independent'
-            ? '✅ פריטים שהילד פתר לבד (ללא רמזים):'
+            ? '✅ נפתרו לבד (ללא רמזים):'
             : expandedBucket === 'assisted'
-            ? '💡 פריטים שנפתרו בעזרת רמזים:'
-            : '🎯 פריטים שדורשים חיזוק נוסף:';
+            ? '💡 נפתרו בעזרת רמזים:'
+            : '🎯 פריטים לחיזוק ממוקד:';
 
         return (
           <div
@@ -488,19 +674,19 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
               background: '#f8fafc',
               border: '1px solid #cbd5e1',
               borderRadius: '12px',
-              padding: '0.65rem',
+              padding: '0.62rem',
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.5rem',
+              gap: '0.45rem',
             }}
           >
-            <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0f172a' }}>{title}</div>
+            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0f172a' }}>{title}</div>
             {list.length === 0 ? (
-              <div style={{ fontSize: '0.74rem', color: '#64748b' }}>אין פריטים בקטגוריה זו כרגע.</div>
+              <div style={{ fontSize: '0.73rem', color: '#64748b' }}>אין פריטים בקטגוריה זו כרגע.</div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '190px', overflowY: 'auto' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '180px', overflowY: 'auto' }}>
                 {vocabItems.length > 0 && (
-                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
                     {vocabItems.slice(0, 45).map((item) => (
                       <span
                         key={item.key}
@@ -509,7 +695,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                           border: '1px solid #cbd5e1',
                           borderRadius: '999px',
                           padding: '3px 10px',
-                          fontSize: '0.73rem',
+                          fontSize: '0.72rem',
                           fontWeight: 700,
                           color: '#0f172a',
                           display: 'inline-flex',
@@ -520,7 +706,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                         <bdi dir="ltr" style={{ fontWeight: 800, color: '#1d4ed8' }}>{item.label}</bdi>
                         {item.he && <span style={{ color: '#475569' }}>— {item.he}</span>}
                         {expandedBucket === 'assisted' && item.hintsUsed ? (
-                          <span style={{ fontSize: '0.64rem', color: '#d97706' }}>({item.hintsUsed} רמזים)</span>
+                          <span style={{ fontSize: '0.62rem', color: '#d97706' }}>({item.hintsUsed} רמזים)</span>
                         ) : null}
                       </span>
                     ))}
@@ -528,9 +714,9 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                 )}
 
                 {grammarItems.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                    <div style={{ fontSize: '0.69rem', fontWeight: 800, color: '#475569' }}>
-                      📝 תרגילי דקדוק והשלמת משפטים ({grammarItems.length}):
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#475569' }}>
+                      📝 תרגילי דקדוק ({grammarItems.length}):
                     </div>
                     {grammarItems.slice(0, 15).map((item) => (
                       <div
@@ -539,9 +725,9 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                         style={{
                           background: '#ffffff',
                           border: '1px solid #e2e8f0',
-                          borderRadius: '9px',
-                          padding: '5px 9px',
-                          fontSize: '0.72rem',
+                          borderRadius: '8px',
+                          padding: '4px 8px',
+                          fontSize: '0.71rem',
                           fontWeight: 700,
                           color: '#1e293b',
                           textAlign: 'left',
@@ -554,16 +740,16 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                 )}
 
                 {exerciseItems.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
                     {exerciseItems.slice(0, 20).map((item) => (
                       <div
                         key={item.key}
                         style={{
                           background: '#ffffff',
                           border: '1px solid #e2e8f0',
-                          borderRadius: '9px',
-                          padding: '5px 9px',
-                          fontSize: '0.72rem',
+                          borderRadius: '8px',
+                          padding: '4px 8px',
+                          fontSize: '0.71rem',
                           fontWeight: 700,
                           color: '#1e293b',
                           display: 'flex',
@@ -579,38 +765,58 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
                 )}
               </div>
             )}
+
+            {expandedBucket === 'needsWork' && onTriggerLevelBoost && list.length > 0 && (
+              <button
+                type="button"
+                onClick={onTriggerLevelBoost}
+                style={{
+                  marginTop: '0.1rem',
+                  padding: '0.46rem 0.75rem',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #ef4444, #dc2626)',
+                  color: '#ffffff',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ⚡ צור הכתבת חיזוק למילים החלשות
+              </button>
+            )}
           </div>
         );
       })()}
 
-      {/* Real Subtopic Diagnostic Breakdown (Math & English Skills!) */}
+      {/* Compact Real Subtopic Diagnostic Bars */}
       {curve.subtopicBreakdown.length > 0 && (
         <div
           style={{
             background: '#f8fafc',
             border: '1px solid #e2e8f0',
             borderRadius: '12px',
-            padding: '0.6rem 0.72rem',
+            padding: '0.52rem 0.68rem',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.4rem',
+            gap: '0.35rem',
           }}
         >
-          <div style={{ fontSize: '0.74rem', fontWeight: 900, color: '#0f172a' }}>
-            🧩 אבחון חוזקות ופערים לפי תתי-נושאים:
+          <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#0f172a' }}>
+            🧩 אבחון לפי תתי-נושאים:
           </div>
           {curve.subtopicBreakdown.map((sub) => {
             const barColor =
               sub.accuracyPct >= 80 ? '#059669' : sub.accuracyPct >= 60 ? '#d97706' : '#dc2626';
             return (
               <div key={sub.id} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.71rem', fontWeight: 700, color: '#334155' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', fontWeight: 700, color: '#334155' }}>
                   <span>{sub.label}</span>
                   <span dir="ltr" style={{ color: barColor, fontWeight: 800 }}>
                     {sub.accuracyPct}% ({sub.correct}/{sub.total})
                   </span>
                 </div>
-                <div style={{ height: '6px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+                <div style={{ height: '5px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
                   <div
                     style={{
                       width: `${Math.max(4, sub.accuracyPct)}%`,
@@ -625,118 +831,6 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
           })}
         </div>
       )}
-
-      {/* 100% Honest Ministry of Education Context + Real Anonymized Peer Cohort (ZERO Fake "Top 35%"!) */}
-      <div
-        style={{
-          background: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '12px',
-          padding: '0.62rem 0.74rem',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.38rem',
-        }}
-      >
-        <div style={{ fontSize: '0.75rem', fontWeight: 900, color: '#0f172a' }}>
-          🎓 תוכנית הלימודים הרשמית — {curve.curriculumContext.gradeLabel}
-        </div>
-        <div style={{ fontSize: '0.7rem', color: '#334155', fontWeight: 700, lineHeight: 1.45 }}>
-          {curve.curriculumContext.officialScopeText}
-        </div>
-        <div style={{ fontSize: '0.67rem', color: '#64748b', lineHeight: 1.4 }}>
-          {curve.curriculumContext.gapNoteText}
-        </div>
-
-        {topic !== 'math' && (
-          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.67rem', fontWeight: 800, marginTop: '2px' }}>
-            <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '999px', padding: '2px 8px', color: '#0f172a' }}>
-              מאומתות באפליקציה: {curve.curriculumContext.verifiedMasteredWordsCount} מילים
-            </span>
-            <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '999px', padding: '2px 7px', color: '#334155' }}>
-              בסיסי: {curve.curriculumContext.qualityBreakdown.band1}
-            </span>
-            <span style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '999px', padding: '2px 7px', color: '#1d4ed8' }}>
-              בינוני: {curve.curriculumContext.qualityBreakdown.band2}
-            </span>
-            <span style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '999px', padding: '2px 7px', color: '#6d28d9' }}>
-              מתקדם: {curve.curriculumContext.qualityBreakdown.band3}
-            </span>
-          </div>
-        )}
-
-        {/* 100% Real Peer Comparison (NEVER shows fake percentile when < 20 real students!) */}
-        <div
-          style={{
-            marginTop: '2px',
-            padding: '0.45rem 0.6rem',
-            borderRadius: '9px',
-            background: '#ffffff',
-            border: '1px dashed #cbd5e1',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            color: '#475569',
-          }}
-        >
-          {cohortStats && cohortStats.realPercentileTopPct !== null ? (
-            <span style={{ color: '#059669' }}>
-              📊 דירוג אמיתי מול {cohortStats.realStudentCount} תלמידים ב{curve.curriculumContext.gradeLabel}:{' '}
-              <strong>Top {cohortStats.realPercentileTopPct}%</strong>
-            </span>
-          ) : (
-            <span>
-              📊 השוואה אמיתית לבני גילו ({curve.curriculumContext.gradeLabel}): תיפתח אוטומטית עם הצטרפות{' '}
-              {cohortStats?.minRequired ?? 20} תלמידים אמיתיים בשכבה (כרגע במערכת:{' '}
-              <strong>{cohortStats ? cohortStats.realStudentCount : '...'}</strong> — ללא בוטים וללא הערכות מומצאות).
-            </span>
-          )}
-        </div>
-
-        {onTriggerLevelBoost && (
-          <button
-            type="button"
-            onClick={onTriggerLevelBoost}
-            style={{
-              marginTop: '0.15rem',
-              padding: '0.46rem 0.75rem',
-              borderRadius: '10px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #2563eb, #4f46e5)',
-              color: '#ffffff',
-              fontSize: '0.76rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            💪 תן חיזוק ממוקד לילד
-          </button>
-        )}
-      </div>
-
-      {/* Dedicated Spelling ("הרכב מילה") Parent Feedback Strip */}
-      <div
-        style={{
-          background: '#f5f3ff',
-          border: '1px solid #ddd6fe',
-          borderRadius: '12px',
-          padding: '0.55rem 0.7rem',
-          fontSize: '0.75rem',
-          color: '#4c1d95',
-          fontWeight: 700,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <span>
-          🔤 <strong>תרגול הכתבה (הרכב מילה):</strong>{' '}
-          {curve.spellingWordsPracticed > 0
-            ? `תורגלו ${curve.spellingWordsPracticed} מילים ב-${curve.spellingSessionsCount} ימים (${curve.spellingHintFreePct}% ללא רמזים)`
-            : 'טרם תורגל מבחן הרכבת אותיות להכתבה'}
-        </span>
-      </div>
     </div>
   );
 };

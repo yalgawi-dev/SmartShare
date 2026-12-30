@@ -88,6 +88,7 @@ import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
 import { CalendarKidsVocabBankModal } from './CalendarKidsVocabBankModal';
 import { CalendarKidsWordMatchModal } from './CalendarKidsWordMatchModal';
 import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
+import { CalendarKidsMockDictationModal } from './CalendarKidsMockDictationModal';
 import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
@@ -1978,6 +1979,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   } | null>(null);
   const [kidsWordMatchLayer, setKidsWordMatchLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsSpellingLayer, setKidsSpellingLayer] = useState<StandaloneCalendarLayer | null>(null);
+  const [kidsMockDictationLayer, setKidsMockDictationLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsStageHubLayer, setKidsStageHubLayer] = useState<StandaloneCalendarLayer | null>(null);
@@ -4195,6 +4197,63 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         );
       })()}
 
+      {kidsMockDictationLayer && user?.id && (() => {
+        const liveMockLayer =
+          standaloneLayers.find((l) => l.id === kidsMockDictationLayer.id) || kidsMockDictationLayer;
+        const prog = liveMockLayer.kidsProgressByUser?.[user.id];
+        const kidDisplayName = resolveKidDisplayName(liveMockLayer);
+        return (
+          <CalendarKidsMockDictationModal
+            kidName={kidDisplayName}
+            customVocab={liveMockLayer.kidsCustomVocab || []}
+            masteredWords={prog?.masteredWords || []}
+            weakWords={prog?.weakWords || []}
+            onFinishSession={async (res) => {
+              const targetStudyXp = Math.max(50, Number(liveMockLayer.kidsXpRules?.studyRoundXp ?? 120));
+              const isPerfect = res.correctCount === res.totalCount && res.totalCount > 0;
+              const boostedXp = res.xpEarned > 0
+                ? Math.min(targetStudyXp + (isPerfect ? 40 : 0), Math.max(25, res.xpEarned))
+                : 0;
+              if (boostedXp > 0) {
+                const mult = liveMockLayer.kidsXpRules?.boostMultiplier ?? 2.5;
+                activateKidsSupercharge(liveMockLayer.id, user.id, 'חזרה גנרלית להכתבה', undefined, mult);
+                showToast(
+                  isPerfect
+                    ? `🏆 100% בחזרה הגנרלית! +${boostedXp} ⭐ • ⚡ בוסט ×${mult} למשחקים ל-15 דק׳!`
+                    : `🎧 סיימת חזרה גנרלית (${res.correctCount}/${res.totalCount})! +${boostedXp} ⭐`
+                );
+              }
+              await completeKidsArenaBattle(liveMockLayer, user.id, {
+                won: res.correctCount >= Math.ceil(res.totalCount * 0.7),
+                bossName: '🎧 חזרה גנרלית — מבחן דוגמא',
+                correctCount: res.correctCount,
+                totalAnswered: res.totalCount,
+                maxCombo: res.maxCombo,
+                winCoins: boostedXp > 0 ? Math.max(35, res.correctCount * 12) : 0,
+                winXp: boostedXp,
+                correctWords: res.correctWords,
+                wrongWords: res.wrongWords,
+                attempts: res.attempts,
+              });
+              if (boostedXp > 0) {
+                void syncKidsLeaderboardStats(user.id, {
+                  gradeBand: liveMockLayer.kidsStudyGrade || 'g5_6',
+                  heroId: prog?.equippedHeroId || 'cyber_ninja',
+                  globalOptIn: Boolean(liveMockLayer.kidsLeaderboardGlobalOptIn),
+                  xpDelta: boostedXp,
+                  won: res.correctCount >= Math.ceil(res.totalCount * 0.7),
+                  spellingStreak: res.maxCombo,
+                });
+              }
+            }}
+            onClose={() => {
+              setKidsMockDictationLayer(null);
+              setKidsStageHubLayer(liveMockLayer);
+            }}
+          />
+        );
+      })()}
+
       {parentCommandHubLayer && user?.id && (() => {
         const allOwnedKidsLayers = standaloneLayers.filter(
           (l) => l.isKidsLayer && l.ownerId === user.id
@@ -4325,6 +4384,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             ownedHeroIds={prog?.ownedHeroIds || ['hero-ninja']}
             learningGrowthMult={hubCurve.growthMultiplier}
             learningMasteryPct={hubCurve.currentMasteryPct}
+            upcomingExamQuest={
+              hubCurve.upcomingExamReadiness[0]
+                ? {
+                    examTitle: hubCurve.upcomingExamReadiness[0].examTitle,
+                    examDateHebrew: hubCurve.upcomingExamReadiness[0].examDateHebrew,
+                    daysUntil: hubCurve.upcomingExamReadiness[0].daysUntil,
+                    masteredCount: hubCurve.upcomingExamReadiness[0].independentCount,
+                    totalWords: hubCurve.upcomingExamReadiness[0].totalWords,
+                    readinessPct: hubCurve.upcomingExamReadiness[0].readinessPct,
+                  }
+                : null
+            }
             onSelectHero={(heroId) => {
               void purchaseOrEquipKidsHero(liveHubLayer, user.id, heroId, 0);
             }}
@@ -4353,6 +4424,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 setKidsWordMatchLayer(liveHubLayer);
               } else if (mode === 'spelling') {
                 setKidsSpellingLayer(liveHubLayer);
+              } else if (mode === 'mock_dictation') {
+                setKidsMockDictationLayer(liveHubLayer);
               } else if (mode === 'duel') {
                 setKidsDuelState({ layer: liveHubLayer });
               }

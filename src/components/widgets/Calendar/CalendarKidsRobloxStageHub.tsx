@@ -28,7 +28,16 @@ import {
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
 
-export type KidsLobbyGameMode = 'adventure' | 'arena' | 'word_match' | 'spelling' | 'duel';
+export type KidsLobbyGameMode = 'adventure' | 'arena' | 'word_match' | 'spelling' | 'mock_dictation' | 'duel';
+
+export interface KidsUpcomingExamQuest {
+  examTitle: string;
+  examDateHebrew: string;
+  daysUntil?: number;
+  masteredCount: number;
+  totalWords: number;
+  readinessPct: number;
+}
 
 interface CalendarKidsRobloxStageHubProps {
   layerId?: string;
@@ -57,6 +66,8 @@ interface CalendarKidsRobloxStageHubProps {
   /** Learning-Curve Hypercharge inputs (Single Source of Truth from learningCurveEngine) */
   learningGrowthMult?: number;
   learningMasteryPct?: number;
+  /** Calm, confidence-building upcoming exam mission + Mock Dictation launcher */
+  upcomingExamQuest?: KidsUpcomingExamQuest | null;
   onExit: () => void;
 }
 
@@ -132,6 +143,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   onLaunchGameMode,
   learningGrowthMult = 1.0,
   learningMasteryPct = 0,
+  upcomingExamQuest = null,
   onExit,
 }) => {
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'shop' | 'emotes' | 'party'>('games');
@@ -604,6 +616,113 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       <div style={{ flex: 1, overflowY: 'auto', padding: '0.65rem 0.75rem' }}>
         {hubTab === 'games' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            {/* CALM, CONFIDENCE-BUILDING EXAM QUEST + AUDIO MOCK DICTATION ("חזרה גנרלית") */}
+            {upcomingExamQuest && upcomingExamQuest.totalWords > 0 && (() => {
+              const readyForMock = upcomingExamQuest.readinessPct >= 60;
+              const daysText =
+                typeof upcomingExamQuest.daysUntil === 'number' && upcomingExamQuest.daysUntil >= 0
+                  ? upcomingExamQuest.daysUntil === 0
+                    ? 'היום!'
+                    : upcomingExamQuest.daysUntil === 1
+                    ? 'מחר!'
+                    : `בעוד ${upcomingExamQuest.daysUntil} ימים`
+                  : '';
+              return (
+                <div
+                  style={{
+                    borderRadius: '14px',
+                    padding: '0.62rem 0.78rem',
+                    background: readyForMock
+                      ? 'linear-gradient(135deg, rgba(16,185,129,0.24), rgba(59,130,246,0.26))'
+                      : 'linear-gradient(135deg, rgba(59,130,246,0.22), rgba(99,102,241,0.24))',
+                    border: readyForMock ? '1.5px solid #34d399' : '1.5px solid #60a5fa',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.42rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                    <div style={{ fontSize: '0.79rem', fontWeight: 900, color: '#ffffff' }}>
+                      🎯 משימת הכתבה ({upcomingExamQuest.examDateHebrew}{daysText ? ` • ${daysText}` : ''})
+                    </div>
+                    <span
+                      dir="ltr"
+                      style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 900,
+                        color: readyForMock ? '#6ee7b7' : '#93c5fd',
+                        background: 'rgba(15,23,42,0.55)',
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {upcomingExamQuest.masteredCount}/{upcomingExamQuest.totalWords} ({upcomingExamQuest.readinessPct}%)
+                    </span>
+                  </div>
+                  <div style={{ height: '6px', borderRadius: '999px', background: 'rgba(15,23,42,0.45)', overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        width: `${Math.max(5, upcomingExamQuest.readinessPct)}%`,
+                        height: '100%',
+                        borderRadius: '999px',
+                        background: readyForMock
+                          ? 'linear-gradient(90deg, #34d399, #38bdf8)'
+                          : 'linear-gradient(90deg, #60a5fa, #818cf8)',
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiTapSound();
+                        onLaunchGameMode(readyForMock ? 'mock_dictation' : 'spelling', selectedStage);
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '0.46rem 0.7rem',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: readyForMock
+                          ? 'linear-gradient(135deg, #10b981, #059669)'
+                          : 'linear-gradient(135deg, #3b82f6, #6366f1)',
+                        color: '#ffffff',
+                        fontSize: '0.78rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {readyForMock
+                        ? '🎧 מוכן! התחל חזרה גנרלית (מבחן דוגמא)'
+                        : '🔤 תרגל מילים להכתבה (פתח חזרה גנרלית ב-60%)'}
+                    </button>
+                    {!readyForMock && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playUiTapSound();
+                          onLaunchGameMode('mock_dictation', selectedStage);
+                        }}
+                        style={{
+                          padding: '0.46rem 0.65rem',
+                          borderRadius: '10px',
+                          border: '1px solid rgba(255,255,255,0.28)',
+                          background: 'rgba(15,23,42,0.45)',
+                          color: '#e2e8f0',
+                          fontSize: '0.73rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        🎧 מבחן דוגמא
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* SUPERCHARGED 15-MIN BOOST CALLOUT (So the child ALWAYS knows how to multiply XP!) */}
             {supercharge.active ? (
               <div

@@ -89,6 +89,7 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [detailSubTab, setDetailSubTab] = useState<'summary' | 'report'>('summary');
+  const [analyticsChartTab, setAnalyticsChartTab] = useState<'accuracy' | 'xp'>('accuracy');
   const [rangeMode, setRangeMode] = useState<'week' | 'month'>('week');
   const [feedFilter, setFeedFilter] = useState<'all' | 'completed' | 'pending' | 'missed'>('all');
   const [editingName, setEditingName] = useState(false);
@@ -351,8 +352,8 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
     return `קצב יציב — ${thisWeek.toLocaleString('he-IL')} נק׳ השבוע`;
   }, [dailyMap, todayIso, activeKid.progress.streakDays]);
 
-  // Enrich weak words with Hebrew translations (strictly deduplicated & mutually exclusive with mastered!)
-  const { weakWordPairs, uniqueMasteredCount } = useMemo(() => {
+  // Enrich weak words with Hebrew translations (strictly deduplicated!)
+  const weakWordPairs = useMemo(() => {
     const customVocab = activeKid.layer.kidsCustomVocab || [];
     const seenWeak = new Set<string>();
     const pairs: Array<{ en: string; he: string }> = [];
@@ -365,14 +366,8 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
       const he = fromCustom?.he || lookupEnglishWordHe(cleanEn) || '';
       pairs.push({ en: cleanEn, he });
     }
-    const seenMastered = new Set<string>();
-    for (const m of activeKid.masteredWords || []) {
-      const low = String(m || '').trim().toLowerCase();
-      if (!low || seenWeak.has(low) || seenMastered.has(low)) continue;
-      seenMastered.add(low);
-    }
-    return { weakWordPairs: pairs, uniqueMasteredCount: seenMastered.size };
-  }, [activeKid.weakWords, activeKid.masteredWords, activeKid.layer.kidsCustomVocab]);
+    return pairs;
+  }, [activeKid.weakWords, activeKid.layer.kidsCustomVocab]);
 
   // Filtered task history feed (excludes regular family/medical events from "פוספסו"!)
   const feedItems = useMemo(() => {
@@ -450,40 +445,15 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
       </div>
 
       {detailSubTab === 'report' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          <ParentLearningCurveCard
-            progress={activeKid.progress}
-            customVocab={activeKid.layer.kidsCustomVocab || []}
-            todayIso={todayIso}
-            gradeBand={activeKid.layer.kidsStudyGrade || 'g5_6'}
-            onTriggerLevelBoost={
-              weakWordPairs.length > 0
-                ? () => onBuildWeakWordsExam(activeKid.layer, weakWordPairs)
-                : onOpenSettingsTab
-            }
-          />
-          <CalendarKidParentReportTab
-            kidUserId={activeKid.uid}
-            kidName={activeKid.name}
-            progress={activeKid.progress}
-            onOpenCurriculum={onOpenSettingsTab}
-          />
-        </div>
+        <CalendarKidParentReportTab
+          kidUserId={activeKid.uid}
+          kidName={activeKid.name}
+          progress={activeKid.progress}
+          onOpenCurriculum={onOpenSettingsTab}
+        />
       ) : (
         <>
-          {/* Direct 1-Tap Visibility: Learning Curve + Clickable Words + Grade Benchmark right in Main Overview! */}
-          <ParentLearningCurveCard
-            progress={activeKid.progress}
-            customVocab={activeKid.layer.kidsCustomVocab || []}
-            todayIso={todayIso}
-            gradeBand={activeKid.layer.kidsStudyGrade || 'g5_6'}
-            onTriggerLevelBoost={
-              weakWordPairs.length > 0
-                ? () => onBuildWeakWordsExam(activeKid.layer, weakWordPairs)
-                : onOpenSettingsTab
-            }
-          />
-          {/* CARD 1: Apple Fitness Hero Goal Card */}
+          {/* CARD 1: Apple Fitness Hero Goal Card (Always FIRST at the top!) */}
           <div
             style={{
               background: '#ffffff',
@@ -680,162 +650,158 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
             )}
           </div>
 
-          {/* CARD 2: Word Mastery + 1-Tap Weak Words Practice Exam */}
+          {/* CARD 2: ONE Unified Apple Analytics Card (Accuracy Curve + Daily XP in a single segmented card! ZERO duplicate word cards!) */}
           <div
             style={{
               background: '#ffffff',
               borderRadius: '18px',
-              padding: '0.95rem 1rem',
+              padding: '0.9rem 0.95rem',
               boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+              border: '1px solid #e2e8f0',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.65rem',
             }}
           >
-            <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#0f172a' }}>שליטה במילים</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-              <div style={{ padding: '0.65rem', borderRadius: '12px', background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803d' }}>בשליטה</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#166534', marginTop: '0.1rem' }}>
-                  {uniqueMasteredCount}
-                </div>
-              </div>
-              <div style={{ padding: '0.65rem', borderRadius: '12px', background: '#fef2f2', border: '1px solid #fecaca' }}>
-                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#b91c1c' }}>דורשות חיזוק</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#dc2626', marginTop: '0.1rem' }}>
-                  {weakWordPairs.length}
-                </div>
-              </div>
-            </div>
-
-            {weakWordPairs.length > 0 && (
-              <>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                  {weakWordPairs.slice(0, 12).map((wp) => (
-                    <span
-                      key={wp.en}
-                      style={{
-                        fontSize: '0.74rem',
-                        fontWeight: 800,
-                        background: '#fee2e2',
-                        color: '#991b1b',
-                        padding: '0.24rem 0.58rem',
-                        borderRadius: '999px',
-                      }}
-                    >
-                      <span dir="ltr">{wp.en}</span>
-                      {wp.he ? ` — ${wp.he}` : ''}
-                    </span>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onBuildWeakWordsExam(activeKid.layer, weakWordPairs)}
-                  style={{
-                    width: '100%',
-                    padding: '0.56rem',
-                    borderRadius: '12px',
-                    border: '1px solid #fca5a5',
-                    background: '#fff1f2',
-                    color: '#be123c',
-                    fontSize: '0.8rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                  }}
-                >
-                  ⚡ צור הכתבת חיזוק מ-{weakWordPairs.length} המילים האלו
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* CARD 3: Apple Screen Time Trend Chart */}
-          <div
-            style={{
-              background: '#ffffff',
-              borderRadius: '18px',
-              padding: '0.95rem 1rem',
-              boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.65rem',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-              <span style={{ fontSize: '0.9rem', fontWeight: 900, color: '#0f172a' }}>מגמת התקדמות</span>
-              <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '9px', padding: '2px' }}>
-                {(['week', 'month'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setRangeMode(m)}
-                    style={{
-                      border: 'none',
-                      borderRadius: '7px',
-                      padding: '0.24rem 0.6rem',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      background: rangeMode === m ? '#ffffff' : 'transparent',
-                      color: rangeMode === m ? '#0f172a' : '#64748b',
-                    }}
-                  >
-                    {m === 'week' ? 'שבוע' : 'חודש'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155' }}>{trendInsight}</div>
-
+            {/* Unified Chart Mode Segmented Switcher */}
             <div
               style={{
-                display: 'flex',
-                alignItems: 'flex-end',
-                justifyContent: 'space-between',
-                gap: rangeMode === 'week' ? '0.45rem' : '2px',
-                height: '115px',
-                paddingTop: '1.2rem',
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '4px',
+                background: '#f1f5f9',
+                padding: '3px',
+                borderRadius: '11px',
               }}
             >
-              {chartDays.map((d, idx) => {
-                const hPct = Math.max(4, Math.round((d.xp / maxChartXp) * 100));
-                const isToday = d.iso === todayIso;
-                return (
-                  <div
-                    key={d.iso}
-                    style={{
-                      flex: 1,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      height: '100%',
-                      justifyContent: 'flex-end',
-                      gap: '0.22rem',
-                    }}
-                  >
-                    {rangeMode === 'week' && d.xp > 0 && (
-                      <span style={{ fontSize: '0.62rem', fontWeight: 800, color: isToday ? '#007AFF' : '#64748b' }}>
-                        {d.xp}
-                      </span>
-                    )}
-                    <div
-                      style={{
-                        width: rangeMode === 'week' ? '72%' : '100%',
-                        height: `${hPct}%`,
-                        borderRadius: '6px',
-                        background: isToday ? '#007AFF' : d.xp > 0 ? '#60a5fa' : '#e2e8f0',
-                        minHeight: '4px',
-                      }}
-                    />
-                    {(rangeMode === 'week' || idx % 5 === 0 || idx === chartDays.length - 1) && (
-                      <span style={{ fontSize: '0.64rem', fontWeight: 700, color: isToday ? '#007AFF' : '#64748b' }}>
-                        {d.label}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => setAnalyticsChartTab('accuracy')}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.42rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  background: analyticsChartTab === 'accuracy' ? '#ffffff' : 'transparent',
+                  color: analyticsChartTab === 'accuracy' ? '#0f172a' : '#64748b',
+                  boxShadow: analyticsChartTab === 'accuracy' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                📈 דיוק ולמידה
+              </button>
+              <button
+                type="button"
+                onClick={() => setAnalyticsChartTab('xp')}
+                style={{
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.42rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  background: analyticsChartTab === 'xp' ? '#ffffff' : 'transparent',
+                  color: analyticsChartTab === 'xp' ? '#0f172a' : '#64748b',
+                  boxShadow: analyticsChartTab === 'xp' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                ⭐ ניקוד יומי
+              </button>
             </div>
+
+            {analyticsChartTab === 'accuracy' ? (
+              <ParentLearningCurveCard
+                embedded
+                progress={activeKid.progress}
+                customVocab={activeKid.layer.kidsCustomVocab || []}
+                todayIso={todayIso}
+                gradeBand={activeKid.layer.kidsStudyGrade || 'g5_6'}
+                onTriggerLevelBoost={
+                  weakWordPairs.length > 0
+                    ? () => onBuildWeakWordsExam(activeKid.layer, weakWordPairs)
+                    : onOpenSettingsTab
+                }
+              />
+            ) : (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a' }}>מגמת נקודות</span>
+                  <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '9px', padding: '2px' }}>
+                    {(['week', 'month'] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setRangeMode(m)}
+                        style={{
+                          border: 'none',
+                          borderRadius: '7px',
+                          padding: '0.24rem 0.6rem',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          background: rangeMode === m ? '#ffffff' : 'transparent',
+                          color: rangeMode === m ? '#0f172a' : '#64748b',
+                        }}
+                      >
+                        {m === 'week' ? 'שבוע' : 'חודש'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155' }}>{trendInsight}</div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    justifyContent: 'space-between',
+                    gap: rangeMode === 'week' ? '0.45rem' : '2px',
+                    height: '115px',
+                    paddingTop: '1.2rem',
+                  }}
+                >
+                  {chartDays.map((d, idx) => {
+                    const hPct = Math.max(4, Math.round((d.xp / maxChartXp) * 100));
+                    const isToday = d.iso === todayIso;
+                    return (
+                      <div
+                        key={d.iso}
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          height: '100%',
+                          justifyContent: 'flex-end',
+                          gap: '0.22rem',
+                        }}
+                      >
+                        {rangeMode === 'week' && d.xp > 0 && (
+                          <span style={{ fontSize: '0.62rem', fontWeight: 800, color: isToday ? '#007AFF' : '#64748b' }}>
+                            {d.xp}
+                          </span>
+                        )}
+                        <div
+                          style={{
+                            width: rangeMode === 'week' ? '72%' : '100%',
+                            height: `${hPct}%`,
+                            borderRadius: '6px',
+                            background: isToday ? '#007AFF' : d.xp > 0 ? '#60a5fa' : '#e2e8f0',
+                            minHeight: '4px',
+                          }}
+                        />
+                        {(rangeMode === 'week' || idx % 5 === 0 || idx === chartDays.length - 1) && (
+                          <span style={{ fontSize: '0.64rem', fontWeight: 700, color: isToday ? '#007AFF' : '#64748b' }}>
+                            {d.label}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
 
           {/* CARD 4: Filtered Task History */}
