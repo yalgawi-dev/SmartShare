@@ -2854,7 +2854,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 (l) => l.isKidsLayer && l.ownerId === user.id && selectedLayerIds[0] === `layer:${l.id}`
               )
             : undefined;
-        if (parentKidsLayer && !(user.isAdmin && adminPreviewKidMode)) {
+        if (parentKidsLayer && !adminPreviewKidMode) {
           const pendingForParent = (eventsByStandaloneLayerId[parentKidsLayer.id] || []).filter(
             (e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent'
           );
@@ -2884,8 +2884,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   }}
                 />
               )}
-              {/* SINGLE COMPACT APPLE BAR: 1 Entry Point to Unified Parent Hub + Top 10 */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
+              {/* SINGLE COMPACT APPLE BAR: 1 Entry Point to Unified Parent Hub + Top 10 + Parent Game Preview */}
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', width: '100%' }}>
                 <button
                   type="button"
                   onClick={() => setParentCommandHubLayer(parentKidsLayer)}
@@ -2959,37 +2959,35 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 >
                   🏆 טופ 10
                 </button>
-                {user.isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setAdminPreviewKidMode(true)}
-                    title="מצב פיתוח/בדיקה לאדמין בלבד: צפה בדיוק במסך המשחקים של הילד"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.22rem',
-                      padding: '0.46rem 0.6rem',
-                      borderRadius: '14px',
-                      border: '1px solid #8b5cf6',
-                      background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
-                      color: '#5b21b6',
-                      fontSize: '0.72rem',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                    }}
-                  >
-                    🎮 תצוגת ילד
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setAdminPreviewKidMode(true)}
+                  title="מצב התנסות להורה: צפה בדיוק במשחקים שהילד רואה (ללא שינוי בניקוד הילד)"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.22rem',
+                    padding: '0.46rem 0.65rem',
+                    borderRadius: '14px',
+                    border: '1px solid #8b5cf6',
+                    background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
+                    color: '#5b21b6',
+                    fontSize: '0.73rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  🎮 משחקי הילד
+                </button>
               </div>
             </div>
           );
         }
 
-        // 2. Teen / Kids Motivation Strip (rendered for kids/teens, OR for Super-Admin when QA Kid Preview is toggled ON!)
-        const isAdminKidPreview = Boolean(user.isAdmin && adminPreviewKidMode && parentKidsLayer);
+        // 2. Teen / Kids Motivation Strip (rendered for kids/teens, OR for Parent when Parent Game Preview is toggled ON!)
+        const isAdminKidPreview = Boolean(adminPreviewKidMode && parentKidsLayer);
         const activeKidsLayer = isAdminKidPreview
           ? parentKidsLayer!
           : standaloneLayers.find(
@@ -3032,7 +3030,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                   fontWeight: 800,
                 }}
               >
-                <span>🛠️ מצב תצוגת ילד (פיתוח QA — לא משנה את הנתונים של הילד)</span>
+                <span>👁️ תצוגת הורה: משחקי הילד (לא משנה את הניקוד של הילד)</span>
                 <button
                   type="button"
                   onClick={() => setAdminPreviewKidMode(false)}
@@ -4336,6 +4334,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             eventsByLayerId={eventsByStandaloneLayerId}
             todayIso={toYMD(new Date())}
             onOpenTeacherClass={(classId) => setClassHubState({ open: true, classId })}
+            onPreviewKidGames={(targetLayer) => {
+              updateSelectedLayers([`layer:${targetLayer.id}`]);
+              setParentCommandHubLayer(null);
+              setAdminPreviewKidMode(true);
+            }}
             onApproveEvent={async (targetLayer, ev, xpVal) => {
               await handleApproveKidTask(targetLayer, ev, xpVal);
             }}

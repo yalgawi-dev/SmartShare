@@ -47,6 +47,8 @@ export interface CalendarParentCommandHubModalProps {
   onOpenAdvancedCurriculum: (layer: StandaloneCalendarLayer) => void;
   onOpenAdvancedLayerSettings: (layer: StandaloneCalendarLayer) => void;
   onOpenTeacherClass?: (classId?: string) => void;
+  /** Lets the parent preview the exact Child Games & Study view without affecting the child's progress */
+  onPreviewKidGames?: (layer: StandaloneCalendarLayer) => void;
   onClose: () => void;
 }
 
@@ -69,6 +71,7 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
   onOpenAdvancedCurriculum,
   onOpenAdvancedLayerSettings,
   onOpenTeacherClass,
+  onPreviewKidGames,
   onClose,
 }) => {
   const [roleScope, setRoleScope] = useState<'family' | 'teacher'>(
@@ -286,29 +289,54 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleStepBack}
-              aria-label={isDrilledIn ? 'חזרה צעד אחד אחורה' : 'סגור'}
-              title={isDrilledIn ? 'חזרה צעד אחד אחורה' : 'סגור'}
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                border: 'none',
-                background: '#f1f5f9',
-                color: '#334155',
-                fontSize: '0.95rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              ✕
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+              {!isDrilledIn && onPreviewKidGames && ownedKidsLayers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetLayer =
+                      ownedKidsLayers.find((l) => l.id === initialLayerId) || ownedKidsLayers[0];
+                    if (targetLayer) onPreviewKidGames(targetLayer);
+                  }}
+                  style={{
+                    border: '1px solid #8b5cf6',
+                    background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
+                    color: '#5b21b6',
+                    borderRadius: '999px',
+                    padding: '0.28rem 0.65rem',
+                    fontSize: '0.73rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  🎮 צפה במשחקים
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleStepBack}
+                aria-label={isDrilledIn ? 'חזרה צעד אחד אחורה' : 'סגור'}
+                title={isDrilledIn ? 'חזרה צעד אחד אחורה' : 'סגור'}
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#f1f5f9',
+                  color: '#334155',
+                  fontSize: '0.95rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           {/* Parent vs Teacher Role Separation (so Parent-Teachers NEVER mix family kids with school classes!) */}
