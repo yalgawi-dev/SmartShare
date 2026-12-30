@@ -4499,6 +4499,18 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 setKidsDuelState({ layer: liveHubLayer });
               }
             }}
+            onOpenLeaderboard={() => {
+              setKidsStageHubLayer(null);
+              setKidsLeaderboardLayer(liveHubLayer);
+            }}
+            onOpenCurriculum={() => {
+              setKidsStageHubLayer(null);
+              setKidsCurriculumLayer(liveHubLayer);
+            }}
+            onOpenStudy={(studyMode) => {
+              setKidsStageHubLayer(null);
+              setKidsStudyState({ layer: liveHubLayer, mode: studyMode });
+            }}
             onExit={() => setKidsStageHubLayer(null)}
           />
         );

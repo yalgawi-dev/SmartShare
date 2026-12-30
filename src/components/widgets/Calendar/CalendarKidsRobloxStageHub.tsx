@@ -27,6 +27,7 @@ import {
   playVictoryFanfareSound,
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 
 export type KidsLobbyGameMode = 'adventure' | 'arena' | 'word_match' | 'spelling' | 'mock_dictation' | 'duel';
 
@@ -68,6 +69,9 @@ interface CalendarKidsRobloxStageHubProps {
   learningMasteryPct?: number;
   /** Calm, confidence-building upcoming exam mission + Mock Dictation launcher */
   upcomingExamQuest?: KidsUpcomingExamQuest | null;
+  onOpenLeaderboard?: () => void;
+  onOpenCurriculum?: () => void;
+  onOpenStudy?: (mode: 'daily' | 'weekly_boss') => void;
   onExit: () => void;
 }
 
@@ -105,9 +109,9 @@ const GAME_MODES: Array<{
   },
   {
     id: 'arena',
-    emoji: '⚔️',
-    title: 'זירת הבוסים',
-    subtitle: 'קרב ישיר מול 5 בוסים עם שאלות מהחומר (+35–60⭐)',
+    emoji: '⚡',
+    title: 'אימון מילים מהיר',
+    subtitle: 'תרגול מהיר של מילות המבחן מול טיימר (+35–60⭐)',
     accent: '#ef4444',
   },
   {
@@ -144,8 +148,12 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   learningGrowthMult = 1.0,
   learningMasteryPct = 0,
   upcomingExamQuest = null,
+  onOpenLeaderboard,
+  onOpenCurriculum,
+  onOpenStudy,
   onExit,
 }) => {
+  useKidsFullscreenGameMode(true);
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'shop' | 'emotes' | 'party'>('games');
   const [selectedMode, setSelectedMode] = useState<KidsLobbyGameMode>('adventure');
   const [previewHeroId, setPreviewHeroId] = useState<string | null>(null);
@@ -895,6 +903,75 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 </div>
               );
             })}
+
+            {/* Compact Hub Extras Row (Leaderboard / Curriculum / Weekly Challenge) */}
+            {(onOpenLeaderboard || onOpenCurriculum || onOpenStudy) && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem', marginTop: '0.2rem' }}>
+                {onOpenLeaderboard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTapSound();
+                      onOpenLeaderboard();
+                    }}
+                    style={{
+                      padding: '0.52rem 0.4rem',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(250,204,21,0.35)',
+                      background: 'rgba(250,204,21,0.12)',
+                      color: '#fef08a',
+                      fontSize: '0.72rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🏆 טופ 10 ארצי
+                  </button>
+                )}
+                {onOpenCurriculum && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTapSound();
+                      onOpenCurriculum();
+                    }}
+                    style={{
+                      padding: '0.52rem 0.4rem',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(167,139,250,0.35)',
+                      background: 'rgba(139,92,246,0.16)',
+                      color: '#e9d5ff',
+                      fontSize: '0.72rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    📚 מסלול למידה
+                  </button>
+                )}
+                {onOpenStudy && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTapSound();
+                      onOpenStudy('weekly_boss');
+                    }}
+                    style={{
+                      padding: '0.52rem 0.4rem',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(244,114,182,0.35)',
+                      background: 'rgba(236,72,153,0.16)',
+                      color: '#fbcfe8',
+                      fontSize: '0.72rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🎯 אתגר השבוע
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 

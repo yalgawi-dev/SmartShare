@@ -776,6 +776,7 @@ export const GlobalAssistantDrawer: React.FC = () => {
       {/* FLOATING ACTION ORB (Top-most zIndex so it always appears above any open modal!) */}
       {!isHidingForCapture && !isRecordingBugVideo && (
       <div
+        className="dana-floating-orb"
         data-assistant-drawer="true"
         onPointerDown={handlePointerDown}
         style={{

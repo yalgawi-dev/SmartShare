@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import type {
   KidsArenaBattleResult,
   KidsLayerProgress,
@@ -88,6 +89,7 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
   const [busyHeroId, setBusyHeroId] = useState<string | null>(null);
   const [busyPowerUpId, setBusyPowerUpId] = useState<ArenaPowerUpId | null>(null);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => isKidsSoundMuted());
+  useKidsFullscreenGameMode(true);
 
   const hero = useMemo(() => getArenaHeroById(equippedHeroId), [equippedHeroId]);
 
@@ -469,27 +471,27 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
         style={{
           width: '100%',
           maxWidth: '460px',
-          maxHeight: '92dvh',
+          maxHeight: '96dvh',
           overflowY: 'auto',
-          borderRadius: '24px',
+          borderRadius: '22px',
           background: 'linear-gradient(165deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)',
           border: '1.5px solid rgba(167, 139, 250, 0.45)',
           color: '#ffffff',
-          padding: '0.95rem',
+          padding: '0.72rem 0.8rem',
           boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.75rem',
+          gap: '0.52rem',
         }}
       >
         {/* Top Bar: Title + Live Coins + Close */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <span style={{ fontSize: '1.25rem' }}>⚔️</span>
+            <span style={{ fontSize: '1.2rem' }}>⚡</span>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 900 }}>זירת האלופים</h2>
-              <div style={{ fontSize: '0.68rem', color: '#cbd5e1', fontWeight: 700 }}>
-                קרב בוס + חנות סקינים 3D
+              <h2 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900 }}>אימון מילים מהיר</h2>
+              <div style={{ fontSize: '0.66rem', color: '#cbd5e1', fontWeight: 700 }}>
+                תרגול למבחן + חנות סקינים 3D
               </div>
             </div>
           </div>
@@ -613,20 +615,20 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
                 borderRadius: '18px',
                 background: 'radial-gradient(circle at 50% 30%, rgba(99,102,241,0.35), rgba(15,23,42,0.88))',
                 border: '1px solid rgba(255,255,255,0.18)',
-                padding: '0.75rem',
+                padding: '0.55rem 0.65rem',
                 display: 'grid',
                 gridTemplateColumns: '1fr auto 1fr',
                 alignItems: 'center',
-                gap: '0.5rem',
+                gap: '0.4rem',
               }}
             >
               {/* Kid's 3D Hero */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.32rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.22rem' }}>
                 <div
                   style={{
-                    width: '92px',
-                    height: '92px',
-                    borderRadius: '18px',
+                    width: '66px',
+                    height: '66px',
+                    borderRadius: '14px',
                     overflow: 'hidden',
                     border: `2.5px solid ${hero.accentColor}`,
                     boxShadow: `0 0 18px ${hero.glowColor}`,
@@ -684,9 +686,9 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.32rem' }}>
                 <div
                   style={{
-                    width: '92px',
-                    height: '92px',
-                    borderRadius: '18px',
+                    width: '66px',
+                    height: '66px',
+                    borderRadius: '14px',
                     overflow: 'hidden',
                     border: `2.5px solid ${hitEffect === 'hero_attack' ? '#ef4444' : boss.accentColor}`,
                     boxShadow:
@@ -705,9 +707,9 @@ export const CalendarKidsArenaModal: React.FC<CalendarKidsArenaModalProps> = ({
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 </div>
-                <div style={{ fontSize: '0.74rem', fontWeight: 900, textAlign: 'center' }}>{boss.name}</div>
-                <div style={{ fontSize: '0.62rem', fontWeight: 800, color: '#cbd5e1' }}>
-                  {boss.difficultyLabel} • {bossHp}/{boss.maxHp} HP
+                <div style={{ fontSize: '0.72rem', fontWeight: 900, textAlign: 'center' }}>{boss.name}</div>
+                <div dir="ltr" style={{ fontSize: '0.62rem', fontWeight: 800, color: '#cbd5e1', whiteSpace: 'nowrap' }}>
+                  {bossHp}/{boss.maxHp} HP
                 </div>
                 {/* Boss HP Bar */}
                 <div style={{ width: '88px', height: '8px', borderRadius: '999px', background: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>

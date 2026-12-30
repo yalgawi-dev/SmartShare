@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
+import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu';
 import {
   ADVENTURE_EMOTES,
   ADVENTURE_RARITY_META,
@@ -222,6 +224,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     normalizeDailyQuestsState(initialAdventureProgress?.dailyQuests)
   );
   const [showDailyQuests, setShowDailyQuests] = useState(false);
+  const [showPauseMenu, setShowPauseMenu] = useState(false);
+  useKidsFullscreenGameMode(true);
   const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
 
   const bumpDailyQuest = (questId: 'q_chests' | 'q_enemies' | 'q_pets', delta = 1) => {
@@ -470,6 +474,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         showPetEggs ||
         showDailyQuests ||
         showLiveLobby ||
+        showPauseMenu ||
         stageClearBanner ||
         challengeFailedReason ||
         countdownVal !== null
@@ -1724,19 +1729,35 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         // 🧭 Roblox Objective Compass Arrow around Hero (guides to ready pet -> key -> boss -> portal!)
         let navTarget: { x: number; y: number } | null = null;
         let navColor = '#facc15';
-        const readyCagePet = worldRef.current.rescuePets.find(
+        const readyCagePets = worldRef.current.rescuePets.filter(
           (pt) => !pt.rescued && pt.unlockMode === 'keys' && st.keysCollected >= pt.keysNeeded
         );
+        const pickNearest = <T extends { x: number; y: number }>(items: T[]): T | null => {
+          let best: T | null = null;
+          let bestDist = Infinity;
+          for (const it of items) {
+            const d = Math.hypot(it.x - p.x, it.y - p.y);
+            if (d < bestDist) {
+              bestDist = d;
+              best = it;
+            }
+          }
+          return best;
+        };
         if (isPortalOpen) {
           navTarget = { x: sDef.portalX, y: sDef.portalY };
           navColor = '#34d399';
-        } else if (readyCagePet) {
-          navTarget = { x: readyCagePet.x, y: readyCagePet.y };
-          navColor = '#34d399';
+        } else if (readyCagePets.length > 0) {
+          const nearestPet = pickNearest(readyCagePets);
+          if (nearestPet) {
+            navTarget = { x: nearestPet.x, y: nearestPet.y };
+            navColor = '#34d399';
+          }
         } else if (st.keysCollected < sDef.keysRequired) {
-          const nextKeyChest = worldRef.current.chests.find((ch) => !ch.opened && ch.hasStageKey) ||
-            worldRef.current.chests.find((ch) => !ch.opened);
-          if (nextKeyChest) navTarget = { x: nextKeyChest.x, y: nextKeyChest.y };
+          const keyChests = worldRef.current.chests.filter((ch) => !ch.opened && ch.hasStageKey);
+          const fallbackChests = keyChests.length > 0 ? keyChests : worldRef.current.chests.filter((ch) => !ch.opened);
+          const nearestKeyChest = pickNearest(fallbackChests);
+          if (nearestKeyChest) navTarget = { x: nearestKeyChest.x, y: nearestKeyChest.y };
         } else {
           const boss = worldRef.current.enemies.find((e) => e.isStageBoss && !e.defeated);
           if (boss) {
@@ -1744,40 +1765,79 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             navColor = '#f87171';
           }
         }
-        if (navTarget && Math.hypot(navTarget.x - p.x, navTarget.y - p.y) > 70) {
+        if (navTarget) {
           const distToTarget = Math.hypot(navTarget.x - p.x, navTarget.y - p.y);
-          const ang = Math.atan2(navTarget.y - p.y, navTarget.x - p.x);
-
-          // 🌟 Roblox Glowing Ground Trail leading from Hero's feet straight to the objective!
-          const stepSpacing = 34;
-          const phase = (tick * 2.2) % stepSpacing;
-          const maxTrailDist = Math.min(distToTarget - 32, 340);
-          for (let d = 48 + phase; d < maxTrailDist; d += stepSpacing) {
-            const gx = p.x + Math.cos(ang) * d;
-            const gy = p.y + Math.sin(ang) * d;
-            const fade = Math.max(0.25, 1 - d / 360);
-            ctx.beginPath();
-            ctx.arc(gx, gy, 5.5, 0, Math.PI * 2);
-            ctx.fillStyle = navColor;
-            ctx.globalAlpha = fade;
-            ctx.fill();
-            ctx.globalAlpha = 1;
-          }
-
-          const ax = p.x + Math.cos(ang) * 44;
-          const ay = p.y + hoverY + Math.sin(ang) * 44;
+          // Pulsing target beacon ring directly around the objective
+          const pulseR = 30 + Math.sin(tick * 0.14) * 6;
           ctx.save();
-          ctx.translate(ax, ay);
-          ctx.rotate(ang);
-          ctx.fillStyle = navColor;
           ctx.beginPath();
-          ctx.moveTo(10, 0);
-          ctx.lineTo(-6, -6);
-          ctx.lineTo(-3, 0);
-          ctx.lineTo(-6, 6);
-          ctx.closePath();
-          ctx.fill();
+          ctx.arc(navTarget.x, navTarget.y, pulseR, 0, Math.PI * 2);
+          ctx.strokeStyle = navColor;
+          ctx.lineWidth = 3.5;
+          ctx.globalAlpha = 0.82;
+          ctx.stroke();
           ctx.restore();
+
+          if (distToTarget > 62) {
+            const ang = Math.atan2(navTarget.y - p.y, navTarget.x - p.x);
+
+            // 🌟 High-Visibility Animated Glowing Chevron Trail (>>>) from Hero straight to NEAREST objective!
+            const stepSpacing = 32;
+            const phase = (tick * 2.6) % stepSpacing;
+            const maxTrailDist = Math.min(distToTarget - 34, 420);
+            ctx.save();
+            // Soft continuous guide beam under the chevrons
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(ang) * 34, p.y + Math.sin(ang) * 34);
+            ctx.lineTo(p.x + Math.cos(ang) * maxTrailDist, p.y + Math.sin(ang) * maxTrailDist);
+            ctx.strokeStyle = navColor;
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = 0.22;
+            ctx.stroke();
+
+            for (let d = 42 + phase; d < maxTrailDist; d += stepSpacing) {
+              const gx = p.x + Math.cos(ang) * d;
+              const gy = p.y + Math.sin(ang) * d;
+              const fade = Math.max(0.38, 1 - d / 460);
+              ctx.save();
+              ctx.translate(gx, gy);
+              ctx.rotate(ang);
+              ctx.globalAlpha = fade;
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 5;
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.beginPath();
+              ctx.moveTo(-6, -8);
+              ctx.lineTo(5, 0);
+              ctx.lineTo(-6, 8);
+              ctx.stroke();
+              ctx.strokeStyle = navColor;
+              ctx.lineWidth = 3;
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.restore();
+
+            const ax = p.x + Math.cos(ang) * 44;
+            const ay = p.y + hoverY + Math.sin(ang) * 44;
+            ctx.save();
+            ctx.translate(ax, ay);
+            ctx.rotate(ang);
+            ctx.fillStyle = navColor;
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(12, 0);
+            ctx.lineTo(-7, -7);
+            ctx.lineTo(-3, 0);
+            ctx.lineTo(-7, 7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
         // 🌿 Interactive 2.5D Brawl Stars Stealth Bushes (drawn over entities so hero hides inside!)
@@ -2012,229 +2072,350 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         touchAction: 'none',
       }}
     >
-      {/* Top Adventure HUD + Mission Bar */}
-      <div
-        style={{
-          padding: '0.5rem 0.75rem',
-          background: 'linear-gradient(135deg, #0f172a, #1e1b4b)',
-          borderBottom: '1px solid rgba(255,255,255,0.12)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.4rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <img
-              src={heroDef.imageUrl}
-              alt={heroDef.name}
-              onClick={() => setShowSkins(true)}
-              style={{ width: '34px', height: '34px', borderRadius: '10px', objectFit: 'cover', border: '2px solid #facc15', cursor: 'pointer' }}
-            />
-            <div>
-              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: zoneBanner.color, display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                <span>שלב {currentStage} • {stageDef.rescueEmoji} הצל את {stageDef.rescueTargetName}</span>
-                <span style={{ fontSize: '0.62rem', background: 'rgba(255,255,255,0.12)', color: stageDef.difficultyColor, padding: '1px 6px', borderRadius: '999px' }}>
-                  {stageDef.difficultyLabel}
-                </span>
-              </div>
-              <div style={{ fontSize: '0.65rem', color: isStealthedInBush ? '#4ade80' : brainHypercharge.active ? '#f0abfc' : '#cbd5e1', fontWeight: 700 }}>
-                {isStealthedInBush
-                  ? '🌿 מוסתר בשיח! האויבים לא רואים אותך'
-                  : brainHypercharge.active
-                    ? `${heroPower.passiveIcon} ${heroPower.passiveTitle} • ${brainHypercharge.badgeText}`
-                    : `${kidName} • ${heroPower.passiveIcon} ${heroPower.passiveTitle} • ${zoneBanner.name}`}
-              </div>
-            </div>
-          </div>
+            {/* 100% Full-Bleed 60fps 2.5D Game World (Roblox / Brawl Stars Clean Gameplay Architecture) */}
+      <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
+        <canvas
+          ref={canvasRef}
+          width={640}
+          height={440}
+          onPointerDown={handleCanvasPointer}
+          style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover', cursor: 'crosshair' }}
+        />
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+        {/* SINGLE Slim Translucent Top HUD Bar (~44px — Zero Cognitive Overload!) */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 'max(8px, env(safe-area-inset-top))',
+            left: '8px',
+            right: '8px',
+            zIndex: 20,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.35rem',
+            pointerEvents: 'none',
+          }}
+        >
+          {/* Right cluster: Compact Stats (Hearts + Coins + Optional Shield/Timer) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', pointerEvents: 'auto' }}>
+            <span
+              style={{
+                background: 'rgba(15, 23, 42, 0.78)',
+                backdropFilter: 'blur(6px)',
+                border: '1px solid rgba(248, 113, 113, 0.45)',
+                borderRadius: '999px',
+                padding: '4px 9px',
+                fontSize: '0.76rem',
+                fontWeight: 900,
+                color: '#ffffff',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              ❤️ {hp}
+              {shieldHitsLeft > 0 ? ` 🛡️${shieldHitsLeft}` : ''}
+            </span>
+            <span
+              dir="ltr"
+              style={{
+                background: 'rgba(15, 23, 42, 0.78)',
+                backdropFilter: 'blur(6px)',
+                border: '1px solid rgba(250, 204, 21, 0.5)',
+                borderRadius: '999px',
+                padding: '4px 9px',
+                fontSize: '0.76rem',
+                fontWeight: 900,
+                color: '#fde047',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              🪙 {coins}
+            </span>
             {challengeTimeLeft !== null && (
               <span
+                dir="ltr"
                 style={{
-                  background: challengeTimeLeft <= 30 ? 'rgba(225,29,72,0.55)' : 'rgba(244,63,94,0.28)',
+                  background: challengeTimeLeft <= 30 ? 'rgba(225,29,72,0.85)' : 'rgba(15,23,42,0.78)',
                   border: '1px solid #fb7185',
                   borderRadius: '999px',
-                  padding: '2px 8px',
-                  fontSize: '0.72rem',
+                  padding: '4px 8px',
+                  fontSize: '0.74rem',
                   fontWeight: 900,
                   color: '#ffe4e6',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 ⏱️ {Math.floor(challengeTimeLeft / 60)}:{String(challengeTimeLeft % 60).padStart(2, '0')}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                playUiTapSound();
-                if (onBackToLobby) {
-                  void handleExitAndSave().then(() => onBackToLobby());
-                } else {
-                  void handleExitAndSave();
-                }
-              }}
-              style={{
-                border: '1px solid rgba(250,204,21,0.55)',
-                background: 'rgba(250,204,21,0.18)',
-                color: '#fde047',
-                borderRadius: '999px',
-                padding: '2px 8px',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              🎭 במה
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                playUiTapSound();
-                setShowQuickChat((v) => !v);
-              }}
-              style={{
-                border: showQuickChat ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.25)',
-                background: showQuickChat ? 'rgba(56,189,248,0.28)' : 'rgba(255,255,255,0.12)',
-                color: '#ffffff',
-                borderRadius: '999px',
-                padding: '2px 8px',
-                fontSize: '0.7rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              💬
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                unlockKidsAudio();
-                playDragonFireMatchSound(2);
-                const em = ADVENTURE_EMOTES.find((e) => e.id === activeEmoteId) || ADVENTURE_EMOTES[0];
-                danceUntilRef.current = Date.now() + 2600;
-                addFloat(playerRef.current.x, playerRef.current.y - 36, `${em.emoji} ${em.name}! ${em.particles}`, '#fde047');
-              }}
-              style={{
-                border: '1px solid rgba(255,255,255,0.25)',
-                background: 'rgba(255,255,255,0.12)',
-                color: '#ffffff',
-                borderRadius: '999px',
-                padding: '2px 8px',
-                fontSize: '0.7rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              🕺
-            </button>
-            {Date.now() < superModeUntil && (
-              <span style={{ background: 'linear-gradient(135deg, #f97316, #eab308)', borderRadius: '999px', padding: '2px 8px', fontSize: '0.7rem', fontWeight: 900, color: '#ffffff' }}>
-                🔥 SUPER!
+          </div>
+
+          {/* Center: Single Ultra-Short Objective Pill (Max 2-3 words!) */}
+          <div
+            style={{
+              background: portalUnlocked
+                ? 'rgba(5, 150, 105, 0.92)'
+                : isStealthedInBush
+                  ? 'rgba(21, 128, 61, 0.9)'
+                  : 'rgba(15, 23, 42, 0.82)',
+              backdropFilter: 'blur(6px)',
+              border: portalUnlocked ? '1.5px solid #6ee7b7' : '1.5px solid rgba(250, 204, 21, 0.75)',
+              borderRadius: '999px',
+              padding: '4px 11px',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              color: '#ffffff',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: '48vw',
+              boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
+            }}
+          >
+            {(() => {
+              if (isStealthedInBush) return '🌿 מוסתר בשיח';
+              const readyPet = stagePets.find(
+                (pt) => !rescuedPetIds.includes(pt.id) && pt.unlockMode === 'keys' && keysCollected >= pt.keysNeeded
+              );
+              if (portalUnlocked) return '🌀 כנס לשער!';
+              if (readyPet) return `🐾 שחרר ${readyPet.emoji}`;
+              if (keysCollected < stageDef.keysRequired) return `🗝️ ${keysCollected}/${stageDef.keysRequired} מפתחות`;
+              return `👑 הבס הבוס!`;
+            })()}
+          </div>
+
+          {/* Left: Single Pause / Menu Button (Houses Skins, Garage, Eggs, Quests, Multiplayer, Lobby & Exit) */}
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setShowPauseMenu(true);
+            }}
+            aria-label="תפריט והשהיה"
+            style={{
+              pointerEvents: 'auto',
+              position: 'relative',
+              width: '38px',
+              height: '38px',
+              borderRadius: '12px',
+              border: '1.5px solid rgba(255,255,255,0.28)',
+              background: 'rgba(15, 23, 42, 0.82)',
+              backdropFilter: 'blur(6px)',
+              color: '#ffffff',
+              fontSize: '1rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+            }}
+          >
+            ⏸️
+            {claimableDailyQuestsCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '-4px',
+                  right: '-4px',
+                  width: '16px',
+                  height: '16px',
+                  borderRadius: '50%',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontSize: '0.62rem',
+                  fontWeight: 900,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {claimableDailyQuestsCount}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                playUiTapSound();
-                setShowDailyQuests(true);
-              }}
+          </button>
+        </div>
+
+        {/* Live 1v1 PvP Strip (Only shown during active Live PvP matches) */}
+        {liveRoom?.mode === 'pvp' && liveRoom.players && (() => {
+          const myPl = liveRoom.players[resolvedUidRef.current];
+          const oppPl = Object.values(liveRoom.players).find((pl) => pl.uid !== resolvedUidRef.current);
+          const myHpVal = typeof myPl?.pvpHp === 'number' ? myPl.pvpHp : LIVE_PVP_MAX_HP;
+          const oppHpVal = typeof oppPl?.pvpHp === 'number' ? oppPl.pvpHp : LIVE_PVP_MAX_HP;
+          return (
+            <div
               style={{
-                border: claimableDailyQuestsCount > 0 ? '1.5px solid #facc15' : '1px solid #38bdf8',
-                background: claimableDailyQuestsCount > 0
-                  ? 'linear-gradient(135deg, rgba(250,204,21,0.35), rgba(245,158,11,0.3))'
-                  : 'rgba(56,189,248,0.2)',
-                color: claimableDailyQuestsCount > 0 ? '#fef08a' : '#bae6fd',
-                borderRadius: '999px',
-                padding: '2px 9px',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                cursor: 'pointer',
+                position: 'absolute',
+                top: '54px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 19,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem',
               }}
             >
-              📋 משימות{claimableDailyQuestsCount > 0 ? ` (${claimableDailyQuestsCount} 🎁)` : ''}
-            </button>
+              <span
+                style={{
+                  background: 'rgba(15,23,42,0.88)',
+                  border: '1.5px solid #f43f5e',
+                  borderRadius: '999px',
+                  padding: '3px 10px',
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  color: '#fda4af',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                ⚔️ אתה ❤️{myHpVal} vs {oppPl ? `${oppPl.name} ❤️${oppHpVal}` : 'ממתין...'}
+              </span>
+              {myHpVal < LIVE_PVP_MAX_HP && !liveRoom.pvpWinnerUid && (
+                <button
+                  type="button"
+                  onClick={() => openRechargeModal()}
+                  style={{
+                    border: '1px solid #4ade80',
+                    background: 'rgba(22,163,74,0.9)',
+                    color: '#ffffff',
+                    borderRadius: '999px',
+                    padding: '3px 9px',
+                    fontSize: '0.7rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  ❤️ רפא (+2)
+                </button>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Transient Purchase / Event Toast */}
+        {purchaseToast && (
+          <div
+            style={{
+              position: 'absolute',
+              top: '56px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 21,
+              background: 'rgba(5, 150, 105, 0.94)',
+              border: '1px solid #6ee7b7',
+              borderRadius: '999px',
+              padding: '4px 14px',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              color: '#ffffff',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 6px 18px rgba(0,0,0,0.4)',
+            }}
+          >
+            {purchaseToast}
+          </div>
+        )}
+
+        {/* Dramatic Roblox 3-2-1 Mission Start Countdown! */}
+        {countdownVal !== null && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 30,
+              background: 'rgba(2, 6, 23, 0.72)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.45rem',
+              pointerEvents: 'none',
+            }}
+          >
+            <div style={{ fontSize: '4.5rem', fontWeight: 900, color: '#fde047', textShadow: '0 0 30px rgba(250,204,21,0.8)', lineHeight: 1 }}>
+              {countdownVal}
+            </div>
+            <div style={{ fontSize: '1rem', fontWeight: 900, color: '#ffffff', background: 'rgba(30,27,75,0.92)', padding: '6px 16px', borderRadius: '999px', border: '1.5px solid #38bdf8' }}>
+              🎯 עקוב אחרי החיצים הזוהרים והצל {stagePets.length} חיות!
+            </div>
+          </div>
+        )}
+
+        {/* Clean Floating Combat Controls (Transparent over Canvas — Zero Solid Bar Stealing Screen!) */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 'max(14px, env(safe-area-inset-bottom))',
+            left: '12px',
+            right: '12px',
+            zIndex: 20,
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'space-between',
+            pointerEvents: 'none',
+          }}
+        >
+          {/* Right thumb (in RTL): Primary Fire + Super Power */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', pointerEvents: 'auto' }}>
             <button
               type="button"
-              onClick={() => {
-                playUiTapSound();
-                setShowPetEggs(true);
-              }}
+              onClick={handleFireWeapon}
               style={{
-                border: '1.5px solid #f472b6',
-                background: 'linear-gradient(135deg, rgba(236,72,153,0.32), rgba(245,158,11,0.28))',
-                color: '#fef08a',
-                borderRadius: '999px',
-                padding: '2px 9px',
-                fontSize: '0.68rem',
+                width: '74px',
+                height: '74px',
+                borderRadius: '50%',
+                border: '3px solid rgba(255,255,255,0.85)',
+                background:
+                  ammo > 0
+                    ? 'linear-gradient(135deg, rgba(14,165,233,0.92), rgba(37,99,235,0.94))'
+                    : 'linear-gradient(135deg, rgba(220,38,38,0.94), rgba(153,27,27,0.94))',
+                color: '#ffffff',
                 fontWeight: 900,
+                fontSize: '0.76rem',
                 cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '1px',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
               }}
             >
-              🥚 ביצים {activePetDef ? `(${activePetDef.emoji})` : ''}
+              <span style={{ fontSize: '1.3rem', lineHeight: 1 }}>{ammo > 0 ? weaponDef.emoji : '⚡'}</span>
+              <span>{ammo > 0 ? `ירה (${ammo})` : 'טען!'}</span>
             </button>
+
             <button
               type="button"
-              onClick={() => {
-                playUiTapSound();
-                setShowLiveLobby(true);
-              }}
+              onClick={handleTriggerSuperPower}
+              disabled={superCharge < 100}
               style={{
-                border: liveRoomId ? '1.5px solid #4ade80' : '1px solid #38bdf8',
-                background: liveRoomId ? 'rgba(34,197,94,0.28)' : 'rgba(56,189,248,0.22)',
-                color: liveRoomId ? '#86efac' : '#bae6fd',
-                borderRadius: '999px',
-                padding: '2px 9px',
-                fontSize: '0.68rem',
+                width: '58px',
+                height: '58px',
+                borderRadius: '50%',
+                border: superCharge >= 100 ? '3px solid #fde047' : '2px solid rgba(255,255,255,0.28)',
+                background:
+                  superCharge >= 100
+                    ? 'linear-gradient(135deg, #facc15, #f97316)'
+                    : 'rgba(15, 23, 42, 0.72)',
+                color: superCharge >= 100 ? '#0f172a' : '#cbd5e1',
                 fontWeight: 900,
-                cursor: 'pointer',
+                fontSize: '0.68rem',
+                cursor: superCharge >= 100 ? 'pointer' : 'not-allowed',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: superCharge >= 100 ? '0 0 22px rgba(250,204,21,0.85)' : '0 4px 12px rgba(0,0,0,0.35)',
               }}
             >
-              {liveRoomId
-                ? `🟢 חדר #${liveRoomId} (${liveRoom?.players ? Object.keys(liveRoom.players).length : 1})`
-                : '👥 הזמן חבר חי'}
+              <span style={{ fontSize: '1.05rem', lineHeight: 1 }}>⚡</span>
+              <span>{superCharge >= 100 ? 'SUPER' : `${superCharge}%`}</span>
             </button>
-            {liveRoom?.mode === 'pvp' && liveRoom.players && (() => {
-              const myPl = liveRoom.players[resolvedUidRef.current];
-              const oppPl = Object.values(liveRoom.players).find((pl) => pl.uid !== resolvedUidRef.current);
-              const myHpVal = typeof myPl?.pvpHp === 'number' ? myPl.pvpHp : LIVE_PVP_MAX_HP;
-              const oppHpVal = typeof oppPl?.pvpHp === 'number' ? oppPl.pvpHp : LIVE_PVP_MAX_HP;
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                  <span
-                    style={{
-                      background: 'linear-gradient(135deg, rgba(244,63,94,0.34), rgba(15,23,42,0.85))',
-                      border: '1.5px solid #f43f5e',
-                      borderRadius: '999px',
-                      padding: '2px 9px',
-                      fontSize: '0.7rem',
-                      fontWeight: 900,
-                      color: '#fda4af',
-                    }}
-                  >
-                    ⚔️ PvP: אתה ❤️{myHpVal} vs {oppPl ? `${oppPl.name} ❤️${oppHpVal}` : 'ממתין ליריב...'}
-                  </span>
-                  {myHpVal < LIVE_PVP_MAX_HP && !liveRoom.pvpWinnerUid && (
-                    <button
-                      type="button"
-                      onClick={() => openRechargeModal()}
-                      style={{
-                        border: '1px solid #4ade80',
-                        background: 'rgba(34,197,94,0.28)',
-                        color: '#86efac',
-                        borderRadius: '999px',
-                        padding: '2px 8px',
-                        fontSize: '0.68rem',
-                        fontWeight: 900,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ❤️ רפא בשאלה (+2)
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
+          </div>
+
+          {/* Left thumb (in RTL): Interact Chest + Optional Race Freeze */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', pointerEvents: 'auto' }}>
             {liveRoom?.mode === 'race' &&
               liveRoom.players &&
               Object.values(liveRoom.players).some((pl) => pl.uid !== resolvedUidRef.current) && (
@@ -2252,460 +2433,80 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                     addFloat(playerRef.current.x, playerRef.current.y - 36, `❄️ הקפאת את ${opp.name}!`, '#38bdf8');
                   }}
                   style={{
-                    border: '1px solid #7dd3fc',
-                    background: Date.now() < freezeCooldownUntil ? 'rgba(148,163,184,0.2)' : 'rgba(14,165,233,0.35)',
-                    color: '#e0f2fe',
+                    height: '52px',
+                    padding: '0 12px',
                     borderRadius: '999px',
-                    padding: '2px 8px',
-                    fontSize: '0.68rem',
+                    border: '2px solid #7dd3fc',
+                    background: Date.now() < freezeCooldownUntil ? 'rgba(15,23,42,0.6)' : 'rgba(14,165,233,0.9)',
+                    color: '#ffffff',
+                    fontSize: '0.74rem',
                     fontWeight: 900,
                     cursor: Date.now() < freezeCooldownUntil ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  ❄️ הקפא יריב
+                  ❄️ הקפא
                 </button>
               )}
+
             <button
               type="button"
-              onClick={() => {
-                playUiTapSound();
-                setAiPartnerEnabled((v) => !v);
-              }}
+              onClick={handleInteractNearestChest}
               style={{
-                border: aiPartnerEnabled ? '1px solid #c084fc' : '1px solid rgba(255,255,255,0.2)',
-                background: aiPartnerEnabled ? 'rgba(168,85,247,0.28)' : 'rgba(255,255,255,0.08)',
-                color: aiPartnerEnabled ? '#e9d5ff' : '#94a3b8',
+                height: '56px',
+                padding: '0 16px',
                 borderRadius: '999px',
-                padding: '2px 8px',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              🤖 {aiPartnerEnabled ? 'שותף AI פעיל' : 'צרף AI'}
-            </button>
-            <span style={{ background: 'rgba(16,185,129,0.24)', border: '1px solid #34d399', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#6ee7b7' }}>
-              ⭐ +{displayedFinalXp} נק׳{activeBoostMultiplier > 1 ? ` ⚡×${activeBoostMultiplier}` : ''}
-            </span>
-            <span style={{ background: 'rgba(250,204,21,0.18)', border: '1px solid #facc15', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900, color: '#fde047' }}>
-              🪙 {coins}
-            </span>
-            <span style={{ background: ammo <= 1 ? 'rgba(220,38,38,0.35)' : 'rgba(56,189,248,0.2)', border: '1px solid #38bdf8', borderRadius: '999px', padding: '2px 8px', fontSize: '0.72rem', fontWeight: 900 }}>
-              ⚡ {ammo}/{MAX_AMMO}
-            </span>
-            {shieldHitsLeft > 0 && (
-              <span style={{ background: 'rgba(34,211,238,0.22)', border: '1px solid #22d3ee', borderRadius: '999px', padding: '2px 7px', fontSize: '0.7rem', fontWeight: 900 }}>
-                🛡️ {shieldHitsLeft}
-              </span>
-            )}
-            <span style={{ fontSize: '0.72rem', fontWeight: 900 }}>❤️ {hp}</span>
-            <button
-              type="button"
-              onClick={handleExitAndSave}
-              style={{
-                border: '1px solid rgba(255,255,255,0.25)',
-                background: 'rgba(255,255,255,0.12)',
+                border: '2.5px solid #fde047',
+                background: 'linear-gradient(135deg, rgba(245,158,11,0.94), rgba(217,119,6,0.94))',
                 color: '#ffffff',
-                borderRadius: '10px',
-                padding: '3px 9px',
-                fontSize: '0.72rem',
                 fontWeight: 900,
+                fontSize: '0.84rem',
                 cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                boxShadow: '0 8px 20px rgba(0,0,0,0.42)',
               }}
             >
-              שמור וצא ✕
+              <span>🎁</span>
+              <span>פתח תיבה</span>
             </button>
           </div>
         </div>
-
-        {/* Roblox Silhouette Multi-Rescue Collection Bar + 3-Step Mission Checklist */}
-        {purchaseToast ? (
-          <div
-            style={{
-              background: 'rgba(16,185,129,0.28)',
-              border: '1px solid #34d399',
-              borderRadius: '10px',
-              padding: '0.3rem 0.6rem',
-              fontSize: '0.74rem',
-              fontWeight: 900,
-              color: '#a7f3d0',
-              textAlign: 'center',
-            }}
-          >
-            {purchaseToast}
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            {/* Silhouette Rescue Tracker: Full Color + ✅ when rescued, Faded Grayscale Silhouette + 🔒 when still trapped! */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem', background: 'rgba(255,255,255,0.06)', borderRadius: '11px', padding: '0.24rem 0.5rem' }}>
-              <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#fde68a', whiteSpace: 'nowrap' }}>
-                הוצלו {rescuedPetIds.length}/{stagePets.length}:
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
-                {stagePets.map((pet) => {
-                  const isSaved = rescuedPetIds.includes(pet.id);
-                  return (
-                    <div
-                      key={pet.id}
-                      title={isSaved ? `${pet.name} הוצל!` : `${pet.name} עדיין כלוא`}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '2px',
-                        padding: '1px 6px',
-                        borderRadius: '999px',
-                        background: isSaved ? 'rgba(16,185,129,0.3)' : 'rgba(148,163,184,0.16)',
-                        border: isSaved ? '1px solid #34d399' : '1px dashed rgba(148,163,184,0.45)',
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: '0.92rem',
-                          filter: isSaved ? 'none' : 'grayscale(1) brightness(0.45)',
-                          opacity: isSaved ? 1 : 0.65,
-                        }}
-                      >
-                        {pet.emoji}
-                      </span>
-                      <span style={{ fontSize: '0.62rem', fontWeight: 900, color: isSaved ? '#86efac' : '#94a3b8' }}>
-                        {isSaved ? '✅' : '🔒'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.3rem' }}>
-              <div
-                style={{
-                  borderRadius: '9px',
-                  padding: '0.24rem 0.3rem',
-                  fontSize: '0.67rem',
-                  fontWeight: 900,
-                  textAlign: 'center',
-                  background: keysCollected >= stageDef.keysRequired ? 'rgba(16,185,129,0.28)' : 'rgba(250,204,21,0.16)',
-                  border: keysCollected >= stageDef.keysRequired ? '1px solid #34d399' : '1px solid rgba(250,204,21,0.45)',
-                  color: keysCollected >= stageDef.keysRequired ? '#86efac' : '#fef08a',
-                }}
-              >
-                {keysCollected >= stageDef.keysRequired ? '✅' : '1️⃣'} 🗝️ {keysCollected}/{stageDef.keysRequired} מפתחות
-              </div>
-              <div
-                style={{
-                  borderRadius: '9px',
-                  padding: '0.24rem 0.3rem',
-                  fontSize: '0.67rem',
-                  fontWeight: 900,
-                  textAlign: 'center',
-                  background: stageBossDefeated ? 'rgba(16,185,129,0.28)' : 'rgba(248,113,113,0.16)',
-                  border: stageBossDefeated ? '1px solid #34d399' : '1px solid rgba(248,113,113,0.45)',
-                  color: stageBossDefeated ? '#86efac' : '#fecaca',
-                }}
-              >
-                {stageBossDefeated ? '✅ בוס הובס' : '2️⃣ 👑 הבס בוס'}
-              </div>
-              <div
-                style={{
-                  borderRadius: '9px',
-                  padding: '0.24rem 0.3rem',
-                  fontSize: '0.67rem',
-                  fontWeight: 900,
-                  textAlign: 'center',
-                  background: portalUnlocked ? 'rgba(52,211,153,0.34)' : 'rgba(148,163,184,0.14)',
-                  border: portalUnlocked ? '1.5px solid #34d399' : '1px solid rgba(148,163,184,0.3)',
-                  color: portalUnlocked ? '#ffffff' : '#94a3b8',
-                }}
-              >
-                {portalUnlocked ? `🌀 שער ניצחון פתוח!` : `3️⃣ הצל ${rescuedPetIds.length}/${stagePets.length}`}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Live 60fps 2.5D Canvas */}
-      <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
-        {/* Ultra-Clear 2-Word Live Action Banner (Follow the Glowing Ground Trail!) */}
-        {!stageClearBanner && countdownVal === null && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '8px',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              zIndex: 18,
-              background: portalUnlocked
-                ? 'linear-gradient(135deg, rgba(16,185,129,0.94), rgba(5,150,105,0.94))'
-                : 'rgba(15, 23, 42, 0.88)',
-              border: portalUnlocked ? '1.5px solid #6ee7b7' : '1.5px solid #facc15',
-              borderRadius: '999px',
-              padding: '4px 14px',
-              fontSize: '0.76rem',
-              fontWeight: 900,
-              color: '#ffffff',
-              whiteSpace: 'nowrap',
-              pointerEvents: 'none',
-              boxShadow: '0 6px 18px rgba(0,0,0,0.4)',
-            }}
-          >
-            {(() => {
-              const readyPet = stagePets.find(
-                (pt) => !rescuedPetIds.includes(pt.id) && pt.unlockMode === 'keys' && keysCollected >= pt.keysNeeded
-              );
-              if (portalUnlocked) return `🌀 כנס לשער הניצחון!`;
-              if (readyPet) return `➤ עקוב אחרי השביל ושחרר את ${readyPet.emoji} ${readyPet.name}!`;
-              if (keysCollected < stageDef.keysRequired) return `➤ עקוב אחרי השביל ואסוף מפתח 🗝️ (${keysCollected}/${stageDef.keysRequired})`;
-              return `➤ עקוב אחרי השביל והבס את הבוס 👑!`;
-            })()}
-          </div>
-        )}
-
-        {/* Dramatic Roblox 3-2-1 Mission Start Countdown! */}
-        {countdownVal !== null && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 30,
-              background: 'rgba(2, 6, 23, 0.72)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.4rem',
-              pointerEvents: 'none',
-            }}
-          >
-            <div style={{ fontSize: '4.5rem', fontWeight: 900, color: '#fde047', textShadow: '0 0 30px rgba(250,204,21,0.8)', lineHeight: 1 }}>
-              {countdownVal}
-            </div>
-            <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#ffffff', background: 'rgba(30,27,75,0.9)', padding: '6px 16px', borderRadius: '999px', border: '1.5px solid #38bdf8' }}>
-              🎯 המשימה: עקוב אחרי השביל הזוהר והצל {stagePets.length} חיות!
-            </div>
-          </div>
-        )}
-
-        {isPortraitMobile && !landscapeTipDismissed && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '10px',
-              left: '10px',
-              right: '10px',
-              zIndex: 25,
-              background: 'linear-gradient(135deg, rgba(30,27,75,0.95), rgba(15,23,42,0.95))',
-              border: '1.5px solid #facc15',
-              borderRadius: '14px',
-              padding: '0.5rem 0.7rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.45rem',
-              boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
-            }}
-          >
-            <div style={{ fontSize: '0.73rem', fontWeight: 900, color: '#fef08a' }}>
-              📱🔄 סובב את הטלפון לרוחב לחוויית מסך מלא!
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => void handleRequestLandscapeFullscreen()}
-                style={{
-                  border: 'none',
-                  borderRadius: '9px',
-                  padding: '4px 8px',
-                  background: '#2563eb',
-                  color: '#ffffff',
-                  fontSize: '0.68rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                }}
-              >
-                🖥️ לרוחב
-              </button>
-              <button
-                type="button"
-                onClick={() => setLandscapeTipDismissed(true)}
-                style={{
-                  border: '1px solid rgba(255,255,255,0.25)',
-                  borderRadius: '8px',
-                  padding: '3px 7px',
-                  background: 'transparent',
-                  color: '#cbd5e1',
-                  fontSize: '0.68rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
-        {showQuickChat && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '8px',
-              left: '8px',
-              right: '8px',
-              zIndex: 20,
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              gap: '0.35rem',
-              padding: '0.45rem',
-              borderRadius: '14px',
-              background: 'rgba(15, 23, 42, 0.92)',
-              border: '1px solid rgba(56,189,248,0.5)',
-            }}
-          >
-            {SAFE_QUICK_CHAT_PRESETS.map((phrase) => (
-              <button
-                key={phrase}
-                type="button"
-                onClick={() => {
-                  unlockKidsAudio();
-                  playUiTapSound();
-                  addFloat(playerRef.current.x, playerRef.current.y - 40, `💬 ${phrase}`, '#38bdf8');
-                  if (liveRoomId) {
-                    void sendLiveQuickChat(liveRoomId, resolvedUidRef.current, phrase);
-                  }
-                  setShowQuickChat(false);
-                }}
-                style={{
-                  border: '1px solid rgba(56,189,248,0.45)',
-                  background: 'rgba(56,189,248,0.18)',
-                  color: '#ffffff',
-                  borderRadius: '999px',
-                  padding: '4px 10px',
-                  fontSize: '0.72rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                }}
-              >
-                {phrase}
-              </button>
-            ))}
-          </div>
-        )}
-        <canvas
-          ref={canvasRef}
-          width={640}
-          height={440}
-          onPointerDown={handleCanvasPointer}
-          style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover', cursor: 'crosshair' }}
+      {/* Clean Pause & Secondary Actions Drawer */}
+      {showPauseMenu && (
+        <CalendarKidsAdventurePauseMenu
+          stageNumber={currentStage}
+          stageTitle={`הצל את ${stageDef.rescueTargetName}`}
+          coins={coins}
+          xpEarned={displayedFinalXp}
+          aiPartnerEnabled={aiPartnerEnabled}
+          liveRoomId={liveRoomId}
+          claimableDailyQuestsCount={claimableDailyQuestsCount}
+          hasBackToLobby={Boolean(onBackToLobby)}
+          onResume={() => setShowPauseMenu(false)}
+          onOpenLobby={() => {
+            setShowPauseMenu(false);
+            if (onBackToLobby) {
+              void handleExitAndSave().then(() => onBackToLobby());
+            } else {
+              void handleExitAndSave();
+            }
+          }}
+          onOpenGarage={() => setShowGarage(true)}
+          onOpenSkins={() => setShowSkins(true)}
+          onOpenPetEggs={() => setShowPetEggs(true)}
+          onOpenDailyQuests={() => setShowDailyQuests(true)}
+          onOpenLiveLobby={() => setShowLiveLobby(true)}
+          onToggleAiPartner={() => setAiPartnerEnabled((v) => !v)}
+          onRequestLandscape={() => void handleRequestLandscapeFullscreen()}
+          onExitAndSave={() => {
+            setShowPauseMenu(false);
+            void handleExitAndSave();
+          }}
         />
-      </div>
-
-      {/* Bottom Action Controls (with Brawl Stars ⚡ SUPER Power-Up!) */}
-      <div
-        style={{
-          padding: '0.55rem 0.65rem',
-          background: '#0f172a',
-          borderTop: '1px solid rgba(255,255,255,0.12)',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-          gap: '0.38rem',
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleFireWeapon}
-          style={{
-            border: 'none',
-            borderBottom: '4px solid #0369a1',
-            borderRadius: '13px',
-            padding: '0.58rem 0.2rem',
-            background: ammo > 0 ? 'linear-gradient(135deg, #0ea5e9, #2563eb)' : 'linear-gradient(135deg, #dc2626, #991b1b)',
-            color: '#ffffff',
-            fontWeight: 900,
-            fontSize: '0.73rem',
-            cursor: 'pointer',
-          }}
-        >
-          {ammo > 0 ? `${weaponDef.emoji} ירה (${ammo})` : '⚡ טען!'}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleTriggerSuperPower}
-          disabled={superCharge < 100}
-          style={{
-            border: superCharge >= 100 ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.15)',
-            borderBottom: superCharge >= 100 ? '4px solid #ca8a04' : '4px solid #1e293b',
-            borderRadius: '13px',
-            padding: '0.58rem 0.2rem',
-            background:
-              superCharge >= 100
-                ? 'linear-gradient(135deg, #facc15, #f97316)'
-                : `linear-gradient(90deg, rgba(250,204,21,0.35) ${superCharge}%, #1e293b ${superCharge}%)`,
-            color: superCharge >= 100 ? '#0f172a' : '#e2e8f0',
-            fontWeight: 900,
-            fontSize: '0.73rem',
-            cursor: superCharge >= 100 ? 'pointer' : 'not-allowed',
-            boxShadow: superCharge >= 100 ? '0 0 16px rgba(250,204,21,0.65)' : 'none',
-          }}
-        >
-          {superCharge >= 100 ? '⚡ SUPER!' : `⚡ ${superCharge}%`}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleInteractNearestChest}
-          style={{
-            border: 'none',
-            borderBottom: '4px solid #b45309',
-            borderRadius: '14px',
-            padding: '0.62rem 0.3rem',
-            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-            color: '#ffffff',
-            fontWeight: 900,
-            fontSize: '0.78rem',
-            cursor: 'pointer',
-          }}
-        >
-          🎁 פתח תיבה
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowGarage(true)}
-          style={{
-            border: 'none',
-            borderBottom: '4px solid #6d28d9',
-            borderRadius: '14px',
-            padding: '0.62rem 0.3rem',
-            background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-            color: '#ffffff',
-            fontWeight: 900,
-            fontSize: '0.78rem',
-            cursor: 'pointer',
-          }}
-        >
-          🔧 רכב ושדרוג
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowSkins(true)}
-          style={{
-            border: 'none',
-            borderBottom: '4px solid #047857',
-            borderRadius: '14px',
-            padding: '0.62rem 0.3rem',
-            background: 'linear-gradient(135deg, #10b981, #059669)',
-            color: '#ffffff',
-            fontWeight: 900,
-            fontSize: '0.78rem',
-            cursor: 'pointer',
-          }}
-        >
-          👕 סקינים 3D
-        </button>
-      </div>
+      )}
 
       {/* Stage Hub has been promoted to the ONE Central Lobby in SmartCalendarWidget (zero duplication!) */}
 
