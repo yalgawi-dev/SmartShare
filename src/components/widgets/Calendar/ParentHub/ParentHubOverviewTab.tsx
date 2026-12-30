@@ -446,6 +446,11 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
             customVocab={activeKid.layer.kidsCustomVocab || []}
             todayIso={todayIso}
             gradeBand={activeKid.layer.kidsStudyGrade || 'g5_6'}
+            onTriggerLevelBoost={
+              weakWordPairs.length > 0
+                ? () => onBuildWeakWordsExam(activeKid.layer, weakWordPairs)
+                : onOpenSettingsTab
+            }
           />
           <CalendarKidParentReportTab
             kidUserId={activeKid.uid}
@@ -462,6 +467,11 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
             customVocab={activeKid.layer.kidsCustomVocab || []}
             todayIso={todayIso}
             gradeBand={activeKid.layer.kidsStudyGrade || 'g5_6'}
+            onTriggerLevelBoost={
+              weakWordPairs.length > 0
+                ? () => onBuildWeakWordsExam(activeKid.layer, weakWordPairs)
+                : onOpenSettingsTab
+            }
           />
           {/* CARD 1: Apple Fitness Hero Goal Card */}
           <div

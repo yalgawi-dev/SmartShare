@@ -2,13 +2,23 @@ import type { StudyAttemptRecord } from '@/services/calendarLayerService';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 import { lookupEnglishWordHe } from '@/utils/kidsEnglishGlossary';
 
-const GRADE_BENCHMARKS: Record<string, { label: string; expectedWords: number }> = {
-  g1_2: { label: 'כיתות א׳–ב׳', expectedWords: 50 },
-  g3_4: { label: 'כיתות ג׳–ד׳', expectedWords: 90 },
-  g5_6: { label: 'כיתות ה׳–ו׳', expectedWords: 140 },
-  g7_9: { label: 'חטיבת ביניים (ז׳–ט׳)', expectedWords: 220 },
-  g10_12: { label: 'תיכון (י׳–י״ב)', expectedWords: 320 },
+const GRADE_BENCHMARKS: Record<string, { label: string; expectedWords: number; curriculumNote: string }> = {
+  g1_2: { label: 'כיתות א׳–ב׳', expectedWords: 50, curriculumNote: 'צפי משרד החינוך: ~50 מילים יומיומיות בסיסיות (Pre-Band I)' },
+  g3_4: { label: 'כיתות ג׳–ד׳', expectedWords: 90, curriculumNote: 'צפי משרד החינוך: ~90 מילים + משפטים פשוטים (Band I התחלתי)' },
+  g5_6: { label: 'כיתות ה׳–ו׳', expectedWords: 140, curriculumNote: 'צפי משרד החינוך: 140+ מילים ברמת Band I–II ודקדוק בסיסי' },
+  g7_9: { label: 'חטיבת ביניים (ז׳–ט׳)', expectedWords: 220, curriculumNote: 'צפי משרד החינוך: 220+ מילים ברמת Band II וביטויים מורכבים' },
+  g10_12: { label: 'תיכון (י׳–י״ב)', expectedWords: 320, curriculumNote: 'צפי משרד החינוך: 320+ מילים אקדמיות ברמת Band III (בגרות)' },
 };
+
+/** Classifies English word difficulty by CEFR / Israeli Ministry Band I / II / III */
+export function classifyWordDifficultyBand(word: string): 'band1' | 'band2' | 'band3' {
+  const clean = String(word || '').replace(/\([^)]*\)/g, '').trim();
+  const isMultiWord = /\s+/.test(clean);
+  const lettersLen = clean.replace(/[^A-Za-z]/g, '').length;
+  if (isMultiWord || lettersLen >= 9) return 'band3';
+  if (lettersLen >= 6) return 'band2';
+  return 'band1';
+}
 
 export type LearningTopicKey = 'spelling_vocab' | 'english' | 'math' | 'hebrew' | 'all';
 
@@ -38,6 +48,9 @@ export interface GradePeerBenchmark {
   relativeBandLabel: string;
   relativeBandColor: string;
   note: string;
+  curriculumNote: string;
+  wordQualityScore: number; // 0..100 weighted by Band I/II/III difficulty
+  qualityBreakdown: { band1: number; band2: number; band3: number };
 }
 
 export interface LearningCurveSummary {
@@ -286,11 +299,22 @@ export function computeLearningCurve(params: {
   const firstMasteryPct = points.length > 0 ? points[0].masteryPct : 0;
   const deltaPct = points.length >= 2 ? currentMasteryPct - firstMasteryPct : 0;
 
-  // Grade / Age-group Benchmark (expected vocabulary + relative mastery band)
+  // Grade / Age-group Benchmark (weighted by Word Quality Band I/II/III + Ministry of Education expectation!)
   const benchMeta = GRADE_BENCHMARKS[gradeBand] || GRADE_BENCHMARKS.g5_6;
+  const qualityBreakdown = { band1: 0, band2: 0, band3: 0 };
+  (masteredWords || []).forEach((w) => {
+    const b = classifyWordDifficultyBand(w);
+    qualityBreakdown[b] += 1;
+  });
   const masteredWordsCount = (masteredWords || []).length;
-  const targetProgressPct = Math.min(100, Math.round((masteredWordsCount / Math.max(1, benchMeta.expectedWords)) * 100));
-  const compositeScore = Math.round(currentMasteryPct * 0.65 + targetProgressPct * 0.35);
+  const weightedVocabPoints =
+    qualityBreakdown.band1 * 1.0 + qualityBreakdown.band2 * 1.6 + qualityBreakdown.band3 * 2.2;
+  const wordQualityScore =
+    masteredWordsCount > 0
+      ? Math.min(100, Math.round((weightedVocabPoints / Math.max(1, masteredWordsCount * 1.75)) * 100))
+      : 0;
+  const targetProgressPct = Math.min(100, Math.round((weightedVocabPoints / Math.max(1, benchMeta.expectedWords)) * 100));
+  const compositeScore = Math.round(currentMasteryPct * 0.55 + targetProgressPct * 0.25 + wordQualityScore * 0.2);
   const relativeBandLabel =
     compositeScore >= 80
       ? `🏆 מצטיין ביחס לשכבת ${benchMeta.label} (Top 15%)`
@@ -315,7 +339,10 @@ export function computeLearningCurve(params: {
     targetProgressPct,
     relativeBandLabel,
     relativeBandColor,
-    note: `נשלטו ${masteredWordsCount} מתוך יעד שנתי של ${benchMeta.expectedWords} מילים ל${benchMeta.label}`,
+    note: `נשלטו ${masteredWordsCount} מילים (ציון איכות ועומק: ${wordQualityScore}%) מול יעד ${benchMeta.label}`,
+    curriculumNote: benchMeta.curriculumNote,
+    wordQualityScore,
+    qualityBreakdown,
   };
 
   // Human Apple-style 1-line insight

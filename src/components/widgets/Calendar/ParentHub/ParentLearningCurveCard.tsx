@@ -13,6 +13,7 @@ interface ParentLearningCurveCardProps {
   customVocab?: KidsCustomVocabItem[];
   todayIso: string;
   gradeBand?: string;
+  onTriggerLevelBoost?: () => void;
 }
 
 const TOPIC_TABS: Array<{ id: LearningTopicKey; label: string }> = [
@@ -28,6 +29,7 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
   customVocab = [],
   todayIso,
   gradeBand = 'g5_6',
+  onTriggerLevelBoost,
 }) => {
   const [topic, setTopic] = useState<LearningTopicKey>('spelling_vocab');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -430,9 +432,42 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
             }}
           />
         </div>
-        <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>
-          📊 {curve.gradeBenchmark.note}
+        <div style={{ fontSize: '0.7rem', color: '#475569', fontWeight: 700 }}>
+          🧠 {curve.gradeBenchmark.note}
         </div>
+        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.67rem', fontWeight: 800 }}>
+          <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '999px', padding: '2px 7px', color: '#334155' }}>
+            בסיסי (Band 1): {curve.gradeBenchmark.qualityBreakdown.band1}
+          </span>
+          <span style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '999px', padding: '2px 7px', color: '#1d4ed8' }}>
+            מתקדם (Band 2): {curve.gradeBenchmark.qualityBreakdown.band2}
+          </span>
+          <span style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '999px', padding: '2px 7px', color: '#6d28d9' }}>
+            מצוינות (Band 3): {curve.gradeBenchmark.qualityBreakdown.band3}
+          </span>
+        </div>
+        <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
+          🎓 {curve.gradeBenchmark.curriculumNote}
+        </div>
+        {onTriggerLevelBoost && (
+          <button
+            type="button"
+            onClick={onTriggerLevelBoost}
+            style={{
+              marginTop: '0.2rem',
+              padding: '0.46rem 0.75rem',
+              borderRadius: '10px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #2563eb, #4f46e5)',
+              color: '#ffffff',
+              fontSize: '0.76rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            💪 העלה רמה / תן חיזוק ממוקד לילד
+          </button>
+        )}
       </div>
 
       {/* Dedicated Spelling ("הרכב מילה") Parent Feedback Strip */}

@@ -117,7 +117,51 @@ interface CalendarDayDrawerProps {
 }
 
 const CUSTOM_CATS_KEY = 'smartshare_calendar_custom_cats_v1';
+const EVENT_DRAFT_KEY = 'smartshare_calendar_event_draft_v1';
+const QUICK_DRAFT_KEY = 'smartshare_calendar_quick_draft_v1';
 const CUSTOM_EMOJIS = ['✨', '🏗️', '🚗', '🏋️', '💼', '🏠', '📞', '🎉'];
+
+interface SavedCalendarDraft {
+  title: string;
+  notes?: string;
+  location?: string;
+  hasTime?: boolean;
+  time?: string;
+  category?: CalendarEventCategory;
+  priority?: CalendarEventPriority;
+  savedAt: number;
+}
+
+function loadSavedEventDraft(): SavedCalendarDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(EVENT_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedCalendarDraft;
+    if (!parsed || (!parsed.title?.trim() && !parsed.notes?.trim() && !parsed.location?.trim())) return null;
+    // Expire stale drafts older than 7 days
+    if (parsed.savedAt && Date.now() - parsed.savedAt > 7 * 24 * 60 * 60 * 1000) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearSavedEventDraft() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(EVENT_DRAFT_KEY);
+  } catch {}
+}
+
+function loadSavedQuickDraft(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return localStorage.getItem(QUICK_DRAFT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
 const EVENT_CAT_META: Record<CalendarEventCategory, { label: string; icon: string; color: string }> = {
   task: { label: 'משימה', icon: '✅', color: '#059669' },
@@ -221,15 +265,17 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   }, [readOnlyLayerNotice, showAddForm]);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showCustodyTools, setShowCustodyTools] = useState(false);
+  const initialDraft = React.useMemo(() => loadSavedEventDraft(), []);
   const [editingEvent, setEditingEvent] = useState<CalendarEventItem | null>(null);
-  const [title, setTitle] = useState('');
-  const [hasTime, setHasTime] = useState(false);
-  const [time, setTime] = useState('16:00');
+  const [title, setTitle] = useState(() => initialDraft?.title || '');
+  const [hasTime, setHasTime] = useState(() => Boolean(initialDraft?.hasTime));
+  const [time, setTime] = useState(() => initialDraft?.time || '16:00');
   const [reminderMinutes, setReminderMinutes] = useState<number | null>(30);
   const [kidsXpValue, setKidsXpValue] = useState<number | ''>('');
   const [expandedActionsEventId, setExpandedActionsEventId] = useState<string | null>(null);
-  const [category, setCategory] = useState<CalendarEventCategory>('task');
-  const [priority, setPriority] = useState<CalendarEventPriority>('normal');
+  const [category, setCategory] = useState<CalendarEventCategory>(() => initialDraft?.category || 'task');
+  const [priority, setPriority] = useState<CalendarEventPriority>(() => initialDraft?.priority || 'normal');
+  const [hasRestoredDraft, setHasRestoredDraft] = useState<boolean>(() => Boolean(initialDraft));
   const [selectedCustomCat, setSelectedCustomCat] = useState<CustomCalendarCategory | null>(null);
   const [customCategories, setCustomCategories] = useState<CustomCalendarCategory[]>(() =>
     loadSavedCustomCategories()
@@ -257,7 +303,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [assignedParentScope, setAssignedParentScope] = useState<ParentRole | ''>('');
   const [taggedPerson, setTaggedPerson] = useState<{ id?: string; name?: string; avatarUrl?: string } | null>(null);
   const [attachments, setAttachments] = useState<CalendarEventAttachment[]>([]);
-  const [location, setLocation] = useState('');
+  const [location, setLocation] = useState(() => initialDraft?.location || '');
   const [locatingGps, setLocatingGps] = useState(false);
   const [driverParent, setDriverParent] = useState<ParentRole | 'both' | ''>('');
   const [assigneeUserId, setAssigneeUserId] = useState<string>('');
@@ -268,7 +314,30 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [dueTime, setDueTime] = useState<string>('');
   const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine'>('all');
   const [inlineAssignEventId, setInlineAssignEventId] = useState<string | null>(null);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(() => initialDraft?.notes || '');
+
+  // Auto-save new event draft on every keystroke so accidental swipes/closes NEVER lose typed text!
+  React.useEffect(() => {
+    if (editingEvent || typeof window === 'undefined') return;
+    if (title.trim() || notes.trim() || location.trim()) {
+      try {
+        const draft: SavedCalendarDraft = {
+          title,
+          notes,
+          location,
+          hasTime,
+          time,
+          category,
+          priority,
+          savedAt: Date.now(),
+        };
+        localStorage.setItem(EVENT_DRAFT_KEY, JSON.stringify(draft));
+      } catch {}
+    } else {
+      clearSavedEventDraft();
+      setHasRestoredDraft(false);
+    }
+  }, [editingEvent, title, notes, location, hasTime, time, category, priority]);
   const [requireConfirmation, setRequireConfirmation] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showBag, setShowBag] = useState(false);
@@ -500,6 +569,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
         );
       }
       setEditingEvent(null);
+      clearSavedEventDraft();
+      setHasRestoredDraft(false);
       setTitle('');
       setPriority('normal');
       setChildScope('all');
@@ -541,7 +612,19 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   const [showDeletedHistory, setShowDeletedHistory] = useState(false);
   const [authorFilter, setAuthorFilter] = useState<string>('all');
   const [personFilter, setPersonFilter] = useState<string>('all');
-  const [quickText, setQuickText] = useState('');
+  const [quickText, setQuickText] = useState(() => loadSavedQuickDraft());
+
+  // Auto-save quick-add bar draft so accidental day swipes or app closes NEVER lose typed text!
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (quickText.trim()) {
+        localStorage.setItem(QUICK_DRAFT_KEY, quickText);
+      } else {
+        localStorage.removeItem(QUICK_DRAFT_KEY);
+      }
+    } catch {}
+  }, [quickText]);
   const [quickTime, setQuickTime] = useState<string>('');
   const [quickEndTime, setQuickEndTime] = useState<string>('');
   const [quickDueDate, setQuickDueDate] = useState<string>('');
@@ -779,7 +862,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (!onNavigateDay || showAddForm || !touchStartRef.current || e.changedTouches.length !== 1) return;
+    if (!onNavigateDay || showAddForm || quickText.trim().length > 0 || !touchStartRef.current || e.changedTouches.length !== 1) return;
     const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
     const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
     touchStartRef.current = null;
@@ -905,7 +988,20 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               type="button"
               onClick={() => {
                 setEditingEvent(null);
-                setTitle('');
+                const savedDraft = loadSavedEventDraft();
+                if (savedDraft) {
+                  setTitle(savedDraft.title || '');
+                  setNotes(savedDraft.notes || '');
+                  setLocation(savedDraft.location || '');
+                  setHasTime(Boolean(savedDraft.hasTime));
+                  if (savedDraft.time) setTime(savedDraft.time);
+                  if (savedDraft.category) setCategory(savedDraft.category);
+                  if (savedDraft.priority) setPriority(savedDraft.priority);
+                  setHasRestoredDraft(true);
+                } else {
+                  setTitle('');
+                  setHasRestoredDraft(false);
+                }
                 setKidsXpValue('');
                 setShowAdvancedEditor(false);
                 setShowAddForm(true);
@@ -1308,6 +1404,50 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               gap: '0.7rem',
             }}
           >
+          {/* Auto-Restored Draft Banner (never lose typed text on accidental swipe/close!) */}
+          {!editingEvent && hasRestoredDraft && (title.trim() || notes.trim() || location.trim()) && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                padding: '0.45rem 0.7rem',
+                borderRadius: '11px',
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                color: '#1d4ed8',
+              }}
+            >
+              <span>📝 שוחזרה טיוטה שלא נשמרה</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearSavedEventDraft();
+                  setTitle('');
+                  setNotes('');
+                  setLocation('');
+                  setHasTime(false);
+                  setHasRestoredDraft(false);
+                }}
+                style={{
+                  border: 'none',
+                  background: '#ffffff',
+                  color: '#dc2626',
+                  borderRadius: '8px',
+                  padding: '2px 8px',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                🗑️ נקה טיוטה
+              </button>
+            </div>
+          )}
+
           {/* 1. HERO TEXTAREA FIRST — Spacious 3-line input so even a 12-year-old writes effortlessly! */}
           <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: '0.4rem' }}>
             <textarea
