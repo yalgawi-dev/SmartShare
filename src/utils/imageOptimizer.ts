@@ -360,10 +360,19 @@ export async function setCachedPdfBytes(url: string, bytes: Uint8Array): Promise
   } catch {}
 }
 
+/**
+ * Version prefix for rendered PDF page bitmaps cached in IndexedDB.
+ * Bumped to `pdf_annot_v2::` in v3.5.828 so any stale page images rendered before
+ * `FPDF_ANNOT + FPDF_FFLDraw` (which missed official stamps & signatures) automatically
+ * re-render cleanly from the cached raw PDF bytes!
+ */
+const PDF_PAGES_CACHE_PREFIX = 'pdf_annot_v2::';
+
 export async function getCachedPdfPages(url: string): Promise<string[] | null> {
   if (typeof window === 'undefined') return null;
-  if (pdfPagesMemoryCache.has(url)) {
-    return pdfPagesMemoryCache.get(url)!;
+  const cacheKey = `${PDF_PAGES_CACHE_PREFIX}${url}`;
+  if (pdfPagesMemoryCache.has(cacheKey)) {
+    return pdfPagesMemoryCache.get(cacheKey)!;
   }
   try {
     const db = await openPdfCacheDb();
@@ -371,7 +380,7 @@ export async function getCachedPdfPages(url: string): Promise<string[] | null> {
       try {
         const tx = db.transaction(PDF_CACHE_STORE, 'readonly');
         const store = tx.objectStore(PDF_CACHE_STORE);
-        const getReq = store.get(url);
+        const getReq = store.get(cacheKey);
         getReq.onsuccess = () => {
           const res = getReq.result;
           if (res && Array.isArray(res) && res.length > 0) {
@@ -388,7 +397,7 @@ export async function getCachedPdfPages(url: string): Promise<string[] | null> {
                 return;
               }
             }
-            pdfPagesMemoryCache.set(url, hydrated);
+            pdfPagesMemoryCache.set(cacheKey, hydrated);
             resolve(hydrated);
           } else {
             resolve(null);
@@ -406,7 +415,8 @@ export async function getCachedPdfPages(url: string): Promise<string[] | null> {
 
 export async function setCachedPdfPages(url: string, pages: string[]): Promise<void> {
   if (typeof window === 'undefined' || !pages || pages.length === 0) return;
-  pdfPagesMemoryCache.set(url, pages);
+  const cacheKey = `${PDF_PAGES_CACHE_PREFIX}${url}`;
+  pdfPagesMemoryCache.set(cacheKey, pages);
   try {
     // Convert ephemeral blob: URLs to persistent native Binary Blobs before storing in IndexedDB (Rule 21)
     const persistable: Array<Blob | string> = await Promise.all(
@@ -421,7 +431,7 @@ export async function setCachedPdfPages(url: string, pages: string[]): Promise<v
     const db = await openPdfCacheDb();
     const tx = db.transaction(PDF_CACHE_STORE, 'readwrite');
     const store = tx.objectStore(PDF_CACHE_STORE);
-    store.put(persistable, url);
+    store.put(persistable, cacheKey);
   } catch {}
 }
 
