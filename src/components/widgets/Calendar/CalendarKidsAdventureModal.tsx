@@ -245,7 +245,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const moveDragOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [moveKnob, setMoveKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [aimKnob, setAimKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  useKidsFullscreenGameMode(true);
+  // TEMPORARY TESTING FLAG (Rule 12): Dana temporarily shown in Adventure World per user request for bug video recording — remember to re-enable `true` after testing!
+  useKidsFullscreenGameMode(false);
   const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
 
   const bumpDailyQuest = (questId: 'q_chests' | 'q_enemies' | 'q_pets', delta = 1) => {
