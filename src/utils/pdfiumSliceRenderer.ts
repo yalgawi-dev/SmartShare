@@ -1,4 +1,10 @@
 import { init, type WrappedPdfiumModule } from '@embedpdf/pdfium';
+import {
+  createPdfiumSessionCache,
+  getOrLoadPdfiumDocument,
+  getOrLoadPdfiumPage,
+  renderPdfiumSliceToBitmap,
+} from './pdfiumRenderHelper';
 
 let pdfiumPromise: Promise<WrappedPdfiumModule> | null = null;
 
@@ -61,15 +67,9 @@ function callPdfiumWorker(payload: Record<string, any>): Promise<any> {
   });
 }
 
-// Cache the currently open PDFium document AND active parsed page in WASM memory (main-thread fallback).
+// Cache the currently open PDFium document, FormFill handle AND active parsed page in WASM memory (main-thread fallback).
 // Caching pagePtr eliminates re-parsing 150,000+ CAD vector paths on every zoom/pan sharpen!
-let cachedDocKey: string | null = null;
-let cachedDocPtr = 0;
-let cachedDataPtr = 0;
-let cachedPageIndex = -1;
-let cachedPagePtr = 0;
-let cachedPageW = 595;
-let cachedPageH = 842;
+const sessionCache = createPdfiumSessionCache();
 
 /**
  * Lazily initializes PDFium WASM once per session (main-thread fallback).
@@ -105,38 +105,7 @@ export function prewarmPdfium(): void {
  * Loads PDF bytes into PDFium WASM memory (reuses cached document if same key).
  */
 async function getOrLoadDocument(pdfium: WrappedPdfiumModule, pdfBytes: Uint8Array, docKey: string): Promise<number> {
-  if (cachedDocKey === docKey && cachedDocPtr) {
-    return cachedDocPtr;
-  }
-
-  if (cachedPagePtr) {
-    pdfium.FPDF_ClosePage(cachedPagePtr);
-    cachedPagePtr = 0;
-    cachedPageIndex = -1;
-  }
-  if (cachedDocPtr) {
-    pdfium.FPDF_CloseDocument(cachedDocPtr);
-    cachedDocPtr = 0;
-  }
-  if (cachedDataPtr) {
-    pdfium.pdfium.wasmExports.free(cachedDataPtr);
-    cachedDataPtr = 0;
-  }
-
-  const mod = pdfium.pdfium as any;
-  const dataPtr = mod.wasmExports.malloc(pdfBytes.byteLength);
-  mod.HEAPU8.set(pdfBytes, dataPtr);
-
-  const docPtr = pdfium.FPDF_LoadMemDocument(dataPtr, pdfBytes.byteLength, '');
-  if (!docPtr) {
-    pdfium.pdfium.wasmExports.free(dataPtr);
-    throw new Error('PDFium failed to load document');
-  }
-
-  cachedDocKey = docKey;
-  cachedDataPtr = dataPtr;
-  cachedDocPtr = docPtr;
-  return docPtr;
+  return getOrLoadPdfiumDocument(pdfium, sessionCache, pdfBytes, docKey);
 }
 
 /**
@@ -148,27 +117,7 @@ function getOrLoadPage(
   docPtr: number,
   pageIndex: number
 ): { pagePtr: number; pageW: number; pageH: number } {
-  if (cachedPagePtr && cachedPageIndex === pageIndex && cachedDocPtr === docPtr) {
-    return { pagePtr: cachedPagePtr, pageW: cachedPageW, pageH: cachedPageH };
-  }
-
-  if (cachedPagePtr) {
-    pdfium.FPDF_ClosePage(cachedPagePtr);
-    cachedPagePtr = 0;
-    cachedPageIndex = -1;
-  }
-
-  const pagePtr = pdfium.FPDF_LoadPage(docPtr, pageIndex);
-  if (!pagePtr) {
-    throw new Error(`PDFium failed to load page ${pageIndex}`);
-  }
-
-  cachedPagePtr = pagePtr;
-  cachedPageIndex = pageIndex;
-  cachedPageW = pdfium.FPDF_GetPageWidthF(pagePtr) || 595;
-  cachedPageH = pdfium.FPDF_GetPageHeightF(pagePtr) || 842;
-
-  return { pagePtr: cachedPagePtr, pageW: cachedPageW, pageH: cachedPageH };
+  return getOrLoadPdfiumPage(pdfium, sessionCache, docPtr, pageIndex);
 }
 
 /**
@@ -258,35 +207,21 @@ export async function renderSliceWithPdfium(params: {
       // Fill white background
       pdfium.FPDFBitmap_FillRect(bitmapPtr, 0, 0, canvasW, canvasH, 0xFFFFFFFF);
 
-      // Allocate FS_MATRIX (6 floats = 24 bytes) and FS_RECTF (4 floats = 16 bytes)
-      const matrixPtr = pdfium.pdfium.wasmExports.malloc(24);
-      const clipPtr = pdfium.pdfium.wasmExports.malloc(16);
-
-      try {
-        // FS_MATRIX: [a, b, c, d, e, f]
-        const mod = pdfium.pdfium as any;
-        const mBase = matrixPtr >> 2;
-        mod.HEAPF32[mBase + 0] = scaleX;
-        mod.HEAPF32[mBase + 1] = 0;
-        mod.HEAPF32[mBase + 2] = 0;
-        mod.HEAPF32[mBase + 3] = scaleY;
-        mod.HEAPF32[mBase + 4] = offsetX;
-        mod.HEAPF32[mBase + 5] = offsetY;
-
-        // FS_RECTF: [left, top, right, bottom]
-        const cBase = clipPtr >> 2;
-        mod.HEAPF32[cBase + 0] = 0;
-        mod.HEAPF32[cBase + 1] = 0;
-        mod.HEAPF32[cBase + 2] = canvasW;
-        mod.HEAPF32[cBase + 3] = canvasH;
-
-        // 0x01 = FPDF_ANNOT (skip or include? 0 = fastest, no annot overhead)
-        pdfium.FPDF_RenderPageBitmapWithMatrix(bitmapPtr, pagePtr, matrixPtr, clipPtr, 0);
-        onStep?.('PDFium: רינדור C++ הסתיים');
-      } finally {
-        pdfium.pdfium.wasmExports.free(matrixPtr);
-        pdfium.pdfium.wasmExports.free(clipPtr);
-      }
+      renderPdfiumSliceToBitmap({
+        pdfium,
+        cache: sessionCache,
+        bitmapPtr,
+        pagePtr,
+        pageW,
+        pageH,
+        scaleX,
+        scaleY,
+        offsetX,
+        offsetY,
+        canvasW,
+        canvasH,
+      });
+      onStep?.('PDFium: רינדור C++ (כולל חותמות וחתימות) הסתיים');
 
       const bufPtr = pdfium.FPDFBitmap_GetBuffer(bitmapPtr);
       const byteLen = stride * canvasH;

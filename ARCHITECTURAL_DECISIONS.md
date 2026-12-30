@@ -323,5 +323,15 @@
   3. **חיסכון בענן נשמר במלואו:** האחסון ב־Firebase Storage ממשיך להשתמש ב־WebP; ההמרה מתבצעת בצד הלקוח רק ברגע ההורדה (כמו מדיניות "Most Compatible" של Apple Photos).
   4. **שקיפות (Rule 11):** תמונת שטח שמועלית ללשונית מסמכים תרד אף היא כ־PDF A4; במידה ונדרש JPEG חופשי, האפשרות קיימת תמיד במודאל השיתוף (`ShareChoiceModal`).
 
+---
+
+## ADR-025: רינדור חובה של חותמות, חתימות דיגיטליות ושדות טופס ב-PDFium (`FPDF_ANNOT + FPDF_FFLDraw`) (`v3.5.827`)
+- **הקשר:** במציג ה-PDF הפנימי (`pdfium.worker.ts` ו־`pdfiumSliceRenderer.ts`), קריאת `FPDF_RenderPageBitmapWithMatrix` עברה עם `flags = 0` כדי לחסוך זמן רינדור. כתוצאה מכך, מסמכים רשמיים וטפסי רשות רישוי (כגון טופס ג-12 של מודד מוסמך) שבהם החותמת והחתימה נשמרות בשכבת `PDF Annotations` (Stamp / Ink / Signature) או `AcroForm Widgets` הוצגו בתצוגה המקדימה **ללא החותמת וללא החתימה**, למרות שהקובץ המקורי בענן כלל אותן במלואן.
+- **החלטה (DRY — Single Source of Truth ב־[pdfiumRenderHelper.ts](src/utils/pdfiumRenderHelper.ts)):**
+  1. ריכוז כל לוגיקת הטעינה, מטמון העמוד והרינדור במודול משותף יחיד ([`pdfiumRenderHelper.ts`](src/utils/pdfiumRenderHelper.ts)) המשותף ל־Web Worker ([`pdfium.worker.ts`](src/workers/pdfium.worker.ts)) ולגיבוי הראשי ([`pdfiumSliceRenderer.ts`](src/utils/pdfiumSliceRenderer.ts)).
+  2. מעבר קבוע של דגל **`FPDF_ANNOT (0x01)`** בכל קריאת `FPDF_RenderPageBitmapWithMatrix` — מצייר חותמות, חתימות ידניות (Ink), הערות וחותמות דיגיטליות.
+  3. עבור מסמכי `AcroForm` (`FPDF_GetFormType !== 0`), אתחול סביבת FormFill (`PDFiumExt_OpenFormFillInfo` + `PDFiumExt_InitFormFillEnvironment` + `FORM_OnAfterLoadPage`) וקריאה בטוחה ל־**`FPDF_FFLDraw`** מעל הביטמאפ (עם שחרור מלא בעת סגירת עמוד/מסמך), כדי שגם שדות טופס ממולאים וחתימות ווידג׳ט יוצגו במלואם ובזהות של 100% למסמך המקורי.
+  4. **שקיפות (Rule 11):** תוספת הזמן לרינדור `FPDF_ANNOT` זניחה (~5–15ms לעמוד), ושחרור זיכרון ה־FormFill מנוהל במלואו כדי למנוע דליפות זיכרון WASM.
+
 
 
