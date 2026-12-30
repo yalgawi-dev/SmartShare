@@ -68,11 +68,14 @@ export default function UniversalViewerModal({
   const [currentIndex, setCurrentIndex] = useState<number>(initialIndex);
   const [mounted, setMounted] = useState(() => typeof window !== 'undefined');
   const [currentScale, setCurrentScale] = useState<number>(1);
+  const [multiPageViewMode, setMultiPageViewMode] = useState<'page' | 'scroll'>('page');
+  const [activeMultiPageIdx, setActiveMultiPageIdx] = useState<number>(0);
   const [isHdRendering, setIsHdRendering] = useState<boolean>(false);
   const [hdActiveDocIds, setHdActiveDocIds] = useState<Record<string, boolean>>({});
   const [hdPagesMap, setHdPagesMap] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
+    setActiveMultiPageIdx(0);
     if (onIndexChange) onIndexChange(currentIndex);
   }, [currentIndex, onIndexChange]);
 
@@ -639,16 +642,21 @@ export default function UniversalViewerModal({
             );
           }
 
-          // ── Case 2: Multi-Page Continuous Scroll ("Megilah") ───────────────
+          // ── Case 2: Multi-Page Document (Page-by-Page A4 OR Continuous Scroll) ──
           if (isMultiPage && validImagePages.length > 1) {
-            const isNativeScrollMode = currentScale <= 1.05;
+            const safePageIdx = Math.max(0, Math.min(activeMultiPageIdx, validImagePages.length - 1));
+            const isPageByPage = multiPageViewMode === 'page';
+            const pagesToDisplay = isPageByPage
+              ? [{ url: validImagePages[safePageIdx], idx: safePageIdx }]
+              : validImagePages.map((url: string, idx: number) => ({ url, idx }));
+            const isNativeScrollMode = !isPageByPage && currentScale <= 1.05;
             return (
               <div
                 style={{
                   width: '100%',
                   height: '100%',
                   display: 'flex',
-                  alignItems: 'flex-start',
+                  alignItems: isPageByPage ? 'center' : 'flex-start',
                   justifyContent: 'center',
                   overflowY: isNativeScrollMode ? 'auto' : 'hidden',
                   overflowX: 'hidden',
@@ -657,7 +665,7 @@ export default function UniversalViewerModal({
                 }}
               >
                 <TransformWrapper
-                  key={`multi-${currentIndex}`}
+                  key={`multi-${currentIndex}-${multiPageViewMode}-${isPageByPage ? safePageIdx : 'all'}`}
                   initialScale={1}
                   minScale={1}
                   maxScale={30}
@@ -681,7 +689,7 @@ export default function UniversalViewerModal({
                           height: isNativeScrollMode ? 'auto' : '100%',
                           overflow: isNativeScrollMode ? 'visible' : 'hidden',
                           display: 'flex',
-                          alignItems: 'flex-start',
+                          alignItems: isPageByPage ? 'center' : 'flex-start',
                           justifyContent: 'center'
                         }}
                         contentStyle={{
@@ -690,7 +698,7 @@ export default function UniversalViewerModal({
                           display: 'flex',
                           flexDirection: 'column',
                           alignItems: 'center',
-                          justifyContent: 'flex-start'
+                          justifyContent: isPageByPage ? 'center' : 'flex-start'
                         }}
                       >
                         <div
@@ -698,15 +706,15 @@ export default function UniversalViewerModal({
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',
-                            justifyContent: 'flex-start',
+                            justifyContent: isPageByPage ? 'center' : 'flex-start',
                             gap: '16px',
-                            padding: '1rem 0.5rem 6rem 0.5rem',
+                            padding: isPageByPage ? '0.5rem 0.5rem 4.5rem 0.5rem' : '1rem 0.5rem 6rem 0.5rem',
                             maxWidth: '900px',
                             width: '100%',
                             minHeight: '100%'
                           }}
                         >
-                          {validImagePages.map((pageUrl: string, pageIdx: number) => (
+                          {pagesToDisplay.map(({ url: pageUrl, idx: pageIdx }) => (
                             <div
                               key={pageIdx}
                               style={{
@@ -739,14 +747,14 @@ export default function UniversalViewerModal({
                                   position: 'absolute',
                                   bottom: '8px',
                                   right: '10px',
-                                  background: 'rgba(15, 23, 42, 0.65)',
+                                  background: 'rgba(15, 23, 42, 0.72)',
                                   backdropFilter: 'blur(4px)',
                                   color: '#f8fafc',
                                   padding: '2px 8px',
                                   borderRadius: '10px',
-                                  fontSize: '0.66rem',
+                                  fontSize: '0.68rem',
                                   fontWeight: 700,
-                                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                                  border: '1px solid rgba(255, 255, 255, 0.14)',
                                   boxShadow: '0 2px 4px rgba(0,0,0,0.25)',
                                   pointerEvents: 'none',
                                   zIndex: 10
@@ -758,6 +766,101 @@ export default function UniversalViewerModal({
                           ))}
                         </div>
                       </TransformComponent>
+
+                      {/* Floating Page-Mode Toggle + Page Navigation (Fixed Bottom-Right, mirrors Zoom Pill on Bottom-Left) */}
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          position: 'fixed',
+                          bottom: '78px',
+                          right: '16px',
+                          display: 'flex',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '4px 8px',
+                          borderRadius: '20px',
+                          background: 'rgba(15, 23, 42, 0.82)',
+                          backdropFilter: 'blur(8px)',
+                          border: '1px solid rgba(255, 255, 255, 0.22)',
+                          boxShadow: '0 4px 15px rgba(0, 0, 0, 0.4)',
+                          zIndex: 200030,
+                          color: '#f8fafc',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetTransform();
+                            setCurrentScale(1);
+                            setMultiPageViewMode((m) => (m === 'page' ? 'scroll' : 'page'));
+                          }}
+                          style={{
+                            border: 'none',
+                            background: 'rgba(59, 130, 246, 0.28)',
+                            color: '#93c5fd',
+                            borderRadius: '14px',
+                            padding: '4px 9px',
+                            fontSize: '0.7rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {isPageByPage ? '📜 גלילה' : '📄 עמוד-עמוד'}
+                        </button>
+                        {isPageByPage && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={safePageIdx <= 0}
+                              onClick={() => {
+                                resetTransform();
+                                setCurrentScale(1);
+                                setActiveMultiPageIdx((i) => Math.max(0, i - 1));
+                              }}
+                              style={{
+                                border: 'none',
+                                background: 'rgba(255,255,255,0.12)',
+                                color: safePageIdx <= 0 ? '#64748b' : '#ffffff',
+                                borderRadius: '999px',
+                                width: '26px',
+                                height: '26px',
+                                cursor: safePageIdx <= 0 ? 'default' : 'pointer',
+                                fontWeight: 900,
+                              }}
+                            >
+                              ›
+                            </button>
+                            <span dir="ltr" style={{ padding: '0 3px', fontSize: '0.72rem' }}>
+                              {safePageIdx + 1}/{validImagePages.length}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={safePageIdx >= validImagePages.length - 1}
+                              onClick={() => {
+                                resetTransform();
+                                setCurrentScale(1);
+                                setActiveMultiPageIdx((i) => Math.min(validImagePages.length - 1, i + 1));
+                              }}
+                              style={{
+                                border: 'none',
+                                background: 'rgba(255,255,255,0.12)',
+                                color: safePageIdx >= validImagePages.length - 1 ? '#64748b' : '#ffffff',
+                                borderRadius: '999px',
+                                width: '26px',
+                                height: '26px',
+                                cursor: safePageIdx >= validImagePages.length - 1 ? 'default' : 'pointer',
+                                fontWeight: 900,
+                              }}
+                            >
+                              ‹
+                            </button>
+                          </>
+                        )}
+                      </div>
 
                       {/* Floating Quick-Zoom Action Controls (Fixed in viewport bottom-left margin so it NEVER scrolls with document megilah) */}
                       <div

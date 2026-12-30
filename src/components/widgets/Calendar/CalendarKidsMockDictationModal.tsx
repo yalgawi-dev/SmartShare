@@ -49,6 +49,30 @@ function normalizeAnswer(raw: string): string {
     .toLowerCase();
 }
 
+function normalizeHebrew(raw: string): string {
+  return String(raw || '')
+    .replace(/[\u0591-\u05C7]/g, '') // strip niqqud
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^\u0590-\u05FF\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Fair Hebrew translation checker: accepts ANY valid comma/slash-separated meaning (e.g. "בזמן, כאשר" -> "בזמן" is correct!) */
+function matchesHebrewTranslation(userRaw: string, expectedHeRaw: string): boolean {
+  const userNorm = normalizeHebrew(userRaw);
+  if (!userNorm || userNorm.length < 2) return false;
+  const fullNorm = normalizeHebrew(expectedHeRaw);
+  if (userNorm === fullNorm) return true;
+  const synonyms = expectedHeRaw
+    .split(/[,/;•|]+/)
+    .map((s) => normalizeHebrew(s))
+    .filter((s) => s.length >= 2);
+  return synonyms.some(
+    (syn) => syn === userNorm || (userNorm.length >= 3 && (syn.includes(userNorm) || userNorm.includes(syn)))
+  );
+}
+
 function speakWordWithRate(text: string, slow: boolean) {
   if (typeof window === 'undefined') return;
   const clean = text.replace(/\([^)]*\)/g, '').trim();
@@ -100,6 +124,8 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
     };
   }, [customVocab, masteredWords, weakWords, todayIso]);
 
+  // Exam type: 'en_spelling' (type English spelling) | 'he_translation' (type Hebrew translation — no English writing required!)
+  const [examMode, setExamMode] = useState<'en_spelling' | 'he_translation'>('en_spelling');
   // Phase: 'mock' (full real dictation) | 'drill' (focused weak-words drill) | 'summary'
   const [phase, setPhase] = useState<'mock' | 'drill' | 'summary'>('mock');
   const [activeList, setActiveList] = useState<MockWordItem[]>(() => examInfo.items);
@@ -132,10 +158,20 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
     if (e) e.preventDefault();
     if (!currentItem || feedback) return;
     unlockKidsAudio();
-    const userNorm = normalizeAnswer(typed);
-    if (!userNorm) return;
+    if (!typed.trim()) return;
 
-    const ok = userNorm === currentItem.cleanTarget;
+    let ok = false;
+    let expectedDisplay = currentItem.en;
+    if (examMode === 'he_translation') {
+      ok = matchesHebrewTranslation(typed, currentItem.he);
+      expectedDisplay = currentItem.he || currentItem.en;
+    } else {
+      const userNorm = normalizeAnswer(typed);
+      if (!userNorm) return;
+      ok = userNorm === currentItem.cleanTarget;
+      expectedDisplay = currentItem.en;
+    }
+
     if (ok) {
       playDragonFireMatchSound();
       const nextCombo = combo + 1;
@@ -146,7 +182,7 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
       setCombo(0);
     }
 
-    setFeedback({ ok, expected: currentItem.en, typed: typed.trim() });
+    setFeedback({ ok, expected: expectedDisplay, typed: typed.trim() });
     setResults((prev) => [...prev, { item: currentItem, ok, typed: typed.trim() }]);
   };
 
@@ -187,7 +223,12 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
           phase === 'mock'
             ? `חזרה גנרלית — ${examInfo.examDateHebrew}`
             : `חיזוק ממוקד מחזרה גנרלית`,
-        prompt: r.item.he ? `הכתבה מוקראת: "${r.item.he}"` : `הכתבה מוקראת: "${r.item.en}"`,
+        prompt:
+          examMode === 'he_translation'
+            ? `מה הפירוש של "${r.item.en}"?`
+            : r.item.he
+            ? `הכתבה מוקראת: "${r.item.he}"`
+            : `הכתבה מוקראת: "${r.item.en}"`,
         chosenOption: r.typed,
         correctOption: r.item.en,
         isCorrect: r.ok,
@@ -308,6 +349,65 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
             ✕
           </button>
         </div>
+
+        {/* Exam Format Switcher: English Spelling vs Hebrew Translation Only! */}
+        {phase !== 'summary' && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '4px',
+              background: 'rgba(255,255,255,0.08)',
+              padding: '3px',
+              borderRadius: '12px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                if (examMode === 'en_spelling') return;
+                playUiTapSound();
+                setExamMode('en_spelling');
+                setTyped('');
+                setFeedback(null);
+              }}
+              style={{
+                border: 'none',
+                borderRadius: '9px',
+                padding: '0.42rem 0.4rem',
+                fontSize: '0.75rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                background: examMode === 'en_spelling' ? '#3b82f6' : 'transparent',
+                color: examMode === 'en_spelling' ? '#ffffff' : '#cbd5e1',
+              }}
+            >
+              ✍️ הכתבה באנגלית
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (examMode === 'he_translation') return;
+                playUiTapSound();
+                setExamMode('he_translation');
+                setTyped('');
+                setFeedback(null);
+              }}
+              style={{
+                border: 'none',
+                borderRadius: '9px',
+                padding: '0.42rem 0.4rem',
+                fontSize: '0.75rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                background: examMode === 'he_translation' ? '#10b981' : 'transparent',
+                color: examMode === 'he_translation' ? '#ffffff' : '#cbd5e1',
+              }}
+            >
+              🇮🇱 תרגום לעברית בלבד
+            </button>
+          </div>
+        )}
 
         {activeList.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '1.5rem 0.5rem', color: '#cbd5e1', fontSize: '0.88rem' }}>
@@ -548,8 +648,25 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
                   </button>
                 </div>
 
-                {/* Hebrew Meaning Clue (can be toggled off for Pro Audio-Only Mode!) */}
-                {currentItem.he && (
+                {/* Prompt Display: English word shown big in Hebrew-Translation Mode, OR Hebrew clue in English-Spelling Mode */}
+                {examMode === 'he_translation' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem' }}>
+                    <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>
+                      כתוב את הפירוש בעברית של המילה:
+                    </span>
+                    <div
+                      dir="ltr"
+                      style={{
+                        fontSize: '1.45rem',
+                        fontWeight: 900,
+                        color: '#fde68a',
+                        letterSpacing: '0.03em',
+                      }}
+                    >
+                      {currentItem.en}
+                    </div>
+                  </div>
+                ) : currentItem.he ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                     {showHeClue ? (
                       <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#fde68a' }}>
@@ -577,10 +694,10 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
                       {showHeClue ? '🙈 הסתר עברית' : '👁️ הראה עברית'}
                     </button>
                   </div>
-                )}
+                ) : null}
 
                 {/* In Focused Weak-Words Drill Mode, show letter count badge for extra confidence */}
-                {phase === 'drill' && !feedback && (
+                {phase === 'drill' && !feedback && examMode === 'en_spelling' && (
                   <div style={{ fontSize: '0.73rem', color: '#93c5fd', fontWeight: 800 }}>
                     💡 אורך המילה: {currentItem.cleanTarget.replace(/\s+/g, '').length} אותיות • מתחילה ב-
                     <span dir="ltr" style={{ color: '#fde68a' }}>
@@ -596,11 +713,15 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
               <input
                 ref={inputRef}
                 type="text"
-                dir="ltr"
+                dir={examMode === 'he_translation' ? 'rtl' : 'ltr'}
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 disabled={Boolean(feedback)}
-                placeholder="Type the English word here..."
+                placeholder={
+                  examMode === 'he_translation'
+                    ? 'כתוב כאן את התרגום בעברית...'
+                    : 'Type the English word here...'
+                }
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="none"
@@ -638,10 +759,19 @@ export const CalendarKidsMockDictationModal: React.FC<CalendarKidsMockDictationM
                   }}
                 >
                   <div style={{ fontSize: '0.9rem', fontWeight: 900, color: feedback.ok ? '#6ee7b7' : '#fde68a' }}>
-                    {feedback.ok ? '✅ בול! כתיב מושלם!' : '💡 כמעט! הנה הכתיב הנכון:'}
+                    {feedback.ok
+                      ? examMode === 'he_translation'
+                        ? '✅ בול! תרגום מדויק!'
+                        : '✅ בול! כתיב מושלם!'
+                      : examMode === 'he_translation'
+                      ? '💡 כמעט! הנה התרגום הנכון:'
+                      : '💡 כמעט! הנה הכתיב הנכון:'}
                   </div>
                   {!feedback.ok && (
-                    <div dir="ltr" style={{ fontSize: '1.15rem', fontWeight: 900, color: '#ffffff', letterSpacing: '0.05em' }}>
+                    <div
+                      dir={examMode === 'he_translation' ? 'rtl' : 'ltr'}
+                      style={{ fontSize: '1.15rem', fontWeight: 900, color: '#ffffff', letterSpacing: '0.03em' }}
+                    >
                       {feedback.expected}
                     </div>
                   )}

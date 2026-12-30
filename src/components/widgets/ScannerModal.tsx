@@ -1169,24 +1169,43 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
             return;
           }
 
-         // Documents are saved as clean individual pages (urls).
-         // Merging into a single scroll image is ONLY done if user explicitly selected 'scroll_pdf'.
+         // Respect the exact format selected by the user when saving to a folder:
+         // 1) 'separate_images' -> save each scanned page as its own separate file in the folder
+         // 2) 'scroll_pdf'      -> stitch into a single continuous scroll image (1 long image, no page breaks)
+         // 3) 'pdf' (default)   -> save as 1 multi-page A4 document (distinct pages; exports as ISO A4 PDF)
+         let finalRouting = exportOptions.routingType || defaultCategory || (hasFinance && !hasVault ? 'receipt' : 'document');
+         if (urls.length > 1 && exportFormat === 'separate_images') {
+           if (!isClosingRef.current) {
+             isClosingRef.current = true;
+             window.history.back();
+           }
+           setTimeout(() => {
+             urls.forEach((pageUrl) => {
+               onComplete?.(pageUrl, undefined, [pageUrl], finalRouting);
+             });
+             setIsProcessing(false);
+           }, 50);
+           return;
+         }
+
          let savedUrl = urls[0];
+         let savedPages = urls;
          if (urls.length > 1 && exportFormat === 'scroll_pdf') {
            try {
              savedUrl = await mergeImagesCleanly(urls);
+             savedPages = [savedUrl];
            } catch (mergeErr) {
              console.error('Failed to merge images for save', mergeErr);
              savedUrl = urls[0];
+             savedPages = urls;
            }
          }
-         let finalRouting = exportOptions.routingType || defaultCategory || (hasFinance && !hasVault ? 'receipt' : 'document');
          if (!isClosingRef.current) {
             isClosingRef.current = true;
             window.history.back();
           }
           setTimeout(() => {
-            onComplete?.(savedUrl, undefined, urls, finalRouting);
+            onComplete?.(savedUrl, undefined, savedPages, finalRouting);
             setIsProcessing(false);
           }, 50);
       }
@@ -1869,15 +1888,15 @@ export default function ScannerModal({ onClose, onComplete, hasVault, hasFinance
                  <span style={{ fontSize: '1rem', color: '#94a3b8', fontWeight: 'bold' }}>פורמט יצוא ({exportOptions.urls.length} דפים)</span>
                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer' }}>
                    <input type="radio" name="exportFmt" checked={exportFormat === 'pdf'} onChange={() => setExportFormat('pdf')} style={{ width: '20px', height: '20px', accentColor: '#3b82f6' }} />
-                   <span style={{ fontSize: '0.96rem' }}>📄 מסמך PDF (עמודי A4 נפרדים - מומלץ)</span>
+                   <span style={{ fontSize: '0.94rem' }}>📄 מסמך אחד (עמודי A4 נפרדים — מומלץ)</span>
                  </label>
                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer' }}>
                    <input type="radio" name="exportFmt" checked={exportFormat === 'separate_images'} onChange={() => setExportFormat('separate_images')} style={{ width: '20px', height: '20px', accentColor: '#3b82f6' }} />
-                   <span style={{ fontSize: '0.96rem' }}>🖼️ דפים נפרדים (תמונות פתוחות / אלבום)</span>
+                   <span style={{ fontSize: '0.94rem' }}>🖼️ {standalone ? 'תמונות נפרדות (אלבום)' : 'קבצים נפרדים בתיקייה (קובץ לכל עמוד)'}</span>
                  </label>
                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer' }}>
                    <input type="radio" name="exportFmt" checked={exportFormat === 'scroll_pdf'} onChange={() => setExportFormat('scroll_pdf')} style={{ width: '20px', height: '20px', accentColor: '#3b82f6' }} />
-                   <span style={{ fontSize: '0.96rem' }}>📜 מגילה רציפה (רצף אחד ארוך)</span>
+                   <span style={{ fontSize: '0.94rem' }}>📜 תמונה אחת ארוכה (מגילה מודבקת)</span>
                  </label>
                </div>
             )}
