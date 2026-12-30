@@ -2,6 +2,13 @@
 import React, { useState, useRef } from 'react';
 import ScannerModal from '../ScannerModal';
 import { useSpaces } from '../../../app/context/SpacesContext';
+import {
+  computePrivateDebtEquivalent,
+  computeSharedPoolEquivalent,
+  SHARED_POOL_PAYER_ID,
+  type TransferFundingSource,
+} from '../../../utils/partnerSettlementMath';
+import { PartnerSettlementGuideModal } from './PartnerSettlementGuideModal';
 
 export function FinanceTransferModal({
   user,
@@ -11,6 +18,7 @@ export function FinanceTransferModal({
   preselectedFromId,
   preselectedTargetId,
   preselectedAmount,
+  receiverSharePercent = 50,
   spaceId
 }: any) {
   const tab = 'transfer' as const;
@@ -20,18 +28,44 @@ export function FinanceTransferModal({
   const myRole = space ? getRoleForSpace(space.id) : 'none';
   const isCreatorMe = myRole === 'creator' || (space?.creatorId && user?.id === space.creatorId);
   const myEffectiveId = user?.id || 'me';
+  const [fundingSource, setFundingSource] = useState<TransferFundingSource>('private_partner');
+  const [showGuideModal, setShowGuideModal] = useState(false);
   const [payerId, setPayerId] = useState(preselectedFromId || myEffectiveId);
   const [targetId, setTargetId] = useState(preselectedTargetId || '');
-  const formattedPreselectedAmount =
+  const basePrivateAmount =
     typeof preselectedAmount === 'number' && !Number.isNaN(preselectedAmount) && preselectedAmount > 0
-      ? String(Math.round(preselectedAmount * 100) / 100)
-      : '';
-  const [amount, setAmount] = useState(formattedPreselectedAmount);
+      ? Math.round(preselectedAmount * 100) / 100
+      : 0;
+  const sharedEquivalentForPreselected =
+    basePrivateAmount > 0 ? computeSharedPoolEquivalent(basePrivateAmount, receiverSharePercent) : 0;
+  const [amount, setAmount] = useState(basePrivateAmount > 0 ? String(basePrivateAmount) : '');
   const [note, setNote] = useState('');
   const [proofImage, setProofImage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSelectFundingSource = (nextSource: TransferFundingSource) => {
+    if (nextSource === fundingSource) return;
+    setFundingSource(nextSource);
+    const curNum = parseFloat(amount);
+    if (nextSource === 'shared_pool') {
+      if (sharedEquivalentForPreselected > 0 && Math.abs((curNum || 0) - basePrivateAmount) < 1) {
+        setAmount(String(sharedEquivalentForPreselected));
+      } else if (!Number.isNaN(curNum) && curNum > 0) {
+        setAmount(String(computeSharedPoolEquivalent(curNum, receiverSharePercent)));
+      }
+      if (!targetId) {
+        setTargetId(myEffectiveId);
+      }
+    } else {
+      if (basePrivateAmount > 0 && Math.abs((curNum || 0) - sharedEquivalentForPreselected) < 1) {
+        setAmount(String(basePrivateAmount));
+      } else if (!Number.isNaN(curNum) && curNum > 0) {
+        setAmount(String(computePrivateDebtEquivalent(curNum, receiverSharePercent)));
+      }
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -84,7 +118,13 @@ export function FinanceTransferModal({
         currentTarget: formElement,
       } as unknown as React.FormEvent<HTMLFormElement>;
 
-      await handleAddExpense(fakeEvent, { overrideCategory: 'העברה/קיזוז', customPayerId: payerId, attachmentUrl });
+      const effectivePayerId = fundingSource === 'shared_pool' ? SHARED_POOL_PAYER_ID : payerId;
+      await handleAddExpense(fakeEvent, {
+        overrideCategory: 'העברה/קיזוז',
+        customPayerId: effectivePayerId,
+        fundingSource,
+        attachmentUrl,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -96,15 +136,98 @@ export function FinanceTransferModal({
         style={{ background: 'var(--bg-card)', width: '100%', maxWidth: '600px', borderTopLeftRadius: '24px', borderTopRightRadius: '24px', padding: '1.75rem 1.5rem 5.5rem', display: 'flex', flexDirection: 'column', gap: '1.35rem', animation: 'slideUp 0.3s ease-out', maxHeight: '90vh', overflowY: 'auto' }}
         onClick={e => e.stopPropagation()}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ margin: 0, fontSize: '1.3rem', color: 'var(--text-primary)' }}>💸 רישום העברה / קיזוז</h2>
-          <button onClick={onClose} style={{ background: 'var(--bg-hover)', border: 'none', width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>✕</button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.22rem', color: 'var(--text-primary)' }}>💸 רישום תשלום / קבלת החזר</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <button
+              type="button"
+              onClick={() => setShowGuideModal(true)}
+              style={{
+                border: '1px solid #93c5fd',
+                background: '#eff6ff',
+                color: '#1d4ed8',
+                borderRadius: '999px',
+                padding: '0.32rem 0.65rem',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              ❓ איך מחשבים?
+            </button>
+            <button onClick={onClose} style={{ background: 'var(--bg-hover)', border: 'none', width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>✕</button>
+          </div>
         </div>
 
-        <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
-          
+        <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+          {/* Funding Source Selector in Simple Everyday Hebrew */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <label style={{ fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 800 }}>
+              מאיפה הגיע הכסף שמועבר?
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+              <button
+                type="button"
+                onClick={() => handleSelectFundingSource('private_partner')}
+                style={{
+                  borderRadius: '14px',
+                  padding: '0.7rem 0.55rem',
+                  border: fundingSource === 'private_partner' ? '2px solid var(--primary)' : '1px solid var(--border-light)',
+                  background: fundingSource === 'private_partner' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(0,0,0,0.02)',
+                  textAlign: 'right',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.2rem',
+                }}
+              >
+                <span style={{ fontSize: '0.84rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+                  👤 כסף אישי של השותף
+                </span>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                  מהחשבון הפרטי שלו (שלא קשור לעסק, או אחרי חלוקת מכירה)
+                </span>
+                {basePrivateAmount > 0 && (
+                  <span style={{ fontSize: '0.74rem', fontWeight: 900, color: 'var(--primary)', marginTop: '2px' }}>
+                    לסגירת חוב: ₪{basePrivateAmount.toLocaleString('he-IL')}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectFundingSource('shared_pool')}
+                style={{
+                  borderRadius: '14px',
+                  padding: '0.7rem 0.55rem',
+                  border: fundingSource === 'shared_pool' ? '2px solid #0284c7' : '1px solid var(--border-light)',
+                  background: fundingSource === 'shared_pool' ? 'rgba(2, 132, 199, 0.1)' : 'rgba(0,0,0,0.02)',
+                  textAlign: 'right',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.2rem',
+                }}
+              >
+                <span style={{ fontSize: '0.84rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+                  🏦 כסף משותף של העסק
+                </span>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                  מקופה משותפת, הלוואה משותפת או מכירה לפני חלוקה
+                </span>
+                {sharedEquivalentForPreselected > 0 && (
+                  <span style={{ fontSize: '0.74rem', fontWeight: 900, color: '#0284c7', marginTop: '2px' }}>
+                    החזר מלא: ₪{sharedEquivalentForPreselected.toLocaleString('he-IL')}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>סכום (₪)</label>
+            <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>
+              {fundingSource === 'shared_pool' ? 'כמה כסף קיבלת בפועל מהכסף המשותף? (₪)' : 'סכום שהועבר (₪)'}
+            </label>
             <input 
               type="number" 
               value={amount}
@@ -114,11 +237,44 @@ export function FinanceTransferModal({
               step="0.01" 
               inputMode="decimal"
               placeholder="0.00" 
-              style={{ padding: '0.875rem', borderRadius: '12px', border: '1px solid ' + (tab==='transfer' ? 'var(--primary)' : '#10b981'), fontSize: '1.5rem', background: '#fff', fontWeight: 'bold', color: tab==='transfer' ? 'var(--primary)' : '#10b981' }} 
+              style={{ padding: '0.875rem', borderRadius: '12px', border: '1.5px solid ' + (fundingSource === 'shared_pool' ? '#0284c7' : 'var(--primary)'), fontSize: '1.5rem', background: '#fff', fontWeight: 'bold', color: fundingSource === 'shared_pool' ? '#0284c7' : 'var(--primary)' }} 
             />
+            {fundingSource === 'shared_pool' && Number(amount) > 0 && (
+              <div
+                style={{
+                  marginTop: '0.35rem',
+                  padding: '0.65rem 0.8rem',
+                  borderRadius: '12px',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  color: '#1e3a8a',
+                  fontSize: '0.76rem',
+                  lineHeight: 1.45,
+                  fontWeight: 700,
+                }}
+              >
+                💡 <strong>למה כאן רושמים ₪{Number(amount).toLocaleString('he-IL')}?</strong> כי זה כסף משותף ששייך לשניכם יחד — משיכה של ₪{Number(amount).toLocaleString('he-IL')} מהקופה/הלוואה המשותפת תאפס במדויק <strong>₪{computePrivateDebtEquivalent(Number(amount), receiverSharePercent).toLocaleString('he-IL')}</strong> מהיתרה בין השותפים, בלי שתהפוך לחייב!
+              </div>
+            )}
           </div>
 
-          {tab === 'transfer' ? (
+          {fundingSource === 'shared_pool' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>מי קיבל את ההחזר מהכסף המשותף?</label>
+              <select
+                required
+                value={targetId}
+                onChange={e => setTargetId(e.target.value)}
+                style={{ padding: '0.875rem', borderRadius: '12px', border: '1px solid var(--border-light)', fontSize: '1rem', background: 'rgba(0,0,0,0.02)' }}
+              >
+                <option value="" disabled>בחר מי קיבל</option>
+                <option value={myEffectiveId}>{user?.realName || 'אני'}</option>
+                {validMembers.filter((m: any) => m.userId !== 'virtual_treasury_member').map((m: any) => (
+                  <option key={'shared_to_'+m.userId} value={m.userId}>{m.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : tab === 'transfer' ? (
             <div style={{ display: 'flex', gap: '1rem' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1 }}>
                 <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>מאת (משלם)</label>
@@ -242,6 +398,14 @@ export function FinanceTransferModal({
           </button>
         </form>
       </div>
+
+      {showGuideModal && (
+        <PartnerSettlementGuideModal
+          onClose={() => setShowGuideModal(false)}
+          samplePrivateAmount={basePrivateAmount > 0 ? basePrivateAmount : 5000}
+          sampleSharedAmount={sharedEquivalentForPreselected > 0 ? sharedEquivalentForPreselected : 10000}
+        />
+      )}
 
       {isScanning && typeof document !== 'undefined' && (
         <ScannerModal

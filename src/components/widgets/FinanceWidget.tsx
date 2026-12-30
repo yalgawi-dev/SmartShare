@@ -21,6 +21,10 @@ import { FinanceTransactions } from './Finance/FinanceTransactions';
 import { FinanceAddExpenseForm } from './Finance/FinanceAddExpenseForm';
 import { buildSpacePartnerOptions, detectJointTopUp } from './Finance/PayerSplitEditor';
 import { FinanceTransferModal } from './Finance/FinanceTransferModal';
+import {
+  SHARED_POOL_PAYER_LABEL,
+  type TransferFundingSource,
+} from '@/utils/partnerSettlementMath';
 import { ContractLedgersHub } from './Finance/Contracts/ContractLedgersHub';
 import { isLedgerActive, recordContractPropertyExpense, subscribeSpaceContractLedgers } from '@/services/contractLedgerService';
 import type { ContractLedger } from '@/types/contractLedger';
@@ -194,12 +198,18 @@ const FinanceWidget = forwardRef(({ space, activePartnersCount, onRemove, isAddi
   const [preselectedAmount, setPreselectedAmount] = useState<number | undefined>(undefined);
   const [preselectedFromId, setPreselectedFromId] = useState<string | undefined>(undefined);
   const [preselectedTargetId, setPreselectedTargetId] = useState<string | undefined>(undefined);
+  const [preselectedReceiverSharePercent, setPreselectedReceiverSharePercent] = useState<number>(50);
 
-  const onTriggerTransfer = (targetId?: string, amount?: number, fromId?: string) => {
+  const onTriggerTransfer = (targetId?: string, amount?: number, fromId?: string, receiverSharePercent?: number) => {
     setSelectedCategory('העברה/קיזוז');
     setPreselectedFromId(fromId || undefined);
     setPreselectedTargetId(targetId || undefined);
     setPreselectedAmount(typeof amount === 'number' && !Number.isNaN(amount) ? Math.round(amount * 100) / 100 : undefined);
+    setPreselectedReceiverSharePercent(
+      typeof receiverSharePercent === 'number' && receiverSharePercent > 0 && receiverSharePercent < 100
+        ? receiverSharePercent
+        : 50
+    );
     if (setIsAddingExpense) setIsAddingExpense(true);
   };
   const { addInvoice, updateInvoice, attachFileToInvoice, updateSpaceSettings, updateSharesBulk, getRoleForSpace, getTokenForSpace, removeInboxItem } = useSpaces();
@@ -606,7 +616,7 @@ const [isMounted, setIsMounted] = useState(false);
     validMembers.push(createVirtualTreasury());
   }
 
-  const handleAddExpense = async (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string, customPayerId?: string, attachmentUrl?: string | null, rawPdfUrl?: string | null, targetSpaceId?: string, linkedContractLedgerId?: string, supportingDocs?: any[] }) => {
+  const handleAddExpense = async (e: React.FormEvent<HTMLFormElement>, options?: { overrideCategory?: string, customPayerId?: string, fundingSource?: TransferFundingSource, attachmentUrl?: string | null, rawPdfUrl?: string | null, targetSpaceId?: string, linkedContractLedgerId?: string, supportingDocs?: any[] }) => {
     e.preventDefault();
     const destinationSpace =
       options?.targetSpaceId && options.targetSpaceId !== space.id
@@ -781,15 +791,16 @@ const [isMounted, setIsMounted] = useState(false);
       }
     }
 
+    const isSharedPoolFunding = isTransfer && options?.fundingSource === 'shared_pool';
     const newInvoice: any = {
       type: isIncome ? 'income' : (isTransfer ? 'transfer' : 'expense'),
       amount,
       isCredit,
       isStoreCredit,
-      supplier,
+      supplier: isSharedPoolFunding ? '🏦 החזר מכסף משותף (עסק/הלוואה)' : supplier,
       clientName,
       category,
-      payerName,
+      payerName: isSharedPoolFunding ? SHARED_POOL_PAYER_LABEL : payerName,
       date,
       createdAt: new Date().toISOString(),
       status: finalStatus,
@@ -804,6 +815,7 @@ const [isMounted, setIsMounted] = useState(false);
       isNoVat: isNoVat,
       hasAttachment: !!finalAttachmentUrl,
       payerId: payerId,
+      ...(isTransfer && options?.fundingSource ? { fundingSource: options.fundingSource } : {}),
       ...(parsedPayerSplits ? { payerSplits: parsedPayerSplits, payerSplitMode: rawSplitMode } : { payerSplitMode: 'single' })
     };
 
@@ -1412,6 +1424,7 @@ const [isMounted, setIsMounted] = useState(false);
           preselectedFromId={preselectedFromId}
           preselectedTargetId={preselectedTargetId || (selectedPayerId !== 'me' && selectedPayerId !== user?.id && selectedPayerId !== myEffectiveId ? selectedPayerId : '')}
           preselectedAmount={preselectedAmount}
+          receiverSharePercent={preselectedReceiverSharePercent}
           spaceId={space.id}
         />,
         document.body

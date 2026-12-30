@@ -355,8 +355,19 @@ export function executeLiveAssistantTools(
       const trAmt = Math.abs(Number(tr.amount) || 0);
       const fromId = resolveSingleUserId(tr.payerId, tr.payerName);
       const toId = resolveSingleUserId(tr.targetId, tr.targetName);
-      const sender = balances.find((b) => b.userId === fromId);
       const receiver = balances.find((b) => b.userId === toId);
+      if (tr.fundingSource === 'shared_pool' || tr.payerId === TREASURY_MEMBER_ID) {
+        if (receiver) receiver.transfersReceived += trAmt;
+        const participating = balances.filter((b) => b.isMember);
+        const totalSh = participating.reduce((s, b) => s + getShareForInvoice(tr, b), 0);
+        if (totalSh > 0) {
+          for (const b of participating) {
+            b.transfersSent += trAmt * (getShareForInvoice(tr, b) / totalSh);
+          }
+        }
+        continue;
+      }
+      const sender = balances.find((b) => b.userId === fromId);
       if (sender) sender.transfersSent += trAmt;
       if (receiver) receiver.transfersReceived += trAmt;
     }

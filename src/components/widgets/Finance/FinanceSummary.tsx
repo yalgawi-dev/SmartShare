@@ -7,6 +7,11 @@ import { isCashboxEnabled, TREASURY_MEMBER_ID, createVirtualTreasury } from '../
 import { CashboxWidget } from '../Cashbox/CashboxWidget';
 import { getCoPartnerIdsForUser } from '@/utils/contractPrivacy';
 import { useHardwareBack } from '@/hooks/useHardwareBack';
+import {
+  computeSharedPoolEquivalent,
+  isSharedPoolTransfer,
+} from '@/utils/partnerSettlementMath';
+import { PartnerSettlementGuideModal } from './PartnerSettlementGuideModal';
 interface FinanceSummaryProps { [key: string]: any;
   onTriggerTransfer?: any;
   space: any;
@@ -54,6 +59,7 @@ export function FinanceSummary({
   const [transactionAction, setTransactionAction] = useState('deposit');
   const [depositPartnerId, setDepositPartnerId] = useState('');
   const [showSettlementBreakdown, setShowSettlementBreakdown] = useState(false);
+  const [showSettlementGuide, setShowSettlementGuide] = useState(false);
   useHardwareBack(showSettlementBreakdown, () => setShowSettlementBreakdown(false), 'finance-settlement-breakdown');
   useHardwareBack(showDepositModal, () => setShowDepositModal(false), 'finance-cashbox-deposit');
   const isSharedOnly = Boolean(space?.settings?.sharedExpensesOnly || space?.settings?.disableSettlements);
@@ -289,13 +295,6 @@ export function FinanceSummary({
       }
   });
 
-  transfersOnly.forEach((inv: any) => {
-    const senderId = resolveUserId(inv, 'payerId', 'payerName') || 'unknown_sender';
-    const receiverId = resolveUserId(inv, 'targetId', 'targetName') || 'unknown_receiver';
-    if (unifiedBalances.has(senderId)) unifiedBalances.get(senderId)!.transfersSent += (inv.amount || 0);
-    if (unifiedBalances.has(receiverId)) unifiedBalances.get(receiverId)!.transfersReceived += (inv.amount || 0);
-  });
-
   const allBalancesArray = Array.from(unifiedBalances.values()).sort((a,b) => b.paid - a.paid);
   
   // Calculate expected & balance for ALL involved
@@ -436,6 +435,35 @@ export function FinanceSummary({
         b.expected += invAmount * (getShare(b) / totalParticipatingShares);
       });
     }
+  });
+
+  // Process Transfers AFTER partner share percentages (b.p) are resolved so shared-pool
+  // reimbursements (loan / business cashbox / pre-split sale) credit each partner by their exact share!
+  transfersOnly.forEach((inv: any) => {
+    const amt = Number(inv.amount) || 0;
+    if (amt <= 0) return;
+    const senderId = resolveUserId(inv, 'payerId', 'payerName') || 'unknown_sender';
+    const receiverId = resolveUserId(inv, 'targetId', 'targetName') || 'unknown_receiver';
+
+    if (isSharedPoolTransfer(inv)) {
+      if (unifiedBalances.has(receiverId)) {
+        unifiedBalances.get(receiverId)!.transfersReceived += amt;
+      }
+      const { participating, getShare, totalParticipatingShares } = resolveEffectiveSharesForInvoice(inv);
+      if (totalParticipatingShares > 0) {
+        participating.forEach((b) => {
+          b.transfersSent += amt * (getShare(b) / totalParticipatingShares);
+        });
+      }
+      // Also reflect outflow on virtual treasury member if present
+      if (unifiedBalances.has(TREASURY_MEMBER_ID)) {
+        unifiedBalances.get(TREASURY_MEMBER_ID)!.transfersSent += amt;
+      }
+      return;
+    }
+
+    if (unifiedBalances.has(senderId)) unifiedBalances.get(senderId)!.transfersSent += amt;
+    if (unifiedBalances.has(receiverId)) unifiedBalances.get(receiverId)!.transfersReceived += amt;
   });
 
   balances.forEach(b => {
@@ -1247,8 +1275,19 @@ export function FinanceSummary({
               const senderId = resolveUserId(tr, 'payerId', 'payerName');
               const receiverId = resolveUserId(tr, 'targetId', 'targetName');
               let delta = 0;
-              if (senderId === myLookupId) delta += amt;
-              if (receiverId === myLookupId) delta -= amt;
+              if (isSharedPoolTransfer(tr)) {
+                const { participating, getShare, totalParticipatingShares } = resolveEffectiveSharesForInvoice(tr);
+                const amIParticipating = participating.some((b) => b.userId === myLookupId);
+                const myPoolShare =
+                  amIParticipating && totalParticipatingShares > 0
+                    ? amt * (getShare(myBalObj) / totalParticipatingShares)
+                    : 0;
+                delta += myPoolShare;
+                if (receiverId === myLookupId) delta -= amt;
+              } else {
+                if (senderId === myLookupId) delta += amt;
+                if (receiverId === myLookupId) delta -= amt;
+              }
               if (Math.abs(delta) >= 0.5) {
                 const ymd = normalizeToYMD(tr.date || tr.createdAt) || '';
                 const dateLabel = ymd ? ymd.split('-').reverse().join('.') : '';
@@ -1258,7 +1297,11 @@ export function FinanceSummary({
                   dateLabel,
                   sortKey: ymd || String(tr.createdAt || ''),
                   totalAmount: amt,
-                  badge: delta > 0 ? '💸 העברה ממני' : '💸 החזר אליי',
+                  badge: isSharedPoolTransfer(tr)
+                    ? '🏦 החזר מכסף משותף'
+                    : delta > 0
+                      ? '💸 העברה ממני'
+                      : '💸 החזר אליי',
                   delta: Number(delta.toFixed(2)),
                 });
               }
@@ -1323,9 +1366,27 @@ export function FinanceSummary({
                   gap: '0.9rem',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                   <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900 }}>💸 התחשבנות וקיזוזים</h3>
-                  <button onClick={() => setShowSettlementBreakdown(false)} style={{ background: '#f1f5f9', border: 'none', width: '32px', height: '32px', borderRadius: '50%', fontSize: '1.15rem', color: '#475569', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowSettlementGuide(true)}
+                      style={{
+                        border: '1px solid #93c5fd',
+                        background: '#eff6ff',
+                        color: '#1d4ed8',
+                        borderRadius: '999px',
+                        padding: '0.28rem 0.6rem',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ❓ שאלות ותשובות
+                    </button>
+                    <button onClick={() => setShowSettlementBreakdown(false)} style={{ background: '#f1f5f9', border: 'none', width: '32px', height: '32px', borderRadius: '50%', fontSize: '1.15rem', color: '#475569', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+                  </div>
                 </div>
 
                 {/* Net Settlements Summary Cards */}
@@ -1341,9 +1402,15 @@ export function FinanceSummary({
                       const toName = s.to === myId ? myRealName : (unifiedBalances.get(s.to)?.name || s.to);
                       const isCurrentDebtor = s.fromId === myId || s.fromId === user?.id || (isCreatorMe && s.fromId === creatorId);
                       const targetPartnerId = isCurrentDebtor ? s.toId : s.fromId;
+                      const receiverBalObj = s.toId ? unifiedBalances.get(s.toId) : null;
+                      const receiverSharePct =
+                        receiverBalObj && typeof receiverBalObj.p === 'number' && receiverBalObj.p > 0 && receiverBalObj.p < 100
+                          ? receiverBalObj.p
+                          : 50;
+                      const sharedPoolAmt = computeSharedPoolEquivalent(s.amount, receiverSharePct);
 
                       return (
-                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', padding: '0.95rem', background: 'var(--bg-main)', borderRadius: '14px', border: '1px solid var(--border-light)' }}>
+                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', padding: '0.95rem', background: 'var(--bg-main)', borderRadius: '14px', border: '1px solid var(--border-light)' }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap', fontSize: '0.92rem', minWidth: 0 }}>
                               <span style={{ fontWeight: 800 }}><bdi>{fromName}</bdi></span>
@@ -1364,6 +1431,28 @@ export function FinanceSummary({
                             </div>
                           </div>
 
+                          {/* Clear 1-line comparison: Private Pocket vs Shared Business/Loan Pool */}
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '0.35rem',
+                              padding: '0.45rem 0.65rem',
+                              borderRadius: '10px',
+                              background: '#eff6ff',
+                              border: '1px solid #dbeafe',
+                              fontSize: '0.73rem',
+                              fontWeight: 700,
+                              color: '#1e3a8a',
+                            }}
+                          >
+                            <span>👤 מכיס אישי: <strong>₪{s.amount.toLocaleString('he-IL', { maximumFractionDigits: 0 })}</strong></span>
+                            <span>•</span>
+                            <span>🏦 מכסף משותף (הלוואה/קופה): <strong>₪{sharedPoolAmt.toLocaleString('he-IL', { maximumFractionDigits: 0 })}</strong></span>
+                          </div>
+
                           {onTriggerTransfer && targetPartnerId && (
                             <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed var(--border-light)', paddingTop: '0.5rem' }}>
                               <button
@@ -1375,7 +1464,7 @@ export function FinanceSummary({
                                   const resolvedFromId = isCurrentDebtor ? myEffId : s.fromId;
                                   const resolvedToId = isCurrentCreditor ? myEffId : s.toId;
                                   const cleanAmount = Math.round(Number(s.amount || 0) * 100) / 100;
-                                  onTriggerTransfer(resolvedToId, cleanAmount, resolvedFromId);
+                                  onTriggerTransfer(resolvedToId, cleanAmount, resolvedFromId, receiverSharePct);
                                 }}
                                 style={{ background: isCurrentDebtor ? 'var(--primary)' : '#10b981', color: 'white', border: 'none', padding: '0.48rem 0.9rem', borderRadius: '10px', fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                               >
@@ -1769,6 +1858,17 @@ export function FinanceSummary({
           </div>
         </div>,
         document.body
+      )}
+      {showSettlementGuide && (
+        <PartnerSettlementGuideModal
+          onClose={() => setShowSettlementGuide(false)}
+          samplePrivateAmount={settlements[0]?.amount ? Math.round(settlements[0].amount) : 5000}
+          sampleSharedAmount={
+            settlements[0]?.amount
+              ? Math.round(computeSharedPoolEquivalent(settlements[0].amount, 50))
+              : 10000
+          }
+        />
       )}
 </div>
   );

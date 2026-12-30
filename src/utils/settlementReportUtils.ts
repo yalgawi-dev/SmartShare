@@ -1,3 +1,5 @@
+import { isSharedPoolTransfer, SHARED_POOL_PAYER_LABEL } from './partnerSettlementMath';
+
 export interface SettlementTransactionRow {
   id: string;
   date: string;
@@ -260,6 +262,46 @@ export function computeSettlementReport(space: any, invoices: any[], currentUser
     const receiverId = resolveId(inv, 'targetId', 'targetName');
     const senderName = memberMap.get(senderId)?.name || 'שולח';
     const receiverName = memberMap.get(receiverId)?.name || 'מקבל';
+
+    if (isSharedPoolTransfer(inv)) {
+      const participatingMembers = Array.from(memberMap.values()).filter((m) => m.sharePercentage > 0);
+      const totalShare = participatingMembers.reduce((sum, m) => sum + m.sharePercentage, 0);
+      if (totalShare > 0) {
+        participatingMembers.forEach((m) => {
+          const shareFraction = m.sharePercentage / totalShare;
+          const poolContribution = amount * shareFraction;
+          const acc = accMap.get(m.userId);
+          if (!acc) return;
+          const isReceiver = m.userId === receiverId;
+          acc.transfersSent += poolContribution;
+          if (isReceiver) {
+            acc.transfersReceived += amount;
+          }
+          const netImpact = isReceiver ? poolContribution - amount : poolContribution;
+          acc.transactions.push({
+            id: inv.id,
+            date: inv.date || '',
+            supplier: isReceiver
+              ? `🏦 החזר שהתקבל מכסף משותף`
+              : `🏦 החזר מכסף משותף אל ${receiverName}`,
+            category: 'החזר מכסף משותף',
+            type: 'transfer',
+            totalAmount: amount,
+            payerId: senderId,
+            payerName: SHARED_POOL_PAYER_LABEL,
+            isPayer: !isReceiver,
+            partnerSharePercent: Math.round(shareFraction * 1000) / 10,
+            partnerShareAmount: Math.round(poolContribution * 100) / 100,
+            netImpact: Math.round(netImpact * 100) / 100,
+            impactType: netImpact >= 0 ? 'credit' : 'debit',
+            explanation: isReceiver
+              ? `קיבל ₪${amount.toLocaleString()} מהכסף המשותף (חלקו ${Math.round(shareFraction * 100)}% = ₪${Math.round(poolContribution).toLocaleString()}, קיזוז נטו ₪${Math.round(Math.abs(netImpact)).toLocaleString()})`
+              : `חלקו (${Math.round(shareFraction * 100)}%) בהחזר של ₪${amount.toLocaleString()} מכסף משותף אל ${receiverName}`,
+          });
+        });
+      }
+      return;
+    }
 
     if (accMap.has(senderId)) {
       accMap.get(senderId)!.transfersSent += amount;
