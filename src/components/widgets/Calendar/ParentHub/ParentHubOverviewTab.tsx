@@ -445,6 +445,7 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
             progress={activeKid.progress}
             customVocab={activeKid.layer.kidsCustomVocab || []}
             todayIso={todayIso}
+            gradeBand={activeKid.layer.kidsStudyGrade || 'g5_6'}
           />
           <CalendarKidParentReportTab
             kidUserId={activeKid.uid}
@@ -455,6 +456,13 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
         </div>
       ) : (
         <>
+          {/* Direct 1-Tap Visibility: Learning Curve + Clickable Words + Grade Benchmark right in Main Overview! */}
+          <ParentLearningCurveCard
+            progress={activeKid.progress}
+            customVocab={activeKid.layer.kidsCustomVocab || []}
+            todayIso={todayIso}
+            gradeBand={activeKid.layer.kidsStudyGrade || 'g5_6'}
+          />
           {/* CARD 1: Apple Fitness Hero Goal Card */}
           <div
             style={{

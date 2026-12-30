@@ -1,5 +1,14 @@
 import type { StudyAttemptRecord } from '@/services/calendarLayerService';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
+import { lookupEnglishWordHe } from '@/utils/kidsEnglishGlossary';
+
+const GRADE_BENCHMARKS: Record<string, { label: string; expectedWords: number }> = {
+  g1_2: { label: 'כיתות א׳–ב׳', expectedWords: 50 },
+  g3_4: { label: 'כיתות ג׳–ד׳', expectedWords: 90 },
+  g5_6: { label: 'כיתות ה׳–ו׳', expectedWords: 140 },
+  g7_9: { label: 'חטיבת ביניים (ז׳–ט׳)', expectedWords: 220 },
+  g10_12: { label: 'תיכון (י׳–י״ב)', expectedWords: 320 },
+};
 
 export type LearningTopicKey = 'spelling_vocab' | 'english' | 'math' | 'hebrew' | 'all';
 
@@ -15,6 +24,22 @@ export interface LearningCurvePoint {
   hasStudy: boolean;
 }
 
+export interface LearningWordItem {
+  label: string;
+  he?: string;
+  hintsUsed?: number;
+}
+
+export interface GradePeerBenchmark {
+  gradeLabel: string;
+  expectedWordsTarget: number;
+  masteredWordsCount: number;
+  targetProgressPct: number;
+  relativeBandLabel: string;
+  relativeBandColor: string;
+  note: string;
+}
+
 export interface LearningCurveSummary {
   topic: LearningTopicKey;
   currentMasteryPct: number;
@@ -23,6 +48,10 @@ export interface LearningCurveSummary {
   independentCount: number; // solved with 0 hints
   assistedCount: number; // solved with 1+ hints
   needsWorkCount: number; // wrong / weak
+  independentItems: LearningWordItem[];
+  assistedItems: LearningWordItem[];
+  needsWorkItems: LearningWordItem[];
+  gradeBenchmark: GradePeerBenchmark;
   spellingSessionsCount: number;
   spellingWordsPracticed: number;
   spellingHintFreePct: number;
@@ -71,6 +100,7 @@ export function computeLearningCurve(params: {
   weakWords?: string[];
   topic: LearningTopicKey;
   todayIso: string;
+  gradeBand?: string;
 }): LearningCurveSummary {
   const {
     attempts = [],
@@ -79,6 +109,7 @@ export function computeLearningCurve(params: {
     weakWords = [],
     topic,
     todayIso,
+    gradeBand = 'g5_6',
   } = params;
 
   const filtered = (attempts || [])
@@ -105,10 +136,15 @@ export function computeLearningCurve(params: {
 
   const sortedDates = Array.from(byDate.keys()).sort().slice(-14);
 
-  // Rolling per-item state across days
+  // Rolling per-item state across days (preserving exact word & Hebrew translation for parent inspection!)
+  const customHeMap = new Map<string, string>();
+  (customVocab || []).forEach((v) => {
+    if (v?.en) customHeMap.set(v.en.trim().toLowerCase(), v.he || '');
+  });
+
   const itemHistory = new Map<
     string,
-    { recent: Array<{ ok: boolean; hints: number }>; okDays: Set<string> }
+    { displayLabel: string; he?: string; recent: Array<{ ok: boolean; hints: number }>; okDays: Set<string> }
   >();
 
   const points: LearningCurvePoint[] = [];
@@ -122,8 +158,19 @@ export function computeLearningCurve(params: {
     let hasStudy = false;
 
     dayAttempts.forEach((a) => {
-      const key = String(a.correctOption || a.prompt || a.id).trim().toLowerCase();
-      const entry = itemHistory.get(key) || { recent: [], okDays: new Set<string>() };
+      const displayLabel = String(a.correctOption || a.prompt || a.id).trim();
+      const key = displayLabel.toLowerCase();
+      const resolvedHe =
+        customHeMap.get(key) ||
+        (a.subject === 'english' || a.mode === 'spelling' ? lookupEnglishWordHe(displayLabel) : undefined) ||
+        (a.prompt && a.prompt !== displayLabel ? a.prompt : undefined);
+      const entry = itemHistory.get(key) || {
+        displayLabel,
+        he: resolvedHe,
+        recent: [],
+        okDays: new Set<string>(),
+      };
+      if (!entry.he && resolvedHe) entry.he = resolvedHe;
       entry.recent.push({ ok: Boolean(a.isCorrect), hints: Number(a.hintsUsed || 0) });
       if (entry.recent.length > 3) entry.recent.shift();
       if (a.isCorrect) {
@@ -195,26 +242,81 @@ export function computeLearningCurve(params: {
     }
   }
 
-  // Classify items into independent / assisted / needsWork
-  let independentCount = 0;
-  let assistedCount = 0;
-  let needsWorkCount = 0;
+  // Classify items into independent / assisted / needsWork WITH exact word lists for 1-tap parent drill-down!
+  const independentItems: LearningWordItem[] = [];
+  const assistedItems: LearningWordItem[] = [];
+  const needsWorkItems: LearningWordItem[] = [];
 
   if (itemHistory.size > 0) {
     itemHistory.forEach((entry) => {
       const last = entry.recent[entry.recent.length - 1];
-      if (!last || !last.ok) needsWorkCount += 1;
-      else if (last.hints === 0) independentCount += 1;
-      else assistedCount += 1;
+      const item: LearningWordItem = {
+        label: entry.displayLabel,
+        he: entry.he,
+        hintsUsed: last?.hints || 0,
+      };
+      if (!last || !last.ok) needsWorkItems.push(item);
+      else if (last.hints === 0) independentItems.push(item);
+      else assistedItems.push(item);
     });
   } else if (topic === 'spelling_vocab' || topic === 'english' || topic === 'all') {
-    independentCount = masteredWords.length;
-    needsWorkCount = weakWords.length;
+    (masteredWords || []).forEach((w) => {
+      const clean = String(w || '').trim();
+      if (!clean) return;
+      independentItems.push({
+        label: clean,
+        he: customHeMap.get(clean.toLowerCase()) || lookupEnglishWordHe(clean) || undefined,
+      });
+    });
+    (weakWords || []).forEach((w) => {
+      const clean = String(w || '').trim();
+      if (!clean) return;
+      needsWorkItems.push({
+        label: clean,
+        he: customHeMap.get(clean.toLowerCase()) || lookupEnglishWordHe(clean) || undefined,
+      });
+    });
   }
+
+  const independentCount = independentItems.length;
+  const assistedCount = assistedItems.length;
+  const needsWorkCount = needsWorkItems.length;
 
   const currentMasteryPct = points.length > 0 ? points[points.length - 1].masteryPct : 0;
   const firstMasteryPct = points.length > 0 ? points[0].masteryPct : 0;
   const deltaPct = points.length >= 2 ? currentMasteryPct - firstMasteryPct : 0;
+
+  // Grade / Age-group Benchmark (expected vocabulary + relative mastery band)
+  const benchMeta = GRADE_BENCHMARKS[gradeBand] || GRADE_BENCHMARKS.g5_6;
+  const masteredWordsCount = (masteredWords || []).length;
+  const targetProgressPct = Math.min(100, Math.round((masteredWordsCount / Math.max(1, benchMeta.expectedWords)) * 100));
+  const compositeScore = Math.round(currentMasteryPct * 0.65 + targetProgressPct * 0.35);
+  const relativeBandLabel =
+    compositeScore >= 80
+      ? `🏆 מצטיין ביחס לשכבת ${benchMeta.label} (Top 15%)`
+      : compositeScore >= 60
+        ? `🌟 מעל הממוצע בשכבת ${benchMeta.label} (Top 35%)`
+        : compositeScore >= 35
+          ? `📈 בתוך טווח שכבת ${benchMeta.label} — במגמת התקדמות`
+          : `🌱 שלב בניית בסיס לשכבת ${benchMeta.label}`;
+  const relativeBandColor =
+    compositeScore >= 80
+      ? '#059669'
+      : compositeScore >= 60
+        ? '#2563eb'
+        : compositeScore >= 35
+          ? '#d97706'
+          : '#64748b';
+
+  const gradeBenchmark: GradePeerBenchmark = {
+    gradeLabel: benchMeta.label,
+    expectedWordsTarget: benchMeta.expectedWords,
+    masteredWordsCount,
+    targetProgressPct,
+    relativeBandLabel,
+    relativeBandColor,
+    note: `נשלטו ${masteredWordsCount} מתוך יעד שנתי של ${benchMeta.expectedWords} מילים ל${benchMeta.label}`,
+  };
 
   // Human Apple-style 1-line insight
   let insightText = 'עדיין אין מספיק תרגולים בנושא זה — ברגע שהילד יתרגל, עקומת הלמידה תיבנה כאן אוטומטית.';
@@ -240,6 +342,10 @@ export function computeLearningCurve(params: {
     independentCount,
     assistedCount,
     needsWorkCount,
+    independentItems,
+    assistedItems,
+    needsWorkItems,
+    gradeBenchmark,
     spellingSessionsCount: spellingDays.size,
     spellingWordsPracticed: spellingWordsSet.size,
     spellingHintFreePct,

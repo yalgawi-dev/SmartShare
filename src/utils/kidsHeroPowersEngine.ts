@@ -334,26 +334,26 @@ export function computeLearningHypercharge(
       tierLabel: 'HYPERCHARGE MAX 🔥',
       damageMult: 1.25,
       superChargeMult: 1.3,
-      badgeText: '🧠⚡ HYPERCHARGE +25%',
-      explanation: 'עקומת הלמידה שלך במגמת עלייה חזקה! +25% נזק ו-+30% טעינת SUPER!',
+      badgeText: '⚡🔥 HYPERCHARGE +25%',
+      explanation: 'המוח שלך על אש! +25% נזק וטעינת SUPER מטורפת!',
     };
   }
   if (g > 1.0 || m >= 65) {
     return {
       active: true,
-      tierLabel: 'טעינת מוח פעילה ⚡',
+      tierLabel: 'כוח מוח פעיל ⚡',
       damageMult: 1.15,
       superChargeMult: 1.18,
-      badgeText: '🧠⚡ טעינת מוח +15%',
-      explanation: 'כל הכבוד על הריכוז בלימודים! +15% נזק ו-+18% טעינת SUPER!',
+      badgeText: '⚡ כוח מוח +15%',
+      explanation: 'אלוף הריכוז! +15% נזק וטעינת SUPER מהירה יותר!',
     };
   }
   return {
     active: false,
-    tierLabel: 'טעינת מוח מוכנה להפעלה',
+    tierLabel: 'טען כוח-על',
     damageMult: 1.0,
     superChargeMult: 1.0,
-    badgeText: '🧠 ענה נכון בלי לנחש → HYPERCHARGE!',
-    explanation: 'תרגל מילים בלי ניחושים כדי להעלות את עקומת הלמידה ולהדליק +25% כוח-על!',
+    badgeText: '⚡ ענה נכון בלי לנחש → +25% כוח!',
+    explanation: 'תרגל מילים בריכוז בלי ניחושים כדי להדליק +25% כוח-על בקרב!',
   };
 }

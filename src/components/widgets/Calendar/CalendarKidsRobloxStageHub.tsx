@@ -551,8 +551,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 }}
               >
                 <span>{hyper.badgeText}</span>
-                <span style={{ fontSize: '0.63rem', color: hyper.active ? '#f0abfc' : '#64748b' }}>
-                  {hyper.active ? 'פעיל בקרב!' : 'עקומת למידה'}
+                <span style={{ fontSize: '0.63rem', color: hyper.active ? '#f0abfc' : '#94a3b8' }}>
+                  {hyper.active ? 'פעיל בקרב!' : '🔥 בונוס ריכוז'}
                 </span>
               </div>
             </div>

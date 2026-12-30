@@ -12,6 +12,7 @@ interface ParentLearningCurveCardProps {
   progress: KidsLayerProgress;
   customVocab?: KidsCustomVocabItem[];
   todayIso: string;
+  gradeBand?: string;
 }
 
 const TOPIC_TABS: Array<{ id: LearningTopicKey; label: string }> = [
@@ -26,9 +27,11 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
   progress,
   customVocab = [],
   todayIso,
+  gradeBand = 'g5_6',
 }) => {
   const [topic, setTopic] = useState<LearningTopicKey>('spelling_vocab');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [expandedBucket, setExpandedBucket] = useState<'independent' | 'assisted' | 'needsWork' | null>(null);
 
   const curve = useMemo(
     () =>
@@ -39,8 +42,9 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
         weakWords: progress.weakWords || [],
         topic,
         todayIso,
+        gradeBand,
       }),
-    [progress.studyAttemptLog, progress.masteredWords, progress.weakWords, customVocab, topic, todayIso]
+    [progress.studyAttemptLog, progress.masteredWords, progress.weakWords, customVocab, topic, todayIso, gradeBand]
   );
 
   const activePoint =
@@ -276,19 +280,158 @@ export const ParentLearningCurveCard: React.FC<ParentLearningCurveCardProps> = (
         </div>
       )}
 
-      {/* 3 Independence Pills (No-Hints vs Assisted vs Needs Work) */}
+      {/* 3 Clickable Independence Cards (Tap any card to inspect the exact words!) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
-        <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '11px', padding: '0.45rem 0.35rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#059669' }}>{curve.independentCount}</div>
-          <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#065f46' }}>✅ לבד (בלי רמזים)</div>
+        {([
+          {
+            id: 'independent' as const,
+            count: curve.independentCount,
+            label: '✅ לבד (בלי רמזים)',
+            bg: '#ecfdf5',
+            border: '#a7f3d0',
+            activeBorder: '#059669',
+            numColor: '#059669',
+            textColor: '#065f46',
+          },
+          {
+            id: 'assisted' as const,
+            count: curve.assistedCount,
+            label: '💡 עם רמזים',
+            bg: '#fffbeb',
+            border: '#fde68a',
+            activeBorder: '#d97706',
+            numColor: '#d97706',
+            textColor: '#92400e',
+          },
+          {
+            id: 'needsWork' as const,
+            count: curve.needsWorkCount,
+            label: '🎯 דורש חיזוק',
+            bg: '#fef2f2',
+            border: '#fecaca',
+            activeBorder: '#dc2626',
+            numColor: '#dc2626',
+            textColor: '#991b1b',
+          },
+        ]).map((b) => {
+          const isOpen = expandedBucket === b.id;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setExpandedBucket(isOpen ? null : b.id)}
+              style={{
+                background: b.bg,
+                border: isOpen ? `2px solid ${b.activeBorder}` : `1px solid ${b.border}`,
+                borderRadius: '11px',
+                padding: '0.48rem 0.32rem',
+                textAlign: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ fontSize: '0.96rem', fontWeight: 900, color: b.numColor }}>{b.count}</div>
+              <div style={{ fontSize: '0.65rem', fontWeight: 800, color: b.textColor }}>{b.label}</div>
+              <div style={{ fontSize: '0.58rem', color: b.textColor, opacity: 0.78, marginTop: '1px' }}>
+                {isOpen ? '▲ סגור' : '▼ הצג מילים'}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Expanded Exact Word List Drill-Down */}
+      {expandedBucket && (() => {
+        const list =
+          expandedBucket === 'independent'
+            ? curve.independentItems
+            : expandedBucket === 'assisted'
+            ? curve.assistedItems
+            : curve.needsWorkItems;
+        const title =
+          expandedBucket === 'independent'
+            ? '✅ מילים/תרגילים שהילד שולט לבד (ללא רמזים):'
+            : expandedBucket === 'assisted'
+            ? '💡 מילים שנפתרו בעזרת רמזים:'
+            : '🎯 מילים/תרגילים שדורשים חיזוק נוסף:';
+        return (
+          <div
+            style={{
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              borderRadius: '12px',
+              padding: '0.65rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.45rem',
+            }}
+          >
+            <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0f172a' }}>{title}</div>
+            {list.length === 0 ? (
+              <div style={{ fontSize: '0.74rem', color: '#64748b' }}>אין פריטים בקטגוריה זו כרגע.</div>
+            ) : (
+              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', maxHeight: '150px', overflowY: 'auto' }}>
+                {list.slice(0, 45).map((item, idx) => (
+                  <span
+                    key={`${item.label}_${idx}`}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '999px',
+                      padding: '3px 9px',
+                      fontSize: '0.73rem',
+                      fontWeight: 700,
+                      color: '#0f172a',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <bdi style={{ fontWeight: 800, color: '#1d4ed8' }}>{item.label}</bdi>
+                    {item.he && <span style={{ color: '#475569' }}>— {item.he}</span>}
+                    {expandedBucket === 'assisted' && item.hintsUsed ? (
+                      <span style={{ fontSize: '0.64rem', color: '#d97706' }}>({item.hintsUsed} רמזים)</span>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Peer / Grade-Level Benchmark Strip (Apple Health Style) */}
+      <div
+        style={{
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: '12px',
+          padding: '0.6rem 0.72rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.35rem',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.75rem', fontWeight: 900, color: curve.gradeBenchmark.relativeBandColor }}>
+            {curve.gradeBenchmark.relativeBandLabel}
+          </span>
+          <span dir="ltr" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569' }}>
+            {curve.gradeBenchmark.targetProgressPct}% מיעד השכבה
+          </span>
         </div>
-        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '11px', padding: '0.45rem 0.35rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#d97706' }}>{curve.assistedCount}</div>
-          <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#92400e' }}>💡 עם רמזים</div>
+        <div style={{ height: '7px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+          <div
+            style={{
+              width: `${Math.max(4, curve.gradeBenchmark.targetProgressPct)}%`,
+              height: '100%',
+              borderRadius: '999px',
+              background: `linear-gradient(90deg, ${curve.gradeBenchmark.relativeBandColor}, #38bdf8)`,
+              transition: 'width 0.35s ease',
+            }}
+          />
         </div>
-        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '11px', padding: '0.45rem 0.35rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#dc2626' }}>{curve.needsWorkCount}</div>
-          <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#991b1b' }}>🎯 דורש חיזוק</div>
+        <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>
+          📊 {curve.gradeBenchmark.note}
         </div>
       </div>
 
