@@ -275,6 +275,8 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onTapRef = useRef(onTapWorld);
   onTapRef.current = onTapWorld;
+  const onFallbackRef = useRef(onWebGlFallback);
+  onFallbackRef.current = onWebGlFallback;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -289,12 +291,16 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     scene.fog = new THREE.Fog(biome.sky, 38, 76);
 
     const camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 120);
+    const initHx = to3X(playerRef.current.x);
+    const initHz = to3Z(playerRef.current.y);
+    camera.position.set(initHx, 18.5, initHz + 15.5);
+    camera.lookAt(initHx, 0.4, initHz);
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     } catch {
-      onWebGlFallback?.();
+      onFallbackRef.current?.();
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -882,7 +888,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       });
       renderer.dispose();
     };
-  }, [stageNumber, playerRef, worldRef, projectilesRef, aiPartnerRef, liveRoomRef, myUid, stateRef, onWebGlFallback]);
+    // Only rebuild the WebGL scene when stageNumber or user changes (NEVER on HUD/ammo re-renders!)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageNumber, myUid]);
 
   return (
     <div

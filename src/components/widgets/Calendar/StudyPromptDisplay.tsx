@@ -89,8 +89,34 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({
     return () => window.clearTimeout(timer);
   }, [prompt, autoSpeak, autoMuted]);
 
+  // Apple-style clean metadata separation: extract optional "📝 למבחן (...):" prefix into a subtle pill badge
+  const examTagMatch = prompt.match(/^(📝\s*[^:]+):\s*(.+)$/);
+  const examBadgeLabel = examTagMatch ? examTagMatch[1].trim() : null;
+  const cleanPrompt = examTagMatch ? examTagMatch[2].trim() : prompt;
+
+  const examBadgeNode = examBadgeLabel ? (
+    <div
+      dir="rtl"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '0.25rem',
+        padding: '2px 10px',
+        borderRadius: '999px',
+        background: '#eef2ff',
+        border: '1px solid #c7d2fe',
+        color: '#4338ca',
+        fontSize: '0.68rem',
+        fontWeight: 800,
+        lineHeight: 1.3,
+      }}
+    >
+      {examBadgeLabel}
+    </div>
+  ) : null;
+
   // 1. Check for a quoted English sentence inside `"..."`
-  const quoteMatch = prompt.match(/^(.*?)\s*"([^"]+)"\s*(.*)$/);
+  const quoteMatch = cleanPrompt.match(/^(.*?)\s*"([^"]+)"\s*(.*)$/);
   if (quoteMatch) {
     const before = quoteMatch[1].replace(/:\s*$/, '').trim();
     const quoted = quoteMatch[2].trim();
@@ -105,9 +131,10 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({
       const isMultiWord = quoted.trim().split(/\s+/).length >= 2;
 
       return (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.45rem' }}>
+          {examBadgeNode}
           {before && (
-            <div dir="rtl" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#64748b', lineHeight: 1.35 }}>
+            <div dir="rtl" style={{ fontSize: '0.84rem', fontWeight: 800, color: '#475569', lineHeight: 1.35 }}>
               {before}
             </div>
           )}
@@ -287,7 +314,7 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({
               </span>
             )}
           </div>
-          {after && (
+          {after && after !== '?' && (
             <div dir="rtl" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b' }}>
               {after}
             </div>
@@ -298,10 +325,11 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({
   }
 
   // 2. Check for a Hebrew instruction followed by a Math expression after `:` (e.g. "פתור:  2x + 6 = 16")
-  const mathColonMatch = prompt.match(/^([^:]+):\s{1,}(.+)$/);
+  const mathColonMatch = cleanPrompt.match(/^([^:]+):\s{1,}(.+)$/);
   if (mathColonMatch && /[0-9x×÷=+\-()√]/.test(mathColonMatch[2]) && !/[א-ת]/.test(mathColonMatch[2])) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.45rem' }}>
+        {examBadgeNode}
         <div dir="rtl" style={{ fontSize: '0.84rem', fontWeight: 800, color: '#64748b' }}>
           {mathColonMatch[1].trim()}
         </div>
@@ -323,8 +351,11 @@ export const StudyPromptDisplay: React.FC<StudyPromptDisplayProps> = ({
 
   // 3. Pure Hebrew / General Knowledge prompt
   return (
-    <div dir="rtl" style={{ fontSize: '1.05rem', fontWeight: 900, color: '#1c1c1e', lineHeight: 1.45, textAlign: 'center' }}>
-      {prompt}
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
+      {examBadgeNode}
+      <div dir="rtl" style={{ fontSize: '1.08rem', fontWeight: 900, color: '#1c1c1e', lineHeight: 1.4, textAlign: 'center' }}>
+        {cleanPrompt}
+      </div>
     </div>
   );
 };
