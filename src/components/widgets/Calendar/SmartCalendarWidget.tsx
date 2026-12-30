@@ -92,6 +92,7 @@ import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
 import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
 import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
 import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
+import { computeLearningCurve } from '@/utils/learningCurveEngine';
 import { CalendarParentCommandHubModal } from './CalendarParentCommandHubModal';
 import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';
 import { purchaseOrEquipKidsHero } from '@/services/calendarLayerService';
@@ -4304,6 +4305,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         const prog = liveHubLayer.kidsProgressByUser?.[user.id];
         const kidDisplayName = resolveKidDisplayName(liveHubLayer);
         const maxStage = Math.max(1, prog?.adventureProgress?.stage || 1);
+        const hubCurve = computeLearningCurve({
+          attempts: prog?.studyAttemptLog || [],
+          customVocab: liveHubLayer.kidsCustomVocab || [],
+          masteredWords: prog?.masteredWords || [],
+          weakWords: prog?.weakWords || [],
+          topic: 'all',
+          todayIso: toYMD(new Date()),
+        });
         return (
           <CalendarKidsRobloxStageHub
             layerId={liveHubLayer.id}
@@ -4314,6 +4323,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             onSelectStage={(stNum) => setLobbySelectedStage(stNum)}
             activeHeroId={prog?.equippedHeroId || 'hero-ninja'}
             ownedHeroIds={prog?.ownedHeroIds || ['hero-ninja']}
+            learningGrowthMult={hubCurve.growthMultiplier}
+            learningMasteryPct={hubCurve.currentMasteryPct}
             onSelectHero={(heroId) => {
               void purchaseOrEquipKidsHero(liveHubLayer, user.id, heroId, 0);
             }}
@@ -4360,6 +4371,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           typeof window !== 'undefined'
             ? new URLSearchParams(window.location.search).get('adventureRoom') || undefined
             : undefined;
+        const advCurve = computeLearningCurve({
+          attempts: prog?.studyAttemptLog || [],
+          customVocab: liveAdvLayer.kidsCustomVocab || [],
+          masteredWords: prog?.masteredWords || [],
+          weakWords: prog?.weakWords || [],
+          topic: 'all',
+          todayIso: toYMD(new Date()),
+        });
         return (
           <CalendarKidsAdventureModal
             myUid={user.id}
@@ -4383,6 +4402,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             activeBoostMultiplier={
               applyKidsSupercharge(100, liveAdvLayer.id, user.id).multiplier
             }
+            learningGrowthMult={advCurve.growthMultiplier}
+            learningMasteryPct={advCurve.currentMasteryPct}
             onInstantSavePurchase={async (exactCoins, advProg) => {
               await saveKidsAdventurePurchase(liveAdvLayer, user.id, exactCoins, advProg);
             }}

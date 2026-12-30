@@ -11,6 +11,10 @@ import {
   type AdventureWeaponId,
 } from '@/utils/kidsAdventureEngine';
 import { ARENA_HEROES, getArenaHeroById } from '@/utils/kidsArenaCatalog';
+import {
+  computeLearningHypercharge,
+  getHeroPowerProfile,
+} from '@/utils/kidsHeroPowersEngine';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
 import {
   formatSuperchargeRemaining,
@@ -50,6 +54,9 @@ interface CalendarKidsRobloxStageHubProps {
   onOpenGarage?: () => void;
   /** Launches the chosen game mode straight from the Central Stage Lobby */
   onLaunchGameMode: (mode: KidsLobbyGameMode, stageNum: number) => void;
+  /** Learning-Curve Hypercharge inputs (Single Source of Truth from learningCurveEngine) */
+  learningGrowthMult?: number;
+  learningMasteryPct?: number;
   onExit: () => void;
 }
 
@@ -123,6 +130,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   onOpenLiveLobby,
   onOpenGarage,
   onLaunchGameMode,
+  learningGrowthMult = 1.0,
+  learningMasteryPct = 0,
   onExit,
 }) => {
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'shop' | 'emotes' | 'party'>('games');
@@ -480,6 +489,76 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           </div>
         )}
 
+        {/* 🌟 Brawl Stars Live Hero Power Card & Brain Hypercharge Strip (inspects active OR previewed skin!) */}
+        {(() => {
+          const inspectedHeroId = previewHeroId || activeHeroId;
+          const pwr = getHeroPowerProfile(inspectedHeroId);
+          const hyper = computeLearningHypercharge(learningGrowthMult, learningMasteryPct);
+          const renderBars = (val: number, col: string) => (
+            <span style={{ display: 'inline-flex', gap: '2px', alignItems: 'center' }}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <span
+                  key={n}
+                  style={{
+                    width: '8px',
+                    height: '6px',
+                    borderRadius: '2px',
+                    background: n <= val ? col : 'rgba(255,255,255,0.16)',
+                  }}
+                />
+              ))}
+            </span>
+          );
+          return (
+            <div
+              style={{
+                width: '100%',
+                maxWidth: '410px',
+                marginTop: '0.45rem',
+                background: 'rgba(15, 23, 42, 0.72)',
+                border: previewHeroId ? '1.5px solid #38bdf8' : '1px solid rgba(255,255,255,0.14)',
+                borderRadius: '14px',
+                padding: '0.5rem 0.65rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.32rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.73rem', fontWeight: 900, color: '#fde047' }}>
+                  {pwr.passiveIcon} {pwr.passiveTitle}
+                </span>
+                <div style={{ display: 'flex', gap: '0.45rem', fontSize: '0.64rem', fontWeight: 800, color: '#cbd5e1' }}>
+                  <span>⚡ {renderBars(pwr.speedRating, '#38bdf8')}</span>
+                  <span>💥 {renderBars(pwr.damageRating, '#fb923c')}</span>
+                  <span>🛡️ {renderBars(pwr.defenseRating, '#4ade80')}</span>
+                </div>
+              </div>
+              <div style={{ fontSize: '0.68rem', color: '#e2e8f0', fontWeight: 600 }}>
+                {pwr.passiveDescription}
+              </div>
+              <div
+                style={{
+                  borderTop: '1px dashed rgba(255,255,255,0.14)',
+                  paddingTop: '0.26rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.67rem',
+                  fontWeight: 800,
+                  color: hyper.active ? '#e879f9' : '#94a3b8',
+                }}
+              >
+                <span>{hyper.badgeText}</span>
+                <span style={{ fontSize: '0.63rem', color: hyper.active ? '#f0abfc' : '#64748b' }}>
+                  {hyper.active ? 'פעיל בקרב!' : 'עקומת למידה'}
+                </span>
+              </div>
+            </div>
+          );
+        })()}
+
         {shopNotice && (
           <div style={{ marginTop: '0.35rem', fontSize: '0.72rem', fontWeight: 900, color: '#fde047', textAlign: 'center' }}>
             {shopNotice}
@@ -752,6 +831,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                     }}
                   />
                   <div style={{ fontSize: '0.7rem', fontWeight: 900 }}>{h.name}</div>
+                  <div style={{ fontSize: '0.58rem', color: '#cbd5e1', fontWeight: 700, marginTop: '1px' }}>
+                    {getHeroPowerProfile(h.id).passiveIcon} {getHeroPowerProfile(h.id).passiveTitle}
+                  </div>
                   <div style={{ fontSize: '0.62rem', color: owned ? '#4ade80' : '#fde047', fontWeight: 800 }}>
                     {active ? '✅ על הבמה' : owned ? 'לבש' : `🪙 ${h.costCoins.toLocaleString('he-IL')}`}
                   </div>

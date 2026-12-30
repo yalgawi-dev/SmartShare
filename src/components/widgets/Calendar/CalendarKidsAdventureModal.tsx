@@ -33,6 +33,10 @@ import {
   resolve25dObstacleCollision,
   type SuperShockwave,
 } from '@/utils/kidsAdventure25dRenderer';
+import {
+  computeLearningHypercharge,
+  getHeroPowerProfile,
+} from '@/utils/kidsHeroPowersEngine';
 import { ARENA_HEROES, getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import {
   extractEnglishVocabWord,
@@ -107,6 +111,9 @@ interface CalendarKidsAdventureModalProps {
   targetStageXp?: number;
   /** Active Supercharge boost multiplier (e.g. 2.5 when 15-min boost is active, else 1) */
   activeBoostMultiplier?: number;
+  /** Learning-Curve Hypercharge inputs (Single Source of Truth from learningCurveEngine) */
+  learningGrowthMult?: number;
+  learningMasteryPct?: number;
   /** Called IMMEDIATELY on every Garage purchase / equip / stage unlock so items are NEVER lost! */
   onInstantSavePurchase?: (
     exactCoins: number,
@@ -151,6 +158,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   weakWords = [],
   targetStageXp = 100,
   activeBoostMultiplier = 1,
+  learningGrowthMult = 1.0,
+  learningMasteryPct = 0,
   onInstantSavePurchase,
   onFinishAdventure,
   onBackToLobby,
@@ -245,15 +254,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         ? 'rainbow'
         : null;
 
-  const maxShieldHits = hasGalaxyShield
-    ? 8
-    : hasFireShield
-      ? 6
-      : hasDiamondShield
-        ? 5
-        : hasPlasmaBumper
-          ? 3
-          : 0;
+  const heroPower = useMemo(() => getHeroPowerProfile(activeHeroId), [activeHeroId]);
+  const brainHypercharge = useMemo(
+    () => computeLearningHypercharge(learningGrowthMult, learningMasteryPct),
+    [learningGrowthMult, learningMasteryPct]
+  );
+
+  const maxShieldHits =
+    (hasGalaxyShield
+      ? 8
+      : hasFireShield
+        ? 6
+        : hasDiamondShield
+          ? 5
+          : hasPlasmaBumper
+            ? 3
+            : 0) + heroPower.bonusShieldHits;
 
   const [shieldHitsLeft, setShieldHitsLeft] = useState(() => maxShieldHits);
   const [countdownVal, setCountdownVal] = useState<number | null>(null);
@@ -817,6 +833,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const speed = isAutoTurret ? 12 : isSuperActive ? 13 : 11;
 
     const leveledDamage = getWeaponDamageAtLevel(wDef.damage, st.activeWeaponLevel);
+    const boostedShotDamage = Math.max(
+      1,
+      Math.round((leveledDamage + heroPower.damageBonus + (isSuperActive ? 1 : 0)) * brainHypercharge.damageMult)
+    );
     angles.forEach((ang, idx) => {
       projectilesRef.current.push({
         id: `pr_${Date.now()}_${idx}_${Math.random()}`,
@@ -824,8 +844,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         y: p.y,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
-        color: isAutoTurret ? '#facc15' : st.activeWeaponLevel >= MAX_ITEM_LEVEL ? '#f472b6' : isSuperActive ? '#fb923c' : wDef.color,
-        damage: isAutoTurret ? 1 : isSuperActive ? leveledDamage + 1 : leveledDamage,
+        color: isAutoTurret
+          ? '#facc15'
+          : brainHypercharge.active
+            ? '#e879f9'
+            : st.activeWeaponLevel >= MAX_ITEM_LEVEL
+              ? '#f472b6'
+              : isSuperActive
+                ? '#fb923c'
+                : wDef.color,
+        damage: isAutoTurret ? Math.max(1, Math.floor(boostedShotDamage * 0.6)) : boostedShotDamage,
         life: 40,
       });
     });
@@ -846,32 +874,41 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     fireProjectileVolley(false);
   };
 
-  // ⚡ Brawl Stars SUPER Power-Up: 2.5D Nova Shockwave that blasts & freezes all nearby enemies!
+  // ⚡ Brawl Stars SUPER Power-Up: scales with equipped Hero Power + Learning-Curve Hypercharge!
   const handleTriggerSuperPower = () => {
     unlockKidsAudio();
     if (stateRef.current.paused || superCharge < 100) return;
     const p = playerRef.current;
+    const effDamage = Math.round(heroPower.superDamage * brainHypercharge.damageMult);
+    const effRadius = heroPower.superRadius;
+    const effFreezeMs = heroPower.superFreezeMs;
+
     setSuperCharge(0);
     setSuperModeUntil(Date.now() + 5000);
     p.invulnUntil = Math.max(p.invulnUntil, Date.now() + 3500);
-    enemiesFrozenUntilRef.current = Date.now() + 3500;
-    superShockwaveRef.current = { x: p.x, y: p.y, radius: 18, maxRadius: 340, alpha: 1 };
+    enemiesFrozenUntilRef.current = Date.now() + effFreezeMs;
+    superShockwaveRef.current = { x: p.x, y: p.y, radius: 18, maxRadius: effRadius, alpha: 1 };
     playDragonFireMatchSound(4);
-    addFloat(p.x, p.y - 46, '⚡🔥 SUPER NOVA! הקפאה + פיצוץ אויבים!', '#fde047');
+    addFloat(
+      p.x,
+      p.y - 46,
+      `${heroPower.passiveIcon} ${heroPower.passiveTitle}! SUPER (-${effDamage})`,
+      brainHypercharge.active ? '#e879f9' : '#fde047'
+    );
 
     let hitCount = 0;
     for (const e of worldRef.current.enemies) {
       if (e.defeated) continue;
-      if (Math.hypot(e.x - p.x, e.y - p.y) <= 340) {
+      if (Math.hypot(e.x - p.x, e.y - p.y) <= effRadius) {
         hitCount += 1;
-        e.hp -= 4;
-        if (e.isStageBoss) playerBossDamageRef.current += 4;
+        e.hp -= effDamage;
+        if (e.isStageBoss) playerBossDamageRef.current += effDamage;
         e.hitFlashUntil = Date.now() + 350;
-        addFloat(e.x, e.y - 26, '-4 ⚡❄️', '#38bdf8');
+        addFloat(e.x, e.y - 26, `-${effDamage} ⚡❄️`, '#38bdf8');
         if (e.hp <= 0) {
           e.defeated = true;
           playVictoryFanfareSound();
-          const cGain = Math.round(e.rewardCoins * (stateRef.current.hasMagnet ? 1.5 : 1));
+          const cGain = Math.round(e.rewardCoins * heroPower.coinBonusMult * (stateRef.current.hasMagnet ? 1.5 : 1));
           setCoins((c) => c + cGain);
           setSessionCoinsEarned((s) => s + cGain);
           setSessionXpEarned((x) => x + e.rewardXp);
@@ -980,7 +1017,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0);
             const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
             const leveledVehicleSpeed = getVehicleSpeedAtLevel(vDef.speedMultiplier, st.activeVehicleLevel);
-            const speed = 3.2 * (usingFuelVehicle ? leveledVehicleSpeed : 1) * nitroMult * petSpeedMult * freezeMult;
+            const speed =
+              3.2 *
+              (usingFuelVehicle ? leveledVehicleSpeed : 1) *
+              heroPower.speedMult *
+              nitroMult *
+              petSpeedMult *
+              freezeMult;
             const nextX = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + (dx / len) * speed));
             const nextY = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + (dy / len) * speed));
 
@@ -1162,11 +1205,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 e.hitFlashUntil = Date.now() + 180;
                 addFloat(e.x, e.y - 22, `-${pr.damage} 💥`, '#fb923c');
                 if (!pr.id.startsWith('ai_pr_')) {
-                  setSuperCharge((sc) => Math.min(100, sc + 18));
+                  const chargeDelta = Math.round(18 * heroPower.superChargeMult * brainHypercharge.superChargeMult);
+                  setSuperCharge((sc) => Math.min(100, sc + chargeDelta));
                 }
                 if (e.hp <= 0) {
                   e.defeated = true;
-                  setSuperCharge((sc) => Math.min(100, sc + 25));
+                  const killCharge = Math.round(25 * heroPower.superChargeMult * brainHypercharge.superChargeMult);
+                  setSuperCharge((sc) => Math.min(100, sc + killCharge));
                   playVictoryFanfareSound();
                   const cGain = Math.round(e.rewardCoins * (st.hasMagnet ? 1.5 : 1));
                   setCoins((c) => c + cGain);
@@ -1993,8 +2038,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   {stageDef.difficultyLabel}
                 </span>
               </div>
-              <div style={{ fontSize: '0.65rem', color: isStealthedInBush ? '#4ade80' : '#cbd5e1', fontWeight: 700 }}>
-                {isStealthedInBush ? '🌿 מוסתר בשיח! האויבים לא רואים אותך' : `${kidName} • ${zoneBanner.name}`}
+              <div style={{ fontSize: '0.65rem', color: isStealthedInBush ? '#4ade80' : brainHypercharge.active ? '#f0abfc' : '#cbd5e1', fontWeight: 700 }}>
+                {isStealthedInBush
+                  ? '🌿 מוסתר בשיח! האויבים לא רואים אותך'
+                  : brainHypercharge.active
+                    ? `${heroPower.passiveIcon} ${heroPower.passiveTitle} • ${brainHypercharge.badgeText}`
+                    : `${kidName} • ${heroPower.passiveIcon} ${heroPower.passiveTitle} • ${zoneBanner.name}`}
               </div>
             </div>
           </div>
