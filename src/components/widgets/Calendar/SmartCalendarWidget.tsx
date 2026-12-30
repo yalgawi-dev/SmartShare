@@ -1982,6 +1982,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
   const [kidsMockDictationLayer, setKidsMockDictationLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsLeaderboardLayer, setKidsLeaderboardLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [kidsAdventureLayer, setKidsAdventureLayer] = useState<StandaloneCalendarLayer | null>(null);
+  // DEV/QA ONLY (Admin-gated, Rule 12): lets super-admin preview the exact Child Games UI without touching the child's data
+  const [adminPreviewKidMode, setAdminPreviewKidMode] = useState<boolean>(false);
   const [kidsStageHubLayer, setKidsStageHubLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [parentCommandHubLayer, setParentCommandHubLayer] = useState<StandaloneCalendarLayer | null>(null);
   const [lobbySelectedStage, setLobbySelectedStage] = useState<number>(1);
@@ -2852,7 +2854,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 (l) => l.isKidsLayer && l.ownerId === user.id && selectedLayerIds[0] === `layer:${l.id}`
               )
             : undefined;
-        if (parentKidsLayer) {
+        if (parentKidsLayer && !(user.isAdmin && adminPreviewKidMode)) {
           const pendingForParent = (eventsByStandaloneLayerId[parentKidsLayer.id] || []).filter(
             (e) => e && !e.deletedAt && e.kidsCompletionStatus === 'pending_parent'
           );
@@ -2957,15 +2959,42 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 >
                   🏆 טופ 10
                 </button>
+                {user.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminPreviewKidMode(true)}
+                    title="מצב פיתוח/בדיקה לאדמין בלבד: צפה בדיוק במסך המשחקים של הילד"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.22rem',
+                      padding: '0.46rem 0.6rem',
+                      borderRadius: '14px',
+                      border: '1px solid #8b5cf6',
+                      background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
+                      color: '#5b21b6',
+                      fontSize: '0.72rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    🎮 תצוגת ילד
+                  </button>
+                )}
               </div>
             </div>
           );
         }
 
-        // 2. Teen / Kids Motivation Strip (rendered ONLY for kids/teens on layers marked `isKidsLayer === true`!)
-        const activeKidsLayer = standaloneLayers.find(
-          (l) => l.isKidsLayer && l.ownerId !== user.id && selectedLayerIds.includes(`layer:${l.id}`)
-        );
+        // 2. Teen / Kids Motivation Strip (rendered for kids/teens, OR for Super-Admin when QA Kid Preview is toggled ON!)
+        const isAdminKidPreview = Boolean(user.isAdmin && adminPreviewKidMode && parentKidsLayer);
+        const activeKidsLayer = isAdminKidPreview
+          ? parentKidsLayer!
+          : standaloneLayers.find(
+              (l) => l.isKidsLayer && l.ownerId !== user.id && selectedLayerIds.includes(`layer:${l.id}`)
+            );
         if (!activeKidsLayer) return null;
         const todayIsoStr = toYMD(new Date());
         const kidProg = activeKidsLayer.kidsProgressByUser?.[user.id] || {
@@ -2987,6 +3016,42 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
         const rewardTitle = (override?.rewardTitle || activeKidsLayer.kidsRewardTitle || 'פרס מיוחד 🏆').trim();
 
         return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            {isAdminKidPreview && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  padding: '0.38rem 0.7rem',
+                  borderRadius: '12px',
+                  background: 'linear-gradient(135deg, #4c1d95, #6d28d9)',
+                  color: '#ffffff',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                }}
+              >
+                <span>🛠️ מצב תצוגת ילד (פיתוח QA — לא משנה את הנתונים של הילד)</span>
+                <button
+                  type="button"
+                  onClick={() => setAdminPreviewKidMode(false)}
+                  style={{
+                    border: 'none',
+                    borderRadius: '999px',
+                    padding: '0.2rem 0.6rem',
+                    background: '#facc15',
+                    color: '#0f172a',
+                    fontSize: '0.7rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  חזור להורה ✕
+                </button>
+              </div>
+            )}
           <CalendarKidsStreakBanner
             layer={activeKidsLayer}
             userId={user.id}
@@ -3032,6 +3097,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               void updateKidsProfileStyle(activeKidsLayer, user.id, style);
             }}
           />
+          </div>
         );
       })()}
 
