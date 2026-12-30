@@ -438,3 +438,56 @@ export async function sendSafeEmojiCheer(targetUid: string): Promise<void> {
     // non-fatal
   }
 }
+
+export interface RealGradeCohortStats {
+  realStudentCount: number;
+  minRequired: number;
+  /** Non-null ONLY when realStudentCount >= minRequired (zero fake percentiles!) */
+  realPercentileTopPct: number | null;
+}
+
+const MIN_REAL_COHORT_SIZE = 20;
+
+/**
+ * Fetches REAL anonymized cohort size & percentile for a gradeBand from Firestore (ZERO bots, ZERO fake estimates!).
+ * Returns `realPercentileTopPct: null` whenever fewer than 20 real students exist in that grade band.
+ */
+export async function fetchRealGradeCohortStats(
+  gradeBand: KidsGradeBand,
+  myAllTimeXp: number
+): Promise<RealGradeCohortStats> {
+  try {
+    const q = query(
+      collection(db, COLLECTION_NAME),
+      where('gradeBand', '==', gradeBand),
+      limit(200)
+    );
+    const snap = await getDocs(q);
+    const realProfiles = snap.docs
+      .map((d) => ({ uid: d.id, ...(d.data() as KidsLeaderboardProfile) }))
+      .filter((p) => p.uid && !p.uid.startsWith('bot_'));
+
+    const realStudentCount = realProfiles.length;
+    if (realStudentCount < MIN_REAL_COHORT_SIZE) {
+      return {
+        realStudentCount,
+        minRequired: MIN_REAL_COHORT_SIZE,
+        realPercentileTopPct: null,
+      };
+    }
+
+    const strictlyHigher = realProfiles.filter((p) => Number(p.allTimeXp || 0) > myAllTimeXp).length;
+    const topPct = Math.max(1, Math.min(99, Math.round(((strictlyHigher + 1) / realStudentCount) * 100)));
+    return {
+      realStudentCount,
+      minRequired: MIN_REAL_COHORT_SIZE,
+      realPercentileTopPct: topPct,
+    };
+  } catch {
+    return {
+      realStudentCount: 0,
+      minRequired: MIN_REAL_COHORT_SIZE,
+      realPercentileTopPct: null,
+    };
+  }
+}

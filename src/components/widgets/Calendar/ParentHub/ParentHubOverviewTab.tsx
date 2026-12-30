@@ -351,18 +351,28 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
     return `קצב יציב — ${thisWeek.toLocaleString('he-IL')} נק׳ השבוע`;
   }, [dailyMap, todayIso, activeKid.progress.streakDays]);
 
-  // Enrich weak words with Hebrew translations (from layer custom vocab or built-in glossary)
-  const weakWordPairs = useMemo(() => {
+  // Enrich weak words with Hebrew translations (strictly deduplicated & mutually exclusive with mastered!)
+  const { weakWordPairs, uniqueMasteredCount } = useMemo(() => {
     const customVocab = activeKid.layer.kidsCustomVocab || [];
-    return activeKid.weakWords.map((enWord) => {
-      const cleanEn = enWord.trim();
-      const fromCustom = customVocab.find(
-        (w) => w.en.trim().toLowerCase() === cleanEn.toLowerCase()
-      );
+    const seenWeak = new Set<string>();
+    const pairs: Array<{ en: string; he: string }> = [];
+    for (const enWord of activeKid.weakWords || []) {
+      const cleanEn = String(enWord || '').trim();
+      const low = cleanEn.toLowerCase();
+      if (!cleanEn || seenWeak.has(low)) continue;
+      seenWeak.add(low);
+      const fromCustom = customVocab.find((w) => w.en.trim().toLowerCase() === low);
       const he = fromCustom?.he || lookupEnglishWordHe(cleanEn) || '';
-      return { en: cleanEn, he };
-    });
-  }, [activeKid.weakWords, activeKid.layer.kidsCustomVocab]);
+      pairs.push({ en: cleanEn, he });
+    }
+    const seenMastered = new Set<string>();
+    for (const m of activeKid.masteredWords || []) {
+      const low = String(m || '').trim().toLowerCase();
+      if (!low || seenWeak.has(low) || seenMastered.has(low)) continue;
+      seenMastered.add(low);
+    }
+    return { weakWordPairs: pairs, uniqueMasteredCount: seenMastered.size };
+  }, [activeKid.weakWords, activeKid.masteredWords, activeKid.layer.kidsCustomVocab]);
 
   // Filtered task history feed (excludes regular family/medical events from "פוספסו"!)
   const feedItems = useMemo(() => {
@@ -687,7 +697,7 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
               <div style={{ padding: '0.65rem', borderRadius: '12px', background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
                 <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803d' }}>בשליטה</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#166534', marginTop: '0.1rem' }}>
-                  {activeKid.masteredWords.length}
+                  {uniqueMasteredCount}
                 </div>
               </div>
               <div style={{ padding: '0.65rem', borderRadius: '12px', background: '#fef2f2', border: '1px solid #fecaca' }}>
