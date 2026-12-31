@@ -498,14 +498,18 @@ export function build3DUfoBeamDrone(): THREE.Group {
 }
 
 /**
- * Roblox Obby 3D Rainbow Climbing Stairs + Sky Platform + Glowing Neon Slide + Secret World Portal!
- * Placed in world coordinates around (x=240, y=250..480) -> slide exits at (x=460, y=250).
+ * 3-Story Roblox Obby Sky-Tower (Multi-Floor Climbing Stairs!) + Fun Neon Slide (Floor 1) + Sky Portal at Floor 3 Top!
+ * Origin at world (x=240, y=250):
+ * - Floor 1 Stairs: x=240, y=480 -> 280 (height 0 -> 4.6)
+ * - Floor 1 Platform: x=240, y=250 (height 4.6) -> Neon Slide going East (+X to x=440) back down to ground for fun!
+ * - Floor 2 Stairs: x=240 -> 140, y=250 (height 4.6 -> 9.0) -> Floor 2 Platform at (x=120, y=250, height 9.0)
+ * - Floor 3 Stairs: x=120, y=250 -> 400 (height 9.0 -> 13.2) -> Cloud Summit at (x=120, y=430, height 13.2) with Secret World Portal!
  */
 export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPortalRing: THREE.Mesh } {
   const g = new THREE.Group();
   const stepColors = [0xf43f5e, 0xf97316, 0xfacc15, 0x22c55e, 0x06b6d4, 0x3b82f6, 0x8b5cf6, 0xec4899];
 
-  // 8 Rainbow Obby Stairs climbing from z=+11.5 (y=480) up to z=+1.5 (y=280)
+  // FLOOR 1 STAIRS: climbing from z=+11.0 (y=470) up to z=+1.5 (y=280) -> height 0 to 4.6
   for (let i = 0; i < 8; i++) {
     const stepH = (i + 1) * 0.56;
     const step = new THREE.Mesh(
@@ -517,18 +521,17 @@ export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPor
         roughness: 0.35,
       })
     );
-    // Relative to group origin at (x=240, y=250) -> stairs extend +Z from +1.5 to +11.0
     step.position.set(0, stepH, 11.0 - i * 1.25);
     g.add(step);
   }
 
-  // High Sky Platform at (0, 4.6, 0) supported by 2 pillars
-  const plat = new THREE.Mesh(
+  // FLOOR 1 PLATFORM at (0, 4.6, 0)
+  const plat1 = new THREE.Mesh(
     new THREE.BoxGeometry(4.4, 0.4, 4.2),
     new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.3 })
   );
-  plat.position.set(0, 4.6, 0);
-  g.add(plat);
+  plat1.position.set(0, 4.6, 0);
+  g.add(plat1);
 
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
   [-1.6, 1.6].forEach((px) => {
@@ -537,7 +540,7 @@ export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPor
     g.add(pil);
   });
 
-  // Glowing Neon 3D Slide swooping from Sky Platform (+X = 2.0, y=4.5) down to (+X = 10.2, y=0.2)
+  // FUN NEON SLIDE from Floor 1 (+X = 2.0, h=4.5) swooping back down to ground (+X = 10.2, h=0.2)!
   const slideLen = 9.4;
   const slideDeck = new THREE.Mesh(
     new THREE.BoxGeometry(slideLen, 0.24, 2.2),
@@ -553,7 +556,6 @@ export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPor
   slideDeck.rotation.z = -0.47;
   g.add(slideDeck);
 
-  // Slide glowing side rails
   [-1.05, 1.05].forEach((rz) => {
     const rail = new THREE.Mesh(
       new THREE.BoxGeometry(slideLen, 0.45, 0.16),
@@ -564,21 +566,72 @@ export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPor
     g.add(rail);
   });
 
-  // Swirling Violet Secret-World Portal at the bottom of the slide (+X = 11.0, z = 0 -> world x=460, y=250)
-  const secretPortalRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.55, 0.24, 12, 30),
-    new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 1.15 })
+  // FLOOR 2 STAIRS: climbing West from x=-2.2 to x=-6.0 (world x=200->120) -> height 4.6 to 9.0!
+  for (let i = 0; i < 6; i++) {
+    const stepH = 4.9 + i * 0.68;
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.35, 3.0),
+      new THREE.MeshStandardMaterial({
+        color: stepColors[(i + 3) % stepColors.length],
+        emissive: stepColors[(i + 3) % stepColors.length],
+        emissiveIntensity: 0.24,
+        roughness: 0.3,
+      })
+    );
+    step.position.set(-2.3 - i * 0.85, stepH, 0);
+    g.add(step);
+  }
+
+  // FLOOR 2 SKY PLATFORM at (-7.2, 9.0, 0) (world x=96, y=250)
+  const plat2 = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 0.42, 3.8),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.25 })
   );
-  secretPortalRing.position.set(11.2, 1.7, 0);
-  secretPortalRing.rotation.y = Math.PI / 2;
+  plat2.position.set(-7.2, 9.0, 0);
+  g.add(plat2);
+
+  const pil2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 9.0, 8), pillarMat);
+  pil2.position.set(-7.2, 4.5, 0);
+  g.add(pil2);
+
+  // FLOOR 3 GOLDEN STAIRS: climbing South from z=+2.0 to z=+7.5 (world x=96, y=290->400) -> height 9.0 to 13.2!
+  for (let i = 0; i < 6; i++) {
+    const stepH = 9.4 + i * 0.65;
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(3.0, 0.35, 1.05),
+      new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.35,
+        metalness: 0.65,
+        roughness: 0.25,
+      })
+    );
+    step.position.set(-7.2, stepH, 2.2 + i * 0.95);
+    g.add(step);
+  }
+
+  // FLOOR 3 CLOUD SUMMIT PLATFORM at (-7.2, 13.2, 9.0) (world x=96, y=430)
+  const summit = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 0.5, 4.4),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xa855f7, emissiveIntensity: 0.35, roughness: 0.3 })
+  );
+  summit.position.set(-7.2, 13.2, 9.0);
+  g.add(summit);
+
+  // Swirling Violet New-World Portal RIGHT AT THE TOP OF FLOOR 3!
+  const secretPortalRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.6, 0.26, 12, 30),
+    new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 1.25 })
+  );
+  secretPortalRing.position.set(-7.2, 15.1, 9.0);
   g.add(secretPortalRing);
 
   const portalDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(1.38, 22),
-    new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+    new THREE.CircleGeometry(1.4, 22),
+    new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
   );
-  portalDisc.position.set(11.2, 1.7, 0);
-  portalDisc.rotation.y = Math.PI / 2;
+  portalDisc.position.set(-7.2, 15.1, 9.0);
   g.add(portalDisc);
 
   return { group: g, secretPortalRing };

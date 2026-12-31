@@ -907,23 +907,54 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     // Remote Multiplayer 3D Players Map
     const remoteMap = new Map<string, ReturnType<typeof buildRobloxHeroMesh>>();
 
-    // Raycaster for pinpoint 3D ground taps!
+    // Glowing Cyan 3D Tap-to-Walk Destination Ring (shows wherever child taps/drags on ground!)
+    const tapWalkRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.78, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+      })
+    );
+    tapWalkRing.rotation.x = -Math.PI / 2;
+    tapWalkRing.position.y = 0.12;
+    tapWalkRing.visible = false;
+    scene.add(tapWalkRing);
+
+    // Raycaster for pinpoint 3D ground taps & smooth finger-drag steering (works alongside Joystick!)
     const raycaster = new THREE.Raycaster();
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hitVec = new THREE.Vector3();
+    let activeGroundPointerId: number | null = null;
 
-    const handlePointerDown = (e: PointerEvent) => {
+    const raycastTapToWorld = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
       );
       raycaster.setFromCamera(ndc, camera);
       if (raycaster.ray.intersectPlane(groundPlane, hitVec)) {
         onTapRef.current(toWX(hitVec.x), toWY(hitVec.z));
       }
     };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      activeGroundPointerId = e.pointerId;
+      raycastTapToWorld(e.clientX, e.clientY);
+    };
+    const handlePointerMove = (e: PointerEvent) => {
+      if (activeGroundPointerId !== e.pointerId) return;
+      raycastTapToWorld(e.clientX, e.clientY);
+    };
+    const handlePointerUp = (e: PointerEvent) => {
+      if (activeGroundPointerId === e.pointerId) activeGroundPointerId = null;
+    };
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
+    renderer.domElement.addEventListener('pointerup', handlePointerUp);
+    renderer.domElement.addEventListener('pointercancel', handlePointerUp);
 
     // Resize sync
     const syncSize = () => {
@@ -966,19 +997,46 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       }
 
       const isFlying = st.activeVehicle === 'heli' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount' || st.activeVehicle === 'quantum_jet';
-      // Real 3D Elevation when climbing the Rainbow Obby Stairs, standing on the Sky Platform, or swooping down the Neon Slide!
+      // Real 3D Multi-Floor Elevation across the 3-Story Roblox Sky-Tower + Floor 1 Neon Slide!
       let obbyY = 0;
       if (Math.abs(p.x - 240) < 42 && p.y >= 265 && p.y <= 490) {
+        // Floor 1 Rainbow Stairs (0 -> 4.65)
         const climbFrac = Math.max(0, Math.min(1, (490 - p.y) / 225));
         obbyY = climbFrac * 4.65;
       } else if (Math.abs(p.x - 240) < 48 && Math.abs(p.y - 250) < 44) {
+        // Floor 1 Deck
         obbyY = 4.8;
       } else if (p.x >= 275 && p.x <= 450 && Math.abs(p.y - 250) < 34) {
+        // Floor 1 Fun Neon Slide back down to ground!
         const slideFrac = Math.max(0, Math.min(1, (450 - p.x) / 175));
         obbyY = slideFrac * 4.65;
+      } else if (p.x >= 115 && p.x <= 205 && Math.abs(p.y - 250) < 38) {
+        // Floor 2 Stairs going West (4.65 -> 9.05)
+        const f2Frac = Math.max(0, Math.min(1, (205 - p.x) / 90));
+        obbyY = 4.65 + f2Frac * 4.4;
+      } else if (Math.abs(p.x - 96) < 44 && Math.abs(p.y - 250) < 44) {
+        // Floor 2 Sky Deck
+        obbyY = 9.1;
+      } else if (Math.abs(p.x - 96) < 38 && p.y >= 280 && p.y <= 405) {
+        // Floor 3 Golden Stairs going South (9.1 -> 13.3)
+        const f3Frac = Math.max(0, Math.min(1, (p.y - 280) / 125));
+        obbyY = 9.1 + f3Frac * 4.2;
+      } else if (Math.abs(p.x - 96) < 50 && Math.abs(p.y - 430) < 50) {
+        // Floor 3 Cloud Summit + New-World Portal!
+        obbyY = 13.4;
       }
       const hoverY = obbyY + (isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0);
       obbyTower.secretPortalRing.rotation.x = t * 2.4;
+
+      // Update Glowing Cyan Tap-to-Walk Target Ring on the ground
+      if (p.targetX !== null && p.targetY !== null && Math.hypot(p.targetX - p.x, p.targetY - p.y) > 14) {
+        tapWalkRing.visible = true;
+        tapWalkRing.position.set(to3X(p.targetX), 0.12 + obbyY * 0.1, to3Z(p.targetY));
+        const tapPulse = 0.85 + Math.sin(t * 10) * 0.2;
+        tapWalkRing.scale.set(tapPulse, tapPulse, 1);
+      } else {
+        tapWalkRing.visible = false;
+      }
       const rescuedCount = worldRef.current.rescuePets.filter((pt) => pt.rescued).length;
       const powerScale = 1 + Math.min(3, rescuedCount) * 0.13; // Rescuing animals makes Hero visibly grow stronger!
 
@@ -1062,13 +1120,14 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         sm.color.setHex(superActive ? 0xfacc15 : 0x38bdf8);
       }
 
-      // Smooth Brawl Stars 48° Follow Camera
+      // Smooth Brawl Stars 48° Follow Camera (lifts smoothly as hero climbs the 3-Story Sky-Tower!)
       const camTargetX = hx;
+      const camTargetY = 18.5 + obbyY * 0.92;
       const camTargetZ = hz + 15.5;
       camera.position.x += (camTargetX - camera.position.x) * 0.14;
-      camera.position.y += (18.5 - camera.position.y) * 0.14;
+      camera.position.y += (camTargetY - camera.position.y) * 0.12;
       camera.position.z += (camTargetZ - camera.position.z) * 0.14;
-      camera.lookAt(camera.position.x, 0.4, camera.position.z - 15.5);
+      camera.lookAt(camera.position.x, 0.4 + obbyY * 0.85, camera.position.z - 15.5);
 
       // Update AI Partner
       const ai = aiPartnerRef.current;
@@ -1357,6 +1416,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       cancelAnimationFrame(rafId);
       ro?.disconnect();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.removeEventListener('pointercancel', handlePointerUp);
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
         const mat = (obj as THREE.Mesh).material;

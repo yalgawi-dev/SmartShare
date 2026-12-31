@@ -8,15 +8,20 @@ import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu
 import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import type { AdventureActiveTnt, AdventureFortressWall } from './AdventureWorld3DRenderer';
 
-function createFortressWallsForStage(cx: number, cy: number): AdventureFortressWall[] {
+function createFortressWallsForStage(stageNum: number, cx: number, cy: number): AdventureFortressWall[] {
+  // Stages 1 & 2 stay open & fun with NO fortress walls blocking the boss or river bridge!
+  // Fortress Walls + TNT breaching unlock starting from Stage 3+ (advanced stages).
+  if (stageNum <= 2) return [];
+  // Keep fortress walls safely away from the river bridge (x=775..845, y=560..1100) so crossing is NEVER blocked!
+  const safeCx = cx < 980 && cy > 500 ? 1135 : cx;
   const halfW = 135;
   const halfH = 115;
   const t = 28;
   return [
-    { id: 'fw_north', x: cx, y: cy - halfH, width: halfW * 2, height: t, destroyed: false },
-    { id: 'fw_south', x: cx, y: cy + halfH, width: halfW * 2, height: t, destroyed: false },
-    { id: 'fw_west', x: cx - halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
-    { id: 'fw_east', x: cx + halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
+    { id: 'fw_north', x: safeCx, y: cy - halfH, width: halfW * 2, height: t, destroyed: false },
+    { id: 'fw_south', x: safeCx, y: cy + halfH, width: halfW * 2, height: t, destroyed: false },
+    { id: 'fw_west', x: safeCx - halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
+    { id: 'fw_east', x: safeCx + halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
   ];
 }
 
@@ -295,7 +300,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [aimKnob, setAimKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const builtWallsRef = useRef<AdventureBuiltWall[]>([]);
   const fortressWallsRef = useRef<AdventureFortressWall[]>(
-    createFortressWallsForStage(getStageDef(initialStage || 1).portalX, getStageDef(initialStage || 1).portalY)
+    createFortressWallsForStage(
+      Math.max(1, initialStage || initialAdventureProgress?.stage || 1),
+      getStageDef(initialStage || initialAdventureProgress?.stage || 1).portalX,
+      getStageDef(initialStage || initialAdventureProgress?.stage || 1).portalY
+    )
   );
   const activeTntRef = useRef<AdventureActiveTnt[]>([]);
   const enemyProjectilesRef = useRef<AdventureProjectile[]>([]);
@@ -782,7 +791,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const loadStageWorld = (nextStageNum: number, openStageHub = true) => {
     const nextWorld = createAdventureWorldForStage(nextStageNum);
     worldRef.current = nextWorld;
-    fortressWallsRef.current = createFortressWallsForStage(nextWorld.stageDef.portalX, nextWorld.stageDef.portalY);
+    fortressWallsRef.current = createFortressWallsForStage(
+      nextStageNum,
+      nextWorld.stageDef.portalX,
+      nextWorld.stageDef.portalY
+    );
     activeTntRef.current = [];
     builtWallsRef.current = [];
     setTntCount((t) => Math.max(2, t));
@@ -1412,11 +1425,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               showHudFeedback('🚁 המראת במסוק 3D! אפשר לטוס מעל הנהר!');
             }
 
-            // Neon Sky-Slide Auto-Glide + Swirling Secret-World Portal at bottom of slide (x=460, y=250)!
+            // Floor 1 Neon Sky-Slide: super-fun fast glide back down to the ground!
             if (p.x >= 278 && p.x <= 442 && Math.abs(p.y - 250) < 34) {
-              p.x = Math.min(458, p.x + 4.4);
+              p.x = Math.min(458, p.x + 4.8);
+              if (p.x >= 450 && Date.now() > p.invulnUntil) {
+                p.invulnUntil = Date.now() + 1200;
+                playUiTapSound();
+                showHudFeedback('🛝 וואו! גלישה אדירה! טפס לקומה 3 כדי לעבור לעולם חדש!');
+              }
             }
-            if (Math.hypot(p.x - 460, p.y - 250) < 34 && Date.now() > p.invulnUntil) {
+            // Floor 3 Cloud Summit (x=96, y=430): Swirling Violet New-World Portal!
+            if (Math.hypot(p.x - 96, p.y - 430) < 40 && Date.now() > p.invulnUntil) {
               p.invulnUntil = Date.now() + 2500;
               const nextBiomeStage = (st.stageDef.stage % 5) + 1;
               playVictoryFanfareSound();
@@ -1424,7 +1443,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               setSessionCoinsEarned((s) => s + 75);
               setCoinFlyBurst((n) => n + 1);
               setTntCount((t) => Math.min(5, t + 1));
-              showHudFeedback(`🌀 גלשת לעולם הסודי (שלב ${nextBiomeStage})! +75 🪙 + 💣 TNT!`);
+              showHudFeedback(`🌀 טיפסת לקומה 3 ועברת לעולם חדש (שלב ${nextBiomeStage})! +75 🪙 + 💣 TNT!`);
               loadStageWorld(nextBiomeStage, false);
             }
           }
