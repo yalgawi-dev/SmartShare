@@ -17,6 +17,23 @@ import {
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
 import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
+import { build3DTntCrateMesh, buildCute3DPetMesh } from '@/utils/kidsAdventure3dMeshes';
+
+export interface AdventureFortressWall {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  destroyed: boolean;
+}
+
+export interface AdventureActiveTnt {
+  id: string;
+  x: number;
+  y: number;
+  detonateAt: number;
+}
 
 const SCALE = 20; // 1 Three.js unit = 20 world px -> 80 x 55 3D arena
 const to3X = (wx: number) => (wx - WORLD_WIDTH / 2) / SCALE;
@@ -62,6 +79,8 @@ interface AdventureWorld3DRendererProps {
   stateRef: React.MutableRefObject<Adventure3DStateSnapshot>;
   aimStateRef?: React.MutableRefObject<{ active: boolean; angle: number }>;
   builtWallsRef?: React.MutableRefObject<AdventureBuiltWall[]>;
+  fortressWallsRef?: React.MutableRefObject<AdventureFortressWall[]>;
+  activeTntRef?: React.MutableRefObject<AdventureActiveTnt[]>;
   onTapWorld: (wx: number, wy: number) => void;
   onWebGlFallback?: () => void;
 }
@@ -272,6 +291,8 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   stateRef,
   aimStateRef,
   builtWallsRef,
+  fortressWallsRef,
+  activeTntRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -369,31 +390,32 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       scene.add(dash);
     }
 
-    // Shimmering 3D Blue River + 2 Wooden Bridges with Guardrails!
-    const riverX = arenaW * 0.2;
+    // Exact 1:1 Physics-Synced 3D River (x=775..845, y=560..1100) + Wooden Bridge (y=740..830) — ZERO Invisible Walls!
+    const riverX = to3X(810);
+    const riverLenZ = (WORLD_HEIGHT - 560) / SCALE;
+    const riverCenterZ = to3Z(560 + (WORLD_HEIGHT - 560) / 2);
     const riverMat = new THREE.MeshStandardMaterial({
       color: stageNumber === 4 ? 0xf97316 : 0x0ea5e9,
       emissive: stageNumber === 4 ? 0xea580c : 0x0284c7,
       emissiveIntensity: stageNumber === 4 ? 0.65 : 0.25,
       roughness: 0.2,
     });
-    const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, arenaH), riverMat);
+    const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.6, riverLenZ), riverMat);
     riverMesh.rotation.x = -Math.PI / 2;
-    riverMesh.position.set(riverX, 0.035, 0);
+    riverMesh.position.set(riverX, 0.035, riverCenterZ);
     scene.add(riverMesh);
 
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 });
-    [0, -14].forEach((bz) => {
-      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 4.2), woodMat);
-      bridgeDeck.position.set(riverX, 0.14, bz);
-      scene.add(bridgeDeck);
-      const rail1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.2), woodMat);
-      rail1.position.set(riverX, 0.48, bz - 1.95);
-      scene.add(rail1);
-      const rail2 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.2), woodMat);
-      rail2.position.set(riverX, 0.48, bz + 1.95);
-      scene.add(rail2);
-    });
+    const bridgeZ = to3Z(785);
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.22, 4.6), woodMat);
+    bridgeDeck.position.set(riverX, 0.14, bridgeZ);
+    scene.add(bridgeDeck);
+    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.55, 0.22), woodMat);
+    rail1.position.set(riverX, 0.48, bridgeZ - 2.2);
+    scene.add(rail1);
+    const rail2 = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.55, 0.22), woodMat);
+    rail2.position.set(riverX, 0.48, bridgeZ + 2.2);
+    scene.add(rail2);
 
     // Dense Vibrant 3D Scenery (Flowers, Crates, Glowing Street Lamps, Drifting Clouds — zero empty voids!)
     const flowerColors = [0xf472b6, 0xfacc15, 0x38bdf8, 0xc084fc, 0xfb7185];
@@ -606,27 +628,95 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       enemyMap.set(en.id, { group: eg, hpFill });
     }
 
-    // 3D Rescue Pets + Golden Cages
+    // Adorable Roblox 3D Rescue Pets (with ears, eyes, snout, paws, wings/horn!) + Golden Cages
     const petMap = new Map<string, { group: THREE.Group; cage: THREE.Mesh }>();
     for (const pt of worldRef.current.rescuePets) {
       const pg = new THREE.Group();
-      const petBody = new THREE.Mesh(
-        new THREE.SphereGeometry(0.46, 12, 12),
-        new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.45, roughness: 0.3 })
-      );
-      petBody.position.y = 0.55;
-      pg.add(petBody);
+      const petModel = buildCute3DPetMesh(pt.id, pt.name);
+      pg.add(petModel);
 
       const cage = new THREE.Mesh(
-        new THREE.BoxGeometry(1.35, 1.35, 1.35),
+        new THREE.BoxGeometry(1.55, 1.55, 1.55),
         new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
       );
-      cage.position.y = 0.68;
+      cage.position.y = 0.78;
       pg.add(cage);
 
       scene.add(pg);
       petMap.set(pt.id, { group: pg, cage });
     }
+
+    // 3D Guarded Boss Fortress Breakable Stone Walls + Active TNT Bomb Pool!
+    const fortressWallMeshes = new Map<string, THREE.Group>();
+    const fortressStoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75, metalness: 0.25 });
+    const fortressDangerMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    for (const fw of fortressWallsRef?.current || []) {
+      const fg = new THREE.Group();
+      const w3 = Math.max(0.8, fw.width / SCALE);
+      const d3 = Math.max(0.8, fw.height / SCALE);
+      const block = new THREE.Mesh(new THREE.BoxGeometry(w3, 2.3, d3), fortressStoneMat);
+      block.position.y = 1.15;
+      fg.add(block);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(w3 + 0.08, 0.22, d3 + 0.08), fortressDangerMat);
+      stripe.position.y = 2.18;
+      fg.add(stripe);
+      fg.position.set(to3X(fw.x), 0, to3Z(fw.y));
+      scene.add(fg);
+      fortressWallMeshes.set(fw.id, fg);
+    }
+
+    const tntPool: THREE.Group[] = [];
+    for (let i = 0; i < 4; i++) {
+      const tm = build3DTntCrateMesh();
+      tm.visible = false;
+      scene.add(tm);
+      tntPool.push(tm);
+    }
+
+    // Spectacular Roblox 3D Spinning Gold Coin Fountain Pool (flies out of chests straight into Hero!)
+    interface FlyingCoin3D {
+      mesh: THREE.Mesh;
+      vx: number;
+      vy: number;
+      vz: number;
+      age: number;
+      active: boolean;
+    }
+    const coinGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12);
+    coinGeo.rotateX(Math.PI / 2);
+    const coinMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.55,
+      metalness: 0.85,
+      roughness: 0.2,
+    });
+    const flyingCoins: FlyingCoin3D[] = [];
+    for (let i = 0; i < 28; i++) {
+      const cm = new THREE.Mesh(coinGeo, coinMat);
+      cm.visible = false;
+      scene.add(cm);
+      flyingCoins.push({ mesh: cm, vx: 0, vy: 0, vz: 0, age: 0, active: false });
+    }
+    let coinCursor = 0;
+    const spawnCoinFountain = (wx: number, wy: number) => {
+      const cx = to3X(wx);
+      const cz = to3Z(wy);
+      for (let k = 0; k < 12; k++) {
+        const fc = flyingCoins[coinCursor % flyingCoins.length];
+        coinCursor += 1;
+        const a = (Math.PI * 2 * k) / 12 + Math.random() * 0.3;
+        fc.mesh.position.set(cx, 0.9, cz);
+        fc.mesh.visible = true;
+        fc.vx = Math.cos(a) * (0.06 + Math.random() * 0.07);
+        fc.vy = 0.2 + Math.random() * 0.14;
+        fc.vz = Math.sin(a) * (0.06 + Math.random() * 0.07);
+        fc.age = 0;
+        fc.active = true;
+      }
+    };
+    const prevChestOpenMap = new Map<string, boolean>();
+    const prevFortressBrokenMap = new Map<string, boolean>();
 
     // 3D Swirling Victory Portal
     const portalGroup = new THREE.Group();
@@ -886,13 +976,66 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         aiRig.rightLeg.rotation.x = -Math.sin(t * 10) * 0.45;
       }
 
-      // Update Chests
+      // Update Chests + Trigger Roblox 3D Gold Coin Fountain when opened!
       for (const ch of worldRef.current.chests) {
         const entry = chestMap.get(ch.id);
         if (!entry) continue;
+        const wasOpened = prevChestOpenMap.get(ch.id);
+        if (wasOpened === false && ch.opened) {
+          spawnCoinFountain(ch.x, ch.y);
+        }
+        prevChestOpenMap.set(ch.id, ch.opened);
         entry.beam.visible = !ch.opened;
-        entry.lid.rotation.x = ch.opened ? -0.9 : 0;
-        entry.group.scale.setScalar(ch.opened ? 0.72 : 1.0);
+        entry.lid.rotation.x = ch.opened ? -1.15 : 0;
+        entry.group.scale.setScalar(ch.opened ? 0.78 : 1.0);
+      }
+
+      // Animate Spinning 3D Gold Coins flying out of chests & magnet-curving into the Hero!
+      for (const fc of flyingCoins) {
+        if (!fc.active) continue;
+        fc.age += 1;
+        fc.mesh.rotation.y += 0.28;
+        if (fc.age < 18) {
+          fc.mesh.position.x += fc.vx;
+          fc.mesh.position.y += fc.vy;
+          fc.mesh.position.z += fc.vz;
+          fc.vy -= 0.014;
+        } else {
+          fc.mesh.position.x += (hx - fc.mesh.position.x) * 0.18;
+          fc.mesh.position.y += (1.2 - fc.mesh.position.y) * 0.18;
+          fc.mesh.position.z += (hz - fc.mesh.position.z) * 0.18;
+          if (Math.hypot(hx - fc.mesh.position.x, hz - fc.mesh.position.z) < 0.65 || fc.age > 55) {
+            fc.active = false;
+            fc.mesh.visible = false;
+          }
+        }
+      }
+
+      // Update Breakable 3D Fortress Walls + Massive Explosion Burst when shattered by TNT!
+      for (const fw of fortressWallsRef?.current || []) {
+        const fg = fortressWallMeshes.get(fw.id);
+        if (!fg) continue;
+        const wasBroken = prevFortressBrokenMap.get(fw.id);
+        if (wasBroken === false && fw.destroyed) {
+          spawnHitBurst(fw.x, fw.y);
+          spawnHitBurst(fw.x + 25, fw.y - 20);
+        }
+        prevFortressBrokenMap.set(fw.id, fw.destroyed);
+        fg.visible = !fw.destroyed;
+      }
+
+      // Update Active Flashing 3D TNT Crates
+      const tnts = activeTntRef?.current || [];
+      for (let i = 0; i < tntPool.length; i++) {
+        const tn = tnts[i];
+        if (tn) {
+          tntPool[i].visible = true;
+          tntPool[i].position.set(to3X(tn.x), 0, to3Z(tn.y));
+          const pulse = 1.0 + Math.abs(Math.sin(t * 18)) * 0.25;
+          tntPool[i].scale.setScalar(pulse);
+        } else {
+          tntPool[i].visible = false;
+        }
       }
 
       // Drift clouds slowly overhead

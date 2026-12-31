@@ -64,11 +64,11 @@ export const AdventureWorld3DMinimap: React.FC<AdventureWorld3DMinimapProps> = (
       ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
       ctx.fillRect(0, 0, W, H);
 
-      // Center road + river landmarks
+      // Center road + exact physics-synced river (x=775..845, y=560..1100)
       ctx.fillStyle = 'rgba(71, 85, 105, 0.55)';
       ctx.fillRect(0, H * 0.46, W, H * 0.08);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.fillRect(W * 0.66, 0, W * 0.08, H);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
+      ctx.fillRect(W * (775 / WORLD_WIDTH), H * (560 / WORLD_HEIGHT), W * (70 / WORLD_WIDTH), H * ((WORLD_HEIGHT - 560) / WORLD_HEIGHT));
 
       const sx = W / WORLD_WIDTH;
       const sy = H / WORLD_HEIGHT;

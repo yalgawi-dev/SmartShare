@@ -6,6 +6,53 @@ import { createPortal } from 'react-dom';
 import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu';
 import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
+import type { AdventureActiveTnt, AdventureFortressWall } from './AdventureWorld3DRenderer';
+
+function createFortressWallsForStage(cx: number, cy: number): AdventureFortressWall[] {
+  const halfW = 135;
+  const halfH = 115;
+  const t = 28;
+  return [
+    { id: 'fw_north', x: cx, y: cy - halfH, width: halfW * 2, height: t, destroyed: false },
+    { id: 'fw_south', x: cx, y: cy + halfH, width: halfW * 2, height: t, destroyed: false },
+    { id: 'fw_west', x: cx - halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
+    { id: 'fw_east', x: cx + halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
+  ];
+}
+
+function isPointBlockedBySolidWall(
+  nx: number,
+  ny: number,
+  radius: number,
+  fortressWalls: AdventureFortressWall[],
+  builtWalls: AdventureBuiltWall[],
+  landmarks: AdventureLandmark[]
+): boolean {
+  for (const fw of fortressWalls) {
+    if (fw.destroyed) continue;
+    if (
+      Math.abs(nx - fw.x) < fw.width / 2 + radius &&
+      Math.abs(ny - fw.y) < fw.height / 2 + radius
+    ) {
+      return true;
+    }
+  }
+  for (const bw of builtWalls) {
+    if (Math.hypot(nx - bw.x, ny - bw.y) < 32 + radius) {
+      return true;
+    }
+  }
+  for (const lm of landmarks) {
+    if (lm.kind === 'house' || lm.kind === 'garage') {
+      if (Math.abs(nx - lm.x) < 28 + radius && Math.abs(ny - lm.y) < 24 + radius) return true;
+    } else if (lm.kind === 'castle') {
+      if (Math.abs(nx - lm.x) < 36 + radius && Math.abs(ny - lm.y) < 34 + radius) return true;
+    } else if (lm.kind === 'rock') {
+      if (Math.hypot(nx - lm.x, ny - lm.y) < 20 + radius) return true;
+    }
+  }
+  return false;
+}
 
 const AdventureWorld3DRenderer = dynamic(() => import('./AdventureWorld3DRenderer'), {
   ssr: false,
@@ -32,6 +79,7 @@ import {
   type AdventureEmoteId,
   type AdventureEnemy,
   type AdventureFloatingText,
+  type AdventureLandmark,
   type AdventureProjectile,
   type AdventureRescuePet,
   type AdventureAiPartner,
@@ -61,9 +109,11 @@ import {
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 import type { KidsLayerProgress } from '@/services/calendarLayerService';
 import {
+  playBossKoExplosionSound,
   playDragonFireMatchSound,
   playHeroAttackSound,
   playMatchWrongSound,
+  playTimerTickSound,
   playUiTapSound,
   playVictoryFanfareSound,
   unlockKidsAudio,
@@ -247,6 +297,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [moveKnob, setMoveKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [aimKnob, setAimKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const builtWallsRef = useRef<AdventureBuiltWall[]>([]);
+  const fortressWallsRef = useRef<AdventureFortressWall[]>(
+    createFortressWallsForStage(getStageDef(initialStage || 1).portalX, getStageDef(initialStage || 1).portalY)
+  );
+  const activeTntRef = useRef<AdventureActiveTnt[]>([]);
+  const [tntCount, setTntCount] = useState<number>(2);
   useKidsFullscreenGameMode(true);
   const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
 
@@ -302,7 +357,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const trailPointsRef = useRef<Array<{ x: number; y: number; hue: number }>>([]);
   const [keysCollected, setKeysCollected] = useState(0);
   const [rescuedPetIds, setRescuedPetIds] = useState<string[]>([]);
-  const [aiPartnerEnabled, setAiPartnerEnabled] = useState<boolean>(true);
+  const [aiPartnerEnabled, setAiPartnerEnabled] = useState<boolean>(false);
   const [quizStreak, setQuizStreak] = useState<number>(0);
   const [superModeUntil, setSuperModeUntil] = useState<number>(0);
   const [superCharge, setSuperCharge] = useState<number>(40); // Brawl Stars Ult meter (0..100)
@@ -674,6 +729,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const loadStageWorld = (nextStageNum: number, openStageHub = true) => {
     const nextWorld = createAdventureWorldForStage(nextStageNum);
     worldRef.current = nextWorld;
+    fortressWallsRef.current = createFortressWallsForStage(nextWorld.stageDef.portalX, nextWorld.stageDef.portalY);
+    activeTntRef.current = [];
+    builtWallsRef.current = [];
+    setTntCount((t) => Math.max(2, t));
     playerRef.current = {
       x: nextWorld.stageDef.spawnX,
       y: nextWorld.stageDef.spawnY,
@@ -728,8 +787,19 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     });
   }, [activeHeroId, stageDef.bossImageUrl]);
 
+  const toastTimerRef = useRef<number | null>(null);
+  const showHudFeedback = (msg: string) => {
+    setPurchaseToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setPurchaseToast(''), 2300);
+  };
+
   const addFloat = (x: number, y: number, text: string, color = '#fde047') => {
     floatsRef.current.push({ id: Date.now() + Math.random(), x, y, text, color, life: 54 });
+    // In 3D mode, mirror key loot/quest/explosion feedback onto the live HUD banner so rewards are ALWAYS unmistakable!
+    if (use3dWorldRef.current && /[🪙🗝️💣💥🧱👑🐾🏆🎁❤️]/.test(text)) {
+      showHudFeedback(text);
+    }
   };
 
   const questionQueueRef = useRef<KidsStudyQuestion[]>([]);
@@ -911,33 +981,97 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     fireProjectileVolley(false, manualAngle);
   };
 
-  // Fortnite / Roblox 3D Defensive Wall Builder (costs 10 coins, physically blocks monsters & bosses!)
+  // Fortnite / Roblox Smart 4-Wall Fortress Room Builder (4 taps build Front -> Right -> Back -> Left solid room!)
   const handleBuildDefensiveWall = () => {
     unlockKidsAudio();
     if (stateRef.current.paused) return;
     const WALL_COST = 10;
     if (coins < WALL_COST) {
       playMatchWrongSound();
-      setPurchaseToast('🪙 צריך 10 מטבעות לבניית קיר מגן!');
-      window.setTimeout(() => setPurchaseToast(''), 2000);
+      showHudFeedback('🪙 צריך 10 מטבעות לבניית קיר מגן!');
       return;
     }
     const p = playerRef.current;
-    const ang = lastFacingRef.current;
-    const wx = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + Math.cos(ang) * 72));
-    const wy = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + Math.sin(ang) * 72));
+    const baseAng = lastFacingRef.current;
+    const offsets = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    let chosenAng = baseAng;
+    let wx = p.x + Math.cos(baseAng) * 74;
+    let wy = p.y + Math.sin(baseAng) * 74;
+    for (const off of offsets) {
+      const tryAng = baseAng + off;
+      const cx = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + Math.cos(tryAng) * 74));
+      const cy = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + Math.sin(tryAng) * 74));
+      const occupied = builtWallsRef.current.some((w) => Math.hypot(w.x - cx, w.y - cy) < 52);
+      if (!occupied) {
+        chosenAng = tryAng;
+        wx = cx;
+        wy = cy;
+        break;
+      }
+    }
     const nextWall: AdventureBuiltWall = {
       id: `wall_${Date.now()}_${Math.random()}`,
       x: wx,
       y: wy,
-      angle: ang + Math.PI / 2,
+      angle: chosenAng + Math.PI / 2,
       hp: 8,
-      expiresAt: Date.now() + 35000,
+      expiresAt: Date.now() + 40000,
     };
     builtWallsRef.current = [...builtWallsRef.current.slice(-11), nextWall];
     setCoins((c) => Math.max(0, c - WALL_COST));
     playUiTapSound();
-    addFloat(wx, wy - 28, '🧱 נבנה קיר מגן!', '#38bdf8');
+    showHudFeedback('🧱 נבנה קיר מבצר! (4 לחיצות = חדר סגור)');
+  };
+
+  // Roblox Heist TNT Breaching Charge: blasts open Fortress Walls & damages guards!
+  const handlePlantTnt = () => {
+    unlockKidsAudio();
+    if (stateRef.current.paused) return;
+    if (tntCount <= 0) {
+      playMatchWrongSound();
+      showHudFeedback('💣 אין TNT! פתח תיבה או הבס שומר לקבל עוד!');
+      return;
+    }
+    const p = playerRef.current;
+    const ang = lastFacingRef.current;
+    const tx = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + Math.cos(ang) * 58));
+    const ty = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + Math.sin(ang) * 58));
+    const tntId = `tnt_${Date.now()}_${Math.random()}`;
+    setTntCount((c) => Math.max(0, c - 1));
+    activeTntRef.current = [...activeTntRef.current, { id: tntId, x: tx, y: ty, detonateAt: Date.now() + 1800 }];
+    playTimerTickSound(true);
+    showHudFeedback('💣 TNT הונח! תתרחק — פיצוץ בעוד 2 שניות!');
+
+    window.setTimeout(() => {
+      activeTntRef.current = activeTntRef.current.filter((item) => item.id !== tntId);
+      playBossKoExplosionSound();
+      let breachedCount = 0;
+      for (const fw of fortressWallsRef.current) {
+        if (!fw.destroyed && Math.hypot(fw.x - tx, fw.y - ty) < Math.max(fw.width, fw.height) / 2 + 125) {
+          fw.destroyed = true;
+          breachedCount += 1;
+        }
+      }
+      let hitEnemies = 0;
+      for (const en of worldRef.current.enemies) {
+        if (!en.defeated && Math.hypot(en.x - tx, en.y - ty) < 170) {
+          en.hp = Math.max(0, en.hp - 5);
+          hitEnemies += 1;
+          if (en.hp <= 0) {
+            en.defeated = true;
+            setEnemiesDefeated((n) => n + 1);
+            if (en.isStageBoss) setStageBossDefeated(true);
+          }
+        }
+      }
+      if (breachedCount > 0) {
+        showHudFeedback('💥 בום! קיר המבצר נפרץ — כנס פנימה!');
+      } else if (hitEnemies > 0) {
+        showHudFeedback(`💥 פיצוץ TNT! פגעת ב-${hitEnemies} שומרים!`);
+      } else {
+        showHudFeedback('💥 בום! הנח TNT קרוב לקיר המבצר כדי לפרוץ אותו!');
+      }
+    }, 1800);
   };
 
   // ⚡ Brawl Stars SUPER Power-Up: scales with equipped Hero Power + Learning-Curve Hypercharge!
@@ -1126,8 +1260,46 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const canFly = vDef.canFlyOverWater && st.fuel > 0;
             if (!isBlockedByRiver(nextX, nextY, canFly)) {
               const slid = resolve25dObstacleCollision(nextX, nextY, 18, worldRef.current.landmarks);
-              p.x = Math.max(40, Math.min(WORLD_WIDTH - 40, slid.x));
-              p.y = Math.max(40, Math.min(WORLD_HEIGHT - 40, slid.y));
+              const clampedX = Math.max(40, Math.min(WORLD_WIDTH - 40, slid.x));
+              const clampedY = Math.max(40, Math.min(WORLD_HEIGHT - 40, slid.y));
+              // Real Solid 3D Collision against Houses, Castles, Rocks, Player-Built Walls & Fortress Walls!
+              const blockedSolid = isPointBlockedBySolidWall(
+                clampedX,
+                clampedY,
+                16,
+                fortressWallsRef.current,
+                builtWallsRef.current,
+                worldRef.current.landmarks
+              );
+              if (!blockedSolid) {
+                p.x = clampedX;
+                p.y = clampedY;
+              } else {
+                // Smooth wall-sliding: try sliding along X-only or Y-only so player never gets stuck!
+                if (
+                  !isPointBlockedBySolidWall(
+                    clampedX,
+                    p.y,
+                    16,
+                    fortressWallsRef.current,
+                    builtWallsRef.current,
+                    worldRef.current.landmarks
+                  )
+                ) {
+                  p.x = clampedX;
+                } else if (
+                  !isPointBlockedBySolidWall(
+                    p.x,
+                    clampedY,
+                    16,
+                    fortressWallsRef.current,
+                    builtWallsRef.current,
+                    worldRef.current.landmarks
+                  )
+                ) {
+                  p.y = clampedY;
+                }
+              }
               if (st.activeTrailType && tick % 3 === 0) {
                 trailPointsRef.current.push({ x: p.x, y: p.y + 8, hue: (tick * 7) % 360 });
                 if (trailPointsRef.current.length > 22) trailPointsRef.current.shift();
@@ -1314,6 +1486,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   setSessionCoinsEarned((s) => s + cGain);
                   setSessionXpEarned((x) => x + e.rewardXp);
                   setEnemiesDefeated((n) => n + 1);
+                  setTntCount((t) => Math.min(5, t + 1));
                   bumpDailyQuest('q_enemies', 1);
                   if (e.isStageBoss) {
                     setStageBossDefeated(true);
@@ -2207,6 +2380,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             stateRef={stateRef}
             aimStateRef={aimStateRef}
             builtWallsRef={builtWallsRef}
+            fortressWallsRef={fortressWallsRef}
+            activeTntRef={activeTntRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -2534,22 +2709,48 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 onClick={handleBuildDefensiveWall}
                 style={{
                   height: '40px',
-                  padding: '0 12px',
+                  padding: '0 10px',
                   borderRadius: '999px',
                   border: '2px solid #7dd3fc',
                   background: 'linear-gradient(135deg, rgba(2,132,199,0.92), rgba(3,105,161,0.94))',
                   color: '#ffffff',
                   fontWeight: 900,
-                  fontSize: '0.76rem',
+                  fontSize: '0.73rem',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.28rem',
+                  gap: '0.22rem',
                   boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
                 }}
               >
                 <span>🧱</span>
-                <span>בנה (10🪙)</span>
+                <span>בנה</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePlantTnt}
+                style={{
+                  height: '40px',
+                  padding: '0 10px',
+                  borderRadius: '999px',
+                  border: tntCount > 0 ? '2px solid #fca5a5' : '1.5px solid rgba(255,255,255,0.25)',
+                  background:
+                    tntCount > 0
+                      ? 'linear-gradient(135deg, rgba(220,38,38,0.94), rgba(153,27,27,0.95))'
+                      : 'rgba(15, 23, 42, 0.7)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.73rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.22rem',
+                  boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
+                }}
+              >
+                <span>💣</span>
+                <span>TNT ({tntCount})</span>
               </button>
             </div>
 
