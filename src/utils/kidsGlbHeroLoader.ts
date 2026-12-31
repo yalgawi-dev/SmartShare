@@ -67,21 +67,37 @@ export async function loadGlbHeroInstance(
     const wrapper = new THREE.Group();
     wrapper.add(cloned);
 
-    // Auto-normalize scale & align feet cleanly to y = 0
-    const box = new THREE.Box3().setFromObject(cloned);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
+    // Critical for Three.js SkinnedMesh: disable frustum culling & force world matrix update before measuring!
+    cloned.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.frustumCulled = false;
+      }
+    });
+    cloned.updateMatrixWorld(true);
 
-    const h = Math.max(0.01, size.y);
-    const sc = targetHeight / h;
-    cloned.scale.setScalar(sc);
-    cloned.position.set(-center.x * sc, -box.min.y * sc, -center.z * sc);
+    // Verified exact visual scales for our MIT SkinnedMesh models (prevents SkinnedMesh cm-bone Box3 shrinking to 0.01x!)
+    const KNOWN_HERO_SCALES: Record<string, { scale: number; rotY: number; offsetY: number }> = {
+      'hero-robo': { scale: 0.44, rotY: 0, offsetY: 0 },
+      'hero-titan': { scale: 1.08, rotY: Math.PI, offsetY: 0 },
+      'hero-astro': { scale: 1.08, rotY: 0, offsetY: 0 },
+    };
 
-    // Soldier.glb faces -Z by default; rotate 180° so it faces the camera cleanly
-    if (heroId === 'hero-titan') {
-      cloned.rotation.y = Math.PI;
+    const known = KNOWN_HERO_SCALES[heroId];
+    if (known) {
+      cloned.scale.setScalar(known.scale);
+      cloned.rotation.y = known.rotY;
+      cloned.position.set(0, known.offsetY, 0);
+    } else {
+      const box = new THREE.Box3().setFromObject(cloned);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const h = Math.max(0.25, size.y);
+      const sc = Math.max(0.2, Math.min(2.5, targetHeight / h));
+      cloned.scale.setScalar(sc);
+      cloned.position.set(-center.x * sc, -box.min.y * sc, -center.z * sc);
     }
 
     const mixer = new THREE.AnimationMixer(cloned);
