@@ -462,8 +462,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
   const handleRequestLandscapeFullscreen = async () => {
     try {
+      const isStandalonePwa =
+        typeof window !== 'undefined' &&
+        (window.matchMedia?.('(display-mode: standalone)')?.matches ||
+          (window.navigator as unknown as { standalone?: boolean })?.standalone === true);
       const el = document.documentElement as any;
-      if (el?.requestFullscreen && !document.fullscreenElement) {
+      if (!isStandalonePwa && el?.requestFullscreen && !document.fullscreenElement) {
         await el.requestFullscreen();
       }
       const scrOrient = (screen as any)?.orientation;

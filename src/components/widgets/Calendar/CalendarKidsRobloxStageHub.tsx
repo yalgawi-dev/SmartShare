@@ -236,8 +236,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
     : [];
 
   const stageChoices = Array.from(
-    new Set([1, 2, 3, 4, 5, ...(maxUnlockedStage > 5 ? [maxUnlockedStage, maxUnlockedStage + 1] : [])])
-  ).sort((a, b) => a - b);
+    { length: Math.max(10, maxUnlockedStage + 2) },
+    (_, i) => i + 1
+  );
 
   const avatarAnimName =
     emoteDef.cssAnimation === 'spin'
@@ -855,9 +856,18 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                     </span>
                   </button>
 
-                  {/* Inline Stage Picker directly under Adventure Mode */}
+                  {/* Inline Infinite Stage Picker directly under Adventure Mode */}
                   {gm.id === 'adventure' && active && (
-                    <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', paddingRight: '0.4rem' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: '0.3rem',
+                        overflowX: 'auto',
+                        paddingRight: '0.2rem',
+                        paddingBottom: '4px',
+                        WebkitOverflowScrolling: 'touch',
+                      }}
+                    >
                       {stageChoices.map((stNum) => {
                         const s = getStageDef(stNum);
                         const isUnlocked = stNum <= maxUnlockedStage || stNum === 5;
@@ -884,7 +894,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                               fontSize: '0.7rem',
                               fontWeight: 900,
                               cursor: isUnlocked ? 'pointer' : 'not-allowed',
-                              opacity: isUnlocked ? 1 : 0.42,
+                              opacity: isUnlocked ? 1 : 0.45,
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0,
                             }}
                           >
                             {s.isChallengeStage ? `💀 שלב ${stNum}` : `שלב ${stNum}`}
@@ -892,6 +904,21 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                           </button>
                         );
                       })}
+                      <span
+                        style={{
+                          borderRadius: '10px',
+                          padding: '4px 9px',
+                          border: '1px dashed rgba(167,139,250,0.45)',
+                          background: 'rgba(99,102,241,0.14)',
+                          color: '#c4b5fd',
+                          fontSize: '0.68rem',
+                          fontWeight: 900,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        ♾️ אינסוף עולמות
+                      </span>
                     </div>
                   )}
                 </div>

@@ -84,13 +84,15 @@ export const CalendarKidsAdventurePauseMenu: React.FC<CalendarKidsAdventurePause
         style={{
           width: '100%',
           maxWidth: '370px',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           borderRadius: '24px',
           background: 'linear-gradient(165deg, #0f172a 0%, #1e1b4b 100%)',
           border: '1.5px solid rgba(125,211,252,0.45)',
-          padding: '1.1rem',
+          padding: '0.9rem',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.75rem',
+          gap: '0.55rem',
           boxShadow: '0 24px 60px rgba(0,0,0,0.65)',
         }}
       >
