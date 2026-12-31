@@ -4583,8 +4583,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               await completeKidsArenaBattle(liveAdvLayer, user.id, {
                 won: sc.finalXp > 0 || res.bossDefeated || res.chestsOpened > 0,
                 bossName: `🌍 עולם ההרפתקאות (שלב ${res.stageCompleted})${sc.bonusXp > 0 ? ` ⚡×${sc.multiplier}` : ''}`,
-                correctCount: Math.max(1, res.chestsOpened + res.enemiesDefeated),
-                totalAnswered: Math.max(1, res.chestsOpened + res.enemiesDefeated),
+                // ONLY count genuine answered study/vocab questions — NEVER count shot monsters or chests as 100% correct answers!
+                correctCount: res.correctWords.length,
+                totalAnswered: res.correctWords.length + res.wrongWords.length,
                 maxCombo: Math.max(1, res.enemiesDefeated),
                 winCoins: Math.max(0, res.coinsEarned),
                 exactCoinsAfterSession: res.exactCoinsAfterSession,

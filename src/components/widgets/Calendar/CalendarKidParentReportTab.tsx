@@ -180,8 +180,16 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
 
   const totalAnsweredAllTime = Math.max(0, Number(progress.studyTotalAnswered || 0));
   const totalCorrectAllTime = Math.max(0, Number(progress.studyTotalCorrect || 0));
+  // Compute headline accuracy directly from the real logged study questions in the active period
+  // so it ALWAYS matches the subject breakdown below with 100% mathematical consistency!
+  const periodCorrectCount = attempts.filter((a) => a.isCorrect).length;
   const overallAccuracy =
-    totalAnsweredAllTime > 0 ? Math.round((totalCorrectAllTime / totalAnsweredAllTime) * 100) : null;
+    attempts.length > 0
+      ? Math.round((periodCorrectCount / attempts.length) * 100)
+      : totalAnsweredAllTime > 0
+        ? Math.round((totalCorrectAllTime / totalAnsweredAllTime) * 100)
+        : null;
+  const displayedQuestionCount = attempts.length > 0 ? attempts.length : totalAnsweredAllTime;
   const skillLevel = Math.max(1, Math.min(5, Number(progress.studySkillLevel || 2)));
   const masteredUnits = Array.isArray(progress.completedCurriculumUnits)
     ? progress.completedCurriculumUnits.length
@@ -538,20 +546,20 @@ export const CalendarKidParentReportTab: React.FC<CalendarKidParentReportTabProp
 
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#F2F2F7', color: '#1c1c1e', padding: '3px 9px', borderRadius: '999px' }}>
-            📝 {totalAnsweredAllTime} שאלות סה״כ
+            📝 {displayedQuestionCount} שאלות {attempts.length > 0 ? `ב-${daysBack} ימים` : 'סה״כ'}
           </span>
           {overallAccuracy !== null && (
             <span
               style={{
                 fontSize: '0.72rem',
                 fontWeight: 800,
-                background: overallAccuracy >= 75 ? '#dcfce7' : '#fef3c7',
-                color: overallAccuracy >= 75 ? '#15803d' : '#b45309',
+                background: overallAccuracy >= 75 ? '#dcfce7' : overallAccuracy >= 55 ? '#fef3c7' : '#fee2e2',
+                color: overallAccuracy >= 75 ? '#15803d' : overallAccuracy >= 55 ? '#b45309' : '#b91c1c',
                 padding: '3px 9px',
                 borderRadius: '999px',
               }}
             >
-              🎯 דיוק כללי {overallAccuracy}%
+              🎯 דיוק {attempts.length > 0 ? `ב-${daysBack} ימים` : 'כללי'} {overallAccuracy}%
             </span>
           )}
           <span style={{ fontSize: '0.72rem', fontWeight: 800, background: '#fefce8', color: '#a16207', padding: '3px 9px', borderRadius: '999px' }}>

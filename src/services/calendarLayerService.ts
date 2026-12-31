@@ -37,14 +37,20 @@ function mergeWordMastery(
 
   const weakMap = new Map<string, string>();
   // Put newly missed words FIRST so they surface soonest in the next battle/session
+  // Strict mutual-exclusion invariant: a word missed now is NOT mastered until solved again!
   (Array.isArray(wrongWords) ? wrongWords : []).forEach((w) => {
     const clean = String(w || '').trim();
-    if (clean) weakMap.set(clean.toLowerCase(), clean);
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    weakMap.set(key, clean);
+    masteredMap.delete(key);
   });
   (Array.isArray(prevWeak) ? prevWeak : []).forEach((w) => {
     const clean = String(w || '').trim();
-    if (clean && !weakMap.has(clean.toLowerCase())) {
-      weakMap.set(clean.toLowerCase(), clean);
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (!weakMap.has(key)) {
+      weakMap.set(key, clean);
     }
   });
 
@@ -54,6 +60,11 @@ function mergeWordMastery(
     const key = clean.toLowerCase();
     masteredMap.set(key, clean);
     weakMap.delete(key);
+  });
+
+  // Final disjoint-set safety guard: no word can ever exist in both masteredWords and weakWords
+  weakMap.forEach((_val, key) => {
+    masteredMap.delete(key);
   });
 
   return {
@@ -134,6 +145,8 @@ export interface KidsLayerProgress {
   lastBossWeekKey?: string;
   /** Non-task XP ledger (Mystery Chests, Daily Study Quests, Parent Bonuses) so Profile Chart & Feed match 100%! */
   xpHistory?: KidsXpHistoryEntry[];
+  /** Permanent per-day XP totals (`YYYY-MM-DD -> total XP`) retained for 90 days so past days NEVER shrink when xpHistory rotates! */
+  dailyXpTotals?: Record<string, number>;
   /** Curriculum Unit IDs mastered at 90%+ (each awards a 1-time 🧰 Treasure Chest!) */
   completedCurriculumUnits?: string[];
   /** Capped log (last 50) of individual questions & answers so parents can see exact progress & weak spots */
@@ -208,6 +221,45 @@ export function evaluateStreakMilestoneBonus(
     }
   }
   return { bonusXp: 0, milestoneLabel: null, nextClaimed: claimed };
+}
+
+/**
+ * DRY Single-Source-of-Truth aggregator for permanent per-day XP totals (retains 90 days).
+ * Guarantees past days NEVER shrink or disappear when `xpHistory` rotates!
+ */
+function mergeDailyXpTotals(
+  prevTotals: Record<string, number> | undefined,
+  prevHistory: KidsXpHistoryEntry[] | undefined,
+  addedEntries: KidsXpHistoryEntry[]
+): Record<string, number> {
+  const next: Record<string, number> = { ...(prevTotals || {}) };
+  // One-time backfill from existing xpHistory for dates not yet recorded in dailyXpTotals
+  if (Array.isArray(prevHistory) && prevHistory.length > 0) {
+    const historyByDate: Record<string, number> = {};
+    for (const h of prevHistory) {
+      if (h?.date && typeof h.delta === 'number' && h.delta > 0) {
+        historyByDate[h.date] = (historyByDate[h.date] || 0) + h.delta;
+      }
+    }
+    for (const [iso, sum] of Object.entries(historyByDate)) {
+      if ((next[iso] || 0) < sum) {
+        next[iso] = sum;
+      }
+    }
+  }
+  for (const e of addedEntries) {
+    if (e?.date && typeof e.delta === 'number' && e.delta > 0) {
+      next[e.date] = (next[e.date] || 0) + e.delta;
+    }
+  }
+  // Keep only the 90 most recent ISO dates so Firestore doc size stays tiny
+  const keys = Object.keys(next).sort();
+  if (keys.length > 90) {
+    for (const oldKey of keys.slice(0, keys.length - 90)) {
+      delete next[oldKey];
+    }
+  }
+  return next;
 }
 
 export interface KidsMemberGoalOverride {
@@ -590,7 +642,10 @@ export async function awardKidsLayerXp(
     goldenKeys: deltaXp > 0 ? Math.min(9, (prev.goldenKeys || 0) + 1) : (prev.goldenKeys || 0),
     streakMilestonesClaimed: streakReward.nextClaimed,
     ...(milestoneHistoryEntry
-      ? { xpHistory: [milestoneHistoryEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      ? {
+          xpHistory: [milestoneHistoryEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 250),
+          dailyXpTotals: mergeDailyXpTotals(prev.dailyXpTotals, prev.xpHistory, [milestoneHistoryEntry]),
+        }
       : {}),
   };
 
@@ -764,7 +819,8 @@ export async function claimKidsDailyChest(
       label: `${chestLabel}: ${reward.title}`,
       createdAt: new Date().toISOString(),
     };
-    nextProgress.xpHistory = [entry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60);
+    nextProgress.xpHistory = [entry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 250);
+    nextProgress.dailyXpTotals = mergeDailyXpTotals(prev.dailyXpTotals, prev.xpHistory, [entry]);
   }
 
   await updateDoc(doc(db, 'calendar_layers', layer.id), sanitize({
@@ -965,7 +1021,10 @@ export async function completeKidsStudySession(
     masteredWords: wordMastery.masteredWords,
     weakWords: wordMastery.weakWords,
     ...(newEntries.length > 0
-      ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      ? {
+          xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 250),
+          dailyXpTotals: mergeDailyXpTotals(prev.dailyXpTotals, prev.xpHistory, newEntries),
+        }
       : {}),
     ...(Array.isArray(attempts) && attempts.length > 0
       ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 100) }
@@ -1102,7 +1161,10 @@ export async function completeCurriculumUnit(
     studyTotalCorrect: (prev.studyTotalCorrect || 0) + correctCount,
     completedCurriculumUnits: passed90 && !alreadyMastered ? [...completedList, unitId] : completedList,
     ...(unitEntries.length > 0
-      ? { xpHistory: [...unitEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      ? {
+          xpHistory: [...unitEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 250),
+          dailyXpTotals: mergeDailyXpTotals(prev.dailyXpTotals, prev.xpHistory, unitEntries),
+        }
       : {}),
     ...(Array.isArray(attempts) && attempts.length > 0
       ? { studyAttemptLog: [...attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 100) }
@@ -1421,7 +1483,10 @@ export async function completeKidsArenaBattle(
     masteredWords: wordMastery.masteredWords,
     weakWords: wordMastery.weakWords,
     ...(newEntries.length > 0
-      ? { xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60) }
+      ? {
+          xpHistory: [...newEntries, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 250),
+          dailyXpTotals: mergeDailyXpTotals(prev.dailyXpTotals, prev.xpHistory, newEntries),
+        }
       : {}),
     ...(Array.isArray(params.attempts) && params.attempts.length > 0
       ? { studyAttemptLog: [...params.attempts, ...(Array.isArray(prev.studyAttemptLog) ? prev.studyAttemptLog : [])].slice(0, 100) }
@@ -1733,7 +1798,8 @@ export async function claimKidsExamMilestoneChest(
     xp: nextXp,
     arenaCoins: nextCoins,
     claimedExamMilestones: nextClaimed,
-    xpHistory: [historyEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 60),
+    xpHistory: [historyEntry, ...(Array.isArray(prev.xpHistory) ? prev.xpHistory : [])].slice(0, 250),
+    dailyXpTotals: mergeDailyXpTotals(prev.dailyXpTotals, prev.xpHistory, [historyEntry]),
   };
 
   if (layer?.id && userId) {

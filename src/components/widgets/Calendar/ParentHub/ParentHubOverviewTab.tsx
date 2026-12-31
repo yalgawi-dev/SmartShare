@@ -306,13 +306,19 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
     (e) => e.kidsCompletionStatus === 'approved' || e.completed
   ).length;
 
-  // Weekly / Monthly Bar Chart aggregated from xpHistory + approved calendar tasks
+  // Weekly / Monthly Bar Chart aggregated from permanent dailyXpTotals + xpHistory + approved calendar tasks
   const dailyMap = useMemo(() => {
-    const map: Record<string, number> = {};
+    const historySum: Record<string, number> = {};
     (activeKid.progress.xpHistory || []).forEach((entry) => {
       if (entry?.date && typeof entry.delta === 'number' && entry.delta > 0) {
-        map[entry.date] = (map[entry.date] || 0) + entry.delta;
+        historySum[entry.date] = (historySum[entry.date] || 0) + entry.delta;
       }
+    });
+    const map: Record<string, number> = {};
+    const permanentTotals = activeKid.progress.dailyXpTotals || {};
+    const allDates = new Set<string>([...Object.keys(historySum), ...Object.keys(permanentTotals)]);
+    allDates.forEach((iso) => {
+      map[iso] = Math.max(Number(permanentTotals[iso] || 0), Number(historySum[iso] || 0));
     });
     layerEvents.forEach((ev) => {
       if (ev.date && (ev.kidsCompletionStatus === 'approved' || ev.completed)) {
@@ -320,7 +326,7 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
       }
     });
     return map;
-  }, [activeKid.progress.xpHistory, activeKid.layer, layerEvents]);
+  }, [activeKid.progress.xpHistory, activeKid.progress.dailyXpTotals, activeKid.layer, layerEvents]);
   const chartDays = useMemo(() => {
     const count = rangeMode === 'week' ? 7 : 30;
     const arr: Array<{ iso: string; label: string; xp: number }> = [];
