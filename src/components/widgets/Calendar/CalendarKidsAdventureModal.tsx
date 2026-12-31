@@ -301,9 +301,49 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const enemyProjectilesRef = useRef<AdventureProjectile[]>([]);
   const respawnBeamUntilRef = useRef<number>(0);
   const [tntCount, setTntCount] = useState<number>(2);
+  const [lives, setLives] = useState<number>(3);
+  const livesRef = useRef<number>(3);
+  livesRef.current = lives;
+  const [isLandscapeView, setIsLandscapeView] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth > window.innerHeight
+  );
   const [damageFlash, setDamageFlash] = useState<boolean>(false);
   const [coinFlyBurst, setCoinFlyBurst] = useState<number>(0);
   useKidsFullscreenGameMode(true);
+
+  useEffect(() => {
+    const onResizeOrient = () => {
+      if (typeof window !== 'undefined') {
+        setIsLandscapeView(window.innerWidth > window.innerHeight);
+      }
+    };
+    window.addEventListener('resize', onResizeOrient);
+    return () => window.removeEventListener('resize', onResizeOrient);
+  }, []);
+
+  const handleToggleOrientation = async () => {
+    playUiTapSound();
+    try {
+      const ori = screen.orientation as ScreenOrientation & { lock?: (m: string) => Promise<void>; unlock?: () => void };
+      if (isLandscapeView) {
+        ori?.unlock?.();
+        if (document.fullscreenElement) {
+          await document.exitFullscreen?.();
+        }
+        try {
+          await ori?.lock?.('portrait');
+        } catch {}
+        setIsLandscapeView(false);
+        showHudFeedback('📱 חזרת לתצוגה אנכית (לאורך)');
+      } else {
+        await handleRequestLandscapeFullscreen();
+        setIsLandscapeView(true);
+        showHudFeedback('🖥️ עברת למסך מלא לרוחב');
+      }
+    } catch {
+      showHudFeedback('📱 סובב את הטלפון למצב הרצוי');
+    }
+  };
 
   // Unlock orientation & exit fullscreen cleanly when leaving Adventure World
   useEffect(() => {
@@ -1629,12 +1669,20 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 setHp((h) => {
                   const nextHp = Math.max(0, h - dmg);
                   if (nextHp <= 0) {
+                    if (livesRef.current > 1) {
+                      const nextLives = livesRef.current - 1;
+                      livesRef.current = nextLives;
+                      setLives(nextLives);
+                      showHudFeedback(`💔 איבדת לב! נשארו ${nextLives} לבבות — פס הכוח התמלא!`);
+                      return 5;
+                    }
+                    livesRef.current = 0;
+                    setLives(0);
                     if (sDef.isChallengeStage) {
-                      setChallengeFailedReason('💔 האויבים בפרק האתגר ניצחו אותך! שדרג מגן/נשק או צרף חבר ונסה שוב!');
+                      setChallengeFailedReason('💔 נגמרו 3 הלבבות בפרק האתגר! שדרג מגן/נשק ונסה שוב!');
                       return 0;
                     }
-                    // Fortnite-style UFO Tractor-Beam Elimination & Respawn Sequence!
-                    triggerUfoBeamRespawn('🛸 חללית החילוץ שואבת אותך! חוזר להתחלה (-15 🪙)');
+                    triggerUfoBeamRespawn('🛸 נגמרו 3 הלבבות! ענה על שאלת לימוד לחזרה לקרב!');
                     return 0;
                   }
                   return nextHp;
@@ -1696,11 +1744,20 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   setHp((h) => {
                     const nextHp = Math.max(0, h - ep.damage);
                     if (nextHp <= 0) {
+                      if (livesRef.current > 1) {
+                        const nextLives = livesRef.current - 1;
+                        livesRef.current = nextLives;
+                        setLives(nextLives);
+                        showHudFeedback(`🔥 איבדת לב מכדור אש! נשארו ${nextLives} לבבות!`);
+                        return 5;
+                      }
+                      livesRef.current = 0;
+                      setLives(0);
                       if (sDef.isChallengeStage) {
-                        setChallengeFailedReason('🔥 כדור האש של הבוס ניצח אותך! בנה קיר מגן ונסה שוב!');
+                        setChallengeFailedReason('🔥 נגמרו 3 הלבבות בפרק האתגר! בנה קיר מגן ונסה שוב!');
                         return 0;
                       }
-                      triggerUfoBeamRespawn('🛸 כדור אש הפיל אותך! חללית החילוץ משגרת אותך (-15 🪙)');
+                      triggerUfoBeamRespawn('🛸 נגמרו 3 הלבבות! ענה על שאלת לימוד לחזרה לקרב!');
                       return 0;
                     }
                     return nextHp;
@@ -2395,13 +2452,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     window.setTimeout(() => {
       if (isCorrect) {
         if (activeQuizModal.reason === 'revive') {
+          livesRef.current = 3;
+          setLives(3);
           setHp(5);
           setShieldHitsLeft((s) => Math.max(s, 2));
           setAmmo(MAX_AMMO);
           setCoins((c) => c + 15);
           setSessionCoinsEarned((s) => s + 15);
           setSessionXpEarned((x) => x + 6);
-          addFloat(playerRef.current.x, playerRef.current.y - 30, '❤️ 100 HP + 🛡️ מגן! חזרת לקרב! +15 🪙', '#4ade80');
+          addFloat(playerRef.current.x, playerRef.current.y - 30, '❤️❤️❤️ 3 לבבות + 100 HP מלא! חזרת לקרב!', '#4ade80');
         } else if (activeQuizModal.reason === 'recharge') {
           setAmmo(MAX_AMMO);
           setFuel(MAX_FUEL);
@@ -2656,8 +2715,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 gap: '6px',
               }}
             >
-              <span style={{ fontSize: '0.76rem', lineHeight: 1 }}>❤️</span>
-              <div style={{ width: '58px', height: '9px', borderRadius: '999px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+              <span style={{ fontSize: '0.72rem', lineHeight: 1, letterSpacing: '1px', whiteSpace: 'nowrap' }}>
+                {[1, 2, 3].map((n) => (n <= lives ? '❤️' : '🖤')).join('')}
+              </span>
+              <div style={{ width: '54px', height: '9px', borderRadius: '999px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
                 <div
                   style={{
                     width: `${Math.max(0, Math.min(100, (hp / 5) * 100))}%`,
@@ -2742,57 +2803,84 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             })()}
           </div>
 
-          {/* Left: Single Pause / Menu Button (Houses Skins, Garage, Eggs, Quests, Multiplayer, Lobby & Exit) */}
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              setShowPauseMenu(true);
-            }}
-            aria-label="תפריט והשהיה"
-            style={{
-              pointerEvents: 'auto',
-              position: 'relative',
-              width: '38px',
-              height: '38px',
-              borderRadius: '12px',
-              border: '1.5px solid rgba(255,255,255,0.28)',
-              background: 'rgba(15, 23, 42, 0.82)',
-              backdropFilter: 'blur(6px)',
-              color: '#ffffff',
-              fontSize: '1rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
-            }}
-          >
-            ⏸️
-            {claimableDailyQuestsCount > 0 && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '-4px',
-                  right: '-4px',
-                  width: '16px',
-                  height: '16px',
-                  borderRadius: '50%',
-                  background: '#ef4444',
-                  color: '#ffffff',
-                  fontSize: '0.62rem',
-                  fontWeight: 900,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {claimableDailyQuestsCount}
-              </span>
-            )}
-          </button>
+          {/* Left: Pause Menu + 1-Tap Portrait/Landscape Orientation Toggle */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', pointerEvents: 'auto', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => void handleToggleOrientation()}
+              title={isLandscapeView ? 'עבור לתצוגה אנכית (לאורך)' : 'עבור למסך מלא לרוחב'}
+              style={{
+                height: '38px',
+                padding: '0 9px',
+                borderRadius: '12px',
+                border: '1.5px solid rgba(125,211,252,0.45)',
+                background: 'rgba(15, 23, 42, 0.82)',
+                backdropFilter: 'blur(6px)',
+                color: '#e0f2fe',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '3px',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span>{isLandscapeView ? '📱' : '🖥️'}</span>
+              <span>{isLandscapeView ? 'לאורך' : 'לרוחב'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowPauseMenu(true);
+              }}
+              aria-label="תפריט והשהיה"
+              style={{
+                position: 'relative',
+                width: '38px',
+                height: '38px',
+                borderRadius: '12px',
+                border: '1.5px solid rgba(255,255,255,0.28)',
+                background: 'rgba(15, 23, 42, 0.82)',
+                backdropFilter: 'blur(6px)',
+                color: '#ffffff',
+                fontSize: '1rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+              }}
+            >
+              ⏸️
+              {claimableDailyQuestsCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-4px',
+                    right: '-4px',
+                    width: '16px',
+                    height: '16px',
+                    borderRadius: '50%',
+                    background: '#ef4444',
+                    color: '#ffffff',
+                    fontSize: '0.62rem',
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {claimableDailyQuestsCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Live 1v1 PvP Strip (Only shown during active Live PvP matches) */}
@@ -3843,23 +3931,25 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               })}
             </div>
 
-            <button
-              type="button"
-              disabled={coins < activeQuizModal.coinBypassCost}
-              onClick={handleCoinBypass}
-              style={{
-                border: '1px solid rgba(250,204,21,0.55)',
-                borderRadius: '12px',
-                padding: '0.55rem',
-                background: coins >= activeQuizModal.coinBypassCost ? 'rgba(250,204,21,0.2)' : 'rgba(255,255,255,0.05)',
-                color: coins >= activeQuizModal.coinBypassCost ? '#fde047' : '#64748b',
-                fontWeight: 900,
-                fontSize: '0.78rem',
-                cursor: coins >= activeQuizModal.coinBypassCost ? 'pointer' : 'not-allowed',
-              }}
-            >
-              🪙 או שלם {activeQuizModal.coinBypassCost} מטבעות לטעינה/פתיחה מיידית (יש לך {coins} 🪙)
-            </button>
+            {activeQuizModal.reason !== 'revive' && (
+              <button
+                type="button"
+                disabled={coins < activeQuizModal.coinBypassCost}
+                onClick={handleCoinBypass}
+                style={{
+                  border: '1px solid rgba(250,204,21,0.55)',
+                  borderRadius: '12px',
+                  padding: '0.55rem',
+                  background: coins >= activeQuizModal.coinBypassCost ? 'rgba(250,204,21,0.2)' : 'rgba(255,255,255,0.05)',
+                  color: coins >= activeQuizModal.coinBypassCost ? '#fde047' : '#64748b',
+                  fontWeight: 900,
+                  fontSize: '0.78rem',
+                  cursor: coins >= activeQuizModal.coinBypassCost ? 'pointer' : 'not-allowed',
+                }}
+              >
+                🪙 או שלם {activeQuizModal.coinBypassCost} מטבעות לטעינה/פתיחה מיידית (יש לך {coins} 🪙)
+              </button>
+            )}
           </div>
         </div>
       )}
