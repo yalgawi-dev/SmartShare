@@ -1047,12 +1047,12 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       } else if (p.x >= 48 && p.x <= 144 && p.y >= 200 && p.y <= 300) {
         // Floor 2 Sky Deck (generous overlap with Floor 2 & Floor 3 stairs!)
         targetObbyY = 9.2;
-      } else if (Math.abs(p.x - 96) < 44 && p.y >= 270 && p.y <= 415) {
-        // Floor 3 Golden Stairs going South (9.2 -> 13.4)
-        const f3Frac = Math.max(0, Math.min(1, (p.y - 270) / 145));
+      } else if (Math.abs(p.x - 96) < 44 && p.y >= 115 && p.y <= 215) {
+        // Floor 3 Golden Stairs going NORTH (-Z, away from camera!) (9.2 -> 13.4)
+        const f3Frac = Math.max(0, Math.min(1, (215 - p.y) / 100));
         targetObbyY = 9.2 + f3Frac * 4.2;
-      } else if (Math.abs(p.x - 96) < 54 && Math.abs(p.y - 430) < 54) {
-        // Floor 3 Cloud Summit + Sky Zipline Launch!
+      } else if (Math.abs(p.x - 96) < 54 && p.y >= 42 && p.y <= 130) {
+        // Floor 3 Cloud Summit + Sky Zipline Launch! (world x=96, y=94)
         targetObbyY = 13.5;
       }
 
@@ -1090,21 +1090,21 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const hoverY = obbyY + jumpY + stairStepHop + (isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0);
       obbyTower.secretPortalRing.rotation.x = t * 2.4;
 
-      // Live Sky Zipline (אומגה!) Animation from Floor 3 Cloud Summit -> Swirling New-World Portal!
+      // Live Sky Zipline (אומגה!) Animation from Floor 3 Cloud Summit (-7.2, 16.2, -7.8) -> Swirling New-World Portal (+11.0, 9.4, 8.5)!
       const zipProg = ziplineProgressRef?.current ?? null;
       const isRidingZipline = zipProg !== null && zipProg >= 0 && zipProg <= 1;
       if (isRidingZipline) {
         const zx = -7.2 + (11.0 - -7.2) * zipProg;
         const zy = 16.2 + (9.4 - 16.2) * zipProg;
-        const zz = 9.0 + (15.5 - 9.0) * zipProg;
+        const zz = -7.8 + (8.5 - -7.8) * zipProg;
         obbyTower.ziplineTrolley.position.set(zx, zy, zz);
         const worldZipX = to3X(240) + zx;
         const worldZipZ = to3Z(250) + zz;
         heroRig.root.position.set(worldZipX, zy - 2.35, worldZipZ);
-        heroRig.root.rotation.y = Math.atan2(11.0 - -7.2, 15.5 - 9.0);
+        heroRig.root.rotation.y = Math.atan2(11.0 - -7.2, 8.5 - -7.8);
         heroShadow.visible = false;
       } else {
-        obbyTower.ziplineTrolley.position.set(-7.2, 16.2, 9.0);
+        obbyTower.ziplineTrolley.position.set(-7.2, 16.2, -7.8);
         heroShadow.visible = true;
         heroShadow.position.set(hx, obbyY + 0.08, hz);
         const shScale = Math.max(0.45, 1 - jumpY * 0.14);

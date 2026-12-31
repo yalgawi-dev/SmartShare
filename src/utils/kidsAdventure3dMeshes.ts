@@ -698,10 +698,10 @@ export function build3DObbyStairsAndSlideMesh(): {
   pil2.position.set(-7.2, 4.5, 0);
   g.add(pil2);
 
-  // FLOOR 3 REALISTIC GOLDEN STAIRS going South (height 9.0 -> 13.2) with risers & rails!
+  // FLOOR 3 REALISTIC GOLDEN STAIRS going NORTH (-Z, away from camera — 100% visible, ZERO occlusion!) (height 9.0 -> 13.2)
   for (let i = 0; i < 6; i++) {
     const stepH = 9.4 + i * 0.65;
-    const zPos = 2.2 + i * 0.95;
+    const zPos = -2.2 - i * 0.95;
     const riser = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.65, 0.95), riserMat);
     riser.position.set(-7.2, stepH - 0.32, zPos);
     g.add(riser);
@@ -718,36 +718,36 @@ export function build3DObbyStairsAndSlideMesh(): {
   }
   [-8.7, -5.7].forEach((rx) => {
     const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.8, 8), railMat);
-    rail.position.set(rx, 12.0, 4.6);
-    rail.rotation.x = Math.PI / 2 - 0.58;
+    rail.position.set(rx, 12.0, -4.6);
+    rail.rotation.x = Math.PI / 2 + 0.58;
     g.add(rail);
   });
 
-  // FLOOR 3 CLOUD SUMMIT PLATFORM at (-7.2, 13.2, 9.0) (world x=96, y=430)
+  // FLOOR 3 CLOUD SUMMIT PLATFORM at (-7.2, 13.2, -7.8) (world x=96, y=94 — high & 100% open to camera!)
   const summit = new THREE.Mesh(
     new THREE.BoxGeometry(4.4, 0.5, 4.4),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xa855f7, emissiveIntensity: 0.3, roughness: 0.3 })
   );
-  summit.position.set(-7.2, 13.2, 9.0);
+  summit.position.set(-7.2, 13.2, -7.8);
   g.add(summit);
   const pil3 = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 13.2, 8), pillarMat);
-  pil3.position.set(-7.2, 6.6, 9.0);
+  pil3.position.set(-7.2, 6.6, -7.8);
   g.add(pil3);
 
   // SKY ZIPLINE (אומגה!) LAUNCH GANTRY on Floor 3 Summit -> Diagonal Steel Cable -> Swirling New-World Portal!
   const gantryMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.25 });
   [-1.6, 1.6].forEach((gx) => {
     const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.0, 8), gantryMat);
-    gp.position.set(-7.2 + gx, 14.9, 9.0);
+    gp.position.set(-7.2 + gx, 14.9, -7.8);
     g.add(gp);
   });
   const gantryTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.26, 0.32), gantryMat);
-  gantryTop.position.set(-7.2, 16.3, 9.0);
+  gantryTop.position.set(-7.2, 16.3, -7.8);
   g.add(gantryTop);
 
-  // Taut Diagonal Steel Zipline Cable from (-7.2, 16.2, 9.0) to Sky Portal Landing (+11.0, 9.4, 15.5)
-  const zipStart = new THREE.Vector3(-7.2, 16.2, 9.0);
-  const zipEnd = new THREE.Vector3(11.0, 9.4, 15.5);
+  // Taut Diagonal Steel Zipline Cable from (-7.2, 16.2, -7.8) across the sky to Sky Portal Landing (+11.0, 9.4, 8.5)
+  const zipStart = new THREE.Vector3(-7.2, 16.2, -7.8);
+  const zipEnd = new THREE.Vector3(11.0, 9.4, 8.5);
   const zipDir = new THREE.Vector3().subVectors(zipEnd, zipStart);
   const zipLen = zipDir.length();
   const zipCable = new THREE.Mesh(
@@ -775,26 +775,26 @@ export function build3DObbyStairsAndSlideMesh(): {
   ziplineTrolley.position.copy(zipStart);
   g.add(ziplineTrolley);
 
-  // Floating Sky Landing Deck + Swirling Violet New-World Portal at end of Zipline (+11.0, 6.8, 15.5 -> world x=460, y=560)
+  // Floating Sky Landing Deck + Swirling Violet New-World Portal at end of Zipline (+11.0, 6.8, 8.5 -> world x=460, y=420)
   const portalDeck = new THREE.Mesh(
     new THREE.CylinderGeometry(2.5, 2.1, 0.5, 16),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x7c3aed, emissiveIntensity: 0.35 })
   );
-  portalDeck.position.set(11.0, 6.5, 15.5);
+  portalDeck.position.set(11.0, 6.5, 8.5);
   g.add(portalDeck);
 
   const secretPortalRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.75, 0.28, 12, 30),
     new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 1.3 })
   );
-  secretPortalRing.position.set(11.0, 8.6, 15.5);
+  secretPortalRing.position.set(11.0, 8.6, 8.5);
   g.add(secretPortalRing);
 
   const portalDisc = new THREE.Mesh(
     new THREE.CircleGeometry(1.5, 22),
     new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
   );
-  portalDisc.position.set(11.0, 8.6, 15.5);
+  portalDisc.position.set(11.0, 8.6, 8.5);
   g.add(portalDisc);
 
   return { group: g, secretPortalRing, ziplineTrolley };

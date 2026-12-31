@@ -1478,7 +1478,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 showHudFeedback(`🌀 הגעת באומגה לעולם חדש (שלב ${nextBiomeStage})! הצל את החיות החדשות! +75 🪙`);
                 loadStageWorld(nextBiomeStage, false);
               }
-            } else if (Math.hypot(p.x - 96, p.y - 430) < 42 && Date.now() > p.invulnUntil) {
+            } else if (Math.hypot(p.x - 96, p.y - 94) < 46 && Date.now() > p.invulnUntil) {
               p.invulnUntil = Date.now() + 3000;
               p.targetX = null;
               p.targetY = null;
@@ -2823,7 +2823,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         )}
 
-        {/* SINGLE Slim Translucent Top HUD Bar (~44px — Zero Cognitive Overload!) */}
+        {/* ZERO-CLIPPING Responsive Top HUD Bar (fits 100% cleanly on narrow Portrait phones AND Landscape!) */}
         <div
           style={{
             position: 'absolute',
@@ -2832,30 +2832,32 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             right: '8px',
             zIndex: 20,
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '0.35rem',
+            rowGap: '6px',
+            columnGap: '4px',
             pointerEvents: 'none',
           }}
         >
           {/* Right cluster: Visual Roblox/Fortnite Health Bar + Coins + Optional Timer */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', pointerEvents: 'auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', pointerEvents: 'auto', flexShrink: 0 }}>
             <div
               style={{
                 background: 'rgba(15, 23, 42, 0.82)',
                 backdropFilter: 'blur(6px)',
                 border: hp <= 1 ? '1.5px solid #ef4444' : '1px solid rgba(255,255,255,0.28)',
                 borderRadius: '999px',
-                padding: '4px 9px',
+                padding: '3px 7px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
+                gap: '4px',
               }}
             >
-              <span style={{ fontSize: '0.72rem', lineHeight: 1, letterSpacing: '1px', whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: '0.68rem', lineHeight: 1, letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>
                 {[1, 2, 3].map((n) => (n <= lives ? '❤️' : '🖤')).join('')}
               </span>
-              <div style={{ width: '54px', height: '9px', borderRadius: '999px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+              <div style={{ width: isPortraitMobile ? '34px' : '54px', height: '8px', borderRadius: '999px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
                 <div
                   style={{
                     width: `${Math.max(0, Math.min(100, (hp / 5) * 100))}%`,
@@ -2866,9 +2868,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   }}
                 />
               </div>
-              <span dir="ltr" style={{ fontSize: '0.68rem', fontWeight: 900, color: '#ffffff', whiteSpace: 'nowrap' }}>
+              <span dir="ltr" style={{ fontSize: '0.65rem', fontWeight: 900, color: '#ffffff', whiteSpace: 'nowrap' }}>
                 {hp * 20}
-                {shieldHitsLeft > 0 ? ` 🛡️${shieldHitsLeft}` : ''}
+                {shieldHitsLeft > 0 ? `🛡️${shieldHitsLeft}` : ''}
               </span>
             </div>
             <span
@@ -2878,8 +2880,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 backdropFilter: 'blur(6px)',
                 border: '1px solid rgba(250, 204, 21, 0.55)',
                 borderRadius: '999px',
-                padding: '4px 9px',
-                fontSize: '0.76rem',
+                padding: '3px 7px',
+                fontSize: '0.72rem',
                 fontWeight: 900,
                 color: '#fde047',
                 whiteSpace: 'nowrap',
@@ -2894,8 +2896,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   background: challengeTimeLeft <= 30 ? 'rgba(225,29,72,0.85)' : 'rgba(15,23,42,0.78)',
                   border: '1px solid #fb7185',
                   borderRadius: '999px',
-                  padding: '4px 8px',
-                  fontSize: '0.74rem',
+                  padding: '3px 7px',
+                  fontSize: '0.7rem',
                   fontWeight: 900,
                   color: '#ffe4e6',
                   whiteSpace: 'nowrap',
@@ -2906,39 +2908,41 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             )}
           </div>
 
-          {/* Center: Single Ultra-Short Objective Pill (Max 2-3 words!) */}
-          <div
-            style={{
-              background: portalUnlocked
-                ? 'rgba(5, 150, 105, 0.92)'
-                : isStealthedInBush
-                  ? 'rgba(21, 128, 61, 0.9)'
-                  : 'rgba(15, 23, 42, 0.82)',
-              backdropFilter: 'blur(6px)',
-              border: portalUnlocked ? '1.5px solid #6ee7b7' : '1.5px solid rgba(250, 204, 21, 0.75)',
-              borderRadius: '999px',
-              padding: '4px 11px',
-              fontSize: '0.74rem',
-              fontWeight: 900,
-              color: '#ffffff',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: '48vw',
-              boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
-            }}
-          >
-            {(() => {
-              if (isStealthedInBush) return '🌿 מוסתר בשיח';
-              const readyPet = stagePets.find(
-                (pt) => !rescuedPetIds.includes(pt.id) && pt.unlockMode === 'keys' && keysCollected >= pt.keysNeeded
-              );
-              if (portalUnlocked) return '🌀 כנס לשער!';
-              if (readyPet) return `🐾 שחרר ${readyPet.emoji}`;
-              if (keysCollected < stageDef.keysRequired) return `🗝️ ${keysCollected}/${stageDef.keysRequired} מפתחות`;
-              return `👑 הבס הבוס!`;
-            })()}
-          </div>
+          {/* Center Objective Pill (on Portrait mobile wraps neatly into its own centered line so Left buttons NEVER clip!) */}
+          {!isPortraitMobile && (
+            <div
+              style={{
+                background: portalUnlocked
+                  ? 'rgba(5, 150, 105, 0.92)'
+                  : isStealthedInBush
+                    ? 'rgba(21, 128, 61, 0.9)'
+                    : 'rgba(15, 23, 42, 0.82)',
+                backdropFilter: 'blur(6px)',
+                border: portalUnlocked ? '1.5px solid #6ee7b7' : '1.5px solid rgba(250, 204, 21, 0.75)',
+                borderRadius: '999px',
+                padding: '4px 11px',
+                fontSize: '0.74rem',
+                fontWeight: 900,
+                color: '#ffffff',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: '40vw',
+                boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
+              }}
+            >
+              {(() => {
+                if (isStealthedInBush) return '🌿 מוסתר בשיח';
+                const readyPet = stagePets.find(
+                  (pt) => !rescuedPetIds.includes(pt.id) && pt.unlockMode === 'keys' && keysCollected >= pt.keysNeeded
+                );
+                if (portalUnlocked) return '🌀 כנס לשער!';
+                if (readyPet) return `🐾 שחרר ${readyPet.emoji}`;
+                if (keysCollected < stageDef.keysRequired) return `🗝️ ${keysCollected}/${stageDef.keysRequired} מפתחות`;
+                return `👑 הבס הבוס!`;
+              })()}
+            </div>
+          )}
 
           {/* Left: 3-Mode Camera Zoom + 1-Tap Portrait/Landscape Orientation Toggle + Pause Menu */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', pointerEvents: 'auto', flexShrink: 0 }}>
@@ -2982,7 +2986,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               }}
             >
               <span>{cameraZoomMode === 'wide' ? '🔭' : cameraZoomMode === 'close' ? '🔍' : '🎥'}</span>
-              <span>{cameraZoomMode === 'wide' ? 'רחב' : cameraZoomMode === 'close' ? 'קרוב' : 'זום'}</span>
+              {!isPortraitMobile && (
+                <span>{cameraZoomMode === 'wide' ? 'רחב' : cameraZoomMode === 'close' ? 'קרוב' : 'זום'}</span>
+              )}
             </button>
 
             <button
@@ -3008,7 +3014,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               }}
             >
               <span>{isLandscapeView ? '📱' : '🖥️'}</span>
-              <span>{isLandscapeView ? 'לאורך' : 'לרוחב'}</span>
+              {!isPortraitMobile && <span>{isLandscapeView ? 'לאורך' : 'לרוחב'}</span>}
             </button>
 
             <button
@@ -3061,6 +3067,41 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               )}
             </button>
           </div>
+
+          {/* Portrait Mobile Row 2: Slim Centered Objective Pill (so Row 1 NEVER clips on narrow screens!) */}
+          {isPortraitMobile && (
+            <div style={{ width: '100%', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+              <div
+                style={{
+                  background: portalUnlocked
+                    ? 'rgba(5, 150, 105, 0.92)'
+                    : isStealthedInBush
+                      ? 'rgba(21, 128, 61, 0.9)'
+                      : 'rgba(15, 23, 42, 0.82)',
+                  backdropFilter: 'blur(6px)',
+                  border: portalUnlocked ? '1.5px solid #6ee7b7' : '1.5px solid rgba(250, 204, 21, 0.75)',
+                  borderRadius: '999px',
+                  padding: '3px 12px',
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  color: '#ffffff',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+                }}
+              >
+                {(() => {
+                  if (isStealthedInBush) return '🌿 מוסתר בשיח';
+                  const readyPet = stagePets.find(
+                    (pt) => !rescuedPetIds.includes(pt.id) && pt.unlockMode === 'keys' && keysCollected >= pt.keysNeeded
+                  );
+                  if (portalUnlocked) return '🌀 כנס לשער!';
+                  if (readyPet) return `🐾 שחרר ${readyPet.emoji}`;
+                  if (keysCollected < stageDef.keysRequired) return `🗝️ ${keysCollected}/${stageDef.keysRequired} מפתחות`;
+                  return `👑 הבס הבוס!`;
+                })()}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Live 1v1 PvP Strip (Only shown during active Live PvP matches) */}
