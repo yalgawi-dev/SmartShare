@@ -82,6 +82,7 @@ export interface Adventure3DStateSnapshot {
   keysCollected: number;
   stageBossDefeated: boolean;
   aiPartnerEnabled: boolean;
+  cameraZoomMode?: 'normal' | 'wide' | 'close';
   paused: boolean;
 }
 
@@ -1145,16 +1146,19 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         sm.color.setHex(superActive ? 0xfacc15 : 0x38bdf8);
       }
 
-      // Smooth Brawl Stars 48° Follow Camera (zooms in dramatically during Fortnite UFO Abduction, lifts on 3-Story Sky-Tower!)
+      // Smooth Brawl Stars 48° Follow Camera (supports 3 safe Zoom presets: normal / wide / close, lifts on 3-Story Sky-Tower, zooms in during UFO Abduction!)
+      const zoomMode = st.cameraZoomMode || 'normal';
+      const baseCamY = zoomMode === 'wide' ? 26.0 : zoomMode === 'close' ? 12.6 : 18.5;
+      const baseCamZ = zoomMode === 'wide' ? 21.8 : zoomMode === 'close' ? 10.4 : 15.5;
       const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
       const camTargetX = hx + rumbleX;
-      const camTargetY = isAbducting ? 12.2 : 18.5 + obbyY * 0.92;
-      const camTargetZ = hz + (isAbducting ? 11.2 : 15.5) + rumbleZ;
-      camera.position.x += (camTargetX - camera.position.x) * 0.14;
-      camera.position.y += (camTargetY - camera.position.y) * 0.12;
-      camera.position.z += (camTargetZ - camera.position.z) * 0.14;
-      camera.lookAt(camera.position.x, isAbducting ? 3.8 : 0.4 + obbyY * 0.85, camera.position.z - (isAbducting ? 11.2 : 15.5));
+      const camTargetY = isAbducting ? 12.2 : baseCamY + obbyY * 0.92;
+      const camTargetZ = hz + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
+      camera.position.x += (camTargetX - camera.position.x) * 0.12;
+      camera.position.y += (camTargetY - camera.position.y) * 0.1;
+      camera.position.z += (camTargetZ - camera.position.z) * 0.12;
+      camera.lookAt(camera.position.x, isAbducting ? 3.8 : 0.4 + obbyY * 0.85, camera.position.z - (isAbducting ? 11.2 : baseCamZ));
 
       // Update AI Partner
       const ai = aiPartnerRef.current;

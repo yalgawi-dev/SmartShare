@@ -324,6 +324,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [isLandscapeView, setIsLandscapeView] = useState<boolean>(
     () => typeof window !== 'undefined' && window.innerWidth > window.innerHeight
   );
+  const [cameraZoomMode, setCameraZoomMode] = useState<'normal' | 'wide' | 'close'>('normal');
   const [damageFlash, setDamageFlash] = useState<boolean>(false);
   const [coinFlyBurst, setCoinFlyBurst] = useState<number>(0);
   useKidsFullscreenGameMode(true);
@@ -586,6 +587,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     activePetDef,
     activeVehicleLevel: Math.max(1, Number(itemLevels[activeVehicle] || 1)),
     activeWeaponLevel: Math.max(1, Number(itemLevels[activeWeapon] || 1)),
+    cameraZoomMode,
     paused: false,
   });
   stateRef.current = {
@@ -614,6 +616,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     activePetDef,
     activeVehicleLevel: Math.max(1, Number(itemLevels[activeVehicle] || 1)),
     activeWeaponLevel: Math.max(1, Number(itemLevels[activeWeapon] || 1)),
+    cameraZoomMode,
     paused: Boolean(
       activeQuizModal ||
         showGarage ||
@@ -2912,8 +2915,51 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             })()}
           </div>
 
-          {/* Left: Pause Menu + 1-Tap Portrait/Landscape Orientation Toggle */}
+          {/* Left: 3-Mode Camera Zoom + 1-Tap Portrait/Landscape Orientation Toggle + Pause Menu */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', pointerEvents: 'auto', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => {
+                unlockKidsAudio();
+                playUiTapSound();
+                setCameraZoomMode((prev) => {
+                  const next = prev === 'normal' ? 'wide' : prev === 'wide' ? 'close' : 'normal';
+                  showHudFeedback(
+                    next === 'wide'
+                      ? '🔭 מצלמה רחבה — רואים יותר מהמפה!'
+                      : next === 'close'
+                        ? '🔍 מצלמה קרובה — אקשן מקרוב!'
+                        : '🎥 מצלמה רגילה'
+                  );
+                  return next;
+                });
+              }}
+              title="החלף זום מצלמה (רגיל / רחב / קרוב)"
+              style={{
+                height: '38px',
+                padding: '0 8px',
+                borderRadius: '12px',
+                border:
+                  cameraZoomMode !== 'normal'
+                    ? '1.5px solid #fde047'
+                    : '1.5px solid rgba(125,211,252,0.45)',
+                background: 'rgba(15, 23, 42, 0.82)',
+                backdropFilter: 'blur(6px)',
+                color: cameraZoomMode !== 'normal' ? '#fde047' : '#e0f2fe',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '3px',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span>{cameraZoomMode === 'wide' ? '🔭' : cameraZoomMode === 'close' ? '🔍' : '🎥'}</span>
+              <span>{cameraZoomMode === 'wide' ? 'רחב' : cameraZoomMode === 'close' ? 'קרוב' : 'זום'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => void handleToggleOrientation()}
