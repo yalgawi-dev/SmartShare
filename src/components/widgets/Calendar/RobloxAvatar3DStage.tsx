@@ -16,18 +16,21 @@ interface RobloxAvatar3DStageProps {
   hero: ArenaHeroDef;
   activeEmoteId: AdventureEmoteId;
   emoteBurstTick: number;
+  squadHeroIds?: string[];
   height?: number;
 }
 
 /**
- * Real 60FPS WebGL Three.js 3D Roblox-Style Avatar Podium (Rules 6, 8, 13).
+ * Real 60FPS WebGL Three.js 3D Fortnite/Roblox Squad Avatar Podium (Rules 6, 8, 13).
  * Dynamically imported ONLY inside the Kids Lobby so 0KB impacts the rest of SmartShare.
- * Supports 360° touch/mouse spin and 5 fully articulated 3D skeletal dances.
+ * Supports 360° touch/mouse spin, Studio ACES 3-Point Lighting, 2–3 Live Squad Teammates on stage,
+ * and 5 fully articulated 3D skeletal dances.
  */
 export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
   hero,
   activeEmoteId,
   emoteBurstTick,
+  squadHeroIds = [],
   height = 178,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -55,10 +58,11 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     const width = Math.max(220, container.clientWidth || 320);
     const h = Math.max(150, height);
 
+    const hasSquad = squadHeroIds.length > 0;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, width / h, 0.1, 50);
-    camera.position.set(0, 1.48, 4.45);
-    camera.lookAt(0, 1.05, 0);
+    camera.position.set(0, hasSquad ? 1.62 : 1.48, hasSquad ? 5.55 : 4.35);
+    camera.lookAt(0, 1.04, 0);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -66,23 +70,29 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     } catch {
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.16;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Crisp Studio Lighting (Roblox Lobby Look!)
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e1b4b, 1.15);
-    scene.add(hemi);
+    // High-Contrast Studio 3-Point Lighting (Pixar / Brawl Stars crispness — zero dull washed-out look!)
+    const ambient = new THREE.AmbientLight(0xffffff, 0.58);
+    scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    keyLight.position.set(2.8, 4.5, 3.6);
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.15);
+    keyLight.position.set(3.2, 5.2, 4.2);
     scene.add(keyLight);
 
+    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.72);
+    fillLight.position.set(-3.5, 2.4, 2.6);
+    scene.add(fillLight);
+
     const palette = getHero3DVisualSpec(hero.id, hero.accentColor);
-    const rimLight = new THREE.PointLight(palette.accent, 2.2, 8);
-    rimLight.position.set(-2.2, 2.2, -1.8);
+    const rimLight = new THREE.DirectionalLight(palette.accent, 1.35);
+    rimLight.position.set(-2.2, 3.2, -3.5);
     scene.add(rimLight);
 
     // Materials
@@ -349,6 +359,39 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
       playGlbClip(pickGlbIdleClip(inst.clips));
     });
 
+    // Fortnite Squad Lobby: render up to 2 live teammates standing on flanking glowing podiums!
+    const squadMixers: THREE.AnimationMixer[] = [];
+    const squadSlots = [-1.75, 1.75];
+    squadHeroIds.slice(0, 2).forEach((sqHeroId, idx) => {
+      const sx = squadSlots[idx];
+      const spGroup = new THREE.Group();
+      spGroup.position.set(sx, 0, -0.55);
+      const spBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.82, 0.92, 0.14, 24),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.7 })
+      );
+      spBase.position.y = -0.07;
+      spGroup.add(spBase);
+      const spRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.78, 0.03, 10, 32),
+        new THREE.MeshBasicMaterial({ color: 0x34d399 })
+      );
+      spRing.rotation.x = Math.PI / 2;
+      spRing.position.y = 0.01;
+      spGroup.add(spRing);
+      scene.add(spGroup);
+
+      void loadGlbHeroInstance(sqHeroId, 1.85).then((sqInst) => {
+        if (!sqInst || disposed) return;
+        sqInst.group.scale.setScalar(0.86);
+        sqInst.group.rotation.y = sx < 0 ? 0.25 : -0.25;
+        spGroup.add(sqInst.group);
+        const idle = pickGlbIdleClip(sqInst.clips);
+        if (idle) sqInst.mixer.clipAction(idle).play();
+        squadMixers.push(sqInst.mixer);
+      });
+    });
+
     // Resize sync
     const syncSize = () => {
       if (!container) return;
@@ -382,6 +425,7 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
           playGlbClip(pickGlbIdleClip(glbInstance.clips), false);
         }
       }
+      for (const sm of squadMixers) sm.update(dt);
 
       // Reset transforms smoothly
       heroRoot.position.set(0, 0, 0);
@@ -474,7 +518,8 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
       });
       renderer.dispose();
     };
-  }, [hero, height]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hero, height, squadHeroIds.join(',')]);
 
   return (
     <div

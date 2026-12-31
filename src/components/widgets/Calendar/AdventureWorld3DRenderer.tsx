@@ -1368,6 +1368,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
           entry.rightArm.rotation.x = -Math.sin(t * 8 + en.homeX) * 0.9 - 0.35;
           const pct = Math.max(0.02, Math.min(1, en.hp / Math.max(1, en.maxHp)));
           entry.hpFill.scale.x = pct;
+          const hpMat = entry.hpFill.material as THREE.MeshBasicMaterial;
+          if (hpMat && hpMat.color) {
+            hpMat.color.setHex(pct > 0.6 ? 0x22c55e : pct > 0.3 ? 0xfacc15 : 0xef4444);
+          }
           const flashing = (enemyFlashUntilMap.get(en.id) || 0) > now;
           const mat = entry.bodyMesh.material as THREE.MeshStandardMaterial;
           if (mat && mat.emissive) {

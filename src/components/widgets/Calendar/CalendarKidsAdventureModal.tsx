@@ -317,6 +317,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     () => typeof window !== 'undefined' && window.innerWidth > window.innerHeight
   );
   const [cameraZoomMode, setCameraZoomMode] = useState<'normal' | 'wide' | 'close'>('normal');
+  const [bossHudState, setBossHudState] = useState<{ name: string; hp: number; maxHp: number } | null>(null);
   const [damageFlash, setDamageFlash] = useState<boolean>(false);
   const [coinFlyBurst, setCoinFlyBurst] = useState<number>(0);
   useKidsFullscreenGameMode(true);
@@ -1443,6 +1444,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             if (tick % 20 === 0) {
               const z = getZoneNameAt(p.x, p.y);
               setZoneBanner((prev) => (prev.name === z.name ? prev : z));
+              // Update Dramatic Top-of-Screen Boss Health Bar whenever fighting or approaching Stage Boss!
+              const activeBoss = worldRef.current.enemies.find((e) => e.isStageBoss && !e.defeated);
+              if (activeBoss && (activeBoss.hp < activeBoss.maxHp || Math.hypot(activeBoss.x - p.x, activeBoss.y - p.y) < 420)) {
+                setBossHudState((prev) =>
+                  prev && prev.hp === activeBoss.hp && prev.maxHp === activeBoss.maxHp && prev.name === activeBoss.name
+                    ? prev
+                    : { name: activeBoss.name, hp: activeBoss.hp, maxHp: activeBoss.maxHp }
+                );
+              } else {
+                setBossHudState((prev) => (prev === null ? prev : null));
+              }
             }
             // Fortnite-style Vehicle Proximity Prompt (Enter Jeep / Helicopter via dedicated button — never forced!)
             if (tick % 8 === 0) {
@@ -3162,6 +3174,45 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             </div>
           );
         })()}
+
+        {/* Dramatic Fortnite / Brawl Stars Stage Boss Health Bar at Top of Screen! */}
+        {bossHudState && bossHudState.hp > 0 && (
+          <div
+            style={{
+              position: 'absolute',
+              top: isPortraitMobile ? '84px' : '54px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 21,
+              width: 'min(290px, 76vw)',
+              background: 'rgba(15, 23, 42, 0.88)',
+              backdropFilter: 'blur(6px)',
+              border: '1.5px solid #f43f5e',
+              borderRadius: '14px',
+              padding: '5px 10px',
+              boxShadow: '0 6px 20px rgba(244,63,94,0.4)',
+              pointerEvents: 'none',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', fontWeight: 900, marginBottom: '3px' }}>
+              <span style={{ color: '#fde047' }}>👑 {bossHudState.name}</span>
+              <span dir="ltr" style={{ color: '#fda4af' }}>
+                {bossHudState.hp} / {bossHudState.maxHp} ❤️
+              </span>
+            </div>
+            <div style={{ height: '8px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.max(2, Math.min(100, (bossHudState.hp / Math.max(1, bossHudState.maxHp)) * 100))}%`,
+                  height: '100%',
+                  borderRadius: '999px',
+                  background: 'linear-gradient(90deg, #ef4444, #f97316, #facc15)',
+                  transition: 'width 0.2s ease',
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Transient Purchase / Event Toast */}
         {purchaseToast && (

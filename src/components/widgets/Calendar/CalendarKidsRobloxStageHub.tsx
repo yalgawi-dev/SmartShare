@@ -169,7 +169,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   onExit,
 }) => {
   useKidsFullscreenGameMode(true);
-  const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party'>('games');
+  // Fortnite-Style Lobby: starts on a GIANT open 3D Stage (hubTab = null), and any tab opens a sleek floating drawer!
+  const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party' | null>(null);
   const [selectedMode, setSelectedMode] = useState<KidsLobbyGameMode>('adventure');
   const [previewHeroId, setPreviewHeroId] = useState<string | null>(null);
   const [emoteBurstTick, setEmoteBurstTick] = useState(0);
@@ -413,21 +414,23 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         </div>
       </div>
 
-      {/* REAL 60FPS WEBGL 3D ROBLOX AVATAR STAGE */}
+      {/* FORTNITE-STYLE GIANT OPEN 3D SQUAD AVATAR STAGE (expands to ~60% of screen when drawer is closed!) */}
       <div
         style={{
           position: 'relative',
-          padding: '0.2rem 0.85rem 0.35rem',
+          flex: hubTab === null ? 1 : '0 0 auto',
+          padding: '0.2rem 0.85rem 0.45rem',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          background: 'radial-gradient(ellipse at center, rgba(56,189,248,0.22) 0%, rgba(15,23,42,0) 70%)',
+          justifyContent: 'center',
+          background: 'radial-gradient(ellipse at center, rgba(56,189,248,0.26) 0%, rgba(15,23,42,0) 72%)',
         }}
       >
         <div
           style={{
             width: '100%',
-            maxWidth: '340px',
+            maxWidth: hubTab === null ? '460px' : '340px',
             position: 'relative',
           }}
         >
@@ -435,7 +438,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             hero={heroDef}
             activeEmoteId={activeEmoteId}
             emoteBurstTick={emoteBurstTick}
-            height={154}
+            squadHeroIds={remotePlayers.slice(0, 2).map((pl) => pl.heroId || 'hero-ninja')}
+            height={hubTab === null ? 290 : 162}
           />
           {remotePlayers.length > 0 && (
             <div
@@ -443,16 +447,16 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 position: 'absolute',
                 bottom: '4px',
                 right: '4px',
-                fontSize: '0.62rem',
+                fontSize: '0.66rem',
                 fontWeight: 900,
                 color: '#86efac',
-                background: 'rgba(6,78,59,0.85)',
+                background: 'rgba(6,78,59,0.88)',
                 border: '1px solid #34d399',
                 borderRadius: '999px',
-                padding: '2px 7px',
+                padding: '3px 9px',
               }}
             >
-              🟢 +{remotePlayers.length} בחדר
+              🟢 צוות של {remotePlayers.length + 1} על הבמה!
             </div>
           )}
         </div>
@@ -521,52 +525,50 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           </div>
         )}
 
-        {/* 🌟 Brawl Stars Live Hero Power Card & Brain Hypercharge Strip (inspects active OR previewed skin!) */}
+        {/* 🌟 Brawl Stars Clear Hebrew Hero Power Card (exact Damage, Shield, Speed & SUPER ability!) */}
         {(() => {
           const inspectedHeroId = previewHeroId || activeHeroId;
           const pwr = getHeroPowerProfile(inspectedHeroId);
           const hyper = computeLearningHypercharge(learningGrowthMult, learningMasteryPct);
-          const renderBars = (val: number, col: string) => (
-            <span style={{ display: 'inline-flex', gap: '2px', alignItems: 'center' }}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span
-                  key={n}
-                  style={{
-                    width: '8px',
-                    height: '6px',
-                    borderRadius: '2px',
-                    background: n <= val ? col : 'rgba(255,255,255,0.16)',
-                  }}
-                />
-              ))}
-            </span>
-          );
+          const speedPct = Math.round((pwr.speedMult - 1) * 100);
           return (
             <div
               style={{
                 width: '100%',
-                maxWidth: '410px',
-                marginTop: '0.28rem',
-                background: 'rgba(15, 23, 42, 0.72)',
-                border: previewHeroId ? '1.5px solid #38bdf8' : '1px solid rgba(255,255,255,0.14)',
-                borderRadius: '12px',
-                padding: '0.35rem 0.6rem',
+                maxWidth: '420px',
+                marginTop: '0.32rem',
+                background: 'rgba(15, 23, 42, 0.78)',
+                border: previewHeroId ? '1.5px solid #38bdf8' : '1px solid rgba(255,255,255,0.16)',
+                borderRadius: '14px',
+                padding: '0.45rem 0.65rem',
                 display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.35rem',
-                flexWrap: 'wrap',
+                flexDirection: 'column',
+                gap: '0.28rem',
               }}
             >
-              <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#fde047' }}>
-                {pwr.passiveIcon} {pwr.passiveTitle}
-              </span>
-              <div style={{ display: 'flex', gap: '0.4rem', fontSize: '0.62rem', fontWeight: 800, color: '#cbd5e1', alignItems: 'center' }}>
-                <span>⚡ {renderBars(pwr.speedRating, '#38bdf8')}</span>
-                <span>💥 {renderBars(pwr.damageRating, '#fb923c')}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 900, color: '#fde047' }}>
+                  {pwr.passiveIcon} כוח מיוחד: {pwr.passiveTitle}
+                </span>
                 {hyper.active && (
-                  <span style={{ color: '#e879f9', fontWeight: 900 }}>🔥 ×{learningGrowthMult.toFixed(1)}</span>
+                  <span style={{ fontSize: '0.68rem', color: '#e879f9', fontWeight: 900 }}>
+                    🔥 בוסט ×{learningGrowthMult.toFixed(1)}
+                  </span>
                 )}
+              </div>
+              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', fontSize: '0.66rem', fontWeight: 900 }}>
+                <span style={{ background: 'rgba(249,115,22,0.2)', border: '1px solid rgba(251,146,60,0.45)', color: '#fdba74', padding: '2px 7px', borderRadius: '999px' }}>
+                  💥 נזק ירי +{pwr.damageBonus}
+                </span>
+                <span style={{ background: 'rgba(56,189,248,0.2)', border: '1px solid rgba(125,211,252,0.45)', color: '#bae6fd', padding: '2px 7px', borderRadius: '999px' }}>
+                  🛡️ מגן פתיחה +{pwr.bonusShieldHits}
+                </span>
+                <span style={{ background: 'rgba(34,197,94,0.2)', border: '1px solid rgba(74,222,128,0.45)', color: '#bbf7d0', padding: '2px 7px', borderRadius: '999px' }}>
+                  ⚡ מהירות {speedPct > 0 ? `+${speedPct}%` : 'רגילה'}
+                </span>
+                <span style={{ background: 'rgba(168,85,247,0.22)', border: '1px solid rgba(192,132,252,0.45)', color: '#e9d5ff', padding: '2px 7px', borderRadius: '999px' }}>
+                  🌟 נזק SUPER: {pwr.superDamage}
+                </span>
               </div>
             </div>
           );
@@ -579,41 +581,44 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         )}
       </div>
 
-      {/* 4 CLEAN ROBLOX LOBBY TABS (Merged duplicate Shop + Skins!) */}
-      <div style={{ padding: '0 0.65rem', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem' }}>
+      {/* 4 FORTNITE-STYLE FLOATING DRAWER TABS (Tap once to open drawer, tap again to collapse back to Giant 3D Stage!) */}
+      <div style={{ padding: '0 0.65rem 0.35rem', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem' }}>
         {[
           { id: 'games' as const, label: '🎮 משחקים' },
           { id: 'skins' as const, label: '👕 סקינים' },
           { id: 'emotes' as const, label: '🕺 ריקוד 3D' },
           { id: 'party' as const, label: liveRoom ? '🟢 חדר' : '👥 חברים' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              setHubTab(t.id);
-            }}
-            style={{
-              border: 'none',
-              borderBottom: hubTab === t.id ? '3px solid #facc15' : '3px solid transparent',
-              borderRadius: '10px',
-              padding: '0.46rem 0.15rem',
-              background: hubTab === t.id ? 'rgba(56,189,248,0.24)' : 'rgba(255,255,255,0.06)',
-              color: hubTab === t.id ? '#ffffff' : '#94a3b8',
-              fontWeight: 900,
-              fontSize: '0.7rem',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
+        ].map((t) => {
+          const isOpen = hubTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setHubTab((prev) => (prev === t.id ? null : t.id));
+              }}
+              style={{
+                border: isOpen ? '1.5px solid #facc15' : '1px solid rgba(255,255,255,0.14)',
+                borderRadius: '12px',
+                padding: '0.5rem 0.15rem',
+                background: isOpen ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.75)',
+                color: isOpen ? '#ffffff' : '#cbd5e1',
+                fontWeight: 900,
+                fontSize: '0.72rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* TAB CONTENT AREA */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0.65rem 0.75rem' }}>
+      {/* COLLAPSIBLE DRAWER CONTENT AREA (Only shown when a tab is open — keeps the Giant 3D Stage open by default!) */}
+      {hubTab !== null && (
+      <div style={{ flex: 1, maxHeight: '52vh', overflowY: 'auto', padding: '0.55rem 0.75rem', background: 'rgba(2, 6, 23, 0.55)', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
         {hubTab === 'games' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             {/* CALM, CONFIDENCE-BUILDING EXAM QUEST + AUDIO MOCK DICTATION ("חזרה גנרלית") */}
@@ -1146,6 +1151,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           </div>
         )}
       </div>
+      )}
 
       {/* BIG FORTNITE / ROBLOX LAUNCH BUTTON */}
       <div style={{ padding: '0.65rem 0.75rem 0.85rem', background: 'rgba(2,6,23,0.9)', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
@@ -1154,19 +1160,24 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           onClick={() => {
             unlockKidsAudio();
             playUiTapSound();
-            // Rule 19 (Android 1-Tap Native Auto-Landscape): Request fullscreen + landscape lock inside the user tap gesture!
+            // Rule 19 (Android 1-Tap Native Auto-Landscape): Request landscape lock cleanly (skip fullscreen toast if already standalone PWA!)
             if (selectedMode === 'adventure' && typeof window !== 'undefined') {
               const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+              const isStandalonePwa =
+                window.matchMedia?.('(display-mode: standalone)')?.matches ||
+                (window.navigator as unknown as { standalone?: boolean })?.standalone === true;
               if (!isApple) {
                 try {
-                  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
-                  const req = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen?.();
-                  Promise.resolve(req)
-                    .then(() => {
-                      const ori = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
-                      return ori?.lock?.('landscape');
-                    })
-                    .catch(() => {});
+                  const ori = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
+                  if (isStandalonePwa) {
+                    void ori?.lock?.('landscape')?.catch?.(() => {});
+                  } else {
+                    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+                    const req = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen?.();
+                    Promise.resolve(req)
+                      .then(() => ori?.lock?.('landscape'))
+                      .catch(() => {});
+                  }
                 } catch {}
               }
             }

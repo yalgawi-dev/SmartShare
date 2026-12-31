@@ -82,15 +82,12 @@ export async function loadGlbHeroInstance(
     const wrapper = new THREE.Group();
     wrapper.add(cloned);
 
-    // Preserve authentic multi-color sculpted KayKit textures! Only apply subtle, tasteful emissive highlights on variant skins (ZERO muddy color washout or flat plastic boxes!).
+    // Preserve 100% of authentic multi-color sculpted KayKit textures with razor-sharp contrast (ZERO milky emissive washout!)
     const spec = getHero3DVisualSpec(heroId);
     const isKayKit = url.includes('kaykit-');
     const isRoboBase = url.includes('hero-robo');
     const isTitanBase = url.includes('hero-titan');
     const isAstroBase = url.includes('hero-astro');
-    const isVariantKayKit =
-      isKayKit &&
-      ['hero-samurai', 'hero-frostqueen', 'hero-prism', 'hero-cyberwolf', 'hero-phoenix'].includes(heroId);
 
     cloned.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
@@ -104,25 +101,28 @@ export async function loadGlbHeroInstance(
           ? new THREE.MeshStandardMaterial({
               color: spec.accent,
               emissive: spec.visor,
-              emissiveIntensity: 0.72,
-              metalness: 0.75,
-              roughness: 0.2,
+              emissiveIntensity: 0.65,
+              metalness: 0.78,
+              roughness: 0.18,
             })
           : new THREE.MeshStandardMaterial({
               color: spec.body,
-              emissive: spec.armor,
-              emissiveIntensity: 0.16,
-              metalness: 0.42,
-              roughness: 0.26,
+              metalness: 0.45,
+              roughness: 0.24,
             });
-      } else if (isVariantKayKit) {
-        // Keep 100% of KayKit's sculpted PBR textures intact; add only a subtle glowing rim/emissive aura!
+      } else if (isKayKit) {
+        // Sharpen texture anisotropy & crisp PBR finish (no fog/washout!)
         const origMat = mesh.material as THREE.MeshStandardMaterial | undefined;
         if (origMat && typeof origMat.clone === 'function') {
-          const styled = origMat.clone();
-          styled.emissive = new THREE.Color(spec.accent);
-          styled.emissiveIntensity = 0.18;
-          mesh.material = styled;
+          const crisp = origMat.clone();
+          crisp.roughness = 0.46;
+          crisp.metalness = 0.12;
+          if (crisp.map) {
+            crisp.map.anisotropy = 4;
+            crisp.map.colorSpace = THREE.SRGBColorSpace;
+            crisp.map.needsUpdate = true;
+          }
+          mesh.material = crisp;
         }
       }
     });

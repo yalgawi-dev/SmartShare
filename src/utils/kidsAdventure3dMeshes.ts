@@ -264,19 +264,19 @@ export function buildMenacing3DEnemyMesh(
   legR.position.set(0.24 * sc, 0.26 * sc, 0);
   g.add(legL, legR);
 
-  // 3D Overhead HP Bar
+  // Big, Unmistakable Brawl-Stars 3D Overhead Health Bar (dark outline + thick vibrant fill!)
   const hpBg = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.4 * sc, 0.2),
-    new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(2.05 * sc, 0.34),
+    new THREE.MeshBasicMaterial({ color: 0x020617, side: THREE.DoubleSide })
   );
-  hpBg.position.y = 2.48 * sc;
+  hpBg.position.y = 2.62 * sc;
   g.add(hpBg);
 
   const hpFill = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.34 * sc, 0.14),
-    new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(1.92 * sc, 0.24),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
   );
-  hpFill.position.set(0, 2.48 * sc, 0.02);
+  hpFill.position.set(0, 2.62 * sc, 0.03);
   g.add(hpFill);
 
   return { group: g, bodyMesh, leftArm, rightArm, hpFill };
