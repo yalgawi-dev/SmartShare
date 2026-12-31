@@ -208,9 +208,10 @@ function buildRobloxHeroMesh(accentHex: number, bodyHex = 0x1e293b, armorHex = 0
   return { root, body, leftArm, rightArm, leftLeg, rightLeg };
 }
 
-function build3DLandmark(lm: AdventureLandmark, biome: BiomeColors): THREE.Group {
+function build3DLandmark(lm: AdventureLandmark, biome: BiomeColors, stageNum: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(to3X(lm.x), 0, to3Z(lm.y));
+  const biomeKind = ((Math.max(1, stageNum) - 1) % 5) + 1; // 1=Amazon, 2=Egypt, 3=Iceland, 4=Japan Volcano, 5=Star City
 
   if (lm.kind === 'tree' || lm.kind === 'palm') {
     const trunk = new THREE.Mesh(
@@ -256,46 +257,182 @@ function build3DLandmark(lm: AdventureLandmark, biome: BiomeColors): THREE.Group
     rock.position.y = 0.55;
     g.add(rock);
   } else if (lm.kind === 'house' || lm.kind === 'garage') {
-    const wall = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 1.9, 2.3),
-      new THREE.MeshStandardMaterial({ color: lm.kind === 'garage' ? 0x3b82f6 : 0xf1f5f9, roughness: 0.6 })
-    );
-    wall.position.y = 0.95;
-    g.add(wall);
+    if (biomeKind === 2) {
+      // Egypt: Golden 3D Sand Pyramid!
+      const pyr = new THREE.Mesh(
+        new THREE.ConeGeometry(2.35, 2.8, 4),
+        new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72, flatShading: true })
+      );
+      pyr.position.y = 1.4;
+      pyr.rotation.y = Math.PI / 4;
+      g.add(pyr);
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 0.65, 4),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.6, metalness: 0.6 })
+      );
+      cap.position.y = 2.55;
+      cap.rotation.y = Math.PI / 4;
+      g.add(cap);
+    } else if (biomeKind === 3) {
+      // Iceland: White Snow Igloo with icy entrance tunnel!
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(1.75, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xf0f9ff, roughness: 0.55 })
+      );
+      g.add(dome);
+      const tunnel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 0.68, 1.3, 10, 1, false, 0, Math.PI),
+        new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.45 })
+      );
+      tunnel.rotation.z = Math.PI / 2;
+      tunnel.rotation.y = Math.PI / 2;
+      tunnel.position.set(0, 0.02, 1.55);
+      g.add(tunnel);
+    } else if (biomeKind === 4) {
+      // Japan Dragon Island: Red Multi-Tiered Pagoda!
+      const baseWall = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 1.6, 2.2),
+        new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.65 })
+      );
+      baseWall.position.y = 0.8;
+      g.add(baseWall);
+      const roof1 = new THREE.Mesh(
+        new THREE.ConeGeometry(2.15, 0.85, 4),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 })
+      );
+      roof1.position.y = 1.95;
+      roof1.rotation.y = Math.PI / 4;
+      g.add(roof1);
+      const topWall = new THREE.Mesh(
+        new THREE.BoxGeometry(1.35, 1.0, 1.35),
+        new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.55 })
+      );
+      topWall.position.y = 2.65;
+      g.add(topWall);
+      const roof2 = new THREE.Mesh(
+        new THREE.ConeGeometry(1.55, 0.85, 4),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, emissiveIntensity: 0.25 })
+      );
+      roof2.position.y = 3.45;
+      roof2.rotation.y = Math.PI / 4;
+      g.add(roof2);
+    } else if (biomeKind === 5) {
+      // Star City: Glowing Sci-Fi Neon Cyber-Dome!
+      const cyberBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.65, 1.85, 0.9, 12),
+        new THREE.MeshStandardMaterial({ color: 0x1e1b4b, metalness: 0.7, roughness: 0.25 })
+      );
+      cyberBase.position.y = 0.45;
+      g.add(cyberBase);
+      const glassDome = new THREE.Mesh(
+        new THREE.SphereGeometry(1.55, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, transparent: true, opacity: 0.82 })
+      );
+      glassDome.position.y = 0.85;
+      g.add(glassDome);
+      const neonRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.75, 0.1, 8, 24),
+        new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xd946ef, emissiveIntensity: 1.0 })
+      );
+      neonRing.rotation.x = Math.PI / 2;
+      neonRing.position.y = 0.9;
+      g.add(neonRing);
+    } else {
+      // Amazon: Forest Cottage / Garage
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 1.9, 2.3),
+        new THREE.MeshStandardMaterial({ color: lm.kind === 'garage' ? 0x3b82f6 : 0xf1f5f9, roughness: 0.6 })
+      );
+      wall.position.y = 0.95;
+      g.add(wall);
 
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(2.15, 1.35, 4),
-      new THREE.MeshStandardMaterial({ color: lm.kind === 'garage' ? 0x1e3a8a : 0xdc2626, roughness: 0.5 })
-    );
-    roof.position.y = 2.55;
-    roof.rotation.y = Math.PI / 4;
-    g.add(roof);
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(2.15, 1.35, 4),
+        new THREE.MeshStandardMaterial({ color: lm.kind === 'garage' ? 0x1e3a8a : 0xdc2626, roughness: 0.5 })
+      );
+      roof.position.y = 2.55;
+      roof.rotation.y = Math.PI / 4;
+      g.add(roof);
 
-    const win = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 0.55, 0.1),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.8 })
-    );
-    win.position.set(0, 1.05, 1.16);
-    g.add(win);
+      const win = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.55, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.8 })
+      );
+      win.position.set(0, 1.05, 1.16);
+      g.add(win);
+    }
   } else if (lm.kind === 'castle') {
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 2.8, 3.2),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
-    );
-    base.position.y = 1.4;
-    g.add(base);
-    const tower = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.85, 0.95, 4.2, 8),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 })
-    );
-    tower.position.set(0, 2.1, 0);
-    g.add(tower);
-    const spire = new THREE.Mesh(
-      new THREE.ConeGeometry(1.15, 1.7, 8),
-      new THREE.MeshStandardMaterial({ color: 0x7c3aed, emissive: 0x4c1d95, emissiveIntensity: 0.4 })
-    );
-    spire.position.set(0, 4.9, 0);
-    g.add(spire);
+    if (biomeKind === 2) {
+      // Egypt: Great Pharaoh Pyramid!
+      const greatPyr = new THREE.Mesh(
+        new THREE.ConeGeometry(3.8, 4.6, 4),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.65, flatShading: true })
+      );
+      greatPyr.position.y = 2.3;
+      greatPyr.rotation.y = Math.PI / 4;
+      g.add(greatPyr);
+      const goldTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.95, 1.15, 4),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.9, metalness: 0.85 })
+      );
+      goldTip.position.y = 4.05;
+      goldTip.rotation.y = Math.PI / 4;
+      g.add(goldTip);
+    } else if (biomeKind === 3) {
+      // Iceland: Glowing Ice Crystal Fortress!
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.45,
+        roughness: 0.18,
+        metalness: 0.35,
+      });
+      const mainSpire = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.2, 6), crystalMat);
+      mainSpire.position.y = 2.6;
+      g.add(mainSpire);
+      [-1.3, 1.3].forEach((ox) => {
+        const sideSpire = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.4, 6), crystalMat);
+        sideSpire.position.set(ox, 1.7, 0.35);
+        g.add(sideSpire);
+      });
+    } else if (biomeKind === 4) {
+      // Japan Dragon Island: Glowing Lava Volcano Cone!
+      const volcano = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.25, 3.6, 4.6, 12),
+        new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9, flatShading: true })
+      );
+      volcano.position.y = 2.3;
+      g.add(volcano);
+      const lavaPool = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1, 1.1, 0.28, 12),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.4 })
+      );
+      lavaPool.position.y = 4.55;
+      g.add(lavaPool);
+    } else {
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 2.8, 3.2),
+        new THREE.MeshStandardMaterial({ color: biomeKind === 5 ? 0x1e1b4b : 0x475569, roughness: 0.7 })
+      );
+      base.position.y = 1.4;
+      g.add(base);
+      const tower = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.95, 4.2, 8),
+        new THREE.MeshStandardMaterial({ color: biomeKind === 5 ? 0x312e81 : 0x334155, roughness: 0.65 })
+      );
+      tower.position.set(0, 2.1, 0);
+      g.add(tower);
+      const spire = new THREE.Mesh(
+        new THREE.ConeGeometry(1.15, 1.7, 8),
+        new THREE.MeshStandardMaterial({
+          color: biomeKind === 5 ? 0x38bdf8 : 0x7c3aed,
+          emissive: biomeKind === 5 ? 0x0284c7 : 0x4c1d95,
+          emissiveIntensity: 0.55,
+        })
+      );
+      spire.position.set(0, 4.9, 0);
+      g.add(spire);
+    }
   }
   return g;
 }
@@ -595,12 +732,43 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       cloudMeshes.push(cg);
     }
 
-    // Build Static 3D Landmarks (Trees, Houses, Castles, Rocks, Stealth Bushes)
+    // Build Static 3D Landmarks (Country-Specific: Pyramids in Egypt, Igloos/Crystals in Iceland, Pagodas/Volcanoes in Japan!)
     const landmarksGroup = new THREE.Group();
     for (const lm of worldRef.current.landmarks) {
-      landmarksGroup.add(build3DLandmark(lm, biome));
+      landmarksGroup.add(build3DLandmark(lm, biome, stageNumber));
     }
     scene.add(landmarksGroup);
+
+    // Real 3D Rotating Planet Earth Globe shown from Orbit during the Choosing Drop-In Phase!
+    const earthGlobe = new THREE.Group();
+    earthGlobe.position.set(0, 52, 0);
+    const earthOcean = new THREE.Mesh(
+      new THREE.SphereGeometry(10.5, 28, 22),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.15 })
+    );
+    earthGlobe.add(earthOcean);
+    const contMatGreen = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 });
+    const contMatGold = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.75 });
+    const contMatIce = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+    [
+      { pos: [4.2, 3.2, 8.6], r: 3.4, mat: contMatGreen },
+      { pos: [-5.5, 2.2, 7.8], r: 3.8, mat: contMatGold },
+      { pos: [1.5, -4.5, 8.4], r: 3.1, mat: contMatGreen },
+      { pos: [0, 9.2, 2.5], r: 3.6, mat: contMatIce },
+      { pos: [-4.0, -3.5, -8.2], r: 3.6, mat: contMatGreen },
+      { pos: [5.5, 2.0, -7.8], r: 3.5, mat: contMatGold },
+    ].forEach((c) => {
+      const patch = new THREE.Mesh(new THREE.DodecahedronGeometry(c.r, 1), c.mat);
+      patch.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      earthGlobe.add(patch);
+    });
+    const earthAtmo = new THREE.Mesh(
+      new THREE.SphereGeometry(11.3, 24, 18),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, side: THREE.BackSide })
+    );
+    earthGlobe.add(earthAtmo);
+    earthGlobe.visible = false;
+    scene.add(earthGlobe);
 
     // Player 3D Hero (Matches exact equipped Skin palette + loads rigged `.glb` model if available!) + 360° Shield + Vehicle
     const heroDef = getArenaHeroById(stateRef.current.activeHeroId);
@@ -1196,41 +1364,58 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         if (!isRidingZipline) {
           const drop = dropInRef?.current;
           if (drop && drop.phase === 'choosing') {
-            scene.background = brightSkyBlue;
+            scene.background = new THREE.Color(0x0b1736); // Deep sunlit space-orbit blue!
             scene.fog = null;
+            earthGlobe.visible = true;
+            earthGlobe.rotation.y = t * 0.35;
+            earthGlobe.scale.setScalar(1);
             parachuteMesh.visible = false;
             landingCrosshair.visible = false;
             heroRig.root.position.set(hx, 68, hz);
             heroRig.root.rotation.set(0, smoothYaw, 0);
             heroRig.root.scale.setScalar(powerScale);
           } else if (drop && drop.phase === 'gliding') {
-            scene.background = brightSkyBlue;
-            scene.fog = null;
-            landingCrosshair.visible = true;
-            landingCrosshair.position.set(hx, 0.18, hz);
-            const chPulse = 0.9 + Math.sin(t * 9) * 0.18;
-            landingCrosshair.scale.set(chPulse, chPulse, 1);
             const pDrop = drop.progress;
-            if (pDrop < 0.42) {
-              // Stage 1: Epic High-Altitude Freefall Sky-Dive through the Clouds (y=68 -> 26)!
-              const diveFrac = pDrop / 0.42;
-              const skyY = 68 - diveFrac * 42;
+            if (pDrop < 0.22) {
+              // Phase 0: Rocket straight from Space Orbit into Planet Earth!
+              scene.background = new THREE.Color(0x0b1736).lerp(brightSkyBlue, pDrop / 0.22);
+              scene.fog = null;
+              earthGlobe.visible = true;
+              earthGlobe.rotation.y = t * 0.6;
+              earthGlobe.scale.setScalar(1 + (pDrop / 0.22) * 3.8);
               parachuteMesh.visible = false;
-              heroRig.root.position.set(hx, skyY, hz);
-              heroRig.root.rotation.set(1.12, smoothYaw, Math.sin(t * 9) * 0.12);
-              heroRig.root.scale.setScalar(powerScale * 1.15);
+              landingCrosshair.visible = false;
+              heroRig.root.position.set(hx, 68, hz);
             } else {
-              // Stage 2: POP! Multi-panel Fortnite Glider deploys & player steers to landing spot (y=26 -> 0)!
-              const glideFrac = (pDrop - 0.42) / 0.58;
-              const skyY = Math.max(0, (1 - glideFrac) * 26);
-              const popScale = Math.min(1.3, glideFrac * 6.0);
-              parachuteMesh.visible = true;
-              parachuteMesh.scale.setScalar(popScale);
-              heroRig.root.position.set(hx, skyY, hz);
-              heroRig.root.rotation.set(0.16 * (1 - glideFrac), smoothYaw, Math.sin(t * 4.2) * 0.16);
-              heroRig.root.scale.setScalar(powerScale);
+              earthGlobe.visible = false;
+              scene.background = brightSkyBlue;
+              scene.fog = null;
+              landingCrosshair.visible = true;
+              landingCrosshair.position.set(hx, 0.18, hz);
+              const chPulse = 0.9 + Math.sin(t * 9) * 0.18;
+              landingCrosshair.scale.set(chPulse, chPulse, 1);
+              if (pDrop < 0.52) {
+                // Phase 1: Freefall Sky-Dive through the bright blue sky & white clouds (y=62 -> 24)!
+                const diveFrac = (pDrop - 0.22) / 0.3;
+                const skyY = 62 - diveFrac * 38;
+                parachuteMesh.visible = false;
+                heroRig.root.position.set(hx, skyY, hz);
+                heroRig.root.rotation.set(1.12, smoothYaw, Math.sin(t * 9) * 0.12);
+                heroRig.root.scale.setScalar(powerScale * 1.15);
+              } else {
+                // Phase 2: POP! Multi-panel Fortnite Glider deploys & player steers onto the country below (y=24 -> 0)!
+                const glideFrac = (pDrop - 0.52) / 0.48;
+                const skyY = Math.max(0, (1 - glideFrac) * 24);
+                const popScale = Math.min(1.3, glideFrac * 6.0);
+                parachuteMesh.visible = true;
+                parachuteMesh.scale.setScalar(popScale);
+                heroRig.root.position.set(hx, skyY, hz);
+                heroRig.root.rotation.set(0.16 * (1 - glideFrac), smoothYaw, Math.sin(t * 4.2) * 0.16);
+                heroRig.root.scale.setScalar(powerScale);
+              }
             }
           } else {
+            earthGlobe.visible = false;
             scene.background = biomeSkyColor;
             scene.fog = normalFog;
             parachuteMesh.visible = false;
@@ -1309,8 +1494,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
       const camTargetX = isChoosingDropCam ? 0 : isRidingZipline ? heroRig.root.position.x : hx + rumbleX;
       const heroSkyY = heroRig.root.position.y;
-      const camTargetY = isChoosingDropCam
-        ? 76.0
+      const isZoomingEarth = isGlidingDropCam && (dropCam?.progress || 0) < 0.22;
+      const camTargetY = isChoosingDropCam || isZoomingEarth
+        ? 54.0
         : isGlidingDropCam
           ? Math.max(baseCamY, heroSkyY + 9.5)
           : isAbducting
@@ -1319,18 +1505,20 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               ? heroRig.root.position.y + 10.5
               : baseCamY + obbyY * 0.92;
       const camTargetZ = isChoosingDropCam
-        ? 26.0
-        : isGlidingDropCam
-          ? hz + 9.2 + (dropCam?.progress || 0) * (baseCamZ - 9.2)
-          : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
-      const camFollowLerp = isChoosingDropCam ? 0.08 : isGlidingDropCam ? 0.16 : 0.24;
+        ? 30.0
+        : isZoomingEarth
+          ? 30.0 - ((dropCam?.progress || 0) / 0.22) * 20.0
+          : isGlidingDropCam
+            ? hz + 9.2 + (dropCam?.progress || 0) * (baseCamZ - 9.2)
+            : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
+      const camFollowLerp = isChoosingDropCam ? 0.14 : isGlidingDropCam ? 0.18 : 0.24;
       camera.position.x += (camTargetX - camera.position.x) * camFollowLerp;
       camera.position.y += (camTargetY - camera.position.y) * (isGlidingDropCam ? 0.18 : 0.14);
       camera.position.z += (camTargetZ - camera.position.z) * camFollowLerp;
       camera.lookAt(
-        isChoosingDropCam ? 0 : camera.position.x,
-        isChoosingDropCam
-          ? 0
+        isChoosingDropCam || isZoomingEarth ? 0 : camera.position.x,
+        isChoosingDropCam || isZoomingEarth
+          ? 52.0
           : isGlidingDropCam
             ? Math.max(0.4, heroSkyY - 3.5)
             : isAbducting
@@ -1338,7 +1526,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               : isRidingZipline
                 ? heroRig.root.position.y
                 : 0.4 + obbyY * 0.85,
-        isChoosingDropCam ? 0 : isGlidingDropCam ? hz : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
+        isChoosingDropCam || isZoomingEarth ? 0 : isGlidingDropCam ? hz : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
       );
 
       // Update AI Partner

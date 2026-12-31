@@ -494,6 +494,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const enemiesFrozenUntilRef = useRef<number>(0);
   const [stageBossDefeated, setStageBossDefeated] = useState(false);
   const [stageClearBanner, setStageClearBanner] = useState<boolean>(false);
+  const stageClearedRef = useRef<boolean>(false);
 
   const [zoneBanner, setZoneBanner] = useState<{ name: string; color: string }>({
     name: stageDef.title,
@@ -898,6 +899,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setRescuedPetIds([]);
     setStageBossDefeated(false);
     setStageClearBanner(false);
+    stageClearedRef.current = false;
     setChallengeFailedReason(null);
     setChallengeTimeLeft(nextWorld.stageDef.timeLimitSeconds ?? null);
     setAmmo(MAX_AMMO);
@@ -1702,8 +1704,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             }
           }
 
-          // 4. Victory Portal check (Finish Stage -> Rescue Celebration -> Next Stage!)
-          if (isPortalOpen && Math.hypot(sDef.portalX - p.x, sDef.portalY - p.y) < 48) {
+          // 4. Victory Portal check (Guarded by stageClearedRef so it can NEVER double-trigger and inflate XP!)
+          if (!stageClearedRef.current && isPortalOpen && Math.hypot(sDef.portalX - p.x, sDef.portalY - p.y) < 48) {
+            stageClearedRef.current = true;
             const bossPet = worldRef.current.rescuePets.find((pt) => pt.unlockMode === 'boss');
             if (bossPet && !bossPet.rescued) {
               bossPet.rescued = true;
@@ -2710,9 +2713,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     dailyQuests,
   });
 
+  const rawScaledSessionXp = Math.round(sessionXpEarned * (targetStageXp / 60));
   const computedBaseSessionXp = stageBossDefeated
-    ? Math.max(targetStageXp, Math.round(sessionXpEarned * (targetStageXp / 52)))
-    : Math.round(sessionXpEarned * (targetStageXp / 52));
+    ? Math.min(targetStageXp * 3, Math.max(targetStageXp, rawScaledSessionXp))
+    : Math.min(targetStageXp * 2, rawScaledSessionXp);
   const displayedFinalXp = Math.round(computedBaseSessionXp * Math.max(1, activeBoostMultiplier));
 
   const handleExitAndSave = async () => {
