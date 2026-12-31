@@ -6,6 +6,7 @@ import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';
 import type { ArenaHeroDef } from '@/utils/kidsArenaCatalog';
 import { getHero3DVisualSpec } from '@/utils/kidsAdventure3dMeshes';
 import {
+  hasGlbModelForHero,
   loadGlbHeroInstance,
   pickGlbEmoteClip,
   pickGlbIdleClip,
@@ -348,10 +349,38 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
       glbCurrentAction = nextAction;
     };
 
+    // NEVER flash the old blocky cube hero while a rigged `.glb` hero is downloading!
+    // Instead, show a sleek Fortnite Hologram Beam on the podium for the split second while `.glb` loads.
+    const expectsGlb = hasGlbModelForHero(hero.id);
+    if (expectsGlb) {
+      bodyPivot.visible = false;
+      leftLegPivot.visible = false;
+      rightLegPivot.visible = false;
+    }
+    const loadingBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.85, 2.2, 20, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: palette.accent,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide,
+      })
+    );
+    loadingBeam.position.y = 1.1;
+    loadingBeam.visible = expectsGlb;
+    podiumGroup.add(loadingBeam);
+
     void loadGlbHeroInstance(hero.id, 1.95).then((inst) => {
-      if (!inst || disposed) return;
+      if (disposed) return;
+      loadingBeam.visible = false;
+      if (!inst) {
+        // Offline fallback only if `.glb` failed to load
+        bodyPivot.visible = true;
+        leftLegPivot.visible = true;
+        rightLegPivot.visible = true;
+        return;
+      }
       glbInstance = inst;
-      // Hide procedural limbs and mount real rigged `.glb` model directly inside heroRoot!
       bodyPivot.visible = false;
       leftLegPivot.visible = false;
       rightLegPivot.visible = false;
@@ -392,13 +421,14 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
       });
     });
 
-    // Resize sync
+    // Live Resize sync (adapts smoothly when Skins Carousel / Emotes Bar opens WITHOUT destroying WebGL or cancelling GLB loads!)
     const syncSize = () => {
       if (!container) return;
       const w = Math.max(220, container.clientWidth || 320);
-      camera.aspect = w / h;
+      const liveH = Math.max(150, container.clientHeight || h);
+      camera.aspect = w / liveH;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, liveH);
     };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
     ro?.observe(container);
@@ -415,6 +445,10 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
       const emAge = (now - em.startedAt) * 0.001;
       const emActive = em.startedAt > 0 && emAge < 2.2;
 
+      if (loadingBeam.visible) {
+        loadingBeam.rotation.y = t * 3.2;
+        (loadingBeam.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(t * 7) * 0.12;
+      }
       if (glbInstance) {
         glbInstance.mixer.update(dt);
         if (emActive && lastPlayedEmoteStart !== em.startedAt) {
@@ -518,8 +552,9 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
       });
       renderer.dispose();
     };
+    // Key ONLY on hero.id and squadHeroIds (NEVER on `height`, so opening drawers never cancels GLB loads!)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hero, height, squadHeroIds.join(',')]);
+  }, [hero.id, squadHeroIds.join(',')]);
 
   return (
     <div
