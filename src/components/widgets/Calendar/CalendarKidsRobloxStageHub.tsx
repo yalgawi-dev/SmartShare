@@ -414,33 +414,117 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         </div>
       </div>
 
-      {/* FORTNITE-STYLE GIANT OPEN 3D SQUAD AVATAR STAGE (expands to ~60% of screen when drawer is closed!) */}
+      {/* FORTNITE / BRAWL STARS NEVER-SHRINKING GIANT 3D SQUAD STAGE! */}
       <div
         style={{
           position: 'relative',
-          flex: hubTab === null ? 1 : '0 0 auto',
-          padding: '0.2rem 0.85rem 0.45rem',
+          flex: 1,
+          minHeight: 0,
+          padding: '0.2rem 0.75rem 0.35rem',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           background: 'radial-gradient(ellipse at center, rgba(56,189,248,0.26) 0%, rgba(15,23,42,0) 72%)',
+          overflow: 'hidden',
         }}
       >
         <div
           style={{
             width: '100%',
-            maxWidth: hubTab === null ? '460px' : '340px',
+            maxWidth: '460px',
             position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
+          {/* Brawl Stars Left/Right Quick-Cycle Hero Arrows right on the Giant Stage! */}
+          <button
+            type="button"
+            aria-label="סקין קודם"
+            onClick={() => {
+              playUiTapSound();
+              const curIdx = ARENA_HEROES.findIndex((h) => h.id === displayedHeroId);
+              const nextHero = ARENA_HEROES[(curIdx - 1 + ARENA_HEROES.length) % ARENA_HEROES.length];
+              const owned = ownedHeroIds.includes(nextHero.id) || nextHero.costCoins === 0;
+              if (owned) {
+                setPreviewHeroId(null);
+                onSelectHero(nextHero.id);
+              } else {
+                setPreviewHeroId(nextHero.id);
+              }
+            }}
+            style={{
+              position: 'absolute',
+              right: '2px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              zIndex: 5,
+              width: '34px',
+              height: '34px',
+              borderRadius: '50%',
+              border: '1px solid rgba(255,255,255,0.22)',
+              background: 'rgba(15,23,42,0.62)',
+              backdropFilter: 'blur(4px)',
+              color: '#ffffff',
+              fontSize: '1.15rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            ›
+          </button>
+
           <RobloxAvatar3DStage
             hero={heroDef}
             activeEmoteId={activeEmoteId}
             emoteBurstTick={emoteBurstTick}
             squadHeroIds={remotePlayers.slice(0, 2).map((pl) => pl.heroId || 'hero-ninja')}
-            height={hubTab === null ? 290 : 162}
+            height={hubTab === 'skins' ? 230 : hubTab === 'emotes' ? 255 : 285}
           />
+
+          <button
+            type="button"
+            aria-label="סקין הבא"
+            onClick={() => {
+              playUiTapSound();
+              const curIdx = ARENA_HEROES.findIndex((h) => h.id === displayedHeroId);
+              const nextHero = ARENA_HEROES[(curIdx + 1) % ARENA_HEROES.length];
+              const owned = ownedHeroIds.includes(nextHero.id) || nextHero.costCoins === 0;
+              if (owned) {
+                setPreviewHeroId(null);
+                onSelectHero(nextHero.id);
+              } else {
+                setPreviewHeroId(nextHero.id);
+              }
+            }}
+            style={{
+              position: 'absolute',
+              left: '2px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              zIndex: 5,
+              width: '34px',
+              height: '34px',
+              borderRadius: '50%',
+              border: '1px solid rgba(255,255,255,0.22)',
+              background: 'rgba(15,23,42,0.62)',
+              backdropFilter: 'blur(4px)',
+              color: '#ffffff',
+              fontSize: '1.15rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            ‹
+          </button>
           {remotePlayers.length > 0 && (
             <div
               style={{
@@ -581,8 +665,127 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         )}
       </div>
 
-      {/* 4 FORTNITE-STYLE FLOATING DRAWER TABS (Tap once to open drawer, tap again to collapse back to Giant 3D Stage!) */}
-      <div style={{ padding: '0 0.65rem 0.35rem', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem' }}>
+      {/* COMPACT FLOATING STRIP FOR SKINS (1-Row Horizontal Carousel!) OR EMOTES (1-Row Emote Bar!) — NEVER SHRINKS STAGE! */}
+      {hubTab === 'skins' && (
+        <div
+          style={{
+            padding: '0.35rem 0.65rem 0.25rem',
+            background: 'rgba(2, 6, 23, 0.72)',
+            backdropFilter: 'blur(8px)',
+            borderTop: '1px solid rgba(255,255,255,0.12)',
+            display: 'flex',
+            gap: '0.45rem',
+            overflowX: 'auto',
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
+          {ARENA_HEROES.map((h) => {
+            const owned = ownedHeroIds.includes(h.id) || h.costCoins === 0;
+            const active = activeHeroId === h.id && !previewHeroId;
+            const previewing = previewHeroId === h.id;
+            return (
+              <button
+                key={h.id}
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  if (owned) {
+                    setPreviewHeroId(null);
+                    onSelectHero(h.id);
+                  } else {
+                    setPreviewHeroId(h.id);
+                  }
+                }}
+                style={{
+                  flex: '0 0 82px',
+                  padding: '0.35rem 0.3rem',
+                  borderRadius: '13px',
+                  border: active
+                    ? '2px solid #facc15'
+                    : previewing
+                      ? '2px dashed #38bdf8'
+                      : '1px solid rgba(255,255,255,0.14)',
+                  background: active
+                    ? 'rgba(250,204,21,0.22)'
+                    : previewing
+                      ? 'rgba(56,189,248,0.2)'
+                      : 'rgba(15,23,42,0.75)',
+                  color: '#ffffff',
+                  cursor: 'pointer',
+                  textAlign: 'center',
+                }}
+              >
+                <img
+                  src={h.imageUrl}
+                  alt={h.name}
+                  style={{
+                    width: '46px',
+                    height: '46px',
+                    borderRadius: '10px',
+                    objectFit: 'cover',
+                    margin: '0 auto 0.18rem',
+                    display: 'block',
+                    opacity: owned ? 1 : 0.82,
+                  }}
+                />
+                <div style={{ fontSize: '0.62rem', fontWeight: 900, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {h.name}
+                </div>
+                <div style={{ fontSize: '0.58rem', color: owned ? '#4ade80' : '#fde047', fontWeight: 800 }}>
+                  {active ? '✅ פעיל' : owned ? 'לבש' : `🪙 ${h.costCoins >= 1000 ? `${Math.round(h.costCoins / 1000)}K` : h.costCoins}`}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {hubTab === 'emotes' && (
+        <div
+          style={{
+            padding: '0.4rem 0.65rem 0.3rem',
+            background: 'rgba(2, 6, 23, 0.72)',
+            backdropFilter: 'blur(8px)',
+            borderTop: '1px solid rgba(255,255,255,0.12)',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(5, 1fr)',
+            gap: '0.32rem',
+          }}
+        >
+          {ADVENTURE_EMOTES.map((em) => {
+            const active = em.id === activeEmoteId;
+            return (
+              <button
+                key={em.id}
+                type="button"
+                onClick={() => {
+                  unlockKidsAudio();
+                  playEmoteRiffSound(em.id);
+                  onSelectEmote(em.id);
+                  setEmoteBurstTick((t) => t + 1);
+                }}
+                style={{
+                  borderRadius: '12px',
+                  padding: '0.38rem 0.15rem',
+                  border: active ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
+                  background: active ? 'rgba(250,204,21,0.22)' : 'rgba(15,23,42,0.75)',
+                  color: '#ffffff',
+                  cursor: 'pointer',
+                  textAlign: 'center',
+                }}
+              >
+                <div style={{ fontSize: '1.35rem', lineHeight: 1.1 }}>{em.emoji}</div>
+                <div style={{ fontSize: '0.6rem', fontWeight: 900, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
+                  {em.name}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 4 FORTNITE-STYLE FLOATING DRAWER TABS (Tap once to open, tap again to close!) */}
+      <div style={{ padding: '0.3rem 0.65rem 0.3rem', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem', background: 'rgba(2,6,23,0.82)' }}>
         {[
           { id: 'games' as const, label: '🎮 משחקים' },
           { id: 'skins' as const, label: '👕 סקינים' },
@@ -601,7 +804,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
               style={{
                 border: isOpen ? '1.5px solid #facc15' : '1px solid rgba(255,255,255,0.14)',
                 borderRadius: '12px',
-                padding: '0.5rem 0.15rem',
+                padding: '0.48rem 0.15rem',
                 background: isOpen ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.75)',
                 color: isOpen ? '#ffffff' : '#cbd5e1',
                 fontWeight: 900,
@@ -616,9 +819,49 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         })}
       </div>
 
-      {/* COLLAPSIBLE DRAWER CONTENT AREA (Only shown when a tab is open — keeps the Giant 3D Stage open by default!) */}
-      {hubTab !== null && (
-      <div style={{ flex: 1, maxHeight: '52vh', overflowY: 'auto', padding: '0.55rem 0.75rem', background: 'rgba(2, 6, 23, 0.55)', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+      {/* FLOATING GLASS OVERLAY SHEET ONLY FOR GAMES & PARTY (NEVER SHRINKS THE 3D STAGE BEHIND IT!) */}
+      {(hubTab === 'games' || hubTab === 'party') && (
+      <div
+        style={{
+          position: 'absolute',
+          left: '10px',
+          right: '10px',
+          bottom: '124px',
+          maxHeight: '62vh',
+          overflowY: 'auto',
+          zIndex: 25,
+          padding: '0.65rem 0.75rem',
+          borderRadius: '20px',
+          background: 'rgba(15, 23, 42, 0.94)',
+          backdropFilter: 'blur(12px)',
+          border: '1.5px solid rgba(125,211,252,0.4)',
+          boxShadow: '0 20px 50px rgba(0,0,0,0.75)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+          <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#fde047' }}>
+            {hubTab === 'games' ? '🎮 בחר משחק ושלב' : '👥 חברים וחדר חי'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setHubTab(null);
+            }}
+            style={{
+              border: '1px solid rgba(255,255,255,0.22)',
+              background: 'rgba(255,255,255,0.1)',
+              color: '#ffffff',
+              borderRadius: '999px',
+              padding: '2px 10px',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            סגור ✕
+          </button>
+        </div>
         {hubTab === 'games' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             {/* CALM, CONFIDENCE-BUILDING EXAM QUEST + AUDIO MOCK DICTATION ("חזרה גנרלית") */}
@@ -995,112 +1238,6 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 )}
               </div>
             )}
-          </div>
-        )}
-
-        {hubTab === 'skins' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
-            {ARENA_HEROES.map((h) => {
-              const owned = ownedHeroIds.includes(h.id) || h.costCoins === 0;
-              const active = activeHeroId === h.id && !previewHeroId;
-              const previewing = previewHeroId === h.id;
-              return (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => {
-                    playUiTapSound();
-                    if (owned) {
-                      setPreviewHeroId(null);
-                      onSelectHero(h.id);
-                    } else {
-                      // Fortnite-style Live Try-On on the 3D Stage Pedestal!
-                      setPreviewHeroId(h.id);
-                    }
-                  }}
-                  style={{
-                    padding: '0.45rem',
-                    borderRadius: '14px',
-                    border: active
-                      ? '2px solid #facc15'
-                      : previewing
-                        ? '2px dashed #38bdf8'
-                        : '1px solid rgba(255,255,255,0.14)',
-                    background: active
-                      ? 'rgba(250,204,21,0.2)'
-                      : previewing
-                        ? 'rgba(56,189,248,0.18)'
-                        : 'rgba(255,255,255,0.05)',
-                    color: '#ffffff',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                  }}
-                >
-                  <img
-                    src={h.imageUrl}
-                    alt={h.name}
-                    style={{
-                      width: '56px',
-                      height: '56px',
-                      borderRadius: '12px',
-                      objectFit: 'cover',
-                      margin: '0 auto 0.25rem',
-                      display: 'block',
-                      opacity: owned ? 1 : 0.78,
-                    }}
-                  />
-                  <div style={{ fontSize: '0.7rem', fontWeight: 900 }}>
-                    {h.name}
-                    {hasGlbModelForHero(h.id) && (
-                      <span style={{ marginRight: '3px', fontSize: '0.56rem', color: '#38bdf8', fontWeight: 900 }}>
-                        ✨3D
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: '0.58rem', color: '#cbd5e1', fontWeight: 700, marginTop: '1px' }}>
-                    {getHeroPowerProfile(h.id).passiveIcon} {getHeroPowerProfile(h.id).passiveTitle}
-                  </div>
-                  <div style={{ fontSize: '0.62rem', color: owned ? '#4ade80' : '#fde047', fontWeight: 800 }}>
-                    {active ? '✅ על הבמה' : owned ? 'לבש' : `🪙 ${h.costCoins.toLocaleString('he-IL')}`}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {hubTab === 'emotes' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
-            {ADVENTURE_EMOTES.map((em) => {
-              const active = em.id === activeEmoteId;
-              return (
-                <button
-                  key={em.id}
-                  type="button"
-                  onClick={() => {
-                    unlockKidsAudio();
-                    playEmoteRiffSound(em.id);
-                    onSelectEmote(em.id);
-                    setEmoteBurstTick((t) => t + 1);
-                  }}
-                  style={{
-                    borderRadius: '14px',
-                    padding: '0.7rem 0.5rem',
-                    border: active ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.14)',
-                    background: active ? 'rgba(250,204,21,0.2)' : 'rgba(255,255,255,0.06)',
-                    color: '#ffffff',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                  }}
-                >
-                  <div style={{ fontSize: '1.75rem' }}>{em.emoji}</div>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 900 }}>{em.name}</div>
-                  <div style={{ fontSize: '0.66rem', color: active ? '#fde047' : '#94a3b8' }}>
-                    {active ? '✅ נבחר לריקוד!' : 'לחץ לנסות על הבמה'}
-                  </div>
-                </button>
-              );
-            })}
           </div>
         )}
 
