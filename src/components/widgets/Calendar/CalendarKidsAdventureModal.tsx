@@ -358,16 +358,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setDropInPhase('gliding');
 
     const startedAt = performance.now();
-    const durationMs = 3400;
+    const durationMs = 4500;
     let chutePopped = false;
-    showHudFeedback('✈️ קפצת מהמטוס! צולל דרך העננים...');
+    showHudFeedback('✈️ קפצת לשמיים! כוון עם הג׳ויסטיק לאן לנחות!');
     const stepGlide = (now: number) => {
       const p = Math.min(1, (now - startedAt) / durationMs);
       dropInRef.current.progress = p;
-      if (p >= 0.45 && !chutePopped) {
+      if (p >= 0.42 && !chutePopped) {
         chutePopped = true;
         playDragonFireMatchSound(4);
-        showHudFeedback('🪂 המצנח נפתח! גולש אל נקודת הנחיתה...');
+        showHudFeedback('🪂 המצנח נפתח! המשך לכוון אל נקודת הנחיתה!');
       }
       if (p < 1) {
         requestAnimationFrame(stepGlide);
@@ -687,7 +687,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         showPauseMenu ||
         stageClearBanner ||
         challengeFailedReason ||
-        dropInPhase !== 'landed' ||
+        dropInPhase === 'choosing' ||
         Boolean(worldFlightBanner) ||
         countdownVal !== null
     ),
@@ -1799,7 +1799,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           if (builtWallsRef.current.length > 0) {
             builtWallsRef.current = builtWallsRef.current.filter((w) => w.expiresAt > nowWallMs && w.hp > 0);
           }
-          const enemiesFrozen = nowWallMs < enemiesFrozenUntilRef.current;
+          const enemiesFrozen = nowWallMs < enemiesFrozenUntilRef.current || dropInRef.current.phase !== 'landed';
           for (const e of worldRef.current.enemies) {
             if (e.defeated || enemiesFrozen) continue;
             const dToPlayer = Math.hypot(p.x - e.x, p.y - e.y);

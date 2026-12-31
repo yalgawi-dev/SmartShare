@@ -342,14 +342,36 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const height = Math.max(320, container.clientHeight || window.innerHeight);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(biome.sky);
-    scene.fog = new THREE.Fog(biome.sky, 38, 76);
+    const biomeSkyColor = new THREE.Color(biome.sky);
+    const brightSkyBlue = new THREE.Color(0x38bdf8);
+    const normalFog = new THREE.Fog(biome.sky, 48, 130);
+    scene.background = brightSkyBlue.clone();
+    scene.fog = null;
 
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 120);
+    const camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 240);
     const initHx = to3X(playerRef.current.x);
     const initHz = to3Z(playerRef.current.y);
-    camera.position.set(initHx, 18.5, initHz + 15.5);
-    camera.lookAt(initHx, 0.4, initHz);
+    camera.position.set(initHx, 72, initHz + 26);
+    camera.lookAt(0, 0, 0);
+
+    // Vast Sparkling Blue Ocean surrounding the entire Island/Continent (visible from high in the sky like Fortnite!)
+    const oceanMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 240),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.25 })
+    );
+    oceanMesh.rotation.x = -Math.PI / 2;
+    oceanMesh.position.y = -0.35;
+    scene.add(oceanMesh);
+
+    // Glowing Ground Landing Crosshair Ring projected below Hero during Fortnite Sky-Dive!
+    const landingCrosshair = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.55, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    landingCrosshair.rotation.x = -Math.PI / 2;
+    landingCrosshair.position.y = 0.16;
+    landingCrosshair.visible = false;
+    scene.add(landingCrosshair);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -1174,33 +1196,45 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         if (!isRidingZipline) {
           const drop = dropInRef?.current;
           if (drop && drop.phase === 'choosing') {
+            scene.background = brightSkyBlue;
+            scene.fog = null;
             parachuteMesh.visible = false;
+            landingCrosshair.visible = false;
             heroRig.root.position.set(hx, 68, hz);
             heroRig.root.rotation.set(0, smoothYaw, 0);
             heroRig.root.scale.setScalar(powerScale);
           } else if (drop && drop.phase === 'gliding') {
+            scene.background = brightSkyBlue;
+            scene.fog = null;
+            landingCrosshair.visible = true;
+            landingCrosshair.position.set(hx, 0.18, hz);
+            const chPulse = 0.9 + Math.sin(t * 9) * 0.18;
+            landingCrosshair.scale.set(chPulse, chPulse, 1);
             const pDrop = drop.progress;
-            if (pDrop < 0.45) {
-              // Stage 1: Epic High-Altitude Freefall Sky-Dive through the Clouds (y=68 -> 24)!
-              const diveFrac = pDrop / 0.45;
-              const skyY = 68 - diveFrac * 44;
+            if (pDrop < 0.42) {
+              // Stage 1: Epic High-Altitude Freefall Sky-Dive through the Clouds (y=68 -> 26)!
+              const diveFrac = pDrop / 0.42;
+              const skyY = 68 - diveFrac * 42;
               parachuteMesh.visible = false;
               heroRig.root.position.set(hx, skyY, hz);
-              heroRig.root.rotation.set(1.1, smoothYaw, Math.sin(t * 10) * 0.12);
+              heroRig.root.rotation.set(1.12, smoothYaw, Math.sin(t * 9) * 0.12);
               heroRig.root.scale.setScalar(powerScale * 1.15);
             } else {
-              // Stage 2: POP! Multi-panel Fortnite Glider deploys and glides smoothly down (y=24 -> 0)!
-              const glideFrac = (pDrop - 0.45) / 0.55;
-              const skyY = Math.max(0, (1 - glideFrac) * 24);
-              const popScale = Math.min(1.25, glideFrac * 6.5);
+              // Stage 2: POP! Multi-panel Fortnite Glider deploys & player steers to landing spot (y=26 -> 0)!
+              const glideFrac = (pDrop - 0.42) / 0.58;
+              const skyY = Math.max(0, (1 - glideFrac) * 26);
+              const popScale = Math.min(1.3, glideFrac * 6.0);
               parachuteMesh.visible = true;
               parachuteMesh.scale.setScalar(popScale);
               heroRig.root.position.set(hx, skyY, hz);
-              heroRig.root.rotation.set(0.18 * (1 - glideFrac), smoothYaw, Math.sin(t * 4.5) * 0.18);
+              heroRig.root.rotation.set(0.16 * (1 - glideFrac), smoothYaw, Math.sin(t * 4.2) * 0.16);
               heroRig.root.scale.setScalar(powerScale);
             }
           } else {
+            scene.background = biomeSkyColor;
+            scene.fog = normalFog;
             parachuteMesh.visible = false;
+            landingCrosshair.visible = false;
             heroRig.root.position.set(hx, hoverY, hz);
             heroRig.root.rotation.set(0, smoothYaw, 0);
             heroRig.root.scale.setScalar(powerScale);
