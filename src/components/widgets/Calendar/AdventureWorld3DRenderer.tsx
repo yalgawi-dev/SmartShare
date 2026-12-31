@@ -1001,6 +1001,8 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     let smoothYaw = 0;
     let jumpY = 0;
     let jumpVelY = 0;
+    let smoothObbyY = 0;
+    let fallVelY = 0;
     let lastSeenJumpTick = jumpTriggerRef?.current || 0;
 
     const animate = (now: number) => {
@@ -1025,34 +1027,48 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       }
 
       const isFlying = st.activeVehicle === 'heli' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount' || st.activeVehicle === 'quantum_jet';
-      // Real 3D Multi-Floor Elevation across the 3-Story Roblox Sky-Tower + Floor 1 Neon Slide!
-      let obbyY = 0;
-      if (Math.abs(p.x - 240) < 42 && p.y >= 265 && p.y <= 490) {
-        // Floor 1 Rainbow Stairs (0 -> 4.65)
-        const climbFrac = Math.max(0, Math.min(1, (490 - p.y) / 225));
-        obbyY = climbFrac * 4.65;
-      } else if (Math.abs(p.x - 240) < 48 && Math.abs(p.y - 250) < 44) {
-        // Floor 1 Deck
-        obbyY = 4.8;
-      } else if (p.x >= 275 && p.x <= 450 && Math.abs(p.y - 250) < 34) {
-        // Floor 1 Fun Neon Slide back down to ground!
-        const slideFrac = Math.max(0, Math.min(1, (450 - p.x) / 175));
-        obbyY = slideFrac * 4.65;
-      } else if (p.x >= 115 && p.x <= 205 && Math.abs(p.y - 250) < 38) {
-        // Floor 2 Stairs going West (4.65 -> 9.05)
-        const f2Frac = Math.max(0, Math.min(1, (205 - p.x) / 90));
-        obbyY = 4.65 + f2Frac * 4.4;
-      } else if (Math.abs(p.x - 96) < 44 && Math.abs(p.y - 250) < 44) {
-        // Floor 2 Sky Deck
-        obbyY = 9.1;
-      } else if (Math.abs(p.x - 96) < 38 && p.y >= 280 && p.y <= 405) {
-        // Floor 3 Golden Stairs going South (9.1 -> 13.3)
-        const f3Frac = Math.max(0, Math.min(1, (p.y - 280) / 125));
-        obbyY = 9.1 + f3Frac * 4.2;
-      } else if (Math.abs(p.x - 96) < 50 && Math.abs(p.y - 430) < 50) {
-        // Floor 3 Cloud Summit + New-World Portal!
-        obbyY = 13.4;
+      // Zero-Gap 3-Story Roblox Sky-Tower Elevation Zones + Real Smooth Gravity Drop (NEVER snaps/clips into stairs!)
+      let targetObbyY = 0;
+      if (Math.abs(p.x - 240) < 48 && p.y >= 260 && p.y <= 495) {
+        // Floor 1 Wooden Stairs (0 -> 4.75)
+        const climbFrac = Math.max(0, Math.min(1, (495 - p.y) / 235));
+        targetObbyY = climbFrac * 4.75;
+      } else if (p.x >= 188 && p.x <= 292 && p.y >= 202 && p.y <= 298) {
+        // Floor 1 Platform Deck (generous overlap with Floor 1 & Floor 2 stairs!)
+        targetObbyY = 4.85;
+      } else if (p.x >= 272 && p.x <= 456 && Math.abs(p.y - 250) < 38) {
+        // Floor 1 Fun Neon Slide back down to ground
+        const slideFrac = Math.max(0, Math.min(1, (456 - p.x) / 184));
+        targetObbyY = slideFrac * 4.75;
+      } else if (p.x >= 110 && p.x <= 212 && Math.abs(p.y - 250) < 44) {
+        // Floor 2 Stone Stairs going West (4.8 -> 9.15)
+        const f2Frac = Math.max(0, Math.min(1, (212 - p.x) / 102));
+        targetObbyY = 4.8 + f2Frac * 4.35;
+      } else if (p.x >= 48 && p.x <= 144 && p.y >= 200 && p.y <= 300) {
+        // Floor 2 Sky Deck (generous overlap with Floor 2 & Floor 3 stairs!)
+        targetObbyY = 9.2;
+      } else if (Math.abs(p.x - 96) < 44 && p.y >= 270 && p.y <= 415) {
+        // Floor 3 Golden Stairs going South (9.2 -> 13.4)
+        const f3Frac = Math.max(0, Math.min(1, (p.y - 270) / 145));
+        targetObbyY = 9.2 + f3Frac * 4.2;
+      } else if (Math.abs(p.x - 96) < 54 && Math.abs(p.y - 430) < 54) {
+        // Floor 3 Cloud Summit + Sky Zipline Launch!
+        targetObbyY = 13.5;
       }
+
+      // Smooth climb up & real gravity fall down (eliminates 1-frame teleport/clipping into stairs!)
+      if (targetObbyY >= smoothObbyY) {
+        smoothObbyY += (targetObbyY - smoothObbyY) * 0.35;
+        fallVelY = 0;
+      } else {
+        fallVelY = Math.min(0.65, fallVelY + 0.032);
+        smoothObbyY = Math.max(targetObbyY, smoothObbyY - fallVelY);
+        if (smoothObbyY <= targetObbyY + 0.02) {
+          smoothObbyY = targetObbyY;
+          fallVelY = 0;
+        }
+      }
+      const obbyY = smoothObbyY;
       // Real 3D Parabolic Jump Physics (1-Tap Jump Button!) + Subtle Stair-Step Hop!
       const curJumpTick = jumpTriggerRef?.current || 0;
       if (curJumpTick !== lastSeenJumpTick) {
@@ -1203,10 +1219,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         sm.color.setHex(superActive ? 0xfacc15 : 0x38bdf8);
       }
 
-      // Smooth Brawl Stars 48° Follow Camera (supports 3 safe Zoom presets: normal / wide / close, lifts on 3-Story Sky-Tower, zooms in during UFO Abduction!)
+      // Smooth Brawl Stars 48° Follow Camera (True dramatic Wide bird's-eye vs Close-Up 3rd-person Zoom presets!)
       const zoomMode = st.cameraZoomMode || 'normal';
-      const baseCamY = zoomMode === 'wide' ? 26.0 : zoomMode === 'close' ? 12.6 : 18.5;
-      const baseCamZ = zoomMode === 'wide' ? 21.8 : zoomMode === 'close' ? 10.4 : 15.5;
+      const baseCamY = zoomMode === 'wide' ? 36.5 : zoomMode === 'close' ? 9.2 : 19.0;
+      const baseCamZ = zoomMode === 'wide' ? 29.5 : zoomMode === 'close' ? 8.4 : 15.8;
       const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
       const camTargetX = isRidingZipline ? heroRig.root.position.x : hx + rumbleX;
