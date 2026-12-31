@@ -101,7 +101,7 @@ interface AdventureWorld3DRendererProps {
   enemyProjectilesRef?: React.MutableRefObject<AdventureProjectile[]>;
   respawnBeamUntilRef?: React.MutableRefObject<number>;
   parkedVehiclesRef?: React.MutableRefObject<{ jeep: { x: number; y: number }; heli: { x: number; y: number } }>;
-  onTapWorld: (wx: number, wy: number) => void;
+  onTapWorld: (wx: number, wy: number, isDragMove?: boolean) => void;
   onWebGlFallback?: () => void;
 }
 
@@ -930,7 +930,11 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const hitVec = new THREE.Vector3();
     let activeGroundPointerId: number | null = null;
 
-    const raycastTapToWorld = (clientX: number, clientY: number) => {
+    const raycastTapToWorld = (clientX: number, clientY: number, isDragMove: boolean) => {
+      if (stateRef.current.paused) {
+        activeGroundPointerId = null;
+        return;
+      }
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
         ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -938,17 +942,22 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       );
       raycaster.setFromCamera(ndc, camera);
       if (raycaster.ray.intersectPlane(groundPlane, hitVec)) {
-        onTapRef.current(toWX(hitVec.x), toWY(hitVec.z));
+        onTapRef.current(toWX(hitVec.x), toWY(hitVec.z), isDragMove);
       }
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (stateRef.current.paused) return;
       activeGroundPointerId = e.pointerId;
-      raycastTapToWorld(e.clientX, e.clientY);
+      raycastTapToWorld(e.clientX, e.clientY, false);
     };
     const handlePointerMove = (e: PointerEvent) => {
       if (activeGroundPointerId !== e.pointerId) return;
-      raycastTapToWorld(e.clientX, e.clientY);
+      if (stateRef.current.paused) {
+        activeGroundPointerId = null;
+        return;
+      }
+      raycastTapToWorld(e.clientX, e.clientY, true);
     };
     const handlePointerUp = (e: PointerEvent) => {
       if (activeGroundPointerId === e.pointerId) activeGroundPointerId = null;

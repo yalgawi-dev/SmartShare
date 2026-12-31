@@ -955,6 +955,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   };
 
   const openRechargeModal = () => {
+    if (stateRef.current.paused || activeQuizModal) return;
     unlockKidsAudio();
     playUiTapSound();
     setQuizSelectedOpt(null);
@@ -1240,6 +1241,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   };
 
   const handleInteractNearestChest = () => {
+    if (stateRef.current.paused || activeQuizModal) return;
     unlockKidsAudio();
     const p = playerRef.current;
     const reach = hasMagnet ? 120 : 80;
@@ -2458,11 +2460,27 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     }
   };
 
-  const handleTapWorld3D = (wx: number, wy: number) => {
+  // Immediately freeze all touch joysticks & ground drag when any quiz modal opens (prevents accidental double triggers!)
+  useEffect(() => {
+    if (!activeQuizModal) return;
+    joyMoveRef.current = { dx: 0, dy: 0 };
+    moveDragOriginRef.current = null;
+    aimDragOriginRef.current = null;
+    aimStateRef.current.active = false;
+    playerRef.current.targetX = null;
+    playerRef.current.targetY = null;
+    setMoveKnob({ x: 0, y: 0 });
+    setAimKnob({ x: 0, y: 0 });
+  }, [activeQuizModal]);
+
+  const handleTapWorld3D = (wx: number, wy: number, isDragMove = false) => {
+    if (stateRef.current.paused || activeQuizModal) return;
     unlockKidsAudio();
     const p = playerRef.current;
     p.targetX = wx;
     p.targetY = wy;
+    // Never auto-open a chest quiz while continuously dragging a finger to steer!
+    if (isDragMove) return;
     const tappedChest = worldRef.current.chests.find(
       (ch) => !ch.opened && Math.hypot(ch.x - wx, ch.y - wy) < 60
     );
@@ -4037,7 +4055,21 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                     : '🎁 תיבה אגדית נעולת קסם! (×2 Loot)'}
               </div>
               {activeQuizModal.reason !== 'revive' && (
-                <button type="button" onClick={() => setActiveQuizModal(null)} style={{ border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer' }}>✕</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const closedReason = activeQuizModal.reason;
+                    setActiveQuizModal(null);
+                    if (closedReason === 'chest') {
+                      showHudFeedback('🔒 התיבה נשארה נעולה! ענה על השאלה כדי לפתוח אותה');
+                    } else if (closedReason === 'recharge') {
+                      showHudFeedback('⚡ אין תחמושת! ענה על השאלה כדי לטעון את הנשק');
+                    }
+                  }}
+                  style={{ border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer' }}
+                >
+                  ✕
+                </button>
               )}
             </div>
 
