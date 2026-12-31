@@ -583,3 +583,84 @@ export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPor
 
   return { group: g, secretPortalRing };
 }
+
+export interface Hero3DVisualSpec {
+  body: number;
+  armor: number;
+  skin: number;
+  accent: number;
+  visor: number;
+  hasCrown: boolean;
+  hasCape: boolean;
+  hasWings: boolean;
+  hasJetpack: boolean;
+  hasWizardHat: boolean;
+  hasHorns: boolean;
+  hasAstroDome: boolean;
+  hasDualBlades: boolean;
+  hasAntenna: boolean;
+  hasWolfEars: boolean;
+}
+
+/**
+ * Single Source of Truth (Rule 4 DRY) for all 16 Hero Skins in 3D!
+ * Used by BOTH RobloxAvatar3DStage (Lobby) and AdventureWorld3DRenderer (Gameplay)
+ * so every single skin looks unmistakably unique in 3D!
+ */
+export function getHero3DVisualSpec(heroId: string, fallbackAccentHex = '#38bdf8'): Hero3DVisualSpec {
+  const clean = (fallbackAccentHex || '').replace('#', '').trim();
+  const fallbackAccent = /^[0-9a-fA-F]{6}$/.test(clean) ? parseInt(clean, 16) : 0x38bdf8;
+  const base: Hero3DVisualSpec = {
+    body: 0x0f172a,
+    armor: 0x1e3a5f,
+    skin: 0xf6c9a0,
+    accent: fallbackAccent,
+    visor: fallbackAccent,
+    hasCrown: false,
+    hasCape: false,
+    hasWings: false,
+    hasJetpack: false,
+    hasWizardHat: false,
+    hasHorns: false,
+    hasAstroDome: false,
+    hasDualBlades: false,
+    hasAntenna: false,
+    hasWolfEars: false,
+  };
+
+  switch (heroId) {
+    case 'hero-robo':
+      return { ...base, body: 0xe2e8f0, armor: 0x94a3b8, skin: 0xf8fafc, accent: 0x06b6d4, visor: 0x22d3ee, hasJetpack: true, hasAntenna: true };
+    case 'hero-astro':
+      return { ...base, body: 0xf8fafc, armor: 0xf97316, skin: 0xf6c9a0, accent: 0x38bdf8, visor: 0xfef08a, hasAstroDome: true, hasJetpack: true };
+    case 'hero-phoenix':
+      return { ...base, body: 0x7f1d1d, armor: 0xea580c, skin: 0xfde68a, accent: 0xfacc15, visor: 0xfef08a, hasWings: true, hasCape: true };
+    case 'hero-dragon':
+      return { ...base, body: 0x991b1b, armor: 0xd97706, skin: 0xfca5a5, accent: 0xf59e0b, visor: 0xfef08a, hasWings: true, hasHorns: true };
+    case 'hero-shadow':
+      return { ...base, body: 0x09090b, armor: 0x3b0764, skin: 0x1e1b4b, accent: 0xd946ef, visor: 0xf0abfc, hasCape: true, hasDualBlades: true };
+    case 'hero-titan':
+      return { ...base, body: 0x475569, armor: 0xb91c1c, skin: 0x94a3b8, accent: 0xfacc15, visor: 0x38bdf8, hasJetpack: true };
+    case 'hero-king':
+      return { ...base, body: 0x1e3a8a, armor: 0xf59e0b, skin: 0xf6c9a0, accent: 0xfde047, visor: 0x38bdf8, hasCrown: true, hasCape: true };
+    case 'hero-wizard':
+      return { ...base, body: 0x4c1d95, armor: 0x7c3aed, skin: 0xf6c9a0, accent: 0xc084fc, visor: 0x38bdf8, hasWizardHat: true, hasCape: true };
+    case 'hero-galaxy':
+      return { ...base, body: 0x1e1b4b, armor: 0x6d28d9, skin: 0x312e81, accent: 0x38bdf8, visor: 0xe879f9, hasAstroDome: true, hasCape: true };
+    case 'hero-samurai':
+      return { ...base, body: 0x1e1b4b, armor: 0xbe185d, skin: 0xf6c9a0, accent: 0x22d3ee, visor: 0xf472b6, hasHorns: true, hasDualBlades: true };
+    case 'hero-frostqueen':
+      return { ...base, body: 0xe0f2fe, armor: 0x38bdf8, skin: 0xfef2f2, accent: 0x7dd3fc, visor: 0x0ea5e9, hasCrown: true, hasCape: true };
+    case 'hero-cyberwolf':
+      return { ...base, body: 0x334155, armor: 0xea580c, skin: 0x64748b, accent: 0xf97316, visor: 0xfef08a, hasWolfEars: true, hasCape: true };
+    case 'hero-omega':
+      return { ...base, body: 0x18181b, armor: 0xeab308, skin: 0x27272a, accent: 0xf59e0b, visor: 0xef4444, hasCrown: true, hasWings: true, hasHorns: true };
+    case 'hero-prism':
+      return { ...base, body: 0xf8fafc, armor: 0x38bdf8, skin: 0xe0f2fe, accent: 0xf472b6, visor: 0xa855f7, hasCrown: true, hasWings: true };
+    case 'hero-eternal':
+      return { ...base, body: 0x312e81, armor: 0xf59e0b, skin: 0xfef9c3, accent: 0xf0abfc, visor: 0x22d3ee, hasCrown: true, hasWings: true, hasDualBlades: true };
+    default:
+      // hero-ninja
+      return base;
+  }
+}

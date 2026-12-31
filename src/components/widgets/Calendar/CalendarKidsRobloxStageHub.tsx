@@ -235,7 +235,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       const res = await onPurchaseHero(heroId, costCoins);
       if (res.ok) {
         playVictoryFanfareSound();
-        onSelectHero(heroId);
+        // NOTE: Do NOT call onSelectHero(heroId) right after onPurchaseHero!
+        // onPurchaseHero already equips heroId + deducts coins atomically in Firestore;
+        // calling onSelectHero immediately overwrote arenaCoins with the stale pre-purchase balance!
         setPreviewHeroId(null);
         setShopNotice(`🎉 תתחדש! ${getArenaHeroById(heroId).name} עכשיו על הבמה שלך!`);
       } else {

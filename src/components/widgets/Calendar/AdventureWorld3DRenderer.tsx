@@ -27,6 +27,7 @@ import {
   buildCute3DPetMesh,
   buildMenacing3DEnemyMesh,
   buildRealistic3DChestMesh,
+  getHero3DVisualSpec,
 } from '@/utils/kidsAdventure3dMeshes';
 
 export interface AdventureFortressWall {
@@ -557,10 +558,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     }
     scene.add(landmarksGroup);
 
-    // Player 3D Hero + 360° Energy Shield Dome + 3D Vehicle Mount
+    // Player 3D Hero (Matches exact equipped Skin palette!) + 360° Energy Shield Dome + 3D Vehicle Mount
     const heroDef = getArenaHeroById(stateRef.current.activeHeroId);
-    const heroAccent = hexToInt(heroDef.accentColor, 0x38bdf8);
-    const heroRig = buildRobloxHeroMesh(heroAccent, 0x0f172a, 0x1d4ed8);
+    const heroSpec = getHero3DVisualSpec(heroDef.id, heroDef.accentColor);
+    const heroRig = buildRobloxHeroMesh(heroSpec.accent, heroSpec.body, heroSpec.armor);
     scene.add(heroRig.root);
 
     // 360° Glowing Energy Shield Dome!

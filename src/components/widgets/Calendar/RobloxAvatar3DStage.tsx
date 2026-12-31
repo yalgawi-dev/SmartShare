@@ -4,46 +4,13 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';
 import type { ArenaHeroDef } from '@/utils/kidsArenaCatalog';
+import { getHero3DVisualSpec } from '@/utils/kidsAdventure3dMeshes';
 
 interface RobloxAvatar3DStageProps {
   hero: ArenaHeroDef;
   activeEmoteId: AdventureEmoteId;
   emoteBurstTick: number;
   height?: number;
-}
-
-function hexToInt(hex: string, fallback: number): number {
-  const clean = (hex || '').replace('#', '').trim();
-  if (/^[0-9a-fA-F]{6}$/.test(clean)) return parseInt(clean, 16);
-  return fallback;
-}
-
-function getHeroPalette(hero: ArenaHeroDef) {
-  const accent = hexToInt(hero.accentColor, 0x38bdf8);
-  const id = hero.id || '';
-  if (id.includes('phoenix') || id.includes('fire') || id.includes('dragon')) {
-    return { body: 0x7c2d12, armor: 0xea580c, accent: 0xfacc15, visor: 0xfef08a, hasCrown: false, hasCape: true };
-  }
-  if (id.includes('frost') || id.includes('ice')) {
-    return { body: 0x0c4a6e, armor: 0x38bdf8, accent: 0xe0f2fe, visor: 0x7dd3fc, hasCrown: true, hasCape: true };
-  }
-  if (id.includes('knight') || id.includes('gold') || id.includes('king')) {
-    return { body: 0x1e293b, armor: 0xf59e0b, accent: 0xfde047, visor: 0x38bdf8, hasCrown: true, hasCape: true };
-  }
-  if (id.includes('galaxy') || id.includes('prism') || id.includes('eternal') || id.includes('omega')) {
-    return { body: 0x1e1b4b, armor: 0x7c3aed, accent, visor: 0xf0abfc, hasCrown: true, hasCape: true };
-  }
-  if (id.includes('shadow') || id.includes('cyber') || id.includes('samurai')) {
-    return { body: 0x0f172a, armor: 0x312e81, accent, visor: accent, hasCrown: false, hasCape: true };
-  }
-  return {
-    body: 0x0f172a,
-    armor: 0x1e3a5f,
-    accent,
-    visor: accent,
-    hasCrown: hero.rarity === 'legendary' || hero.rarity === 'mythic' || hero.rarity === 'secret',
-    hasCape: hero.rarity !== 'common',
-  };
 }
 
 /**
@@ -107,7 +74,7 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     keyLight.position.set(2.8, 4.5, 3.6);
     scene.add(keyLight);
 
-    const palette = getHeroPalette(hero);
+    const palette = getHero3DVisualSpec(hero.id, hero.accentColor);
     const rimLight = new THREE.PointLight(palette.accent, 2.2, 8);
     rimLight.position.set(-2.2, 2.2, -1.8);
     scene.add(rimLight);
@@ -115,7 +82,7 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     // Materials
     const matBody = new THREE.MeshStandardMaterial({ color: palette.body, roughness: 0.45, metalness: 0.25 });
     const matArmor = new THREE.MeshStandardMaterial({ color: palette.armor, roughness: 0.32, metalness: 0.5 });
-    const matSkin = new THREE.MeshStandardMaterial({ color: 0xf6c9a0, roughness: 0.55, metalness: 0.05 });
+    const matSkin = new THREE.MeshStandardMaterial({ color: palette.skin, roughness: 0.55, metalness: 0.05 });
     const matGlow = new THREE.MeshStandardMaterial({
       color: palette.accent,
       emissive: palette.accent,
@@ -222,9 +189,65 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     headPivot.add(maskLower);
 
     if (palette.hasCrown) {
-      const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.14, 6), matGold);
-      crownBase.position.y = 0.4;
+      const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.16, 6), matGold);
+      crownBase.position.y = 0.42;
       headPivot.add(crownBase);
+    }
+    if (palette.hasAntenna) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.36, 6), matArmor);
+      rod.position.y = 0.44;
+      headPivot.add(rod);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), matGlow);
+      tip.position.y = 0.64;
+      headPivot.add(tip);
+    }
+    if (palette.hasAstroDome) {
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.46, 16, 14),
+        new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.34, roughness: 0.1, metalness: 0.2 })
+      );
+      dome.position.y = 0.04;
+      headPivot.add(dome);
+    }
+    if (palette.hasWizardHat) {
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.52, 0.07, 12), matArmor);
+      brim.position.y = 0.34;
+      headPivot.add(brim);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.68, 10), matArmor);
+      cone.position.y = 0.68;
+      cone.rotation.z = -0.14;
+      headPivot.add(cone);
+    }
+    if (palette.hasHorns || palette.hasWolfEars) {
+      const earGeo = new THREE.ConeGeometry(0.11, 0.34, 5);
+      const earMat = palette.hasWolfEars ? matArmor : matGold;
+      const eL = new THREE.Mesh(earGeo, earMat);
+      eL.position.set(-0.26, 0.42, 0);
+      eL.rotation.z = 0.35;
+      const eR = new THREE.Mesh(earGeo, earMat);
+      eR.position.set(0.26, 0.42, 0);
+      eR.rotation.z = -0.35;
+      headPivot.add(eL, eR);
+    }
+    if (palette.hasJetpack) {
+      const jp = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.54, 0.28), matArmor);
+      jp.position.set(0, 0.08, -0.34);
+      bodyPivot.add(jp);
+      [-0.18, 0.18].forEach((tx) => {
+        const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.22, 8), matGlow);
+        thruster.position.set(tx, -0.22, -0.36);
+        bodyPivot.add(thruster);
+      });
+    }
+    if (palette.hasWings) {
+      const wGeo = new THREE.BoxGeometry(0.88, 0.46, 0.06);
+      const wL = new THREE.Mesh(wGeo, matGlow);
+      wL.position.set(-0.74, 0.18, -0.26);
+      wL.rotation.set(0.1, 0.35, 0.25);
+      const wR = new THREE.Mesh(wGeo, matGlow);
+      wR.position.set(0.74, 0.18, -0.26);
+      wR.rotation.set(0.1, -0.35, -0.25);
+      bodyPivot.add(wL, wR);
     }
 
     // Left Arm
@@ -237,6 +260,12 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.66, 0.26), matBody);
     leftArmMesh.position.y = -0.32;
     leftArmPivot.add(leftArmMesh);
+    if (palette.hasDualBlades) {
+      const leftBlade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.03), matGlow);
+      leftBlade.position.set(0, -0.58, 0.56);
+      leftBlade.rotation.x = Math.PI / 2.2;
+      leftArmPivot.add(leftBlade);
+    }
 
     // Right Arm + Glowing Energy Blade!
     const rightArmPivot = new THREE.Group();
