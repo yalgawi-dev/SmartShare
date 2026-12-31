@@ -4511,6 +4511,22 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               setKidsStageHubLayer(null);
               setKidsStudyState({ layer: liveHubLayer, mode: studyMode });
             }}
+            onAdminGrantTestCoins={
+              user.isAdmin
+                ? async () => {
+                    const curCoins = typeof prog?.arenaCoins === 'number' ? prog.arenaCoins : 25;
+                    const curAdv = prog?.adventureProgress || {
+                      stage: 1,
+                      unlockedVehicles: ['walk'],
+                      activeVehicle: 'walk',
+                      unlockedWeapons: ['bolt_blade'],
+                      activeWeapon: 'bolt_blade',
+                      unlockedUpgrades: [],
+                    };
+                    await saveKidsAdventurePurchase(liveHubLayer, user.id, curCoins + 50000, curAdv);
+                  }
+                : undefined
+            }
             onExit={() => setKidsStageHubLayer(null)}
           />
         );

@@ -30,6 +30,7 @@ import {
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
 import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
+import { hasGlbModelForHero } from '@/utils/kidsGlbHeroLoader';
 
 const RobloxAvatar3DStage = dynamic(() => import('./RobloxAvatar3DStage'), {
   ssr: false,
@@ -83,6 +84,8 @@ interface CalendarKidsRobloxStageHubProps {
   onOpenLeaderboard?: () => void;
   onOpenCurriculum?: () => void;
   onOpenStudy?: (mode: 'daily' | 'weekly_boss') => void;
+  /** Temporary Admin-only testing button (Rule 12) to grant +50,000 coins for QA */
+  onAdminGrantTestCoins?: () => Promise<void>;
   onExit: () => void;
 }
 
@@ -162,6 +165,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   onOpenLeaderboard,
   onOpenCurriculum,
   onOpenStudy,
+  onAdminGrantTestCoins,
   onExit,
 }) => {
   useKidsFullscreenGameMode(true);
@@ -345,7 +349,30 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             סובב את הדמות ב-3D, בחר משחק ולחץ שחק!
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+          {onAdminGrantTestCoins && (
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                void onAdminGrantTestCoins();
+              }}
+              title="כפתור בדיקה זמני לאדמין (חוק 12)"
+              style={{
+                border: '1px solid #4ade80',
+                background: 'rgba(22,163,74,0.28)',
+                color: '#86efac',
+                borderRadius: '999px',
+                padding: '3px 8px',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              🧪 +50K 🪙
+            </button>
+          )}
           <span style={{ background: 'rgba(250,204,21,0.2)', border: '1px solid #facc15', borderRadius: '999px', padding: '3px 9px', fontSize: '0.75rem', fontWeight: 900, color: '#fde047' }}>
             🪙 {coins.toLocaleString('he-IL')}
           </span>
@@ -401,9 +428,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
               transform: 'translateX(-50%)',
               fontSize: '0.7rem',
               fontWeight: 900,
-              color: '#fde68a',
-              background: 'rgba(15,23,42,0.72)',
-              border: '1px solid rgba(250,204,21,0.35)',
+              color: isPreviewingLocked ? '#fecaca' : '#fde68a',
+              background: isPreviewingLocked ? 'rgba(153,27,27,0.88)' : 'rgba(15,23,42,0.72)',
+              border: isPreviewingLocked ? '1.5px solid #f87171' : '1px solid rgba(250,204,21,0.35)',
               borderRadius: '999px',
               padding: '2px 10px',
               whiteSpace: 'nowrap',
@@ -411,7 +438,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             }}
           >
             {isPreviewingLocked
-              ? `👀 תצוגה מקדימה: ${heroDef.name}`
+              ? `🔒 נעול — תצוגה מקדימה בלבד (${heroDef.name})`
               : `${emoteDef.emoji} ${emoteDef.name} • גרור לסיבוב 360°`}
           </div>
           {remotePlayers.length > 0 && (
@@ -995,7 +1022,14 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                       opacity: owned ? 1 : 0.78,
                     }}
                   />
-                  <div style={{ fontSize: '0.7rem', fontWeight: 900 }}>{h.name}</div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 900 }}>
+                    {h.name}
+                    {hasGlbModelForHero(h.id) && (
+                      <span style={{ marginRight: '3px', fontSize: '0.56rem', color: '#38bdf8', fontWeight: 900 }}>
+                        ✨3D
+                      </span>
+                    )}
+                  </div>
                   <div style={{ fontSize: '0.58rem', color: '#cbd5e1', fontWeight: 700, marginTop: '1px' }}>
                     {getHeroPowerProfile(h.id).passiveIcon} {getHeroPowerProfile(h.id).passiveTitle}
                   </div>

@@ -5,6 +5,12 @@ import * as THREE from 'three';
 import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';
 import type { ArenaHeroDef } from '@/utils/kidsArenaCatalog';
 import { getHero3DVisualSpec } from '@/utils/kidsAdventure3dMeshes';
+import {
+  loadGlbHeroInstance,
+  pickGlbEmoteClip,
+  pickGlbIdleClip,
+  type LoadedGlbHeroInstance,
+} from '@/utils/kidsGlbHeroLoader';
 
 interface RobloxAvatar3DStageProps {
   hero: ArenaHeroDef;
@@ -309,6 +315,40 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     rightBoot.position.set(0, -0.5, 0.03);
     rightLegPivot.add(rightBoot);
 
+    // Progressive Enhancement: Load real rigged `.glb` 3D character if available for this skin!
+    let glbInstance: LoadedGlbHeroInstance | null = null;
+    let glbCurrentAction: THREE.AnimationAction | null = null;
+    let lastPlayedEmoteStart = -1;
+    let disposed = false;
+
+    const playGlbClip = (clip: THREE.AnimationClip | null, loopOnce = false) => {
+      if (!glbInstance || !clip) return;
+      const nextAction = glbInstance.mixer.clipAction(clip);
+      if (glbCurrentAction === nextAction && !loopOnce) return;
+      nextAction.reset();
+      if (loopOnce) {
+        nextAction.setLoop(THREE.LoopRepeat, 2);
+      } else {
+        nextAction.setLoop(THREE.LoopRepeat, Infinity);
+      }
+      nextAction.fadeIn(0.2).play();
+      if (glbCurrentAction && glbCurrentAction !== nextAction) {
+        glbCurrentAction.fadeOut(0.2);
+      }
+      glbCurrentAction = nextAction;
+    };
+
+    void loadGlbHeroInstance(hero.id, 1.95).then((inst) => {
+      if (!inst || disposed) return;
+      glbInstance = inst;
+      // Hide procedural limbs and mount real rigged `.glb` model directly inside heroRoot!
+      bodyPivot.visible = false;
+      leftLegPivot.visible = false;
+      rightLegPivot.visible = false;
+      heroRoot.add(inst.group);
+      playGlbClip(pickGlbIdleClip(inst.clips));
+    });
+
     // Resize sync
     const syncSize = () => {
       if (!container) return;
@@ -320,14 +360,28 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
     ro?.observe(container);
 
-    // 60FPS Animation Loop (Idle + 5 Articulated 3D Emote Dances!)
+    // 60FPS Animation Loop (Idle + 5 Articulated 3D Emote Dances — supports BOTH rigged GLB & procedural!)
     let rafId = 0;
+    let prevNow = performance.now();
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
+      prevNow = now;
       const t = now * 0.001;
       const em = emoteRef.current;
       const emAge = (now - em.startedAt) * 0.001;
       const emActive = em.startedAt > 0 && emAge < 2.2;
+
+      if (glbInstance) {
+        glbInstance.mixer.update(dt);
+        if (emActive && lastPlayedEmoteStart !== em.startedAt) {
+          lastPlayedEmoteStart = em.startedAt;
+          playGlbClip(pickGlbEmoteClip(glbInstance.clips, em.id), true);
+        } else if (!emActive && lastPlayedEmoteStart > 0) {
+          lastPlayedEmoteStart = -1;
+          playGlbClip(pickGlbIdleClip(glbInstance.clips), false);
+        }
+      }
 
       // Reset transforms smoothly
       heroRoot.position.set(0, 0, 0);
@@ -409,6 +463,7 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
       ro?.disconnect();
       scene.traverse((obj) => {

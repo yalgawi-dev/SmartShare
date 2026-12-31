@@ -29,6 +29,12 @@ import {
   buildRealistic3DChestMesh,
   getHero3DVisualSpec,
 } from '@/utils/kidsAdventure3dMeshes';
+import {
+  loadGlbHeroInstance,
+  pickGlbIdleClip,
+  pickGlbRunClip,
+  type LoadedGlbHeroInstance,
+} from '@/utils/kidsGlbHeroLoader';
 
 export interface AdventureFortressWall {
   id: string;
@@ -558,11 +564,35 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     }
     scene.add(landmarksGroup);
 
-    // Player 3D Hero (Matches exact equipped Skin palette!) + 360° Energy Shield Dome + 3D Vehicle Mount
+    // Player 3D Hero (Matches exact equipped Skin palette + loads rigged `.glb` model if available!) + 360° Shield + Vehicle
     const heroDef = getArenaHeroById(stateRef.current.activeHeroId);
     const heroSpec = getHero3DVisualSpec(heroDef.id, heroDef.accentColor);
     const heroRig = buildRobloxHeroMesh(heroSpec.accent, heroSpec.body, heroSpec.armor);
     scene.add(heroRig.root);
+
+    let heroGlb: LoadedGlbHeroInstance | null = null;
+    let heroGlbIdleAct: THREE.AnimationAction | null = null;
+    let heroGlbRunAct: THREE.AnimationAction | null = null;
+    let heroGlbIsRunning = false;
+    let sceneDisposed = false;
+
+    void loadGlbHeroInstance(heroDef.id, 1.95).then((inst) => {
+      if (!inst || sceneDisposed) return;
+      heroGlb = inst;
+      heroRig.body.visible = false;
+      heroRig.leftLeg.visible = false;
+      heroRig.rightLeg.visible = false;
+      heroRig.root.add(inst.group);
+      const idleClip = pickGlbIdleClip(inst.clips);
+      const runClip = pickGlbRunClip(inst.clips);
+      if (idleClip) {
+        heroGlbIdleAct = inst.mixer.clipAction(idleClip);
+        heroGlbIdleAct.play();
+      }
+      if (runClip) {
+        heroGlbRunAct = inst.mixer.clipAction(runClip);
+      }
+    });
 
     // 360° Glowing Energy Shield Dome!
     const shieldDome = new THREE.Mesh(
@@ -909,12 +939,15 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
 
     // 60FPS Three.js Render Loop
     let rafId = 0;
+    let prevAnimNow = performance.now();
     let lastPx = playerRef.current.x;
     let lastPy = playerRef.current.y;
     let smoothYaw = 0;
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - prevAnimNow) * 0.001));
+      prevAnimNow = now;
       const t = now * 0.001;
       const p = playerRef.current;
       const st = stateRef.current;
@@ -993,7 +1026,20 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       rotorBar.visible = isFlying;
       if (isFlying) rotorBar.rotation.y = t * 18;
 
-      if (moveSpeed > 0.35 && st.activeVehicle === 'walk') {
+      if (heroGlb) {
+        heroGlb.mixer.update(dtSec);
+        const movingNow = moveSpeed > 0.35 && st.activeVehicle === 'walk';
+        if (movingNow !== heroGlbIsRunning) {
+          heroGlbIsRunning = movingNow;
+          if (movingNow && heroGlbRunAct) {
+            heroGlbRunAct.reset().fadeIn(0.15).play();
+            heroGlbIdleAct?.fadeOut(0.15);
+          } else if (!movingNow && heroGlbIdleAct) {
+            heroGlbIdleAct.reset().fadeIn(0.15).play();
+            heroGlbRunAct?.fadeOut(0.15);
+          }
+        }
+      } else if (moveSpeed > 0.35 && st.activeVehicle === 'walk') {
         const swing = Math.sin(t * 14) * 0.65;
         heroRig.leftLeg.rotation.x = swing;
         heroRig.rightLeg.rotation.x = -swing;
@@ -1307,6 +1353,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      sceneDisposed = true;
       cancelAnimationFrame(rafId);
       ro?.disconnect();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
