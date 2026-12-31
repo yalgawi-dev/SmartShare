@@ -567,42 +567,70 @@ export function build3DUfoBeamDrone(): THREE.Group {
 }
 
 /**
- * 3-Story Roblox Obby Sky-Tower (Multi-Floor Climbing Stairs!) + Fun Neon Slide (Floor 1) + Sky Portal at Floor 3 Top!
+ * Realistic 3-Story Roblox Obby Sky-Tower with Solid Risers + Handrails + Fun Neon Slide (Floor 1) +
+ * Real Diagonal 3D Sky Zipline (אומגה) from Floor 3 Cloud Summit straight into the Swirling New-World Portal!
  * Origin at world (x=240, y=250):
- * - Floor 1 Stairs: x=240, y=480 -> 280 (height 0 -> 4.6)
- * - Floor 1 Platform: x=240, y=250 (height 4.6) -> Neon Slide going East (+X to x=440) back down to ground for fun!
- * - Floor 2 Stairs: x=240 -> 140, y=250 (height 4.6 -> 9.0) -> Floor 2 Platform at (x=120, y=250, height 9.0)
- * - Floor 3 Stairs: x=120, y=250 -> 400 (height 9.0 -> 13.2) -> Cloud Summit at (x=120, y=430, height 13.2) with Secret World Portal!
+ * - Floor 1 Stairs: x=240, y=470 -> 280 (height 0 -> 4.6)
+ * - Floor 1 Platform: x=240, y=250 (height 4.6) -> Neon Slide going East (+X to x=440) back down to ground
+ * - Floor 2 Stairs: x=200 -> 120, y=250 (height 4.6 -> 9.0) -> Floor 2 Platform at (x=96, y=250, height 9.0)
+ * - Floor 3 Stairs: x=96, y=290 -> 400 (height 9.0 -> 13.2) -> Cloud Summit at (x=96, y=430, height 13.2)
+ * - Sky Zipline (אומגה): from Cloud Summit (x=96, y=430, h=13.2) diagonally across the sky to New-World Portal at (x=460, y=560, h=6.8)!
  */
-export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPortalRing: THREE.Mesh } {
+export function build3DObbyStairsAndSlideMesh(): {
+  group: THREE.Group;
+  secretPortalRing: THREE.Mesh;
+  ziplineTrolley: THREE.Group;
+} {
   const g = new THREE.Group();
-  const stepColors = [0xf43f5e, 0xf97316, 0xfacc15, 0x22c55e, 0x06b6d4, 0x3b82f6, 0x8b5cf6, 0xec4899];
+  const treadMatWood = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55, metalness: 0.1 });
+  const treadMatStone = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6, metalness: 0.2 });
+  const treadMatGold = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.28,
+    metalness: 0.65,
+    roughness: 0.25,
+  });
+  const riserMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
 
-  // FLOOR 1 STAIRS: climbing from z=+11.0 (y=470) up to z=+1.5 (y=280) -> height 0 to 4.6
+  // FLOOR 1 REALISTIC STAIRS (solid wooden treads + dark risers + silver handrails on BOTH sides!)
   for (let i = 0; i < 8; i++) {
     const stepH = (i + 1) * 0.56;
-    const step = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 0.35, 1.35),
-      new THREE.MeshStandardMaterial({
-        color: stepColors[i % stepColors.length],
-        emissive: stepColors[i % stepColors.length],
-        emissiveIntensity: 0.18,
-        roughness: 0.35,
-      })
-    );
-    step.position.set(0, stepH, 11.0 - i * 1.25);
-    g.add(step);
+    const zPos = 11.0 - i * 1.25;
+    // Solid dark riser underneath for crisp 3D depth!
+    const riser = new THREE.Mesh(new THREE.BoxGeometry(3.4, stepH, 1.18), riserMat);
+    riser.position.set(0, stepH / 2, zPos);
+    g.add(riser);
+    // Warm wooden stair tread on top
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.18, 1.32), treadMatWood);
+    tread.position.set(0, stepH + 0.06, zPos);
+    g.add(tread);
+    // Side handrail posts every 2 steps
+    if (i % 2 === 0 || i === 7) {
+      [-1.72, 1.72].forEach((rx) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.1, 6), railMat);
+        post.position.set(rx, stepH + 0.62, zPos);
+        g.add(post);
+      });
+    }
   }
+  // Angled side handrails along Floor 1 stairs
+  [-1.72, 1.72].forEach((rx) => {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 10.6, 8), railMat);
+    rail.position.set(rx, 3.6, 6.6);
+    rail.rotation.x = Math.PI / 2 + 0.42;
+    g.add(rail);
+  });
 
   // FLOOR 1 PLATFORM at (0, 4.6, 0)
   const plat1 = new THREE.Mesh(
-    new THREE.BoxGeometry(4.4, 0.4, 4.2),
-    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.3 })
+    new THREE.BoxGeometry(4.4, 0.45, 4.2),
+    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706, emissiveIntensity: 0.2, roughness: 0.35 })
   );
   plat1.position.set(0, 4.6, 0);
   g.add(plat1);
-
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
   [-1.6, 1.6].forEach((px) => {
     const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 4.6, 8), pillarMat);
     pil.position.set(px, 2.3, -1.4);
@@ -624,7 +652,6 @@ export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPor
   slideDeck.position.set(6.0, 2.4, 0);
   slideDeck.rotation.z = -0.47;
   g.add(slideDeck);
-
   [-1.05, 1.05].forEach((rz) => {
     const rail = new THREE.Mesh(
       new THREE.BoxGeometry(slideLen, 0.45, 0.16),
@@ -635,75 +662,142 @@ export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPor
     g.add(rail);
   });
 
-  // FLOOR 2 STAIRS: climbing West from x=-2.2 to x=-6.0 (world x=200->120) -> height 4.6 to 9.0!
+  // FLOOR 2 REALISTIC STONE STAIRS going West from x=-2.2 to x=-6.6 (height 4.6 -> 9.0) with risers & rails!
   for (let i = 0; i < 6; i++) {
     const stepH = 4.9 + i * 0.68;
-    const step = new THREE.Mesh(
-      new THREE.BoxGeometry(1.1, 0.35, 3.0),
-      new THREE.MeshStandardMaterial({
-        color: stepColors[(i + 3) % stepColors.length],
-        emissive: stepColors[(i + 3) % stepColors.length],
-        emissiveIntensity: 0.24,
-        roughness: 0.3,
-      })
-    );
-    step.position.set(-2.3 - i * 0.85, stepH, 0);
-    g.add(step);
+    const xPos = -2.3 - i * 0.85;
+    const riser = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.68, 2.9), riserMat);
+    riser.position.set(xPos, stepH - 0.34, 0);
+    g.add(riser);
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.18, 3.1), treadMatStone);
+    tread.position.set(xPos, stepH + 0.06, 0);
+    g.add(tread);
+    if (i % 2 === 0 || i === 5) {
+      [-1.48, 1.48].forEach((rz) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.1, 6), railMat);
+        post.position.set(xPos, stepH + 0.62, rz);
+        g.add(post);
+      });
+    }
   }
+  [-1.48, 1.48].forEach((rz) => {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.2, 8), railMat);
+    rail.position.set(-4.4, 7.6, rz);
+    rail.rotation.z = Math.PI / 2 - 0.66;
+    g.add(rail);
+  });
 
   // FLOOR 2 SKY PLATFORM at (-7.2, 9.0, 0) (world x=96, y=250)
   const plat2 = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 0.42, 3.8),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.25 })
+    new THREE.BoxGeometry(3.8, 0.45, 3.8),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.3, roughness: 0.25 })
   );
   plat2.position.set(-7.2, 9.0, 0);
   g.add(plat2);
-
   const pil2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 9.0, 8), pillarMat);
   pil2.position.set(-7.2, 4.5, 0);
   g.add(pil2);
 
-  // FLOOR 3 GOLDEN STAIRS: climbing South from z=+2.0 to z=+7.5 (world x=96, y=290->400) -> height 9.0 to 13.2!
+  // FLOOR 3 REALISTIC GOLDEN STAIRS going South (height 9.0 -> 13.2) with risers & rails!
   for (let i = 0; i < 6; i++) {
     const stepH = 9.4 + i * 0.65;
-    const step = new THREE.Mesh(
-      new THREE.BoxGeometry(3.0, 0.35, 1.05),
-      new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        emissive: 0xd97706,
-        emissiveIntensity: 0.35,
-        metalness: 0.65,
-        roughness: 0.25,
-      })
-    );
-    step.position.set(-7.2, stepH, 2.2 + i * 0.95);
-    g.add(step);
+    const zPos = 2.2 + i * 0.95;
+    const riser = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.65, 0.95), riserMat);
+    riser.position.set(-7.2, stepH - 0.32, zPos);
+    g.add(riser);
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.18, 1.1), treadMatGold);
+    tread.position.set(-7.2, stepH + 0.06, zPos);
+    g.add(tread);
+    if (i % 2 === 0 || i === 5) {
+      [-8.7, -5.7].forEach((rx) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.1, 6), railMat);
+        post.position.set(rx, stepH + 0.62, zPos);
+        g.add(post);
+      });
+    }
   }
+  [-8.7, -5.7].forEach((rx) => {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.8, 8), railMat);
+    rail.position.set(rx, 12.0, 4.6);
+    rail.rotation.x = Math.PI / 2 - 0.58;
+    g.add(rail);
+  });
 
   // FLOOR 3 CLOUD SUMMIT PLATFORM at (-7.2, 13.2, 9.0) (world x=96, y=430)
   const summit = new THREE.Mesh(
     new THREE.BoxGeometry(4.4, 0.5, 4.4),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xa855f7, emissiveIntensity: 0.35, roughness: 0.3 })
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xa855f7, emissiveIntensity: 0.3, roughness: 0.3 })
   );
   summit.position.set(-7.2, 13.2, 9.0);
   g.add(summit);
+  const pil3 = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 13.2, 8), pillarMat);
+  pil3.position.set(-7.2, 6.6, 9.0);
+  g.add(pil3);
 
-  // Swirling Violet New-World Portal RIGHT AT THE TOP OF FLOOR 3!
-  const secretPortalRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.6, 0.26, 12, 30),
-    new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 1.25 })
+  // SKY ZIPLINE (אומגה!) LAUNCH GANTRY on Floor 3 Summit -> Diagonal Steel Cable -> Swirling New-World Portal!
+  const gantryMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.25 });
+  [-1.6, 1.6].forEach((gx) => {
+    const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.0, 8), gantryMat);
+    gp.position.set(-7.2 + gx, 14.9, 9.0);
+    g.add(gp);
+  });
+  const gantryTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.26, 0.32), gantryMat);
+  gantryTop.position.set(-7.2, 16.3, 9.0);
+  g.add(gantryTop);
+
+  // Taut Diagonal Steel Zipline Cable from (-7.2, 16.2, 9.0) to Sky Portal Landing (+11.0, 9.4, 15.5)
+  const zipStart = new THREE.Vector3(-7.2, 16.2, 9.0);
+  const zipEnd = new THREE.Vector3(11.0, 9.4, 15.5);
+  const zipDir = new THREE.Vector3().subVectors(zipEnd, zipStart);
+  const zipLen = zipDir.length();
+  const zipCable = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1, 0.1, zipLen, 8),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
   );
-  secretPortalRing.position.set(-7.2, 15.1, 9.0);
+  zipCable.position.copy(zipStart).addScaledVector(zipDir, 0.5);
+  zipCable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), zipDir.clone().normalize());
+  g.add(zipCable);
+
+  // Animated Glowing Golden Zipline Trolley + Handlebar!
+  const ziplineTrolley = new THREE.Group();
+  const wheel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.42, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.6, metalness: 0.8 })
+  );
+  ziplineTrolley.add(wheel);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 6), railMat);
+  stem.position.y = -0.5;
+  ziplineTrolley.add(stem);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 8), gantryMat);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.y = -0.95;
+  ziplineTrolley.add(bar);
+  ziplineTrolley.position.copy(zipStart);
+  g.add(ziplineTrolley);
+
+  // Floating Sky Landing Deck + Swirling Violet New-World Portal at end of Zipline (+11.0, 6.8, 15.5 -> world x=460, y=560)
+  const portalDeck = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.5, 2.1, 0.5, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x7c3aed, emissiveIntensity: 0.35 })
+  );
+  portalDeck.position.set(11.0, 6.5, 15.5);
+  g.add(portalDeck);
+
+  const secretPortalRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.75, 0.28, 12, 30),
+    new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 1.3 })
+  );
+  secretPortalRing.position.set(11.0, 8.6, 15.5);
   g.add(secretPortalRing);
 
   const portalDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(1.4, 22),
-    new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    new THREE.CircleGeometry(1.5, 22),
+    new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
   );
-  portalDisc.position.set(-7.2, 15.1, 9.0);
+  portalDisc.position.set(11.0, 8.6, 15.5);
   g.add(portalDisc);
 
-  return { group: g, secretPortalRing };
+  return { group: g, secretPortalRing, ziplineTrolley };
 }
 
 export interface Hero3DVisualSpec {

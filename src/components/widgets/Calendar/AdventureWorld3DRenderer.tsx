@@ -102,6 +102,8 @@ interface AdventureWorld3DRendererProps {
   enemyProjectilesRef?: React.MutableRefObject<AdventureProjectile[]>;
   respawnBeamUntilRef?: React.MutableRefObject<number>;
   parkedVehiclesRef?: React.MutableRefObject<{ jeep: { x: number; y: number }; heli: { x: number; y: number } }>;
+  jumpTriggerRef?: React.MutableRefObject<number>;
+  ziplineProgressRef?: React.MutableRefObject<number | null>;
   onTapWorld: (wx: number, wy: number, isDragMove?: boolean) => void;
   onWebGlFallback?: () => void;
 }
@@ -317,6 +319,8 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   enemyProjectilesRef,
   respawnBeamUntilRef,
   parkedVehiclesRef,
+  jumpTriggerRef,
+  ziplineProgressRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -572,6 +576,15 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const heroSpec = getHero3DVisualSpec(heroDef.id, heroDef.accentColor);
     const heroRig = buildRobloxHeroMesh(heroSpec.accent, heroSpec.body, heroSpec.armor);
     scene.add(heroRig.root);
+
+    // Real 3D Dynamic Drop-Shadow under Hero (critical for instant depth perception when jumping & climbing stairs!)
+    const heroShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.95, 20),
+      new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.42, depthWrite: false })
+    );
+    heroShadow.rotation.x = -Math.PI / 2;
+    heroShadow.position.y = 0.08;
+    scene.add(heroShadow);
 
     let heroGlb: LoadedGlbHeroInstance | null = null;
     let heroGlbIdleAct: THREE.AnimationAction | null = null;
@@ -986,6 +999,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     let lastPx = playerRef.current.x;
     let lastPy = playerRef.current.y;
     let smoothYaw = 0;
+    let jumpY = 0;
+    let jumpVelY = 0;
+    let lastSeenJumpTick = jumpTriggerRef?.current || 0;
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -1037,8 +1053,47 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         // Floor 3 Cloud Summit + New-World Portal!
         obbyY = 13.4;
       }
-      const hoverY = obbyY + (isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0);
+      // Real 3D Parabolic Jump Physics (1-Tap Jump Button!) + Subtle Stair-Step Hop!
+      const curJumpTick = jumpTriggerRef?.current || 0;
+      if (curJumpTick !== lastSeenJumpTick) {
+        lastSeenJumpTick = curJumpTick;
+        if (jumpY < 0.25) {
+          jumpVelY = 0.38;
+        }
+      }
+      if (jumpY > 0 || jumpVelY > 0) {
+        jumpY = Math.max(0, jumpY + jumpVelY);
+        jumpVelY -= 0.022;
+        if (jumpY <= 0) {
+          jumpY = 0;
+          jumpVelY = 0;
+        }
+      }
+      const onStairs = obbyY > 0.2 && obbyY < 13.0 && moveSpeed > 0.35;
+      const stairStepHop = onStairs ? Math.abs(Math.sin(obbyY * 4.5)) * 0.24 : 0;
+      const hoverY = obbyY + jumpY + stairStepHop + (isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0);
       obbyTower.secretPortalRing.rotation.x = t * 2.4;
+
+      // Live Sky Zipline (אומגה!) Animation from Floor 3 Cloud Summit -> Swirling New-World Portal!
+      const zipProg = ziplineProgressRef?.current ?? null;
+      const isRidingZipline = zipProg !== null && zipProg >= 0 && zipProg <= 1;
+      if (isRidingZipline) {
+        const zx = -7.2 + (11.0 - -7.2) * zipProg;
+        const zy = 16.2 + (9.4 - 16.2) * zipProg;
+        const zz = 9.0 + (15.5 - 9.0) * zipProg;
+        obbyTower.ziplineTrolley.position.set(zx, zy, zz);
+        const worldZipX = to3X(240) + zx;
+        const worldZipZ = to3Z(250) + zz;
+        heroRig.root.position.set(worldZipX, zy - 2.35, worldZipZ);
+        heroRig.root.rotation.y = Math.atan2(11.0 - -7.2, 15.5 - 9.0);
+        heroShadow.visible = false;
+      } else {
+        obbyTower.ziplineTrolley.position.set(-7.2, 16.2, 9.0);
+        heroShadow.visible = true;
+        heroShadow.position.set(hx, obbyY + 0.08, hz);
+        const shScale = Math.max(0.45, 1 - jumpY * 0.14);
+        heroShadow.scale.set(shScale, shScale, 1);
+      }
 
       // Update Glowing Cyan Tap-to-Walk Target Ring on the ground
       if (p.targetX !== null && p.targetY !== null && Math.hypot(p.targetX - p.x, p.targetY - p.y) > 14) {
@@ -1085,9 +1140,11 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         } else {
           aimBeamGroup.visible = false;
         }
-        heroRig.root.position.set(hx, hoverY, hz);
-        heroRig.root.rotation.y = smoothYaw;
-        heroRig.root.scale.setScalar(powerScale);
+        if (!isRidingZipline) {
+          heroRig.root.position.set(hx, hoverY, hz);
+          heroRig.root.rotation.y = smoothYaw;
+          heroRig.root.scale.setScalar(powerScale);
+        }
       }
 
       // Animate Flowing River Ripples, Waterfall Splash & Parked Jeep/Helicopter (follows where player exited!)
@@ -1152,13 +1209,21 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const baseCamZ = zoomMode === 'wide' ? 21.8 : zoomMode === 'close' ? 10.4 : 15.5;
       const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
-      const camTargetX = hx + rumbleX;
-      const camTargetY = isAbducting ? 12.2 : baseCamY + obbyY * 0.92;
-      const camTargetZ = hz + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
+      const camTargetX = isRidingZipline ? heroRig.root.position.x : hx + rumbleX;
+      const camTargetY = isAbducting
+        ? 12.2
+        : isRidingZipline
+          ? heroRig.root.position.y + 10.5
+          : baseCamY + obbyY * 0.92;
+      const camTargetZ = (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
       camera.position.x += (camTargetX - camera.position.x) * 0.12;
       camera.position.y += (camTargetY - camera.position.y) * 0.1;
       camera.position.z += (camTargetZ - camera.position.z) * 0.12;
-      camera.lookAt(camera.position.x, isAbducting ? 3.8 : 0.4 + obbyY * 0.85, camera.position.z - (isAbducting ? 11.2 : baseCamZ));
+      camera.lookAt(
+        camera.position.x,
+        isAbducting ? 3.8 : isRidingZipline ? heroRig.root.position.y : 0.4 + obbyY * 0.85,
+        camera.position.z - (isAbducting ? 11.2 : baseCamZ)
+      );
 
       // Update AI Partner
       const ai = aiPartnerRef.current;

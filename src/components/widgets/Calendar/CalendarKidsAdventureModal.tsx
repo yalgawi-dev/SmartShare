@@ -299,6 +299,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const activeTntRef = useRef<AdventureActiveTnt[]>([]);
   const enemyProjectilesRef = useRef<AdventureProjectile[]>([]);
   const respawnBeamUntilRef = useRef<number>(0);
+  const jumpTriggerRef = useRef<number>(0);
+  const ziplineProgressRef = useRef<number | null>(null);
+  const ziplineStartMsRef = useRef<number>(0);
   const [ufoAbductionActive, setUfoAbductionActive] = useState<boolean>(false);
   const parkedVehiclesRef = useRef<{ jeep: { x: number; y: number }; heli: { x: number; y: number } }>({
     jeep: { x: 380, y: 510 },
@@ -1151,31 +1154,49 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     window.setTimeout(() => {
       activeTntRef.current = activeTntRef.current.filter((item) => item.id !== tntId);
       playBossKoExplosionSound();
-      let breachedCount = 0;
-      for (const fw of fortressWallsRef.current) {
-        if (!fw.destroyed && Math.hypot(fw.x - tx, fw.y - ty) < Math.max(fw.width, fw.height) / 2 + 125) {
-          fw.destroyed = true;
-          breachedCount += 1;
-        }
-      }
+      // 1. Massive AoE Blast against ALL nearby enemies & bosses (-7 HP + knockback + rewards!)
       let hitEnemies = 0;
       for (const en of worldRef.current.enemies) {
-        if (!en.defeated && Math.hypot(en.x - tx, en.y - ty) < 170) {
-          en.hp = Math.max(0, en.hp - 5);
+        if (!en.defeated && Math.hypot(en.x - tx, en.y - ty) < 210) {
+          en.hp = Math.max(0, en.hp - 7);
+          en.hitFlashUntil = Date.now() + 260;
           hitEnemies += 1;
           if (en.hp <= 0) {
             en.defeated = true;
             setEnemiesDefeated((n) => n + 1);
+            setCoins((c) => c + en.rewardCoins);
+            setSessionCoinsEarned((s) => s + en.rewardCoins);
+            setSessionXpEarned((x) => x + en.rewardXp);
+            bumpDailyQuest('q_enemies', 1);
             if (en.isStageBoss) setStageBossDefeated(true);
           }
         }
       }
-      if (breachedCount > 0) {
-        showHudFeedback('💥 בום! קיר המבצר נפרץ — כנס פנימה!');
+      // 2. Blast open nearby Treasure Chests automatically for instant loot!
+      let blastedChests = 0;
+      for (const ch of worldRef.current.chests) {
+        if (!ch.opened && Math.hypot(ch.x - tx, ch.y - ty) < 185) {
+          grantChestRewards(ch, 1);
+          blastedChests += 1;
+        }
+      }
+      // 3. Shatter nearby Rocks out of your path!
+      const beforeRocks = worldRef.current.landmarks.length;
+      worldRef.current.landmarks = worldRef.current.landmarks.filter(
+        (lm) => !(lm.kind === 'rock' && Math.hypot(lm.x - tx, lm.y - ty) < 175)
+      );
+      const brokenRocks = beforeRocks - worldRef.current.landmarks.length;
+
+      if (hitEnemies > 0 && blastedChests > 0) {
+        showHudFeedback(`💥 בום TNT! פגעת ב-${hitEnemies} אויבים ופתחת ${blastedChests} תיבות!`);
       } else if (hitEnemies > 0) {
-        showHudFeedback(`💥 פיצוץ TNT! פגעת ב-${hitEnemies} שומרים!`);
+        showHudFeedback(`💥 בום TNT אדיר! פגעת ב-${hitEnemies} אויבים (-7 ❤️)!`);
+      } else if (blastedChests > 0) {
+        showHudFeedback(`💥 בום TNT! פוצצת ופתחת ${blastedChests} תיבות אוצר!`);
+      } else if (brokenRocks > 0) {
+        showHudFeedback(`💥 בום TNT! ריסקת ${brokenRocks} סלעים!`);
       } else {
-        showHudFeedback('💥 בום! הנח TNT קרוב לקיר המבצר כדי לפרוץ אותו!');
+        showHudFeedback('💥 בום TNT! הטל ליד מפלצות, בוסים או תיבות לפיצוץ ענק!');
       }
     }, 1800);
   };
@@ -1441,17 +1462,30 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 showHudFeedback('🛝 וואו! גלישה אדירה! טפס לקומה 3 כדי לעבור לעולם חדש!');
               }
             }
-            // Floor 3 Cloud Summit (x=96, y=430): Swirling Violet New-World Portal!
-            if (Math.hypot(p.x - 96, p.y - 430) < 40 && Date.now() > p.invulnUntil) {
-              p.invulnUntil = Date.now() + 2500;
-              const nextBiomeStage = (st.stageDef.stage % 5) + 1;
-              playVictoryFanfareSound();
-              setCoins((c) => c + 75);
-              setSessionCoinsEarned((s) => s + 75);
-              setCoinFlyBurst((n) => n + 1);
-              setTntCount((t) => Math.min(5, t + 1));
-              showHudFeedback(`🌀 טיפסת לקומה 3 ועברת לעולם חדש (שלב ${nextBiomeStage})! +75 🪙 + 💣 TNT!`);
-              loadStageWorld(nextBiomeStage, false);
+            // Floor 3 Cloud Summit (x=96, y=430): Grab the Sky Zipline (אומגה!) across the sky into a New World with new animals to rescue!
+            if (ziplineProgressRef.current !== null) {
+              const elapsed = Date.now() - ziplineStartMsRef.current;
+              const prog = Math.min(1, elapsed / 1650);
+              ziplineProgressRef.current = prog;
+              if (prog >= 1) {
+                ziplineProgressRef.current = null;
+                const nextBiomeStage = (st.stageDef.stage % 5) + 1;
+                playVictoryFanfareSound();
+                setCoins((c) => c + 75);
+                setSessionCoinsEarned((s) => s + 75);
+                setCoinFlyBurst((n) => n + 1);
+                setTntCount((t) => Math.min(5, t + 1));
+                showHudFeedback(`🌀 הגעת באומגה לעולם חדש (שלב ${nextBiomeStage})! הצל את החיות החדשות! +75 🪙`);
+                loadStageWorld(nextBiomeStage, false);
+              }
+            } else if (Math.hypot(p.x - 96, p.y - 430) < 42 && Date.now() > p.invulnUntil) {
+              p.invulnUntil = Date.now() + 3000;
+              p.targetX = null;
+              p.targetY = null;
+              ziplineStartMsRef.current = Date.now();
+              ziplineProgressRef.current = 0;
+              playDragonFireMatchSound(4);
+              showHudFeedback('🪝 וואו!! גולש באומגה בשמיים אל שער העולם החדש!');
             }
           }
 
@@ -2681,6 +2715,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             enemyProjectilesRef={enemyProjectilesRef}
             respawnBeamUntilRef={respawnBeamUntilRef}
             parkedVehiclesRef={parkedVehiclesRef}
+            jumpTriggerRef={jumpTriggerRef}
+            ziplineProgressRef={ziplineProgressRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -3212,6 +3248,33 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               </button>
             )}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  unlockKidsAudio();
+                  jumpTriggerRef.current += 1;
+                  playUiTapSound();
+                }}
+                style={{
+                  height: '40px',
+                  padding: '0 11px',
+                  borderRadius: '999px',
+                  border: '2px solid #86efac',
+                  background: 'linear-gradient(135deg, rgba(22,163,74,0.94), rgba(5,150,105,0.95))',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.22rem',
+                  boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
+                }}
+              >
+                <span>⬆️</span>
+                <span>קפוץ</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleInteractNearestChest}
