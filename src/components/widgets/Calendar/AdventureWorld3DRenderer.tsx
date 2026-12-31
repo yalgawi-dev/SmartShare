@@ -551,18 +551,24 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       scene.add(cr);
     }
 
-    // Soft Drifting White 3D Clouds overhead
+    // Soft Drifting White 3D Clouds overhead + High-Altitude Sky-Dive Cloud Layer (for plunging through clouds like Fortnite!)
     const cloudMeshes: THREE.Group[] = [];
-    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
-    for (let cl = 0; cl < 6; cl++) {
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.68 });
+    for (let cl = 0; cl < 14; cl++) {
       const cg = new THREE.Group();
-      const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.8, 8, 8), cloudMat);
-      const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 8), cloudMat);
-      c2.position.set(1.4, -0.2, 0.2);
-      const c3 = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 8), cloudMat);
-      c3.position.set(-1.3, -0.2, -0.2);
+      const big = cl >= 6;
+      const r = big ? 3.2 : 1.8;
+      const c1 = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), cloudMat);
+      const c2 = new THREE.Mesh(new THREE.SphereGeometry(r * 0.72, 8, 8), cloudMat);
+      c2.position.set(r * 0.8, -0.2, 0.2);
+      const c3 = new THREE.Mesh(new THREE.SphereGeometry(r * 0.68, 8, 8), cloudMat);
+      c3.position.set(-r * 0.75, -0.2, -0.2);
       cg.add(c1, c2, c3);
-      cg.position.set(-30 + cl * 13, 13.5, -20 + (cl % 3) * 18);
+      cg.position.set(
+        -34 + (cl % 7) * 11,
+        big ? 32 + (cl % 3) * 8 : 14.5,
+        -22 + (cl % 4) * 14
+      );
       scene.add(cg);
       cloudMeshes.push(cg);
     }
@@ -1168,16 +1174,31 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         if (!isRidingZipline) {
           const drop = dropInRef?.current;
           if (drop && drop.phase === 'choosing') {
-            parachuteMesh.visible = true;
-            heroRig.root.position.set(hx, 26, hz);
-            heroRig.root.rotation.set(0, smoothYaw, Math.sin(t * 3) * 0.08);
+            parachuteMesh.visible = false;
+            heroRig.root.position.set(hx, 68, hz);
+            heroRig.root.rotation.set(0, smoothYaw, 0);
             heroRig.root.scale.setScalar(powerScale);
           } else if (drop && drop.phase === 'gliding') {
-            parachuteMesh.visible = true;
-            const skyY = Math.max(0, (1 - drop.progress) * 25);
-            heroRig.root.position.set(hx, skyY, hz);
-            heroRig.root.rotation.set(0, smoothYaw, Math.sin(t * 5.5) * 0.14);
-            heroRig.root.scale.setScalar(powerScale);
+            const pDrop = drop.progress;
+            if (pDrop < 0.45) {
+              // Stage 1: Epic High-Altitude Freefall Sky-Dive through the Clouds (y=68 -> 24)!
+              const diveFrac = pDrop / 0.45;
+              const skyY = 68 - diveFrac * 44;
+              parachuteMesh.visible = false;
+              heroRig.root.position.set(hx, skyY, hz);
+              heroRig.root.rotation.set(1.1, smoothYaw, Math.sin(t * 10) * 0.12);
+              heroRig.root.scale.setScalar(powerScale * 1.15);
+            } else {
+              // Stage 2: POP! Multi-panel Fortnite Glider deploys and glides smoothly down (y=24 -> 0)!
+              const glideFrac = (pDrop - 0.45) / 0.55;
+              const skyY = Math.max(0, (1 - glideFrac) * 24);
+              const popScale = Math.min(1.25, glideFrac * 6.5);
+              parachuteMesh.visible = true;
+              parachuteMesh.scale.setScalar(popScale);
+              heroRig.root.position.set(hx, skyY, hz);
+              heroRig.root.rotation.set(0.18 * (1 - glideFrac), smoothYaw, Math.sin(t * 4.5) * 0.18);
+              heroRig.root.scale.setScalar(powerScale);
+            }
           } else {
             parachuteMesh.visible = false;
             heroRig.root.position.set(hx, hoverY, hz);
@@ -1253,34 +1274,37 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
       const camTargetX = isChoosingDropCam ? 0 : isRidingZipline ? heroRig.root.position.x : hx + rumbleX;
+      const heroSkyY = heroRig.root.position.y;
       const camTargetY = isChoosingDropCam
-        ? 45.0
+        ? 76.0
         : isGlidingDropCam
-          ? baseCamY + (1 - (dropCam?.progress || 0)) * 22
+          ? Math.max(baseCamY, heroSkyY + 9.5)
           : isAbducting
             ? 12.2
             : isRidingZipline
               ? heroRig.root.position.y + 10.5
               : baseCamY + obbyY * 0.92;
       const camTargetZ = isChoosingDropCam
-        ? 22.0
-        : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
-      const camFollowLerp = isChoosingDropCam || isGlidingDropCam ? 0.1 : 0.24;
+        ? 26.0
+        : isGlidingDropCam
+          ? hz + 9.2 + (dropCam?.progress || 0) * (baseCamZ - 9.2)
+          : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
+      const camFollowLerp = isChoosingDropCam ? 0.08 : isGlidingDropCam ? 0.16 : 0.24;
       camera.position.x += (camTargetX - camera.position.x) * camFollowLerp;
-      camera.position.y += (camTargetY - camera.position.y) * 0.14;
+      camera.position.y += (camTargetY - camera.position.y) * (isGlidingDropCam ? 0.18 : 0.14);
       camera.position.z += (camTargetZ - camera.position.z) * camFollowLerp;
       camera.lookAt(
         isChoosingDropCam ? 0 : camera.position.x,
         isChoosingDropCam
           ? 0
           : isGlidingDropCam
-            ? heroRig.root.position.y * 0.7
+            ? Math.max(0.4, heroSkyY - 3.5)
             : isAbducting
               ? 3.8
               : isRidingZipline
                 ? heroRig.root.position.y
                 : 0.4 + obbyY * 0.85,
-        isChoosingDropCam ? 0 : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
+        isChoosingDropCam ? 0 : isGlidingDropCam ? hz : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
       );
 
       // Update AI Partner

@@ -358,10 +358,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setDropInPhase('gliding');
 
     const startedAt = performance.now();
-    const durationMs = 1750;
+    const durationMs = 3400;
+    let chutePopped = false;
+    showHudFeedback('✈️ קפצת מהמטוס! צולל דרך העננים...');
     const stepGlide = (now: number) => {
       const p = Math.min(1, (now - startedAt) / durationMs);
       dropInRef.current.progress = p;
+      if (p >= 0.45 && !chutePopped) {
+        chutePopped = true;
+        playDragonFireMatchSound(4);
+        showHudFeedback('🪂 המצנח נפתח! גולש אל נקודת הנחיתה...');
+      }
       if (p < 1) {
         requestAnimationFrame(stepGlide);
       } else {

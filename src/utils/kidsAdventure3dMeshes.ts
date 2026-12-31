@@ -801,45 +801,72 @@ export function build3DObbyStairsAndSlideMesh(): {
 }
 
 /**
- * Colorful Fortnite-style 3D Sky Parachute Canopy + 4 Suspension Cords (mounted above Hero during Sky Drop-In!).
+ * Epic Fortnite-style Multi-Panel 3D Sky Glider / Parachute Canopy + Handlebar & Suspension Cords!
  */
 export function build3DParachuteMesh(): THREE.Group {
   const g = new THREE.Group();
-  const canopy = new THREE.Mesh(
-    new THREE.SphereGeometry(2.15, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48),
+  // Wide curved aerodynamic Glider Canopy (3 vibrant Fortnite panels!)
+  const centerPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.22, 2.2),
     new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: 0x0284c7,
-      emissiveIntensity: 0.3,
-      roughness: 0.35,
-      side: THREE.DoubleSide,
+      emissiveIntensity: 0.45,
+      roughness: 0.28,
     })
   );
-  canopy.position.y = 3.2;
-  g.add(canopy);
+  centerPanel.position.y = 3.65;
+  g.add(centerPanel);
 
-  const stripe = new THREE.Mesh(
-    new THREE.TorusGeometry(2.12, 0.12, 8, 24),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  const leftWing = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 0.2, 1.95),
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.4,
+      roughness: 0.28,
+    })
   );
-  stripe.rotation.x = Math.PI / 2;
-  stripe.position.y = 3.28;
-  g.add(stripe);
+  leftWing.position.set(-2.15, 3.25, 0);
+  leftWing.rotation.z = 0.36;
+  g.add(leftWing);
 
-  const cordMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
-  const cordGeo = new THREE.CylinderGeometry(0.03, 0.03, 2.35, 5);
+  const rightWing = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 0.2, 1.95),
+    new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.4,
+      roughness: 0.28,
+    })
+  );
+  rightWing.position.set(2.15, 3.25, 0);
+  rightWing.rotation.z = -0.36;
+  g.add(rightWing);
+
+  // Suspension cords + horizontal glider handlebar
+  const cordMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const cordGeo = new THREE.CylinderGeometry(0.04, 0.04, 2.4, 5);
   [
-    [-1.4, 0, 0.5],
-    [1.4, 0, 0.5],
-    [-1.4, 0, -0.5],
-    [1.4, 0, -0.5],
-  ].forEach(([cx, , cz]) => {
+    [-1.7, 0.6],
+    [1.7, 0.6],
+    [-1.7, -0.6],
+    [1.7, -0.6],
+  ].forEach(([cx, cz]) => {
     const cord = new THREE.Mesh(cordGeo, cordMat);
-    cord.position.set(cx * 0.55, 2.25, cz * 0.55);
-    cord.rotation.z = cx < 0 ? -0.45 : 0.45;
-    cord.rotation.x = cz < 0 ? 0.18 : -0.18;
+    cord.position.set(cx * 0.62, 2.45, cz * 0.5);
+    cord.rotation.z = cx < 0 ? -0.42 : 0.42;
+    cord.rotation.x = cz < 0 ? 0.16 : -0.16;
     g.add(cord);
   });
+
+  const handleBar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.08, 1.8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 })
+  );
+  handleBar.rotation.z = Math.PI / 2;
+  handleBar.position.y = 1.65;
+  g.add(handleBar);
 
   g.visible = false;
   return g;
