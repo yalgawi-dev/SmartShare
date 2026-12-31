@@ -20,6 +20,7 @@ import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import {
   build3DMountainRange,
   build3DObbyStairsAndSlideMesh,
+  build3DParachuteMesh,
   build3DParkedHeliMesh,
   build3DParkedJeepMesh,
   build3DTntCrateMesh,
@@ -104,6 +105,7 @@ interface AdventureWorld3DRendererProps {
   parkedVehiclesRef?: React.MutableRefObject<{ jeep: { x: number; y: number }; heli: { x: number; y: number } }>;
   jumpTriggerRef?: React.MutableRefObject<number>;
   ziplineProgressRef?: React.MutableRefObject<number | null>;
+  dropInRef?: React.MutableRefObject<{ phase: 'choosing' | 'gliding' | 'landed'; progress: number }>;
   onTapWorld: (wx: number, wy: number, isDragMove?: boolean) => void;
   onWebGlFallback?: () => void;
 }
@@ -321,6 +323,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   parkedVehiclesRef,
   jumpTriggerRef,
   ziplineProgressRef,
+  dropInRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -623,6 +626,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     shieldDome.position.y = 1.05;
     shieldDome.visible = false;
     heroRig.root.add(shieldDome);
+
+    // Fortnite-style 3D Sky Parachute Canopy mounted above Hero during Sky Drop-In!
+    const parachuteMesh = build3DParachuteMesh();
+    heroRig.root.add(parachuteMesh);
 
     // 3D Vehicle Chassis (Car / Hovercraft) attached under hero when vehicle !== 'walk'
     const vehicleMesh = new THREE.Group();
@@ -945,7 +952,8 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     let activeGroundPointerId: number | null = null;
 
     const raycastTapToWorld = (clientX: number, clientY: number, isDragMove: boolean) => {
-      if (stateRef.current.paused) {
+      const isChoosingDrop = dropInRef?.current?.phase === 'choosing';
+      if (stateRef.current.paused && !isChoosingDrop) {
         activeGroundPointerId = null;
         return;
       }
@@ -961,7 +969,8 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     };
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (stateRef.current.paused) return;
+      const isChoosingDrop = dropInRef?.current?.phase === 'choosing';
+      if (stateRef.current.paused && !isChoosingDrop) return;
       activeGroundPointerId = e.pointerId;
       raycastTapToWorld(e.clientX, e.clientY, false);
     };
@@ -1157,9 +1166,24 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
           aimBeamGroup.visible = false;
         }
         if (!isRidingZipline) {
-          heroRig.root.position.set(hx, hoverY, hz);
-          heroRig.root.rotation.y = smoothYaw;
-          heroRig.root.scale.setScalar(powerScale);
+          const drop = dropInRef?.current;
+          if (drop && drop.phase === 'choosing') {
+            parachuteMesh.visible = true;
+            heroRig.root.position.set(hx, 26, hz);
+            heroRig.root.rotation.set(0, smoothYaw, Math.sin(t * 3) * 0.08);
+            heroRig.root.scale.setScalar(powerScale);
+          } else if (drop && drop.phase === 'gliding') {
+            parachuteMesh.visible = true;
+            const skyY = Math.max(0, (1 - drop.progress) * 25);
+            heroRig.root.position.set(hx, skyY, hz);
+            heroRig.root.rotation.set(0, smoothYaw, Math.sin(t * 5.5) * 0.14);
+            heroRig.root.scale.setScalar(powerScale);
+          } else {
+            parachuteMesh.visible = false;
+            heroRig.root.position.set(hx, hoverY, hz);
+            heroRig.root.rotation.set(0, smoothYaw, 0);
+            heroRig.root.scale.setScalar(powerScale);
+          }
         }
       }
 
@@ -1219,26 +1243,43 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         sm.color.setHex(superActive ? 0xfacc15 : 0x38bdf8);
       }
 
-      // Smooth Brawl Stars 48° Follow Camera (True dramatic Wide bird's-eye vs Close-Up 3rd-person Zoom presets!)
+      // Smooth Brawl Stars 48° Follow Camera (Panoramic Sky View during Fortnite Parachute Drop-In, Zoom presets, Sky-Tower & UFO Abduction!)
+      const dropCam = dropInRef?.current;
+      const isChoosingDropCam = dropCam?.phase === 'choosing';
+      const isGlidingDropCam = dropCam?.phase === 'gliding';
       const zoomMode = st.cameraZoomMode || 'normal';
       const baseCamY = zoomMode === 'wide' ? 36.5 : zoomMode === 'close' ? 9.2 : 19.0;
       const baseCamZ = zoomMode === 'wide' ? 29.5 : zoomMode === 'close' ? 8.4 : 15.8;
       const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
-      const camTargetX = isRidingZipline ? heroRig.root.position.x : hx + rumbleX;
-      const camTargetY = isAbducting
-        ? 12.2
-        : isRidingZipline
-          ? heroRig.root.position.y + 10.5
-          : baseCamY + obbyY * 0.92;
-      const camTargetZ = (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
+      const camTargetX = isChoosingDropCam ? 0 : isRidingZipline ? heroRig.root.position.x : hx + rumbleX;
+      const camTargetY = isChoosingDropCam
+        ? 45.0
+        : isGlidingDropCam
+          ? baseCamY + (1 - (dropCam?.progress || 0)) * 22
+          : isAbducting
+            ? 12.2
+            : isRidingZipline
+              ? heroRig.root.position.y + 10.5
+              : baseCamY + obbyY * 0.92;
+      const camTargetZ = isChoosingDropCam
+        ? 22.0
+        : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
       camera.position.x += (camTargetX - camera.position.x) * 0.12;
       camera.position.y += (camTargetY - camera.position.y) * 0.1;
       camera.position.z += (camTargetZ - camera.position.z) * 0.12;
       camera.lookAt(
-        camera.position.x,
-        isAbducting ? 3.8 : isRidingZipline ? heroRig.root.position.y : 0.4 + obbyY * 0.85,
-        camera.position.z - (isAbducting ? 11.2 : baseCamZ)
+        isChoosingDropCam ? 0 : camera.position.x,
+        isChoosingDropCam
+          ? 0
+          : isGlidingDropCam
+            ? heroRig.root.position.y * 0.7
+            : isAbducting
+              ? 3.8
+              : isRidingZipline
+                ? heroRig.root.position.y
+                : 0.4 + obbyY * 0.85,
+        isChoosingDropCam ? 0 : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
       );
 
       // Update AI Partner

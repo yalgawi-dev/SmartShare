@@ -800,6 +800,51 @@ export function build3DObbyStairsAndSlideMesh(): {
   return { group: g, secretPortalRing, ziplineTrolley };
 }
 
+/**
+ * Colorful Fortnite-style 3D Sky Parachute Canopy + 4 Suspension Cords (mounted above Hero during Sky Drop-In!).
+ */
+export function build3DParachuteMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const canopy = new THREE.Mesh(
+    new THREE.SphereGeometry(2.15, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.3,
+      roughness: 0.35,
+      side: THREE.DoubleSide,
+    })
+  );
+  canopy.position.y = 3.2;
+  g.add(canopy);
+
+  const stripe = new THREE.Mesh(
+    new THREE.TorusGeometry(2.12, 0.12, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  );
+  stripe.rotation.x = Math.PI / 2;
+  stripe.position.y = 3.28;
+  g.add(stripe);
+
+  const cordMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+  const cordGeo = new THREE.CylinderGeometry(0.03, 0.03, 2.35, 5);
+  [
+    [-1.4, 0, 0.5],
+    [1.4, 0, 0.5],
+    [-1.4, 0, -0.5],
+    [1.4, 0, -0.5],
+  ].forEach(([cx, , cz]) => {
+    const cord = new THREE.Mesh(cordGeo, cordMat);
+    cord.position.set(cx * 0.55, 2.25, cz * 0.55);
+    cord.rotation.z = cx < 0 ? -0.45 : 0.45;
+    cord.rotation.x = cz < 0 ? 0.18 : -0.18;
+    g.add(cord);
+  });
+
+  g.visible = false;
+  return g;
+}
+
 export interface Hero3DVisualSpec {
   body: number;
   armor: number;

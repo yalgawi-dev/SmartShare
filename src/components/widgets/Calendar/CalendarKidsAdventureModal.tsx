@@ -8,6 +8,22 @@ import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu
 import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import type { AdventureActiveTnt, AdventureFortressWall } from './AdventureWorld3DRenderer';
 
+function getRescueCountryMeta(stageNum: number): { emoji: string; country: string; mission: string } {
+  const idx = ((Math.max(1, stageNum) - 1) % 5);
+  switch (idx) {
+    case 0:
+      return { emoji: '🌲', country: 'יער האמזונס • ברזיל', mission: 'הצל את חיות היער שנשבו!' };
+    case 1:
+      return { emoji: '🏜️', country: 'מדבר הפירמידות • מצרים', mission: 'חלץ את חיות המדבר!' };
+    case 2:
+      return { emoji: '❄️', country: 'פסגות הקוטב • איסלנד', mission: 'שחרר את חיות השלג!' };
+    case 3:
+      return { emoji: '🌋', country: 'אי הדרקון • יפן', mission: 'הצל את גורי הדרקון!' };
+    default:
+      return { emoji: '🌌', country: 'עיר הכוכבים • חלל', mission: 'חלץ את חיות הכוכבים!' };
+  }
+}
+
 function createFortressWallsForStage(_stageNum: number, _cx: number, _cy: number): AdventureFortressWall[] {
   // Kept clean & open across all stages for smooth, frustration-free gameplay for kids!
   // (Fortress wall & TNT engine stays preserved in the codebase for a future optional Challenge Mode.)
@@ -318,6 +334,46 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   );
   const [cameraZoomMode, setCameraZoomMode] = useState<'normal' | 'wide' | 'close'>('normal');
   const [bossHudState, setBossHudState] = useState<{ name: string; hp: number; maxHp: number } | null>(null);
+  const [dropInPhase, setDropInPhase] = useState<'choosing' | 'gliding' | 'landed'>('choosing');
+  const dropInRef = useRef<{ phase: 'choosing' | 'gliding' | 'landed'; progress: number }>({
+    phase: 'choosing',
+    progress: 0,
+  });
+  const [worldFlightBanner, setWorldFlightBanner] = useState<{ emoji: string; country: string; stage: number } | null>(null);
+  const countryMeta = useMemo(() => getRescueCountryMeta(currentStage), [currentStage]);
+
+  const startParachuteDrop = (targetWx: number, targetWy: number) => {
+    if (dropInRef.current.phase !== 'choosing') return;
+    unlockKidsAudio();
+    playDragonFireMatchSound(3);
+    // Avoid landing directly inside the river (x=775..845)
+    const safeX = targetWx >= 760 && targetWx <= 860 ? 690 : Math.max(80, Math.min(WORLD_WIDTH - 80, targetWx));
+    const safeY = Math.max(80, Math.min(WORLD_HEIGHT - 80, targetWy));
+    playerRef.current.x = safeX;
+    playerRef.current.y = safeY;
+    playerRef.current.targetX = null;
+    playerRef.current.targetY = null;
+    playerRef.current.invulnUntil = Date.now() + 3200;
+    dropInRef.current = { phase: 'gliding', progress: 0 };
+    setDropInPhase('gliding');
+
+    const startedAt = performance.now();
+    const durationMs = 1750;
+    const stepGlide = (now: number) => {
+      const p = Math.min(1, (now - startedAt) / durationMs);
+      dropInRef.current.progress = p;
+      if (p < 1) {
+        requestAnimationFrame(stepGlide);
+      } else {
+        dropInRef.current = { phase: 'landed', progress: 1 };
+        setDropInPhase('landed');
+        playVictoryFanfareSound();
+        const meta = getRescueCountryMeta(stateRef.current.stageDef.stage);
+        showHudFeedback(`🪂 נחתת ב-${meta.country}! ${meta.mission}`);
+      }
+    };
+    requestAnimationFrame(stepGlide);
+  };
   const [damageFlash, setDamageFlash] = useState<boolean>(false);
   const [coinFlyBurst, setCoinFlyBurst] = useState<number>(0);
   useKidsFullscreenGameMode(true);
@@ -624,6 +680,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         showPauseMenu ||
         stageClearBanner ||
         challengeFailedReason ||
+        dropInPhase !== 'landed' ||
+        Boolean(worldFlightBanner) ||
         countdownVal !== null
     ),
   };
@@ -654,8 +712,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         if (prev === null) return null;
         if (prev <= 1) {
           playMatchWrongSound();
-          setChallengeFailedReason('⏱️ נגמר הזמן בפרק האתגר! שדרג את הרכב/נשק או צרף חבר ונסה שוב!');
-          return 0;
+          setChallengeTimeLeft(180);
+          triggerUfoBeamRespawn('⏱️ נגמר הזמן! ענה על מילה מהמבחן וקבל עוד 3 דקות להציל את החיות!');
+          return 180;
         }
         return prev - 1;
       });
@@ -837,7 +896,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setAmmo(MAX_AMMO);
     setFuel(MAX_FUEL);
     setHp(5);
+    setLives(3);
+    livesRef.current = 3;
     setShieldHitsLeft(maxShieldHits);
+    dropInRef.current = { phase: 'choosing', progress: 0 };
+    setDropInPhase('choosing');
     setZoneBanner({
       name: nextWorld.stageDef.title,
       color: nextWorld.stageDef.isChallengeStage ? '#f43f5e' : '#4ade80',
@@ -1486,13 +1549,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               if (prog >= 1) {
                 ziplineProgressRef.current = null;
                 const nextBiomeStage = (st.stageDef.stage % 5) + 1;
+                const nextMeta = getRescueCountryMeta(nextBiomeStage);
                 playVictoryFanfareSound();
                 setCoins((c) => c + 75);
                 setSessionCoinsEarned((s) => s + 75);
                 setCoinFlyBurst((n) => n + 1);
                 setTntCount((t) => Math.min(5, t + 1));
-                showHudFeedback(`🌀 הגעת באומגה לעולם חדש (שלב ${nextBiomeStage})! הצל את החיות החדשות! +75 🪙`);
-                loadStageWorld(nextBiomeStage, false);
+                setWorldFlightBanner({ emoji: nextMeta.emoji, country: nextMeta.country, stage: nextBiomeStage });
+                window.setTimeout(() => {
+                  setWorldFlightBanner(null);
+                  loadStageWorld(nextBiomeStage, false);
+                }, 1150);
               }
             } else if (Math.hypot(p.x - 96, p.y - 94) < 46 && Date.now() > p.invulnUntil) {
               p.invulnUntil = Date.now() + 3000;
@@ -1774,11 +1841,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                     }
                     livesRef.current = 0;
                     setLives(0);
-                    if (sDef.isChallengeStage) {
-                      setChallengeFailedReason('💔 נגמרו 3 הלבבות בפרק האתגר! שדרג מגן/נשק ונסה שוב!');
-                      return 0;
-                    }
-                    triggerUfoBeamRespawn('🛸 נגמרו 3 הלבבות! ענה על שאלת לימוד לחזרה לקרב!');
+                    triggerUfoBeamRespawn('🛸 נגמרו 3 הלבבות! ענה על מילה מהמבחן וחזור להציל את החיות!');
                     return 0;
                   }
                   return nextHp;
@@ -1849,11 +1912,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       }
                       livesRef.current = 0;
                       setLives(0);
-                      if (sDef.isChallengeStage) {
-                        setChallengeFailedReason('🔥 נגמרו 3 הלבבות בפרק האתגר! בנה קיר מגן ונסה שוב!');
-                        return 0;
-                      }
-                      triggerUfoBeamRespawn('🛸 נגמרו 3 הלבבות! ענה על שאלת לימוד לחזרה לקרב!');
+                      triggerUfoBeamRespawn('🛸 נגמרו 3 הלבבות! ענה על מילה מהמבחן וחזור להציל את החיות!');
                       return 0;
                     }
                     return nextHp;
@@ -2516,6 +2575,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   }, [activeQuizModal]);
 
   const handleTapWorld3D = (wx: number, wy: number, isDragMove = false) => {
+    if (dropInRef.current.phase === 'choosing') {
+      if (!isDragMove) startParachuteDrop(wx, wy);
+      return;
+    }
     if (stateRef.current.paused || activeQuizModal) return;
     unlockKidsAudio();
     const p = playerRef.current;
@@ -2733,6 +2796,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             parkedVehiclesRef={parkedVehiclesRef}
             jumpTriggerRef={jumpTriggerRef}
             ziplineProgressRef={ziplineProgressRef}
+            dropInRef={dropInRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -3174,6 +3238,127 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             </div>
           );
         })()}
+
+        {/* Cinematic Global Flight Transition when traveling via Zipline/Portal to a New Country! */}
+        {worldFlightBanner && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 35,
+              background: 'radial-gradient(circle at center, rgba(30,27,75,0.92), rgba(2,6,23,0.98))',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.6rem',
+              textAlign: 'center',
+              padding: '1.2rem',
+            }}
+          >
+            <div style={{ fontSize: '3.6rem' }}>✈️ {worldFlightBanner.emoji}</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#fde047' }}>
+              טס אל {worldFlightBanner.country}!
+            </div>
+            <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#bae6fd' }}>
+              התכונן לצניחה והצלת חיות חדשות! (שלב {worldFlightBanner.stage})
+            </div>
+          </div>
+        )}
+
+        {/* Fortnite-Style Sky Parachute Drop-In HUD (Choose your landing spot on the 3D Country Map!) */}
+        {dropInPhase === 'choosing' && !worldFlightBanner && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 27,
+              pointerEvents: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: 'max(54px, 9vh) 12px max(22px, env(safe-area-inset-bottom))',
+            }}
+          >
+            <div
+              style={{
+                background: 'rgba(15, 23, 42, 0.9)',
+                backdropFilter: 'blur(8px)',
+                border: '2px solid #38bdf8',
+                borderRadius: '18px',
+                padding: '9px 18px',
+                textAlign: 'center',
+                boxShadow: '0 10px 30px rgba(0,0,0,0.6)',
+                maxWidth: '92vw',
+              }}
+            >
+              <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fde047' }}>
+                {countryMeta.emoji} {countryMeta.country}
+              </div>
+              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#e0f2fe', marginTop: '2px' }}>
+                🐾 {countryMeta.mission} • 🪂 הקש על המפה או בחר נקודת נחיתה!
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.45rem',
+                pointerEvents: 'auto',
+                width: '100%',
+                maxWidth: '380px',
+              }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.35rem', width: '100%' }}>
+                {[
+                  { label: '🏘️ כפר', x: 260, y: 420 },
+                  { label: '🌊 נהר', x: 670, y: 760 },
+                  { label: '👑 בוס', x: 1120, y: 420 },
+                ].map((spot) => (
+                  <button
+                    key={spot.label}
+                    type="button"
+                    onClick={() => startParachuteDrop(spot.x, spot.y)}
+                    style={{
+                      border: '1.5px solid rgba(125,211,252,0.65)',
+                      background: 'rgba(15,23,42,0.88)',
+                      color: '#ffffff',
+                      borderRadius: '12px',
+                      padding: '8px 6px',
+                      fontSize: '0.78rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {spot.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => startParachuteDrop(stageDef.spawnX, stageDef.spawnY)}
+                style={{
+                  width: '100%',
+                  border: 'none',
+                  borderBottom: '4px solid #047857',
+                  borderRadius: '16px',
+                  padding: '0.82rem',
+                  background: 'linear-gradient(135deg, #22c55e, #059669)',
+                  color: '#ffffff',
+                  fontSize: '1rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  boxShadow: '0 10px 26px rgba(16,185,129,0.55)',
+                }}
+              >
+                🪂 צנח עכשיו להצלת החיות!
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Dramatic Fortnite / Brawl Stars Stage Boss Health Bar at Top of Screen! */}
         {bossHudState && bossHudState.hp > 0 && (
