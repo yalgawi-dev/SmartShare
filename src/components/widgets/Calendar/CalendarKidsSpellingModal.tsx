@@ -238,7 +238,7 @@ export const CalendarKidsSpellingModal: React.FC<CalendarKidsSpellingModalProps>
       playVictoryFanfareSound();
       // Fair Anti-Cheat XP: words solved purely by spamming hints do NOT count as independent mastery!
       const rawXp = nextCorrectCount > 0
-        ? Math.min(120, Math.max(20, nextCorrectCount * 14 + (nextMaxCombo >= 4 ? 15 : 0)))
+        ? Math.min(160, Math.max(35, nextCorrectCount * 20 + (nextMaxCombo >= 4 ? 25 : 0)))
         : 0;
       setEarnedXpSummary(rawXp);
       setStage('summary');

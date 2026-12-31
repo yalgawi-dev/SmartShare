@@ -1042,7 +1042,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     playDragonFireMatchSound(3);
     setCoins((c) => c + cGain);
     setSessionCoinsEarned((s) => s + cGain);
-    setSessionXpEarned((x) => x + (multiplier > 1 ? 7 : 4));
+    setSessionXpEarned((x) => x + (multiplier > 1 ? 15 : 10));
     setAmmo((a) => Math.min(MAX_AMMO, a + aGain));
     setFuel((f) => Math.min(MAX_FUEL, f + fGain));
     setChestsOpened((n) => n + 1);
@@ -1384,13 +1384,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     };
   }, []);
 
-  // 60FPS 2.5D Adventure Game Loop
+  // 60FPS 2.5D/3D Adventure Game Loop (True Delta-Time scaled for zero lag on 30Hz/60Hz/120Hz phones!)
   useEffect(() => {
     let rafId = 0;
     let tick = 0;
+    let lastLoopNow = performance.now();
 
-    const loop = () => {
+    const loop = (nowTs: number = performance.now()) => {
       tick++;
+      const dtMs = Math.max(4, Math.min(50, nowTs - lastLoopNow));
+      lastLoopNow = nowTs;
+      const dtScale = dtMs / 16.67;
       const canvas = canvasRef.current;
       const ctx = !use3dWorldRef.current ? canvas?.getContext('2d') : null;
       if (use3dWorldRef.current || (canvas && ctx)) {
@@ -1444,7 +1448,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
             const leveledVehicleSpeed = getVehicleSpeedAtLevel(vDef.speedMultiplier, st.activeVehicleLevel);
             const speed =
-              3.2 *
+              5.1 *
+              dtScale *
               (usingFuelVehicle ? leveledVehicleSpeed : 1) *
               heroPower.speedMult *
               nitroMult *
@@ -1628,9 +1633,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               pet.followX = pet.x;
               pet.followY = pet.y;
               playDragonFireMatchSound(4);
-              setCoins((c) => c + 15);
-              setSessionCoinsEarned((s) => s + 15);
-              setSessionXpEarned((x) => x + 6);
+              setCoins((c) => c + 25);
+              setSessionCoinsEarned((s) => s + 25);
+              setSessionXpEarned((x) => x + 16);
               setRescuedPetIds((prev) => (prev.includes(pet.id) ? prev : [...prev, pet.id]));
               bumpDailyQuest('q_pets', 1);
               if (liveRoomRef.current?.roomId) {
@@ -2698,8 +2703,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   });
 
   const computedBaseSessionXp = stageBossDefeated
-    ? Math.max(targetStageXp, Math.round(sessionXpEarned * (targetStageXp / 65)))
-    : Math.round(sessionXpEarned * (targetStageXp / 65));
+    ? Math.max(targetStageXp, Math.round(sessionXpEarned * (targetStageXp / 52)))
+    : Math.round(sessionXpEarned * (targetStageXp / 52));
   const displayedFinalXp = Math.round(computedBaseSessionXp * Math.max(1, activeBoostMultiplier));
 
   const handleExitAndSave = async () => {
@@ -3793,7 +3798,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 const dy = e.clientY - orig.y;
                 const dist = Math.hypot(dx, dy);
                 const maxR = 34;
-                if (dist > 4) {
+                if (dist > 2) {
                   const ang = Math.atan2(dy, dx);
                   const clamped = Math.min(maxR, dist);
                   joyMoveRef.current = { dx: Math.cos(ang), dy: Math.sin(ang) };

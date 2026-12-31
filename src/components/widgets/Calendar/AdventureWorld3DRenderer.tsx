@@ -1265,9 +1265,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const camTargetZ = isChoosingDropCam
         ? 22.0
         : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
-      camera.position.x += (camTargetX - camera.position.x) * 0.12;
-      camera.position.y += (camTargetY - camera.position.y) * 0.1;
-      camera.position.z += (camTargetZ - camera.position.z) * 0.12;
+      const camFollowLerp = isChoosingDropCam || isGlidingDropCam ? 0.1 : 0.24;
+      camera.position.x += (camTargetX - camera.position.x) * camFollowLerp;
+      camera.position.y += (camTargetY - camera.position.y) * 0.14;
+      camera.position.z += (camTargetZ - camera.position.z) * camFollowLerp;
       camera.lookAt(
         isChoosingDropCam ? 0 : camera.position.x,
         isChoosingDropCam

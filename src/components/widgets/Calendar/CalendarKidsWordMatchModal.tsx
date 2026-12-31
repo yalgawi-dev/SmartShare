@@ -222,7 +222,7 @@ export const CalendarKidsWordMatchModal: React.FC<CalendarKidsWordMatchModalProp
     finishedRef.current = true;
     playVictoryFanfareSound();
     const blitzBonus = gameMode === 'blitz' ? 1.35 : 1;
-    const xpEarned = Math.min(50, Math.max(8, Math.round((finalMatched * 2.5 + (finalMaxCombo >= 5 ? 10 : 0)) * blitzBonus)));
+    const xpEarned = Math.min(120, Math.max(25, Math.round((finalMatched * 5.5 + (finalMaxCombo >= 5 ? 20 : 0)) * blitzBonus)));
     if (finalScore > personalBest) {
       savePersonalBest(finalScore);
       setPersonalBest(finalScore);
