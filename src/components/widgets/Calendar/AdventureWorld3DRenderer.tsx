@@ -18,9 +18,14 @@ import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
 import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import {
+  build3DMountainRange,
+  build3DParkedHeliMesh,
+  build3DParkedJeepMesh,
   build3DTntCrateMesh,
+  build3DUfoBeamDrone,
   buildCute3DPetMesh,
   buildMenacing3DEnemyMesh,
+  buildRealistic3DChestMesh,
 } from '@/utils/kidsAdventure3dMeshes';
 
 export interface AdventureFortressWall {
@@ -86,6 +91,7 @@ interface AdventureWorld3DRendererProps {
   fortressWallsRef?: React.MutableRefObject<AdventureFortressWall[]>;
   activeTntRef?: React.MutableRefObject<AdventureActiveTnt[]>;
   enemyProjectilesRef?: React.MutableRefObject<AdventureProjectile[]>;
+  respawnBeamUntilRef?: React.MutableRefObject<number>;
   onTapWorld: (wx: number, wy: number) => void;
   onWebGlFallback?: () => void;
 }
@@ -299,6 +305,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   fortressWallsRef,
   activeTntRef,
   enemyProjectilesRef,
+  respawnBeamUntilRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -396,20 +403,79 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       scene.add(dash);
     }
 
-    // Exact 1:1 Physics-Synced 3D River (x=775..845, y=560..1100) + Wooden Bridge (y=740..830) — ZERO Invisible Walls!
+    // Exact 1:1 Physics-Synced Realistic Flowing 3D River (x=775..845, y=560..1100) + Rocky Banks + Waterfall + Wooden Bridge!
     const riverX = to3X(810);
     const riverLenZ = (WORLD_HEIGHT - 560) / SCALE;
     const riverCenterZ = to3Z(560 + (WORLD_HEIGHT - 560) / 2);
+    const riverStartZ = to3Z(560);
     const riverMat = new THREE.MeshStandardMaterial({
-      color: stageNumber === 4 ? 0xf97316 : 0x0ea5e9,
-      emissive: stageNumber === 4 ? 0xea580c : 0x0284c7,
-      emissiveIntensity: stageNumber === 4 ? 0.65 : 0.25,
-      roughness: 0.2,
+      color: stageNumber === 4 ? 0xf97316 : 0x0284c7,
+      emissive: stageNumber === 4 ? 0xea580c : 0x0369a1,
+      emissiveIntensity: stageNumber === 4 ? 0.65 : 0.3,
+      roughness: 0.15,
     });
     const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.6, riverLenZ), riverMat);
     riverMesh.rotation.x = -Math.PI / 2;
     riverMesh.position.set(riverX, 0.035, riverCenterZ);
     scene.add(riverMesh);
+
+    // Rocky Riverbanks + Waterfall Cliff at the northern head of the river!
+    const bankMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85, flatShading: true });
+    for (let bz = riverStartZ + 1; bz < riverStartZ + riverLenZ - 1; bz += 3.2) {
+      if (Math.abs(bz - to3Z(785)) < 2.8) continue; // leave bridge clear
+      const rockL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), bankMat);
+      rockL.position.set(riverX - 1.95, 0.2, bz);
+      const rockR = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), bankMat);
+      rockR.position.set(riverX + 1.95, 0.2, bz + 1.1);
+      scene.add(rockL, rockR);
+    }
+
+    // 3D Waterfall Cliff + Cascading White Foam at river source (y=560)
+    const cliff = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 2.2), bankMat);
+    cliff.position.set(riverX, 1.6, riverStartZ - 1.1);
+    scene.add(cliff);
+    const waterfallSheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 3.1),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.82, side: THREE.DoubleSide })
+    );
+    waterfallSheet.position.set(riverX, 1.55, riverStartZ + 0.05);
+    scene.add(waterfallSheet);
+
+    const splashFoam = new THREE.Mesh(
+      new THREE.RingGeometry(0.4, 1.5, 16),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    );
+    splashFoam.rotation.x = -Math.PI / 2;
+    splashFoam.position.set(riverX, 0.07, riverStartZ + 0.6);
+    scene.add(splashFoam);
+
+    // Animated Flowing White Water-Ripple Bars moving downstream at 60FPS!
+    const riverRipples: THREE.Mesh[] = [];
+    const rippleMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.58, side: THREE.DoubleSide });
+    for (let r = 0; r < 9; r++) {
+      const rp = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.32), rippleMat);
+      rp.rotation.x = -Math.PI / 2;
+      rp.position.set(riverX + (r % 2 === 0 ? -0.45 : 0.45), 0.06, riverStartZ + 1.5 + r * (riverLenZ / 9));
+      scene.add(rp);
+      riverRipples.push(rp);
+    }
+
+    // Scenic Snow-Capped 3D Mountain Range framing the valley horizon!
+    scene.add(build3DMountainRange(arenaW, arenaH, biome.rock));
+
+    // Parked 3D Vehicles directly on the Map (Red Sports Jeep + 3D Helicopter on Helipad!)
+    const parkedJeep = build3DParkedJeepMesh();
+    parkedJeep.position.set(to3X(380), 0, to3Z(510));
+    parkedJeep.rotation.y = Math.PI / 2;
+    scene.add(parkedJeep);
+
+    const parkedHeli = build3DParkedHeliMesh();
+    parkedHeli.group.position.set(to3X(640), 0, to3Z(620));
+    scene.add(parkedHeli.group);
+
+    // Fortnite-style Rescue UFO Tractor Beam Drone
+    const ufoDrone = build3DUfoBeamDrone();
+    scene.add(ufoDrone);
 
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 });
     const bridgeZ = to3Z(785);
@@ -540,46 +606,13 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const aiRig = buildRobloxHeroMesh(0xf97316, 0x312e81, 0xc2410c);
     scene.add(aiRig.root);
 
-    // 3D Chests Map
-    const chestMap = new Map<string, { group: THREE.Group; beam: THREE.Mesh; lid: THREE.Mesh }>();
+    // Realistic Roblox 3D Treasure Chests Map (Arched Lid + Iron Straps + Golden Clasp!)
+    const chestMap = new Map<string, { group: THREE.Group; beam: THREE.Mesh; lid: THREE.Group }>();
     for (const ch of worldRef.current.chests) {
-      const cg = new THREE.Group();
-      cg.position.set(to3X(ch.x), 0, to3Z(ch.y));
-
-      const box = new THREE.Mesh(
-        new THREE.BoxGeometry(1.15, 0.68, 0.88),
-        new THREE.MeshStandardMaterial({ color: ch.hasStageKey ? 0xd97706 : 0x92400e, roughness: 0.45, metalness: 0.35 })
-      );
-      box.position.y = 0.34;
-      cg.add(box);
-
-      const lid = new THREE.Mesh(
-        new THREE.BoxGeometry(1.22, 0.26, 0.94),
-        new THREE.MeshStandardMaterial({
-          color: ch.hasStageKey ? 0xfacc15 : 0xf59e0b,
-          emissive: ch.hasStageKey ? 0xb45309 : 0x000000,
-          emissiveIntensity: 0.45,
-          roughness: 0.3,
-          metalness: 0.6,
-        })
-      );
-      lid.position.y = 0.78;
-      cg.add(lid);
-
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.48, 7.5, 10, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: ch.hasStageKey ? 0xfacc15 : 0x38bdf8,
-          transparent: true,
-          opacity: ch.hasStageKey ? 0.34 : 0.14,
-          side: THREE.DoubleSide,
-        })
-      );
-      beam.position.y = 3.9;
-      cg.add(beam);
-
-      scene.add(cg);
-      chestMap.set(ch.id, { group: cg, beam, lid });
+      const builtChest = buildRealistic3DChestMesh(ch.hasStageKey);
+      builtChest.group.position.set(to3X(ch.x), 0, to3Z(ch.y));
+      scene.add(builtChest.group);
+      chestMap.set(ch.id, { group: builtChest.group, beam: builtChest.beam, lid: builtChest.lidPivot });
     }
 
     // Menacing 3D Horned Monsters & Giant Armored Stage Bosses (with Red Danger Ring + Swinging Weapons!)
@@ -894,19 +927,48 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
 
       const isFlying = st.activeVehicle === 'heli' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount' || st.activeVehicle === 'quantum_jet';
       const hoverY = isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0;
-      const aimNow = aimStateRef?.current;
-      if (aimNow?.active) {
-        // World angle: cos(a)=dx, sin(a)=dy -> Three.js yaw around Y = atan2(dx, dz) = atan2(cos(a), sin(a))
-        const aimYaw = Math.atan2(Math.cos(aimNow.angle), Math.sin(aimNow.angle));
-        smoothYaw = aimYaw;
-        aimBeamGroup.visible = true;
-        aimBeamGroup.position.set(hx, 0, hz);
-        aimBeamGroup.rotation.y = aimYaw;
+      const rescuedCount = worldRef.current.rescuePets.filter((pt) => pt.rescued).length;
+      const powerScale = 1 + Math.min(3, rescuedCount) * 0.13; // Rescuing animals makes Hero visibly grow stronger!
+
+      // Fortnite-style UFO Tractor-Beam Elimination / Respawn Lift!
+      const beamUntil = respawnBeamUntilRef?.current || 0;
+      const beamRemaining = beamUntil - now;
+      if (beamRemaining > 0) {
+        const progress = Math.max(0, Math.min(1, 1 - beamRemaining / 1400));
+        ufoDrone.visible = true;
+        ufoDrone.position.set(hx, 0, hz);
+        ufoDrone.rotation.y = t * 3.5;
+        heroRig.root.position.set(hx, progress * 3.6, hz);
+        heroRig.root.rotation.y = t * 9;
+        heroRig.root.scale.setScalar(Math.max(0.25, powerScale * (1 - progress * 0.65)));
       } else {
-        aimBeamGroup.visible = false;
+        ufoDrone.visible = false;
+        const aimNow = aimStateRef?.current;
+        if (aimNow?.active) {
+          const aimYaw = Math.atan2(Math.cos(aimNow.angle), Math.sin(aimNow.angle));
+          smoothYaw = aimYaw;
+          aimBeamGroup.visible = true;
+          aimBeamGroup.position.set(hx, 0, hz);
+          aimBeamGroup.rotation.y = aimYaw;
+        } else {
+          aimBeamGroup.visible = false;
+        }
+        heroRig.root.position.set(hx, hoverY, hz);
+        heroRig.root.rotation.y = smoothYaw;
+        heroRig.root.scale.setScalar(powerScale);
       }
-      heroRig.root.position.set(hx, hoverY, hz);
-      heroRig.root.rotation.y = smoothYaw;
+
+      // Animate Flowing River Ripples, Waterfall Splash & Parked Helicopter Rotor!
+      for (const rp of riverRipples) {
+        rp.position.z += 0.085;
+        if (rp.position.z > riverStartZ + riverLenZ - 0.5) {
+          rp.position.z = riverStartZ + 0.8;
+        }
+      }
+      splashFoam.scale.setScalar(0.85 + Math.sin(t * 10) * 0.25);
+      parkedHeli.rotor.rotation.y = t * 5.5;
+      parkedJeep.visible = st.activeVehicle !== 'jeep';
+      parkedHeli.group.visible = st.activeVehicle !== 'heli';
 
       vehicleMesh.visible = st.activeVehicle !== 'walk';
       rotorBar.visible = isFlying;
@@ -1020,14 +1082,14 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         if (cg.position.x > arenaW / 2 + 16) cg.position.x = -arenaW / 2 - 16;
       }
 
-      // Update Player-Built 3D Defensive Walls
+      // Update Player-Built 3D Defensive Walls (Grid-aligned clean square box!)
       const activeWalls = builtWallsRef?.current || [];
       for (let i = 0; i < builtWallPool.length; i++) {
         const w = activeWalls[i];
         if (w) {
           builtWallPool[i].visible = true;
           builtWallPool[i].position.set(to3X(w.x), 0, to3Z(w.y));
-          builtWallPool[i].rotation.y = Math.atan2(Math.cos(w.angle), Math.sin(w.angle));
+          builtWallPool[i].rotation.y = w.angle;
         } else {
           builtWallPool[i].visible = false;
         }

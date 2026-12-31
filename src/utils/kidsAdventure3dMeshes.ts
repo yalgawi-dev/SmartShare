@@ -281,3 +281,218 @@ export function buildMenacing3DEnemyMesh(
 
   return { group: g, bodyMesh, leftArm, rightArm, hpFill };
 }
+
+/**
+ * Realistic Roblox-style 3D Treasure Chest with arched wooden lid, iron straps & glowing golden lock clasp!
+ */
+export function buildRealistic3DChestMesh(hasStageKey: boolean): { group: THREE.Group; lidPivot: THREE.Group; beam: THREE.Mesh } {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: hasStageKey ? 0x92400e : 0x78350f,
+    roughness: 0.55,
+    metalness: 0.15,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: hasStageKey ? 0xfacc15 : 0x475569,
+    emissive: hasStageKey ? 0xb45309 : 0x000000,
+    emissiveIntensity: hasStageKey ? 0.45 : 0,
+    metalness: 0.8,
+    roughness: 0.25,
+  });
+
+  // Base wooden box
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.64, 0.9), woodMat);
+  base.position.y = 0.32;
+  g.add(base);
+
+  // Iron/Gold vertical straps
+  [-0.42, 0.42].forEach((sx) => {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.66, 0.94), trimMat);
+    strap.position.set(sx, 0.33, 0);
+    g.add(strap);
+  });
+
+  // Hinged Arched Lid Pivot (at back edge so it flips open realistically!)
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, 0.64, -0.45);
+  const lidCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.26, 10, 1, false, 0, Math.PI), woodMat);
+  lidCyl.rotation.z = Math.PI / 2;
+  lidCyl.rotation.y = Math.PI / 2;
+  lidCyl.position.set(0, 0, 0.45);
+  lidPivot.add(lidCyl);
+
+  // Glowing Golden Lock Clasp on front of lid
+  const clasp = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.28, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.8, metalness: 0.9 })
+  );
+  clasp.position.set(0, 0.06, 0.92);
+  lidPivot.add(clasp);
+  g.add(lidPivot);
+
+  // Tall Translucent Loot Beacon shooting skyward
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.5, 7.5, 10, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: hasStageKey ? 0xfacc15 : 0x38bdf8,
+      transparent: true,
+      opacity: hasStageKey ? 0.32 : 0.12,
+      side: THREE.DoubleSide,
+    })
+  );
+  beam.position.y = 3.9;
+  g.add(beam);
+
+  return { group: g, lidPivot, beam };
+}
+
+/**
+ * Parked 3D Sports Jeep standing on the map ready to hop in and drive!
+ */
+export function build3DParkedJeepMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.55 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.1 });
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.6, 2.55), bodyMat);
+  chassis.position.y = 0.52;
+  g.add(chassis);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 1.35), glassMat);
+  cabin.position.set(0, 1.05, -0.15);
+  g.add(cabin);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.14, 1.42), bodyMat);
+  roof.position.set(0, 1.42, -0.15);
+  g.add(roof);
+
+  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12);
+  [
+    [-0.92, 0.36, 0.8],
+    [0.92, 0.36, 0.8],
+    [-0.92, 0.36, -0.8],
+    [0.92, 0.36, -0.8],
+  ].forEach(([wx, wy, wz]) => {
+    const w = new THREE.Mesh(wheelGeo, darkMat);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(wx, wy, wz);
+    g.add(w);
+  });
+
+  // Glowing pickup ring under parked car
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.55, 1.8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  g.add(ring);
+
+  return g;
+}
+
+/**
+ * Parked 3D Helicopter on a Glowing Helipad ready to fly over the river!
+ */
+export function build3DParkedHeliMesh(): { group: THREE.Group; rotor: THREE.Mesh } {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, metalness: 0.6 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xca8a04, emissiveIntensity: 0.3 });
+  const padMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+
+  const pad = new THREE.Mesh(new THREE.RingGeometry(1.65, 2.0, 24), padMat);
+  pad.rotation.x = -Math.PI / 2;
+  pad.position.y = 0.06;
+  g.add(pad);
+
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.95, 2.15), bodyMat);
+  hull.position.y = 0.78;
+  g.add(hull);
+
+  const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.58, 0.75), glassMat);
+  cockpit.position.set(0, 0.88, 0.92);
+  g.add(cockpit);
+
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 1.8), bodyMat);
+  tail.position.set(0, 0.85, -1.75);
+  g.add(tail);
+
+  const rotor = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 0.08, 0.24),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.4 })
+  );
+  rotor.position.y = 1.48;
+  g.add(rotor);
+
+  return { group: g, rotor };
+}
+
+/**
+ * Scenic 3D Snow-Capped Mountain Horizon ringing the outside of the valley!
+ */
+export function build3DMountainRange(arenaW: number, arenaH: number, rockColor: number): THREE.Group {
+  const g = new THREE.Group();
+  const mtnMat = new THREE.MeshStandardMaterial({ color: rockColor, roughness: 0.88, flatShading: true });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, flatShading: true });
+
+  const addPeak = (x: number, z: number, radius: number, height: number) => {
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 6), mtnMat);
+    peak.position.set(x, height / 2 - 0.3, z);
+    g.add(peak);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.38, height * 0.34, 6), snowMat);
+    cap.position.set(x, height - height * 0.17 - 0.25, z);
+    g.add(cap);
+  };
+
+  // North & South mountain chains
+  for (let x = -arenaW / 2 - 10; x <= arenaW / 2 + 10; x += 11) {
+    const h1 = 9 + Math.abs(Math.sin(x * 0.3)) * 7;
+    addPeak(x, -arenaH / 2 - 8.5, 6.2, h1);
+    const h2 = 8 + Math.abs(Math.cos(x * 0.25)) * 6;
+    addPeak(x, arenaH / 2 + 9.5, 5.8, h2);
+  }
+  // West & East mountain ridges
+  for (let z = -arenaH / 2; z <= arenaH / 2; z += 11) {
+    const h3 = 9 + Math.abs(Math.sin(z * 0.4)) * 6;
+    addPeak(-arenaW / 2 - 8.5, z, 6.0, h3);
+    addPeak(arenaW / 2 + 8.5, z, 6.0, h3);
+  }
+
+  return g;
+}
+
+/**
+ * Fortnite-style Glowing Rescue UFO + Cyan Tractor Beam (descends when player is eliminated!).
+ */
+export function build3DUfoBeamDrone(): THREE.Group {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1, 1.8, 0.55, 18),
+    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.25 })
+  );
+  disc.position.y = 5.4;
+  g.add(disc);
+
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.9, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.9 })
+  );
+  dome.position.y = 5.65;
+  g.add(dome);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 1.9, 5.4, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+    })
+  );
+  beam.position.y = 2.7;
+  g.add(beam);
+
+  g.visible = false;
+  return g;
+}

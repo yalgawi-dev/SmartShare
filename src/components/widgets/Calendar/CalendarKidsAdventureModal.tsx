@@ -25,7 +25,7 @@ function isPointBlockedBySolidWall(
   ny: number,
   radius: number,
   fortressWalls: AdventureFortressWall[],
-  builtWalls: AdventureBuiltWall[],
+  _builtWalls: AdventureBuiltWall[],
   landmarks: AdventureLandmark[]
 ): boolean {
   for (const fw of fortressWalls) {
@@ -37,11 +37,7 @@ function isPointBlockedBySolidWall(
       return true;
     }
   }
-  for (const bw of builtWalls) {
-    if (Math.hypot(nx - bw.x, ny - bw.y) < 32 + radius) {
-      return true;
-    }
-  }
+  // Player passes freely through their OWN blue energy walls (like Brawl Stars/Overwatch ally shields) so they can NEVER trap themselves!
   for (const lm of landmarks) {
     if (lm.kind === 'house' || lm.kind === 'garage') {
       if (Math.abs(nx - lm.x) < 28 + radius && Math.abs(ny - lm.y) < 24 + radius) return true;
@@ -116,6 +112,7 @@ import {
   playTimerTickSound,
   playUiTapSound,
   playVictoryFanfareSound,
+  playXpCoinSound,
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
 import { speakEnglish, StudyPromptDisplay } from './StudyPromptDisplay';
@@ -302,8 +299,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   );
   const activeTntRef = useRef<AdventureActiveTnt[]>([]);
   const enemyProjectilesRef = useRef<AdventureProjectile[]>([]);
+  const respawnBeamUntilRef = useRef<number>(0);
   const [tntCount, setTntCount] = useState<number>(2);
   const [damageFlash, setDamageFlash] = useState<boolean>(false);
+  const [coinFlyBurst, setCoinFlyBurst] = useState<number>(0);
   useKidsFullscreenGameMode(true);
 
   // Unlock orientation & exit fullscreen cleanly when leaving Adventure World
@@ -810,10 +809,32 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
   const addFloat = (x: number, y: number, text: string, color = '#fde047') => {
     floatsRef.current.push({ id: Date.now() + Math.random(), x, y, text, color, life: 54 });
-    // In 3D mode, mirror key loot/quest/explosion feedback onto the live HUD banner so rewards are ALWAYS unmistakable!
-    if (use3dWorldRef.current && /[🪙🗝️💣💥🧱👑🐾🏆🎁❤️]/.test(text)) {
+    // In 3D mode, mirror key loot/quest/explosion feedback onto the live HUD banner + trigger flying Gold Coin Trail!
+    if (use3dWorldRef.current && /[🪙🗝️💣💥🧱👑🐾🏆🎁❤️🚙🚁]/.test(text)) {
       showHudFeedback(text);
     }
+    if (text.includes('🪙') && text.includes('+')) {
+      setCoinFlyBurst((n) => n + 1);
+      playXpCoinSound(false);
+    }
+  };
+
+  const triggerUfoBeamRespawn = (reasonText: string) => {
+    const nowPerf = performance.now();
+    if (respawnBeamUntilRef.current > nowPerf) return;
+    respawnBeamUntilRef.current = nowPerf + 1400;
+    const p = playerRef.current;
+    p.invulnUntil = Date.now() + 2600;
+    p.targetX = null;
+    p.targetY = null;
+    setCoins((c) => Math.max(0, c - 15));
+    showHudFeedback(reasonText);
+    window.setTimeout(() => {
+      const s = stateRef.current.stageDef;
+      playerRef.current.x = s.spawnX;
+      playerRef.current.y = s.spawnY;
+      setHp(5);
+    }, 1350);
   };
 
   const questionQueueRef = useRef<KidsStudyQuestion[]>([]);
@@ -946,7 +967,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     if (!isAutoTurret) {
       lastFacingRef.current = baseAngle;
     }
-    const angles = !isAutoTurret && st.hasTripleShot
+    const petPowerBonus = st.rescuedPetCount || 0;
+    const hasPetTripleLaser = petPowerBonus >= 2;
+    const angles = !isAutoTurret && (st.hasTripleShot || hasPetTripleLaser)
       ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24]
       : !isAutoTurret && isSuperActive
         ? [baseAngle - 0.14, baseAngle + 0.14]
@@ -956,7 +979,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const leveledDamage = getWeaponDamageAtLevel(wDef.damage, st.activeWeaponLevel);
     const boostedShotDamage = Math.max(
       1,
-      Math.round((leveledDamage + heroPower.damageBonus + (isSuperActive ? 1 : 0)) * brainHypercharge.damageMult)
+      Math.round((leveledDamage + heroPower.damageBonus + petPowerBonus + (isSuperActive ? 1 : 0)) * brainHypercharge.damageMult)
     );
     angles.forEach((ang, idx) => {
       projectilesRef.current.push({
@@ -995,7 +1018,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     fireProjectileVolley(false, manualAngle);
   };
 
-  // Fortnite / Roblox Smart 4-Wall Fortress Room Builder (4 taps build Front -> Right -> Back -> Left solid room!)
+  // Fortnite / Roblox Grid-Aligned 4-Wall Square Fortress Builder (North -> East -> South -> West around Hero!)
   const handleBuildDefensiveWall = () => {
     unlockKidsAudio();
     if (stateRef.current.paused) return;
@@ -1006,18 +1029,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       return;
     }
     const p = playerRef.current;
-    const baseAng = lastFacingRef.current;
-    const offsets = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-    let chosenAng = baseAng;
-    let wx = p.x + Math.cos(baseAng) * 74;
-    let wy = p.y + Math.sin(baseAng) * 74;
-    for (const off of offsets) {
-      const tryAng = baseAng + off;
-      const cx = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + Math.cos(tryAng) * 74));
-      const cy = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + Math.sin(tryAng) * 74));
-      const occupied = builtWallsRef.current.some((w) => Math.hypot(w.x - cx, w.y - cy) < 52);
+    // Exact axis-aligned square room around the player (radius 64px)
+    const sides = [
+      { dx: 0, dy: -64, angle: 0 }, // North wall (horizontal)
+      { dx: 64, dy: 0, angle: Math.PI / 2 }, // East wall (vertical)
+      { dx: 0, dy: 64, angle: 0 }, // South wall (horizontal)
+      { dx: -64, dy: 0, angle: Math.PI / 2 }, // West wall (vertical)
+    ];
+    let chosen = sides[0];
+    let wx = p.x;
+    let wy = p.y - 64;
+    for (const s of sides) {
+      const cx = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + s.dx));
+      const cy = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + s.dy));
+      const occupied = builtWallsRef.current.some((w) => Math.hypot(w.x - cx, w.y - cy) < 42);
       if (!occupied) {
-        chosenAng = tryAng;
+        chosen = s;
         wx = cx;
         wy = cy;
         break;
@@ -1027,14 +1054,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       id: `wall_${Date.now()}_${Math.random()}`,
       x: wx,
       y: wy,
-      angle: chosenAng + Math.PI / 2,
+      angle: chosen.angle,
       hp: 8,
-      expiresAt: Date.now() + 40000,
+      expiresAt: Date.now() + 45000,
     };
     builtWallsRef.current = [...builtWallsRef.current.slice(-11), nextWall];
     setCoins((c) => Math.max(0, c - WALL_COST));
     playUiTapSound();
-    showHudFeedback('🧱 נבנה קיר מבצר! (4 לחיצות = חדר סגור)');
+    showHudFeedback('🧱 קיר מבצר נבנה! (חוסם אויבים — אתה עובר חופשי)');
   };
 
   // Roblox Heist TNT Breaching Charge: blasts open Fortress Walls & damages guards!
@@ -1326,6 +1353,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               const z = getZoneNameAt(p.x, p.y);
               setZoneBanner((prev) => (prev.name === z.name ? prev : z));
             }
+            // Walk-Up Parked 3D Vehicles on Map: hop straight into the parked Jeep or Helicopter!
+            if (st.activeVehicle !== 'jeep' && Math.hypot(p.x - 380, p.y - 510) < 46) {
+              setActiveVehicle('jeep');
+              setFuel(100);
+              playVictoryFanfareSound();
+              showHudFeedback('🚙 עלית על ג׳יפ הספורט! מהירות כפולה!');
+            } else if (st.activeVehicle !== 'heli' && Math.hypot(p.x - 640, p.y - 620) < 46) {
+              setActiveVehicle('heli');
+              setFuel(100);
+              playVictoryFanfareSound();
+              showHudFeedback('🚁 המראת במסוק 3D! אפשר לטוס מעל הנהר!');
+            }
           }
 
           // 2. Auto-Turret Vehicle Upgrade: fires automatically at nearby enemies while driving/flying!
@@ -1572,14 +1611,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       setChallengeFailedReason('💔 האויבים בפרק האתגר ניצחו אותך! שדרג מגן/נשק או צרף חבר ונסה שוב!');
                       return 0;
                     }
-                    // Fair Roblox Respawn: real stakes (-15 coins) + teleport back to spawn with full HP (keep keys & pets!)
-                    p.x = sDef.spawnX;
-                    p.y = sDef.spawnY;
-                    p.targetX = null;
-                    p.targetY = null;
-                    setCoins((c) => Math.max(0, c - 15));
-                    showHudFeedback('💥 הובסת! חזרת להתחלה עם ❤️ מלא (-15 🪙)');
-                    return 5;
+                    // Fortnite-style UFO Tractor-Beam Elimination & Respawn Sequence!
+                    triggerUfoBeamRespawn('🛸 חללית החילוץ שואבת אותך! חוזר להתחלה (-15 🪙)');
+                    return 0;
                   }
                   return nextHp;
                 });
@@ -1644,13 +1678,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                         setChallengeFailedReason('🔥 כדור האש של הבוס ניצח אותך! בנה קיר מגן ונסה שוב!');
                         return 0;
                       }
-                      p.x = sDef.spawnX;
-                      p.y = sDef.spawnY;
-                      p.targetX = null;
-                      p.targetY = null;
-                      setCoins((c) => Math.max(0, c - 15));
-                      showHudFeedback('🔥 כדור אש הפיל אותך! חזרת להתחלה (-15 🪙)');
-                      return 5;
+                      triggerUfoBeamRespawn('🛸 כדור אש הפיל אותך! חללית החילוץ משגרת אותך (-15 🪙)');
+                      return 0;
                     }
                     return nextHp;
                   });
@@ -2466,8 +2495,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         flexDirection: 'column',
         color: '#ffffff',
         touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
       }}
     >
+      <style>{`
+        @keyframes coinArcFlyHud {
+          0% { transform: translate(0, 0) scale(0.7); opacity: 1; }
+          60% { opacity: 1; }
+          100% { transform: translate(34vw, -42vh) scale(1.15); opacity: 0; }
+        }
+      `}</style>
             {/* 100% Full-Bleed 60fps 3D WebGL Game World (with automatic 2D fallback) */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#0f172a' }}>
         {use3dWorld ? (
@@ -2485,6 +2524,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             fortressWallsRef={fortressWallsRef}
             activeTntRef={activeTntRef}
             enemyProjectilesRef={enemyProjectilesRef}
+            respawnBeamUntilRef={respawnBeamUntilRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -2522,6 +2562,37 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           />
         )}
 
+        {/* Roblox / Brawl Stars Flying Gold Coin Trail arcing straight into the Coin Counter! */}
+        {coinFlyBurst > 0 && (
+          <div
+            key={coinFlyBurst}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 29,
+              pointerEvents: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
+              <span
+                key={idx}
+                style={{
+                  position: 'absolute',
+                  fontSize: '1.35rem',
+                  marginLeft: `${(idx - 3) * 14}px`,
+                  marginTop: `${Math.abs(idx - 3) * 8}px`,
+                  animation: `coinArcFlyHud 0.75s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 65}ms forwards`,
+                }}
+              >
+                🪙
+              </span>
+            ))}
+          </div>
+        )}
+
         {/* SINGLE Slim Translucent Top HUD Bar (~44px — Zero Cognitive Overload!) */}
         <div
           style={{
@@ -2537,30 +2608,43 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             pointerEvents: 'none',
           }}
         >
-          {/* Right cluster: Compact Stats (Hearts + Coins + Optional Shield/Timer) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', pointerEvents: 'auto' }}>
-            <span
+          {/* Right cluster: Visual Roblox/Fortnite Health Bar + Coins + Optional Timer */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', pointerEvents: 'auto' }}>
+            <div
               style={{
-                background: 'rgba(15, 23, 42, 0.78)',
+                background: 'rgba(15, 23, 42, 0.82)',
                 backdropFilter: 'blur(6px)',
-                border: '1px solid rgba(248, 113, 113, 0.45)',
+                border: hp <= 1 ? '1.5px solid #ef4444' : '1px solid rgba(255,255,255,0.28)',
                 borderRadius: '999px',
                 padding: '4px 9px',
-                fontSize: '0.76rem',
-                fontWeight: 900,
-                color: '#ffffff',
-                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
               }}
             >
-              ❤️ {hp}
-              {shieldHitsLeft > 0 ? ` 🛡️${shieldHitsLeft}` : ''}
-            </span>
+              <span style={{ fontSize: '0.76rem', lineHeight: 1 }}>❤️</span>
+              <div style={{ width: '58px', height: '9px', borderRadius: '999px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (hp / 5) * 100))}%`,
+                    height: '100%',
+                    borderRadius: '999px',
+                    background: hp >= 4 ? '#22c55e' : hp >= 2 ? '#facc15' : '#ef4444',
+                    transition: 'width 0.25s ease',
+                  }}
+                />
+              </div>
+              <span dir="ltr" style={{ fontSize: '0.68rem', fontWeight: 900, color: '#ffffff', whiteSpace: 'nowrap' }}>
+                {hp * 20}
+                {shieldHitsLeft > 0 ? ` 🛡️${shieldHitsLeft}` : ''}
+              </span>
+            </div>
             <span
               dir="ltr"
               style={{
-                background: 'rgba(15, 23, 42, 0.78)',
+                background: 'rgba(15, 23, 42, 0.82)',
                 backdropFilter: 'blur(6px)',
-                border: '1px solid rgba(250, 204, 21, 0.5)',
+                border: '1px solid rgba(250, 204, 21, 0.55)',
                 borderRadius: '999px',
                 padding: '4px 9px',
                 fontSize: '0.76rem',
