@@ -67,11 +67,30 @@ export async function loadGlbHeroInstance(
     const wrapper = new THREE.Group();
     wrapper.add(cloned);
 
-    // Critical for Three.js SkinnedMesh: disable frustum culling & force world matrix update before measuring!
+    // Critical for Three.js SkinnedMesh: disable frustum culling & apply Hero Space-Suit material styling for hero-astro!
     cloned.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (mesh.isMesh) {
         mesh.frustumCulled = false;
+        if (heroId === 'hero-astro') {
+          const matName = String((mesh.material as THREE.Material | undefined)?.name || mesh.name || '').toLowerCase();
+          const isJoint = matName.includes('joint');
+          mesh.material = isJoint
+            ? new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                emissive: 0x6366f1,
+                emissiveIntensity: 0.72,
+                metalness: 0.75,
+                roughness: 0.2,
+              })
+            : new THREE.MeshStandardMaterial({
+                color: 0xf8fafc,
+                emissive: 0x1e1b4b,
+                emissiveIntensity: 0.12,
+                metalness: 0.35,
+                roughness: 0.22,
+              });
+        }
       }
     });
     cloned.updateMatrixWorld(true);

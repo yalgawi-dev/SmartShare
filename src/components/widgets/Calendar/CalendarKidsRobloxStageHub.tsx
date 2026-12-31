@@ -179,6 +179,16 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
     getActiveKidsSupercharge(layerId, myUid)
   );
 
+  // Play the hero's signature emote sound immediately when entering the 3D Lobby Stage!
+  useEffect(() => {
+    unlockKidsAudio();
+    const timer = window.setTimeout(() => {
+      playEmoteRiffSound(activeEmoteId);
+    }, 120);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Tick live Supercharged countdown every second
   useEffect(() => {
     const refresh = () => setSupercharge(getActiveKidsSupercharge(layerId, myUid));
@@ -186,6 +196,16 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
     const t = window.setInterval(refresh, 1000);
     return () => window.clearInterval(t);
   }, [layerId, myUid]);
+
+  // Play the equipped hero's signature emote sound right as the 3D Stage Lobby opens!
+  useEffect(() => {
+    unlockKidsAudio();
+    const t = window.setTimeout(() => {
+      playEmoteRiffSound(activeEmoteId);
+    }, 180);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Daily rotating Item Shop (deterministic per calendar day, Fortnite style!)
   const dailyShopHeroes = useMemo(() => {
@@ -419,28 +439,6 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             emoteBurstTick={emoteBurstTick}
             height={154}
           />
-          {isPreviewingLocked && (
-            <div
-              key={emoteBurstTick}
-              style={{
-                position: 'absolute',
-                top: '2px',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                fontSize: '0.7rem',
-                fontWeight: 900,
-                color: '#fecaca',
-                background: 'rgba(153,27,27,0.88)',
-                border: '1.5px solid #f87171',
-                borderRadius: '999px',
-                padding: '2px 10px',
-                whiteSpace: 'nowrap',
-                pointerEvents: 'none',
-              }}
-            >
-              {`🔒 נעול — תצוגה מקדימה בלבד (${heroDef.name})`}
-            </div>
-          )}
           {remotePlayers.length > 0 && (
             <div
               style={{

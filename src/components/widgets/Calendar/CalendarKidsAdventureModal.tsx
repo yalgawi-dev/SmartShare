@@ -8,21 +8,10 @@ import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu
 import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import type { AdventureActiveTnt, AdventureFortressWall } from './AdventureWorld3DRenderer';
 
-function createFortressWallsForStage(stageNum: number, cx: number, cy: number): AdventureFortressWall[] {
-  // Stages 1 & 2 stay open & fun with NO fortress walls blocking the boss or river bridge!
-  // Fortress Walls + TNT breaching unlock starting from Stage 3+ (advanced stages).
-  if (stageNum <= 2) return [];
-  // Keep fortress walls safely away from the river bridge (x=775..845, y=560..1100) so crossing is NEVER blocked!
-  const safeCx = cx < 980 && cy > 500 ? 1135 : cx;
-  const halfW = 135;
-  const halfH = 115;
-  const t = 28;
-  return [
-    { id: 'fw_north', x: safeCx, y: cy - halfH, width: halfW * 2, height: t, destroyed: false },
-    { id: 'fw_south', x: safeCx, y: cy + halfH, width: halfW * 2, height: t, destroyed: false },
-    { id: 'fw_west', x: safeCx - halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
-    { id: 'fw_east', x: safeCx + halfW, y: cy, width: t, height: halfH * 2, destroyed: false },
-  ];
+function createFortressWallsForStage(_stageNum: number, _cx: number, _cy: number): AdventureFortressWall[] {
+  // Kept clean & open across all stages for smooth, frustration-free gameplay for kids!
+  // (Fortress wall & TNT engine stays preserved in the codebase for a future optional Challenge Mode.)
+  return [];
 }
 
 function isPointBlockedBySolidWall(
