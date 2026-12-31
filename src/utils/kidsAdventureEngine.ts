@@ -520,7 +520,141 @@ const STAGE_THEMES = [
     spawnX: 880,
     spawnY: 220,
   },
+  {
+    zoneTitle: 'איי האלמוגים • אוקיינוס 🌊',
+    rescueTargetName: 'דולפין האלמוגים',
+    rescueEmoji: '🐬',
+    bossName: '🦈 מלך הכרישים',
+    bossImageUrl: '/kids-arena/boss-frost.jpg',
+    bossX: 1260,
+    bossY: 780,
+    portalX: 1420,
+    portalY: 640,
+    spawnX: 240,
+    spawnY: 260,
+  },
 ];
+
+export interface RescueCountryMeta {
+  biomeIndex: number; // 1..6
+  emoji: string;
+  flag: string;
+  country: string;
+  shortName: string;
+  mission: string;
+  isWaterWorld: boolean;
+}
+
+/** Single Source of Truth for the 6 global rescue countries (DRY: shared by Lobby Globe & 3D World). */
+export function getRescueCountryMeta(stageNum: number): RescueCountryMeta {
+  const idx = ((Math.max(1, Math.floor(stageNum || 1)) - 1) % 6);
+  switch (idx) {
+    case 0:
+      return {
+        biomeIndex: 1,
+        emoji: '🌲',
+        flag: '🇧🇷',
+        country: 'יער האמזונס • ברזיל',
+        shortName: 'אמזונס',
+        mission: 'הצל את חיות היער שנשבו!',
+        isWaterWorld: false,
+      };
+    case 1:
+      return {
+        biomeIndex: 2,
+        emoji: '🏜️',
+        flag: '🇪🇬',
+        country: 'מדבר הפירמידות • מצרים',
+        shortName: 'מצרים',
+        mission: 'חלץ את חיות המדבר!',
+        isWaterWorld: false,
+      };
+    case 2:
+      return {
+        biomeIndex: 3,
+        emoji: '❄️',
+        flag: '🇮🇸',
+        country: 'פסגות הקוטב • איסלנד',
+        shortName: 'איסלנד',
+        mission: 'שחרר את חיות השלג!',
+        isWaterWorld: false,
+      };
+    case 3:
+      return {
+        biomeIndex: 4,
+        emoji: '🌋',
+        flag: '🇯🇵',
+        country: 'אי הדרקון • יפן',
+        shortName: 'יפן',
+        mission: 'הצל את גורי הדרקון!',
+        isWaterWorld: false,
+      };
+    case 4:
+      return {
+        biomeIndex: 5,
+        emoji: '🌌',
+        flag: '🚀',
+        country: 'עיר הכוכבים • חלל',
+        shortName: 'כוכבים',
+        mission: 'חלץ את חיות הכוכבים!',
+        isWaterWorld: false,
+      };
+    default:
+      return {
+        biomeIndex: 6,
+        emoji: '🌊',
+        flag: '🏝️',
+        country: 'איי האלמוגים • אוקיינוס',
+        shortName: 'איי הים',
+        mission: 'הפלג בסירת מרוץ והצל את חיות הים!',
+        isWaterWorld: true,
+      };
+  }
+}
+
+export interface SavedAdventureSession {
+  stage: number;
+  x: number;
+  y: number;
+  roomId: string | null;
+  roomMode: 'coop' | 'pvp' | 'race' | null;
+  savedAt: number;
+}
+
+const LAST_SESSION_KEY = 'smartshare_last_adventure_session_v1';
+
+export function saveLastAdventureSession(session: Omit<SavedAdventureSession, 'savedAt'>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload: SavedAdventureSession = { ...session, savedAt: Date.now() };
+    window.localStorage.setItem(LAST_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
+
+export function loadLastAdventureSession(maxAgeMs = 2 * 60 * 60 * 1000): SavedAdventureSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(LAST_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedAdventureSession;
+    if (!parsed || typeof parsed.stage !== 'number' || typeof parsed.savedAt !== 'number') return null;
+    if (Date.now() - parsed.savedAt > maxAgeMs) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLastAdventureSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LAST_SESSION_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 /**
  * Infinite Roblox-style Stage & Difficulty Scaling Engine!

@@ -6,6 +6,7 @@ import {
   ADVENTURE_EMOTES,
   ADVENTURE_VEHICLES,
   ADVENTURE_WEAPONS,
+  getRescueCountryMeta,
   getStageDef,
   type AdventureEmoteId,
   type AdventureVehicleId,
@@ -1154,7 +1155,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                     >
                       {stageChoices.map((stNum) => {
                         const s = getStageDef(stNum);
-                        const isUnlocked = stNum <= maxUnlockedStage || stNum === 5;
+                        const cm = getRescueCountryMeta(stNum);
+                        const isUnlocked = stNum <= maxUnlockedStage || stNum === 5 || stNum === 6;
                         const isPicked = stNum === selectedStage;
                         return (
                           <button
@@ -1167,13 +1169,17 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                             }}
                             style={{
                               borderRadius: '10px',
-                              padding: '4px 9px',
+                              padding: '5px 10px',
                               border: isPicked ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.16)',
-                              background: s.isChallengeStage
-                                ? 'rgba(225,29,72,0.38)'
-                                : isPicked
-                                  ? 'rgba(16,185,129,0.32)'
-                                  : 'rgba(255,255,255,0.06)',
+                              background: cm.isWaterWorld
+                                ? isPicked
+                                  ? 'rgba(6,182,212,0.45)'
+                                  : 'rgba(14,165,233,0.24)'
+                                : s.isChallengeStage
+                                  ? 'rgba(225,29,72,0.38)'
+                                  : isPicked
+                                    ? 'rgba(16,185,129,0.32)'
+                                    : 'rgba(255,255,255,0.06)',
                               color: '#ffffff',
                               fontSize: '0.7rem',
                               fontWeight: 900,
@@ -1183,7 +1189,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                               flexShrink: 0,
                             }}
                           >
-                            {s.isChallengeStage ? `💀 שלב ${stNum}` : `שלב ${stNum}`}
+                            {cm.flag} {stNum}. {cm.shortName}
                             {!isUnlocked ? ' 🔒' : ''}
                           </button>
                         );

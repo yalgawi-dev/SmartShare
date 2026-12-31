@@ -78,6 +78,7 @@ export interface Adventure3DStateSnapshot {
   stageDef: AdventureStageDef;
   activeHeroId: string;
   activeVehicle: AdventureVehicleId;
+  activePetDef?: { id: string; name: string; emoji: string; auraColor: string } | null;
   shieldHitsLeft: number;
   superModeUntil: number;
   keysCollected: number;
@@ -107,6 +108,7 @@ interface AdventureWorld3DRendererProps {
   ziplineProgressRef?: React.MutableRefObject<number | null>;
   dropInRef?: React.MutableRefObject<{ phase: 'choosing' | 'gliding' | 'landed'; progress: number }>;
   onTapWorld: (wx: number, wy: number, isDragMove?: boolean) => void;
+  onSwipeUpJump?: () => void;
   onWebGlFallback?: () => void;
 }
 
@@ -121,17 +123,22 @@ interface BiomeColors {
 }
 
 function getBiomeColors(stage: number): BiomeColors {
-  if (stage === 2) {
+  const kind = ((Math.max(1, Math.floor(stage || 1)) - 1) % 6) + 1;
+  if (kind === 2) {
     return { sky: 0xfde68a, ground: 0xd9a05b, grid: 0xc28640, border: 0x92400e, treeFoliage: 0x16a34a, rock: 0xb45309, accent: 0xf59e0b };
   }
-  if (stage === 3) {
+  if (kind === 3) {
     return { sky: 0xbae6fd, ground: 0xcbe8f6, grid: 0x93c5fd, border: 0x0284c7, treeFoliage: 0x0e7490, rock: 0x64748b, accent: 0x38bdf8 };
   }
-  if (stage === 4) {
+  if (kind === 4) {
     return { sky: 0x2a0a0a, ground: 0x292524, grid: 0x7c2d12, border: 0xea580c, treeFoliage: 0x991b1b, rock: 0x44403c, accent: 0xf97316 };
   }
-  if (stage >= 5) {
+  if (kind === 5) {
     return { sky: 0x0b1026, ground: 0x111836, grid: 0x1e3a8a, border: 0x38bdf8, treeFoliage: 0x7c3aed, rock: 0x312e81, accent: 0x22d3ee };
+  }
+  if (kind === 6) {
+    // Stage 6+: Tropical Coral Islands & Turquoise Ocean World!
+    return { sky: 0x38bdf8, ground: 0x0891b2, grid: 0x06b6d4, border: 0x0e7490, treeFoliage: 0x10b981, rock: 0xf472b6, accent: 0xfde047 };
   }
   // Stage 1: Lush Sunny Forest (Roblox / Brawl Stars flagship look!)
   return { sky: 0x38bdf8, ground: 0x2d8a4e, grid: 0x257441, border: 0x14532d, treeFoliage: 0x15803d, rock: 0x64748b, accent: 0x34d399 };
@@ -211,7 +218,7 @@ function buildRobloxHeroMesh(accentHex: number, bodyHex = 0x1e293b, armorHex = 0
 function build3DLandmark(lm: AdventureLandmark, biome: BiomeColors, stageNum: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(to3X(lm.x), 0, to3Z(lm.y));
-  const biomeKind = ((Math.max(1, stageNum) - 1) % 5) + 1; // 1=Amazon, 2=Egypt, 3=Iceland, 4=Japan Volcano, 5=Star City
+  const biomeKind = ((Math.max(1, stageNum) - 1) % 6) + 1; // 1=Amazon, 2=Egypt, 3=Iceland, 4=Japan Volcano, 5=Star City, 6=Coral Ocean Islands
 
   if (lm.kind === 'tree' || lm.kind === 'palm') {
     const trunk = new THREE.Mesh(
@@ -337,6 +344,26 @@ function build3DLandmark(lm: AdventureLandmark, biome: BiomeColors, stageNum: nu
       neonRing.rotation.x = Math.PI / 2;
       neonRing.position.y = 0.9;
       g.add(neonRing);
+    } else if (biomeKind === 6) {
+      // Coral Ocean Islands: Tropical Sandy Beach Hut + Pier!
+      const sandIsland = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.4, 2.7, 0.25, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.85 })
+      );
+      sandIsland.position.y = 0.12;
+      g.add(sandIsland);
+      const hutWall = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.25, 1.35, 1.65, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.78 })
+      );
+      hutWall.position.y = 1.0;
+      g.add(hutWall);
+      const thatchRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(2.05, 1.35, 10),
+        new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.85 })
+      );
+      thatchRoof.position.y = 2.4;
+      g.add(thatchRoof);
     } else {
       // Amazon: Forest Cottage / Garage
       const wall = new THREE.Mesh(
@@ -409,6 +436,32 @@ function build3DLandmark(lm: AdventureLandmark, biome: BiomeColors, stageNum: nu
       );
       lavaPool.position.y = 4.55;
       g.add(lavaPool);
+    } else if (biomeKind === 6) {
+      // Coral Ocean Islands: Tall Red & White 3D Rescue Lighthouse!
+      const rockIsland = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.9, 3.3, 0.45, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.8 })
+      );
+      rockIsland.position.y = 0.22;
+      g.add(rockIsland);
+      const lhBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9, 1.35, 4.4, 12),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 })
+      );
+      lhBase.position.y = 2.4;
+      g.add(lhBase);
+      const redStripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.06, 1.2, 1.3, 12),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 })
+      );
+      redStripe.position.y = 2.4;
+      g.add(redStripe);
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.72, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.6 })
+      );
+      beacon.position.y = 4.9;
+      g.add(beacon);
     } else {
       const base = new THREE.Mesh(
         new THREE.BoxGeometry(3.4, 2.8, 3.2),
@@ -462,11 +515,14 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   ziplineProgressRef,
   dropInRef,
   onTapWorld,
+  onSwipeUpJump,
   onWebGlFallback,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onTapRef = useRef(onTapWorld);
   onTapRef.current = onTapWorld;
+  const onSwipeJumpRef = useRef(onSwipeUpJump);
+  onSwipeJumpRef.current = onSwipeUpJump;
   const onFallbackRef = useRef(onWebGlFallback);
   onFallbackRef.current = onWebGlFallback;
 
@@ -475,6 +531,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     if (!container) return;
 
     const biome = getBiomeColors(stageNumber);
+    const isWaterBiome = ((Math.max(1, Math.floor(stageNumber || 1)) - 1) % 6) === 5;
     const width = Math.max(320, container.clientWidth || window.innerWidth);
     const height = Math.max(320, container.clientHeight || window.innerHeight);
 
@@ -770,6 +827,56 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     earthGlobe.visible = false;
     scene.add(earthGlobe);
 
+    // 3D Animal Rescue Squad Airplane (Battle-Bus style Rescue Jet the Hero jumps out of!)
+    const rescuePlane = new THREE.Group();
+    const planeFuselage = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.72, 4.4, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.45 })
+    );
+    planeFuselage.rotation.x = Math.PI / 2;
+    rescuePlane.add(planeFuselage);
+    const planeStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.28, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.4 })
+    );
+    rescuePlane.add(planeStripe);
+    const planeWings = new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 0.16, 1.45),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.3 })
+    );
+    planeWings.position.set(0, 0.12, -0.2);
+    rescuePlane.add(planeWings);
+    const planeTail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 1.5, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+    );
+    planeTail.position.set(0, 0.85, -1.85);
+    rescuePlane.add(planeTail);
+    const planeTailWing = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.14, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
+    );
+    planeTailWing.position.set(0, 0.35, -1.9);
+    rescuePlane.add(planeTailWing);
+    const planePropLeft = new THREE.Mesh(
+      new THREE.BoxGeometry(1.25, 0.14, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
+    );
+    planePropLeft.position.set(-1.9, 0.1, 0.6);
+    rescuePlane.add(planePropLeft);
+    const planePropRight = planePropLeft.clone();
+    planePropRight.position.x = 1.9;
+    rescuePlane.add(planePropRight);
+    rescuePlane.visible = false;
+    scene.add(rescuePlane);
+
+    // Hatched Companion Pet (e.g. Dog / Fox / Dragon from Pet Eggs!) running & bouncing alongside Hero in 3D!
+    const companionPetRoot = new THREE.Group();
+    companionPetRoot.visible = false;
+    scene.add(companionPetRoot);
+    let builtCompanionPetId: string | null = null;
+    let companionPetAura: THREE.Mesh | null = null;
+
     // Player 3D Hero (Matches exact equipped Skin palette + loads rigged `.glb` model if available!) + 360° Shield + Vehicle
     const heroDef = getArenaHeroById(stateRef.current.activeHeroId);
     const heroSpec = getHero3DVisualSpec(heroDef.id, heroDef.accentColor);
@@ -827,14 +934,29 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const parachuteMesh = build3DParachuteMesh();
     heroRig.root.add(parachuteMesh);
 
-    // 3D Vehicle Chassis (Car / Hovercraft) attached under hero when vehicle !== 'walk'
+    // 3D Vehicle Chassis (Car / Speedboat on Coral Ocean / Hovercraft) attached under hero when vehicle !== 'walk'
     const vehicleMesh = new THREE.Group();
     const carBody = new THREE.Mesh(
-      new THREE.BoxGeometry(1.55, 0.52, 2.15),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.6 })
+      new THREE.BoxGeometry(1.55, 0.52, isWaterBiome ? 2.65 : 2.15),
+      new THREE.MeshStandardMaterial({
+        color: isWaterBiome ? 0xf8fafc : 0xf59e0b,
+        roughness: 0.25,
+        metalness: 0.55,
+      })
     );
     carBody.position.y = 0.42;
     vehicleMesh.add(carBody);
+    if (isWaterBiome) {
+      // Sleek turquoise speedboat bow & racing stripe for Ocean World!
+      const boatBow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.85, 1.35, 4),
+        new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.35, roughness: 0.3 })
+      );
+      boatBow.rotation.x = Math.PI / 2;
+      boatBow.rotation.y = Math.PI / 4;
+      boatBow.position.set(0, 0.42, 1.9);
+      vehicleMesh.add(boatBow);
+    }
     const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 10);
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
     [
@@ -1146,6 +1268,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hitVec = new THREE.Vector3();
     let activeGroundPointerId: number | null = null;
+    let pointerStartX = 0;
+    let pointerStartY = 0;
+    let pointerStartTime = 0;
+    let swipeJumpConsumed = false;
 
     const raycastTapToWorld = (clientX: number, clientY: number, isDragMove: boolean) => {
       const isChoosingDrop = dropInRef?.current?.phase === 'choosing';
@@ -1168,6 +1294,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const isChoosingDrop = dropInRef?.current?.phase === 'choosing';
       if (stateRef.current.paused && !isChoosingDrop) return;
       activeGroundPointerId = e.pointerId;
+      pointerStartX = e.clientX;
+      pointerStartY = e.clientY;
+      pointerStartTime = performance.now();
+      swipeJumpConsumed = false;
       raycastTapToWorld(e.clientX, e.clientY, false);
     };
     const handlePointerMove = (e: PointerEvent) => {
@@ -1176,10 +1306,24 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         activeGroundPointerId = null;
         return;
       }
+      // Intuitive quick Swipe-Up gesture on screen -> instant Hero Jump!
+      if (!swipeJumpConsumed && dropInRef?.current?.phase !== 'choosing') {
+        const dx = e.clientX - pointerStartX;
+        const dy = e.clientY - pointerStartY;
+        const elapsed = performance.now() - pointerStartTime;
+        if (elapsed < 240 && dy < -36 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+          swipeJumpConsumed = true;
+          onSwipeJumpRef.current?.();
+          return;
+        }
+      }
       raycastTapToWorld(e.clientX, e.clientY, true);
     };
     const handlePointerUp = (e: PointerEvent) => {
-      if (activeGroundPointerId === e.pointerId) activeGroundPointerId = null;
+      if (activeGroundPointerId === e.pointerId) {
+        activeGroundPointerId = null;
+        swipeJumpConsumed = false;
+      }
     };
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
@@ -1363,12 +1507,24 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         }
         if (!isRidingZipline) {
           const drop = dropInRef?.current;
+          planePropLeft.rotation.z = t * 26;
+          planePropRight.rotation.z = -t * 26;
           if (drop && drop.phase === 'choosing') {
             scene.background = new THREE.Color(0x0b1736); // Deep sunlit space-orbit blue!
             scene.fog = null;
             earthGlobe.visible = true;
             earthGlobe.rotation.y = t * 0.35;
             earthGlobe.scale.setScalar(1);
+            // Rescue Squad Plane orbits visibly around Planet Earth ready for deployment!
+            rescuePlane.visible = true;
+            const orbitAngle = t * 0.75;
+            rescuePlane.position.set(
+              Math.cos(orbitAngle) * 14.5,
+              52 + Math.sin(orbitAngle * 1.4) * 3.2,
+              Math.sin(orbitAngle) * 14.5
+            );
+            rescuePlane.rotation.set(0, -orbitAngle, 0.22);
+            rescuePlane.scale.setScalar(0.95);
             parachuteMesh.visible = false;
             landingCrosshair.visible = false;
             heroRig.root.position.set(hx, 68, hz);
@@ -1383,6 +1539,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               earthGlobe.visible = true;
               earthGlobe.rotation.y = t * 0.6;
               earthGlobe.scale.setScalar(1 + (pDrop / 0.22) * 3.8);
+              rescuePlane.visible = true;
+              rescuePlane.position.set(hx, 66, hz - (pDrop / 0.22) * 8);
+              rescuePlane.rotation.set(0.15, Math.PI, 0);
+              rescuePlane.scale.setScalar(1.3);
               parachuteMesh.visible = false;
               landingCrosshair.visible = false;
               heroRig.root.position.set(hx, 68, hz);
@@ -1394,8 +1554,14 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               landingCrosshair.position.set(hx, 0.18, hz);
               const chPulse = 0.9 + Math.sin(t * 9) * 0.18;
               landingCrosshair.scale.set(chPulse, chPulse, 1);
+              // Hero jumps straight out of the Rescue Airplane as it flies overhead!
+              const planeFlyFrac = Math.min(1, (pDrop - 0.22) / 0.45);
+              rescuePlane.visible = pDrop < 0.68;
+              rescuePlane.position.set(hx + planeFlyFrac * 26, 63, hz - 6 - planeFlyFrac * 42);
+              rescuePlane.rotation.set(0, Math.PI + 0.45, -0.15);
+              rescuePlane.scale.setScalar(1.45);
               if (pDrop < 0.52) {
-                // Phase 1: Freefall Sky-Dive through the bright blue sky & white clouds (y=62 -> 24)!
+                // Phase 1: Freefall Sky-Dive out of the Rescue Plane through blue sky & white clouds (y=62 -> 24)!
                 const diveFrac = (pDrop - 0.22) / 0.3;
                 const skyY = 62 - diveFrac * 38;
                 parachuteMesh.visible = false;
@@ -1416,6 +1582,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
             }
           } else {
             earthGlobe.visible = false;
+            rescuePlane.visible = false;
             scene.background = biomeSkyColor;
             scene.fog = normalFog;
             parachuteMesh.visible = false;
@@ -1423,6 +1590,39 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
             heroRig.root.position.set(hx, hoverY, hz);
             heroRig.root.rotation.set(0, smoothYaw, 0);
             heroRig.root.scale.setScalar(powerScale);
+          }
+
+          // Hatched Companion Pet from Pet Eggs (e.g. Dog / Fox / Dragon) visibly runs & bounces beside Hero in 3D!
+          const activeCompanion = st.activePetDef || null;
+          if (activeCompanion && (!drop || drop.phase === 'landed')) {
+            if (builtCompanionPetId !== activeCompanion.id) {
+              while (companionPetRoot.children.length > 0) {
+                companionPetRoot.remove(companionPetRoot.children[0]);
+              }
+              const pet3d = buildCute3DPetMesh(activeCompanion.id, activeCompanion.name);
+              pet3d.scale.setScalar(0.95);
+              companionPetRoot.add(pet3d);
+              const auraColorInt = hexToInt(activeCompanion.auraColor, 0x38bdf8);
+              companionPetAura = new THREE.Mesh(
+                new THREE.TorusGeometry(0.75, 0.06, 8, 20),
+                new THREE.MeshBasicMaterial({ color: auraColorInt, transparent: true, opacity: 0.72 })
+              );
+              companionPetAura.rotation.x = Math.PI / 2;
+              companionPetAura.position.y = 0.08;
+              companionPetRoot.add(companionPetAura);
+              builtCompanionPetId = activeCompanion.id;
+            }
+            companionPetRoot.visible = true;
+            const sideAngle = smoothYaw + Math.PI * 0.65;
+            const petTargetX = hx + Math.sin(sideAngle) * 1.85;
+            const petTargetZ = hz + Math.cos(sideAngle) * 1.85;
+            companionPetRoot.position.x += (petTargetX - companionPetRoot.position.x) * 0.16;
+            companionPetRoot.position.z += (petTargetZ - companionPetRoot.position.z) * 0.16;
+            companionPetRoot.position.y = Math.max(0, obbyY) + Math.abs(Math.sin(t * 7.5)) * 0.32;
+            companionPetRoot.rotation.y = smoothYaw;
+            if (companionPetAura) companionPetAura.rotation.z = t * 2.4;
+          } else {
+            companionPetRoot.visible = false;
           }
         }
       }

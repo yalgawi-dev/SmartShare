@@ -8,22 +8,6 @@ import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu
 import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import type { AdventureActiveTnt, AdventureFortressWall } from './AdventureWorld3DRenderer';
 
-function getRescueCountryMeta(stageNum: number): { emoji: string; country: string; mission: string } {
-  const idx = ((Math.max(1, stageNum) - 1) % 5);
-  switch (idx) {
-    case 0:
-      return { emoji: '🌲', country: 'יער האמזונס • ברזיל', mission: 'הצל את חיות היער שנשבו!' };
-    case 1:
-      return { emoji: '🏜️', country: 'מדבר הפירמידות • מצרים', mission: 'חלץ את חיות המדבר!' };
-    case 2:
-      return { emoji: '❄️', country: 'פסגות הקוטב • איסלנד', mission: 'שחרר את חיות השלג!' };
-    case 3:
-      return { emoji: '🌋', country: 'אי הדרקון • יפן', mission: 'הצל את גורי הדרקון!' };
-    default:
-      return { emoji: '🌌', country: 'עיר הכוכבים • חלל', mission: 'חלץ את חיות הכוכבים!' };
-  }
-}
-
 function createFortressWallsForStage(_stageNum: number, _cx: number, _cy: number): AdventureFortressWall[] {
   // Kept clean & open across all stages for smooth, frustration-free gameplay for kids!
   // (Fortress wall & TNT engine stays preserved in the codebase for a future optional Challenge Mode.)
@@ -76,9 +60,12 @@ import {
   ADVENTURE_VEHICLES,
   ADVENTURE_WEAPONS,
   createAdventureWorldForStage,
+  getRescueCountryMeta,
   getStageDef,
   getZoneNameAt,
   isBlockedByRiver,
+  loadLastAdventureSession,
+  saveLastAdventureSession,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   type AdventureChest,
@@ -730,6 +717,26 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     return () => window.clearInterval(timer);
   }, [stageDef.timeLimitSeconds, stageClearBanner, challengeFailedReason, activeQuizModal, showGarage, showSkins, showLiveLobby]);
 
+  // Auto-save live position & multiplayer room every 2.5s + on unmount so kids can ALWAYS resume where they left off!
+  const lastSavedSession = useMemo(() => loadLastAdventureSession(), []);
+  useEffect(() => {
+    const persistNow = () => {
+      const p = playerRef.current;
+      saveLastAdventureSession({
+        stage: currentStage,
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+        roomId: liveRoomId || null,
+        roomMode: liveRoom?.mode || null,
+      });
+    };
+    const timer = window.setInterval(persistNow, 2500);
+    return () => {
+      window.clearInterval(timer);
+      persistNow();
+    };
+  }, [currentStage, liveRoomId, liveRoom?.mode]);
+
   // Auto-join Live Room when opened from a Roblox WhatsApp Invite Link (?adventureRoom=4821)!
   useEffect(() => {
     if (!initialRoomCode) return;
@@ -1334,11 +1341,30 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     if (stateRef.current.paused || activeQuizModal) return;
     unlockKidsAudio();
     const p = playerRef.current;
-    const reach = hasMagnet ? 120 : 80;
-    const nearby = worldRef.current.chests.find(
-      (ch) => !ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) < reach
-    );
-    if (!nearby) return;
+    const reach = hasMagnet ? 120 : 85;
+    const openableChests = worldRef.current.chests.filter((ch) => !ch.opened);
+    if (openableChests.length === 0) {
+      showHudFeedback('✅ פתחת כבר את כל התיבות בשלב הזה!');
+      return;
+    }
+    const nearby = openableChests.find((ch) => Math.hypot(ch.x - p.x, ch.y - p.y) < reach);
+    if (!nearby) {
+      // Smart Auto-Guide: steer Hero directly toward the closest unopened chest so the button ALWAYS works!
+      let closest = openableChests[0];
+      let bestDist = Math.hypot(closest.x - p.x, closest.y - p.y);
+      for (let i = 1; i < openableChests.length; i++) {
+        const d = Math.hypot(openableChests[i].x - p.x, openableChests[i].y - p.y);
+        if (d < bestDist) {
+          bestDist = d;
+          closest = openableChests[i];
+        }
+      }
+      p.targetX = closest.x;
+      p.targetY = closest.y;
+      playUiTapSound();
+      showHudFeedback('🧭 מנווט אוטומטית לתיבה הקרובה! התקרב כדי לפתוח');
+      return;
+    }
     if (!nearby.requiresQuizKey) {
       grantChestRewards(nearby, 1);
       return;
@@ -1467,7 +1493,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const nextX = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + (dx / len) * speed));
             const nextY = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + (dy / len) * speed));
 
-            const canFly = vDef.canFlyOverWater && st.fuel > 0;
+            const canFly =
+              (vDef.canFlyOverWater && st.fuel > 0) ||
+              (st.activeVehicle === 'jeep' && getRescueCountryMeta(st.stageDef.stage).isWaterWorld);
             if (!isBlockedByRiver(nextX, nextY, canFly)) {
               const slid = resolve25dObstacleCollision(nextX, nextY, 18, worldRef.current.landmarks);
               const clampedX = Math.max(40, Math.min(WORLD_WIDTH - 40, slid.x));
@@ -2815,6 +2843,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             ziplineProgressRef={ziplineProgressRef}
             dropInRef={dropInRef}
             onTapWorld={handleTapWorld3D}
+            onSwipeUpJump={() => {
+              unlockKidsAudio();
+              jumpTriggerRef.current += 1;
+              playUiTapSound();
+            }}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
         ) : (
@@ -3371,8 +3404,54 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                   boxShadow: '0 10px 26px rgba(16,185,129,0.55)',
                 }}
               >
-                🪂 צנח עכשיו להצלת החיות!
+                ✈️🪂 קפוץ ממטוס החילוץ!
               </button>
+              {lastSavedSession && (lastSavedSession.roomId || lastSavedSession.stage === currentStage) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockKidsAudio();
+                    playUiTapSound();
+                    if (lastSavedSession.roomId && lastSavedSession.roomId !== liveRoomId) {
+                      void joinLiveAdventureRoom({
+                        roomId: lastSavedSession.roomId,
+                        uid: resolvedUidRef.current,
+                        name: kidName,
+                        heroId: activeHeroId,
+                        spawnX: lastSavedSession.x,
+                        spawnY: lastSavedSession.y,
+                      }).then((res) => {
+                        if (res.ok) {
+                          setLiveRoomId(res.room.roomId);
+                          showHudFeedback(`🟢 חזרת לחדר #${res.room.roomId} ולמקום שהיית!`);
+                        }
+                      });
+                    }
+                    playerRef.current.x = lastSavedSession.x;
+                    playerRef.current.y = lastSavedSession.y;
+                    playerRef.current.targetX = null;
+                    playerRef.current.targetY = null;
+                    dropInRef.current = { phase: 'landed', progress: 1 };
+                    setDropInPhase('landed');
+                    showHudFeedback('📍 חזרת בדיוק למקום שהיית בו!');
+                  }}
+                  style={{
+                    width: '100%',
+                    border: '1.5px solid #38bdf8',
+                    borderRadius: '14px',
+                    padding: '0.62rem 0.75rem',
+                    background: 'rgba(14,165,233,0.22)',
+                    color: '#e0f2fe',
+                    fontSize: '0.82rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {lastSavedSession.roomId
+                    ? `🔄 חזור לחדר #${lastSavedSession.roomId} ולמקום שהיית`
+                    : '📍 חזור בדיוק למקום שהיית (דלג על צניחה)'}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -3535,13 +3614,23 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       : '0 6px 22px rgba(34,197,94,0.65)',
                 }}
               >
-                <span>{activeVehicle !== 'walk' ? '🚪' : nearbyVehiclePrompt === 'heli' ? '🚁' : '🚙'}</span>
+                <span>
+                  {activeVehicle !== 'walk'
+                    ? '🚪'
+                    : nearbyVehiclePrompt === 'heli'
+                      ? '🚁'
+                      : getRescueCountryMeta(currentStage).isWaterWorld
+                        ? '🚤'
+                        : '🚙'}
+                </span>
                 <span>
                   {activeVehicle !== 'walk'
                     ? 'צא מהרכב'
                     : nearbyVehiclePrompt === 'heli'
                       ? 'עלה למסוק'
-                      : 'עלה לג׳יפ'}
+                      : getRescueCountryMeta(currentStage).isWaterWorld
+                        ? 'עלה לסירה'
+                        : 'עלה לג׳יפ'}
                 </span>
               </button>
             )}
