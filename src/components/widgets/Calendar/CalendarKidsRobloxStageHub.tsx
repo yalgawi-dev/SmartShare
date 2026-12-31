@@ -419,28 +419,28 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             emoteBurstTick={emoteBurstTick}
             height={154}
           />
-          <div
-            key={emoteBurstTick}
-            style={{
-              position: 'absolute',
-              top: '2px',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              fontSize: '0.7rem',
-              fontWeight: 900,
-              color: isPreviewingLocked ? '#fecaca' : '#fde68a',
-              background: isPreviewingLocked ? 'rgba(153,27,27,0.88)' : 'rgba(15,23,42,0.72)',
-              border: isPreviewingLocked ? '1.5px solid #f87171' : '1px solid rgba(250,204,21,0.35)',
-              borderRadius: '999px',
-              padding: '2px 10px',
-              whiteSpace: 'nowrap',
-              pointerEvents: 'none',
-            }}
-          >
-            {isPreviewingLocked
-              ? `🔒 נעול — תצוגה מקדימה בלבד (${heroDef.name})`
-              : `${emoteDef.emoji} ${emoteDef.name} • גרור לסיבוב 360°`}
-          </div>
+          {isPreviewingLocked && (
+            <div
+              key={emoteBurstTick}
+              style={{
+                position: 'absolute',
+                top: '2px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                fontSize: '0.7rem',
+                fontWeight: 900,
+                color: '#fecaca',
+                background: 'rgba(153,27,27,0.88)',
+                border: '1.5px solid #f87171',
+                borderRadius: '999px',
+                padding: '2px 10px',
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+              }}
+            >
+              {`🔒 נעול — תצוגה מקדימה בלבד (${heroDef.name})`}
+            </div>
+          )}
           {remotePlayers.length > 0 && (
             <div
               style={{
