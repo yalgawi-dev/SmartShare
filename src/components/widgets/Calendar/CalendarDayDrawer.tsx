@@ -3122,12 +3122,12 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             gap: '0.4rem',
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', fontWeight: 900, color: '#5b21b6' }}>
-                            <span>⭐ קבע ניקוד למשימה זו (נשמר מיידית):</span>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.72rem', fontWeight: 900, color: '#5b21b6' }}>
+                            <span>⭐ קבע ניקוד למשימה זו</span>
                             <button
                               type="button"
                               onClick={() => setInlineXpEditEventId(null)}
-                              style={{ border: 'none', background: 'transparent', color: '#64748b', fontWeight: 900, cursor: 'pointer', fontSize: '0.75rem' }}
+                              style={{ border: 'none', background: 'transparent', color: '#64748b', fontWeight: 900, cursor: 'pointer', fontSize: '0.8rem' }}
                             >
                               ✕
                             </button>
@@ -3138,7 +3138,7 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                               { val: 30, label: '+30' },
                               { val: 50, label: '+50' },
                               { val: 100, label: '+100' },
-                              { val: 150, label: '+150' },
+                              { val: 200, label: '+200' },
                             ].map((opt) => (
                               <button
                                 key={opt.val}
@@ -3161,41 +3161,48 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                                 {opt.label}
                               </button>
                             ))}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', paddingTop: '2px' }}>
+                            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b', whiteSpace: 'nowrap' }}>
+                              ניקוד חופשי:
+                            </span>
                             <input
                               type="number"
                               inputMode="numeric"
-                              min={1}
-                              max={2000}
+                              min={0}
                               value={inlineXpDraft}
                               onChange={(e) => setInlineXpDraft(e.target.value)}
-                              placeholder="אחר..."
+                              placeholder="כל מספר..."
                               style={{
-                                width: '62px',
-                                padding: '4px 6px',
-                                borderRadius: '8px',
-                                border: '1px solid #c4b5fd',
+                                flex: 1,
+                                maxWidth: '110px',
+                                padding: '5px 8px',
+                                borderRadius: '9px',
+                                border: '1.5px solid #a78bfa',
                                 background: '#ffffff',
-                                fontSize: '0.72rem',
-                                fontWeight: 800,
+                                fontSize: '0.78rem',
+                                fontWeight: 900,
+                                color: '#1e1b4b',
                                 textAlign: 'center',
                               }}
                             />
                             <button
                               type="button"
                               onClick={async () => {
-                                const parsed = Math.max(0, Math.min(2000, Math.round(Number(inlineXpDraft) || 0)));
+                                const parsed = Math.max(0, Math.round(Number(inlineXpDraft) || 0));
                                 await onUpdateEvent(ev, { kidsXpValue: parsed });
                                 setInlineXpEditEventId(null);
                               }}
                               style={{
-                                padding: '4px 9px',
-                                borderRadius: '8px',
+                                padding: '5px 12px',
+                                borderRadius: '9px',
                                 border: 'none',
                                 background: '#16a34a',
                                 color: '#ffffff',
-                                fontSize: '0.72rem',
+                                fontSize: '0.74rem',
                                 fontWeight: 900,
                                 cursor: 'pointer',
+                                whiteSpace: 'nowrap',
                               }}
                             >
                               ✓ שמור
@@ -3750,27 +3757,29 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             ? `✋ ${ev.kidsSubmittedByName || 'הילד/ה'} סימן שביצע`
                             : '🏆 משימה לפרס'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setInlineXpEditEventId((prev) => (prev === ev.id ? null : ev.id));
-                            setInlineXpDraft(String(xpPts));
-                          }}
-                          style={{
-                            border: '1px solid #c4b5fd',
-                            background: '#ffffff',
-                            color: '#6d28d9',
-                            borderRadius: '8px',
-                            padding: '0.16rem 0.45rem',
-                            fontSize: '0.68rem',
-                            fontWeight: 900,
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          ✏️ שנה ניקוד
-                        </button>
+                        {inlineXpEditEventId !== ev.id && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setInlineXpEditEventId(ev.id);
+                              setInlineXpDraft(String(xpPts));
+                            }}
+                            style={{
+                              border: '1px solid #c4b5fd',
+                              background: '#ffffff',
+                              color: '#6d28d9',
+                              borderRadius: '8px',
+                              padding: '0.16rem 0.45rem',
+                              fontSize: '0.68rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            ✏️ שנה ניקוד
+                          </button>
+                        )}
                       </div>
                       <div style={{ display: 'flex', gap: '0.32rem' }}>
                         <button
@@ -3786,9 +3795,13 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             fontWeight: 900,
                             cursor: 'pointer',
                             boxShadow: '0 2px 6px rgba(22, 163, 74, 0.22)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
                           }}
                         >
-                          {isPending ? `✓ אשר וזכה (+${xpPts} ⭐)` : `✓ אשר (+${xpPts} ⭐)`}
+                          <span>{isPending ? '✓ אשר וזכה' : '✓ אשר'}</span>
+                          <span dir="ltr">(+{xpPts} ⭐)</span>
                         </button>
                         {isPending && onParentRejectKidsEvent && (
                           <button

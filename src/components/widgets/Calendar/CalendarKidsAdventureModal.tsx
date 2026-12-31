@@ -433,7 +433,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const remoteSmoothPosRef = useRef<Record<string, { x: number; y: number }>>({});
   const myFrozenUntilRef = useRef<number>(0);
   const [activeQuizModal, setActiveQuizModal] = useState<{
-    reason: 'recharge' | 'chest';
+    reason: 'recharge' | 'chest' | 'revive';
     chestId?: string;
     question: KidsStudyQuestion;
     coinBypassCost: number;
@@ -824,16 +824,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     if (respawnBeamUntilRef.current > nowPerf) return;
     respawnBeamUntilRef.current = nowPerf + 1400;
     const p = playerRef.current;
-    p.invulnUntil = Date.now() + 2600;
+    p.invulnUntil = Date.now() + 4000;
     p.targetX = null;
     p.targetY = null;
-    setCoins((c) => Math.max(0, c - 15));
     showHudFeedback(reasonText);
     window.setTimeout(() => {
+      // After UFO beams hero up, open a Study-to-Revive exam question to restore 100 HP & return to battle!
       const s = stateRef.current.stageDef;
       playerRef.current.x = s.spawnX;
       playerRef.current.y = s.spawnY;
-      setHp(5);
+      setQuizSelectedOpt(null);
+      setShowQuizHint(false);
+      setActiveQuizModal({
+        reason: 'revive',
+        question: pickFreshExamQuestion(),
+        coinBypassCost: 25,
+      });
     }, 1350);
   };
 
@@ -1364,6 +1370,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               setFuel(100);
               playVictoryFanfareSound();
               showHudFeedback('🚁 המראת במסוק 3D! אפשר לטוס מעל הנהר!');
+            }
+
+            // Neon Sky-Slide Auto-Glide + Swirling Secret-World Portal at bottom of slide (x=460, y=250)!
+            if (p.x >= 278 && p.x <= 442 && Math.abs(p.y - 250) < 34) {
+              p.x = Math.min(458, p.x + 4.4);
+            }
+            if (Math.hypot(p.x - 460, p.y - 250) < 34 && Date.now() > p.invulnUntil) {
+              p.invulnUntil = Date.now() + 2500;
+              const nextBiomeStage = (st.stageDef.stage % 5) + 1;
+              playVictoryFanfareSound();
+              setCoins((c) => c + 75);
+              setSessionCoinsEarned((s) => s + 75);
+              setCoinFlyBurst((n) => n + 1);
+              setTntCount((t) => Math.min(5, t + 1));
+              showHudFeedback(`🌀 גלשת לעולם הסודי (שלב ${nextBiomeStage})! +75 🪙 + 💣 TNT!`);
+              loadStageWorld(nextBiomeStage, false);
             }
           }
 
@@ -2372,7 +2394,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
     window.setTimeout(() => {
       if (isCorrect) {
-        if (activeQuizModal.reason === 'recharge') {
+        if (activeQuizModal.reason === 'revive') {
+          setHp(5);
+          setShieldHitsLeft((s) => Math.max(s, 2));
+          setAmmo(MAX_AMMO);
+          setCoins((c) => c + 15);
+          setSessionCoinsEarned((s) => s + 15);
+          setSessionXpEarned((x) => x + 6);
+          addFloat(playerRef.current.x, playerRef.current.y - 30, '❤️ 100 HP + 🛡️ מגן! חזרת לקרב! +15 🪙', '#4ade80');
+        } else if (activeQuizModal.reason === 'recharge') {
           setAmmo(MAX_AMMO);
           setFuel(MAX_FUEL);
           setCoins((c) => c + 15);
@@ -2405,7 +2435,11 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     unlockKidsAudio();
     playUiTapSound();
     setCoins((c) => c - activeQuizModal.coinBypassCost);
-    if (activeQuizModal.reason === 'recharge') {
+    if (activeQuizModal.reason === 'revive') {
+      setHp(5);
+      setAmmo(MAX_AMMO);
+      addFloat(playerRef.current.x, playerRef.current.y - 30, '❤️ 100 HP מלא! חזרת לקרב!', '#fde047');
+    } else if (activeQuizModal.reason === 'recharge') {
       setAmmo(MAX_AMMO);
       setFuel(MAX_FUEL);
       addFloat(playerRef.current.x, playerRef.current.y - 30, '⚡ נטען במטבעות!', '#fde047');
@@ -3752,10 +3786,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             style={{ width: '100%', maxWidth: '430px', borderRadius: '22px', background: 'linear-gradient(180deg, #0f172a, #1e1b4b)', border: '2px solid #facc15', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontWeight: 900, fontSize: '0.96rem', color: '#fde047' }}>
-                {activeQuizModal.reason === 'recharge' ? '⚡ טעינת נשק ודלק!' : '🎁 תיבה אגדית נעולת קסם! (×2 Loot)'}
+              <div style={{ fontWeight: 900, fontSize: '0.94rem', color: '#fde047' }}>
+                {activeQuizModal.reason === 'revive'
+                  ? '🛸 נגמרו החיים! ענה על שאלת לימוד לחזרה עם ❤️ 100 HP!'
+                  : activeQuizModal.reason === 'recharge'
+                    ? '⚡ טעינת נשק ודלק!'
+                    : '🎁 תיבה אגדית נעולת קסם! (×2 Loot)'}
               </div>
-              <button type="button" onClick={() => setActiveQuizModal(null)} style={{ border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer' }}>✕</button>
+              {activeQuizModal.reason !== 'revive' && (
+                <button type="button" onClick={() => setActiveQuizModal(null)} style={{ border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer' }}>✕</button>
+              )}
             </div>
 
             <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: '16px', padding: '0.85rem', textAlign: 'center' }}>

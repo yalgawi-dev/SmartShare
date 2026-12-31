@@ -19,6 +19,7 @@ import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerServi
 import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import {
   build3DMountainRange,
+  build3DObbyStairsAndSlideMesh,
   build3DParkedHeliMesh,
   build3DParkedJeepMesh,
   build3DTntCrateMesh,
@@ -477,6 +478,11 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const ufoDrone = build3DUfoBeamDrone();
     scene.add(ufoDrone);
 
+    // Roblox Obby 3D Rainbow Climbing Stairs + Sky Platform + Neon Slide + Secret World Portal!
+    const obbyTower = build3DObbyStairsAndSlideMesh();
+    obbyTower.group.position.set(to3X(240), 0, to3Z(250));
+    scene.add(obbyTower.group);
+
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 });
     const bridgeZ = to3Z(785);
     const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.22, 4.6), woodMat);
@@ -926,7 +932,19 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       }
 
       const isFlying = st.activeVehicle === 'heli' || st.activeVehicle === 'ufo' || st.activeVehicle === 'dragon_mount' || st.activeVehicle === 'quantum_jet';
-      const hoverY = isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0;
+      // Real 3D Elevation when climbing the Rainbow Obby Stairs, standing on the Sky Platform, or swooping down the Neon Slide!
+      let obbyY = 0;
+      if (Math.abs(p.x - 240) < 42 && p.y >= 265 && p.y <= 490) {
+        const climbFrac = Math.max(0, Math.min(1, (490 - p.y) / 225));
+        obbyY = climbFrac * 4.65;
+      } else if (Math.abs(p.x - 240) < 48 && Math.abs(p.y - 250) < 44) {
+        obbyY = 4.8;
+      } else if (p.x >= 275 && p.x <= 450 && Math.abs(p.y - 250) < 34) {
+        const slideFrac = Math.max(0, Math.min(1, (450 - p.x) / 175));
+        obbyY = slideFrac * 4.65;
+      }
+      const hoverY = obbyY + (isFlying ? 0.65 + Math.sin(t * 5) * 0.14 : 0);
+      obbyTower.secretPortalRing.rotation.x = t * 2.4;
       const rescuedCount = worldRef.current.rescuePets.filter((pt) => pt.rescued).length;
       const powerScale = 1 + Math.min(3, rescuedCount) * 0.13; // Rescuing animals makes Hero visibly grow stronger!
 

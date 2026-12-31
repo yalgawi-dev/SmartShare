@@ -496,3 +496,90 @@ export function build3DUfoBeamDrone(): THREE.Group {
   g.visible = false;
   return g;
 }
+
+/**
+ * Roblox Obby 3D Rainbow Climbing Stairs + Sky Platform + Glowing Neon Slide + Secret World Portal!
+ * Placed in world coordinates around (x=240, y=250..480) -> slide exits at (x=460, y=250).
+ */
+export function build3DObbyStairsAndSlideMesh(): { group: THREE.Group; secretPortalRing: THREE.Mesh } {
+  const g = new THREE.Group();
+  const stepColors = [0xf43f5e, 0xf97316, 0xfacc15, 0x22c55e, 0x06b6d4, 0x3b82f6, 0x8b5cf6, 0xec4899];
+
+  // 8 Rainbow Obby Stairs climbing from z=+11.5 (y=480) up to z=+1.5 (y=280)
+  for (let i = 0; i < 8; i++) {
+    const stepH = (i + 1) * 0.56;
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.35, 1.35),
+      new THREE.MeshStandardMaterial({
+        color: stepColors[i % stepColors.length],
+        emissive: stepColors[i % stepColors.length],
+        emissiveIntensity: 0.18,
+        roughness: 0.35,
+      })
+    );
+    // Relative to group origin at (x=240, y=250) -> stairs extend +Z from +1.5 to +11.0
+    step.position.set(0, stepH, 11.0 - i * 1.25);
+    g.add(step);
+  }
+
+  // High Sky Platform at (0, 4.6, 0) supported by 2 pillars
+  const plat = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 0.4, 4.2),
+    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.3 })
+  );
+  plat.position.set(0, 4.6, 0);
+  g.add(plat);
+
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+  [-1.6, 1.6].forEach((px) => {
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 4.6, 8), pillarMat);
+    pil.position.set(px, 2.3, -1.4);
+    g.add(pil);
+  });
+
+  // Glowing Neon 3D Slide swooping from Sky Platform (+X = 2.0, y=4.5) down to (+X = 10.2, y=0.2)
+  const slideLen = 9.4;
+  const slideDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(slideLen, 0.24, 2.2),
+    new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.55,
+      roughness: 0.15,
+      metalness: 0.4,
+    })
+  );
+  slideDeck.position.set(6.0, 2.4, 0);
+  slideDeck.rotation.z = -0.47;
+  g.add(slideDeck);
+
+  // Slide glowing side rails
+  [-1.05, 1.05].forEach((rz) => {
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(slideLen, 0.45, 0.16),
+      new THREE.MeshBasicMaterial({ color: 0xf472b6 })
+    );
+    rail.position.set(6.0, 2.68, rz);
+    rail.rotation.z = -0.47;
+    g.add(rail);
+  });
+
+  // Swirling Violet Secret-World Portal at the bottom of the slide (+X = 11.0, z = 0 -> world x=460, y=250)
+  const secretPortalRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.55, 0.24, 12, 30),
+    new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 1.15 })
+  );
+  secretPortalRing.position.set(11.2, 1.7, 0);
+  secretPortalRing.rotation.y = Math.PI / 2;
+  g.add(secretPortalRing);
+
+  const portalDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.38, 22),
+    new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+  );
+  portalDisc.position.set(11.2, 1.7, 0);
+  portalDisc.rotation.y = Math.PI / 2;
+  g.add(portalDisc);
+
+  return { group: g, secretPortalRing };
+}
