@@ -60,10 +60,12 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     const h = Math.max(150, height);
 
     const hasSquad = squadHeroIds.length > 0;
+    const baseCamY = hasSquad ? 1.62 : 1.54;
+    const baseLookY = 1.22;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, width / h, 0.1, 50);
-    camera.position.set(0, hasSquad ? 1.62 : 1.48, hasSquad ? 5.55 : 4.35);
-    camera.lookAt(0, 1.04, 0);
+    camera.position.set(0, baseCamY, hasSquad ? 5.55 : 4.45);
+    camera.lookAt(0, baseLookY, 0);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -433,9 +435,10 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
     ro?.observe(container);
 
-    // 60FPS Animation Loop (Idle + 5 Articulated 3D Emote Dances — supports BOTH rigged GLB & procedural!)
+    // 60FPS Animation Loop (Idle + 5 Articulated 3D Emote Dances + Smart Follow-Camera so Jump NEVER clips head!)
     let rafId = 0;
     let prevNow = performance.now();
+    let smoothLookY = baseLookY;
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
@@ -511,7 +514,8 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
         } else if (em.id === 'ninja_flip') {
           const p = Math.min(1, emAge / 1.15);
           const arc = Math.sin(p * Math.PI);
-          heroRoot.position.y = arc * 1.05;
+          // Rigged GLB already has its own skeletal jump height, so add a smooth controlled lift (zero double-jump clipping!)
+          heroRoot.position.y = arc * (glbInstance ? 0.48 : 0.88);
           bodyPivot.rotation.x = p * Math.PI * 2;
           leftArmPivot.rotation.z = 0.9;
           rightArmPivot.rotation.z = -0.9;
@@ -535,6 +539,14 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
         const rad = 1.02 + Math.sin(t * 2 + idx) * 0.12;
         orb.position.set(Math.cos(ang) * rad, 0.25 + Math.sin(t * 2.4 + idx) * 0.28, Math.sin(ang) * rad);
       });
+
+      // Smart Fortnite Follow-Camera: smoothly tilts upward during any jump/flip so the Hero's head NEVER clips without shrinking the Hero!
+      const jumpLift = heroRoot.position.y + (emActive && em.id === 'ninja_flip' && glbInstance ? 0.45 : 0);
+      const targetCamY = baseCamY + jumpLift * 0.72;
+      const targetLookY = baseLookY + jumpLift * 0.85;
+      camera.position.y += (targetCamY - camera.position.y) * 0.16;
+      smoothLookY += (targetLookY - smoothLookY) * 0.16;
+      camera.lookAt(0, smoothLookY, 0);
 
       renderer.render(scene, camera);
     };

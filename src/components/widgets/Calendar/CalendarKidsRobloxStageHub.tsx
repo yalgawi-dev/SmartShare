@@ -23,10 +23,15 @@ import {
   type KidsSuperchargeState,
 } from '@/utils/kidsEconomyEngine';
 import {
+  isKidsBgmMuted,
   playDragonFireMatchSound,
   playEmoteRiffSound,
+  playHeroSignatureSound,
   playUiTapSound,
   playVictoryFanfareSound,
+  setKidsBgmMuted,
+  startKidsLobbyMusic,
+  stopKidsLobbyMusic,
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
 import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
@@ -176,17 +181,22 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   const [emoteBurstTick, setEmoteBurstTick] = useState(0);
   const [shopNotice, setShopNotice] = useState<string>('');
   const [buyingHeroId, setBuyingHeroId] = useState<string | null>(null);
+  const [bgmMuted, setBgmMuted] = useState<boolean>(() => isKidsBgmMuted());
   const [supercharge, setSupercharge] = useState<KidsSuperchargeState>(() =>
     getActiveKidsSupercharge(layerId, myUid)
   );
 
-  // Play the hero's signature emote sound immediately when entering the 3D Lobby Stage!
+  // Play the hero's unique signature sound + start calm Focus-Flow Lobby Background Music!
   useEffect(() => {
     unlockKidsAudio();
     const timer = window.setTimeout(() => {
-      playEmoteRiffSound(activeEmoteId);
+      playHeroSignatureSound(activeHeroId);
+      startKidsLobbyMusic();
     }, 120);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      stopKidsLobbyMusic();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -397,6 +407,29 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           </span>
           <button
             type="button"
+            onClick={() => {
+              unlockKidsAudio();
+              const nextMuted = !bgmMuted;
+              setBgmMuted(nextMuted);
+              setKidsBgmMuted(nextMuted);
+              playUiTapSound();
+            }}
+            title={bgmMuted ? 'הפעל מוסיקת רקע' : 'השתק מוסיקת רקע'}
+            style={{
+              border: '1px solid rgba(255,255,255,0.24)',
+              background: bgmMuted ? 'rgba(255,255,255,0.06)' : 'rgba(56,189,248,0.22)',
+              color: bgmMuted ? '#94a3b8' : '#7dd3fc',
+              borderRadius: '10px',
+              padding: '4px 8px',
+              fontSize: '0.78rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            {bgmMuted ? '🔇' : '🎵'}
+          </button>
+          <button
+            type="button"
             onClick={onExit}
             style={{
               border: '1px solid rgba(255,255,255,0.24)',
@@ -444,9 +477,11 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             type="button"
             aria-label="סקין קודם"
             onClick={() => {
-              playUiTapSound();
+              unlockKidsAudio();
+              startKidsLobbyMusic();
               const curIdx = ARENA_HEROES.findIndex((h) => h.id === displayedHeroId);
               const nextHero = ARENA_HEROES[(curIdx - 1 + ARENA_HEROES.length) % ARENA_HEROES.length];
+              playHeroSignatureSound(nextHero.id);
               const owned = ownedHeroIds.includes(nextHero.id) || nextHero.costCoins === 0;
               if (owned) {
                 setPreviewHeroId(null);
@@ -491,9 +526,11 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             type="button"
             aria-label="סקין הבא"
             onClick={() => {
-              playUiTapSound();
+              unlockKidsAudio();
+              startKidsLobbyMusic();
               const curIdx = ARENA_HEROES.findIndex((h) => h.id === displayedHeroId);
               const nextHero = ARENA_HEROES[(curIdx + 1) % ARENA_HEROES.length];
+              playHeroSignatureSound(nextHero.id);
               const owned = ownedHeroIds.includes(nextHero.id) || nextHero.costCoins === 0;
               if (owned) {
                 setPreviewHeroId(null);
@@ -688,7 +725,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                 key={h.id}
                 type="button"
                 onClick={() => {
-                  playUiTapSound();
+                  unlockKidsAudio();
+                  startKidsLobbyMusic();
+                  playHeroSignatureSound(h.id);
                   if (owned) {
                     setPreviewHeroId(null);
                     onSelectHero(h.id);

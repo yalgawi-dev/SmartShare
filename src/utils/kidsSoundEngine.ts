@@ -38,7 +38,16 @@ type SoundId =
   | 'emote_rock_star'
   | 'emote_ninja_flip'
   | 'emote_royal_salute'
-  | 'ufo_abduction';
+  | 'ufo_abduction'
+  | 'hero_sig_robo'
+  | 'hero_sig_ninja'
+  | 'hero_sig_dragon'
+  | 'hero_sig_knight'
+  | 'hero_sig_wizard'
+  | 'hero_sig_astro'
+  | 'hero_sig_wolf'
+  | 'hero_sig_boss'
+  | 'lobby_focus_bgm';
 
 interface NoteSpec {
   start: number;
@@ -346,6 +355,90 @@ function getSoundNotes(id: SoundId): NoteSpec[] {
         { start: 1.15, dur: 0.55, freq: 520, endFreq: 1320, vol: 0.46, wave: 'triangle' },
         { start: 1.15, dur: 0.55, freq: 180, endFreq: 660, vol: 0.34, wave: 'sawtooth' },
       ];
+    case 'hero_sig_robo':
+      // Expressive Brawl Stars Rico / R2-D2 cyber-robot chirp + laser beep!
+      return [
+        { start: 0.0, dur: 0.08, freq: 720, endFreq: 1280, vol: 0.42, wave: 'square' },
+        { start: 0.09, dur: 0.07, freq: 1480, endFreq: 840, vol: 0.4, wave: 'sine' },
+        { start: 0.17, dur: 0.12, freq: 620, endFreq: 1620, vol: 0.44, wave: 'triangle' },
+        { start: 0.31, dur: 0.14, freq: 980, endFreq: 1320, vol: 0.38, wave: 'square' },
+      ];
+    case 'hero_sig_ninja':
+      // Razor-sharp katana metallic SHING! + swift wind slash!
+      return [
+        { start: 0.0, dur: 0.14, freq: 1800, endFreq: 420, vol: 0.36, wave: 'noise' },
+        { start: 0.06, dur: 0.18, freq: 1650, endFreq: 2450, vol: 0.44, wave: 'sawtooth' },
+        { start: 0.12, dur: 0.24, freq: 2200, endFreq: 1320, vol: 0.34, wave: 'triangle' },
+      ];
+    case 'hero_sig_dragon':
+      // Fierce warrior/dragon battle roar + fiery flame whoosh!
+      return [
+        { start: 0.0, dur: 0.34, freq: 165, endFreq: 72, vol: 0.55, wave: 'sawtooth' },
+        { start: 0.04, dur: 0.28, freq: 240, endFreq: 110, vol: 0.42, wave: 'square' },
+        { start: 0.16, dur: 0.26, freq: 900, endFreq: 280, vol: 0.32, wave: 'noise' },
+      ];
+    case 'hero_sig_knight':
+      // Heroic royal brass horn fanfare + metallic sword clash!
+      return [
+        { start: 0.0, dur: 0.12, freq: 392.0, vol: 0.42, wave: 'sawtooth' },
+        { start: 0.13, dur: 0.12, freq: 523.25, vol: 0.44, wave: 'sawtooth' },
+        { start: 0.26, dur: 0.32, freq: 659.25, vol: 0.48, wave: 'sawtooth' },
+        { start: 0.26, dur: 0.32, freq: 523.25, vol: 0.32, wave: 'triangle' },
+      ];
+    case 'hero_sig_wizard':
+      // Sparkling arcane crystal magic arpeggio!
+      return [
+        { start: 0.0, dur: 0.1, freq: 659.25, vol: 0.36, wave: 'sine' },
+        { start: 0.07, dur: 0.1, freq: 880.0, vol: 0.38, wave: 'sine' },
+        { start: 0.14, dur: 0.12, freq: 1174.66, vol: 0.4, wave: 'triangle' },
+        { start: 0.22, dur: 0.24, freq: 1567.98, endFreq: 1760.0, vol: 0.42, wave: 'sine' },
+      ];
+    case 'hero_sig_astro':
+      // Zero-gravity sci-fi warp sweep + cosmic ping!
+      return [
+        { start: 0.0, dur: 0.28, freq: 280, endFreq: 960, vol: 0.4, wave: 'sine' },
+        { start: 0.18, dur: 0.24, freq: 1046.5, endFreq: 1318.5, vol: 0.38, wave: 'triangle' },
+      ];
+    case 'hero_sig_wolf':
+      // Fierce cyber-wolf rising howl + electric spark!
+      return [
+        { start: 0.0, dur: 0.22, freq: 260, endFreq: 560, vol: 0.44, wave: 'sawtooth' },
+        { start: 0.2, dur: 0.34, freq: 560, endFreq: 310, vol: 0.42, wave: 'triangle' },
+        { start: 0.12, dur: 0.12, freq: 1400, endFreq: 900, vol: 0.22, wave: 'square' },
+      ];
+    case 'hero_sig_boss':
+      // Epic Mythic/Eternal deep bass drop + power chord!
+      return [
+        { start: 0.0, dur: 0.38, freq: 130.81, endFreq: 65.4, vol: 0.55, wave: 'sawtooth' },
+        { start: 0.08, dur: 0.36, freq: 196.0, vol: 0.4, wave: 'triangle' },
+        { start: 0.16, dur: 0.42, freq: 261.63, endFreq: 329.63, vol: 0.42, wave: 'sawtooth' },
+      ];
+    case 'lobby_focus_bgm': {
+      // Calm, Focus-Flow Brawl-Stars / Fortnite style warm Lo-Fi synth groove (8-second seamless loop!)
+      // Cmaj9 -> Am9 -> Fmaj7 -> G6 warm progression, soft sine/triangle tones to keep kids focused & relaxed!
+      const notes: NoteSpec[] = [];
+      const chords: Array<[number, number, number, number]> = [
+        [130.81, 261.63, 329.63, 392.0], // Cmaj
+        [110.0, 220.0, 261.63, 329.63],  // Am
+        [87.31, 220.0, 261.63, 349.23],  // Fmaj
+        [98.0, 246.94, 293.66, 392.0],   // G
+      ];
+      const melody = [523.25, 659.25, 587.33, 523.25, 440.0, 523.25, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0, 493.88, 587.33, 659.25, 587.33];
+      chords.forEach(([bass, n1, n2, n3], barIdx) => {
+        const barStart = barIdx * 2.0;
+        notes.push({ start: barStart, dur: 1.92, freq: bass, vol: 0.24, wave: 'sine' });
+        notes.push({ start: barStart, dur: 1.85, freq: n1, vol: 0.14, wave: 'triangle' });
+        notes.push({ start: barStart + 0.05, dur: 1.8, freq: n2, vol: 0.12, wave: 'sine' });
+        notes.push({ start: barStart + 0.1, dur: 1.75, freq: n3, vol: 0.1, wave: 'sine' });
+        // Gentle rhythmic focus pulse
+        for (let beat = 0; beat < 4; beat++) {
+          const tBeat = barStart + beat * 0.5;
+          const mFreq = melody[(barIdx * 4 + beat) % melody.length];
+          notes.push({ start: tBeat, dur: 0.36, freq: mFreq, vol: 0.13, wave: 'sine' });
+        }
+      });
+      return notes;
+    }
   }
 }
 
@@ -597,4 +690,95 @@ export function playEmoteRiffSound(emoteId: string): void {
 
 export function playUfoAbductionSound(): void {
   playSound('ufo_abduction');
+}
+
+/** Plays a unique Brawl-Stars-style Signature Battle Cry / Audio Identity for each Hero Skin! */
+export function playHeroSignatureSound(heroId: string): void {
+  switch (heroId) {
+    case 'hero-robo':
+      playSound('hero_sig_robo');
+      return;
+    case 'hero-ninja':
+    case 'hero-shadow':
+    case 'hero-samurai':
+      playSound('hero_sig_ninja');
+      return;
+    case 'hero-dragon':
+    case 'hero-phoenix':
+      playSound('hero_sig_dragon');
+      return;
+    case 'hero-king':
+    case 'hero-titan':
+      playSound('hero_sig_knight');
+      return;
+    case 'hero-wizard':
+    case 'hero-frostqueen':
+    case 'hero-prism':
+      playSound('hero_sig_wizard');
+      return;
+    case 'hero-astro':
+    case 'hero-galaxy':
+      playSound('hero_sig_astro');
+      return;
+    case 'hero-cyberwolf':
+      playSound('hero_sig_wolf');
+      return;
+    case 'hero-omega':
+    case 'hero-eternal':
+      playSound('hero_sig_boss');
+      return;
+    default:
+      playSound('hero_sig_knight');
+  }
+}
+
+// Calm Focus-Flow Lobby Background Music Controller (Zero Base64 binary WAV loop — Rule 21!)
+const BGM_MUTE_KEY = 'smartshare_kids_bgm_muted_v1';
+let bgmAudioEl: HTMLAudioElement | null = null;
+
+export function isKidsBgmMuted(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(BGM_MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setKidsBgmMuted(muted: boolean): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(BGM_MUTE_KEY, muted ? '1' : '0');
+    } catch {}
+  }
+  if (muted) {
+    stopKidsLobbyMusic();
+  } else {
+    startKidsLobbyMusic();
+  }
+}
+
+export function startKidsLobbyMusic(): void {
+  if (typeof window === 'undefined' || isKidsSoundMuted() || isKidsBgmMuted()) return;
+  try {
+    if (!bgmAudioEl) {
+      bgmAudioEl = new Audio();
+      bgmAudioEl.loop = true;
+      bgmAudioEl.volume = 0.2;
+      (bgmAudioEl as unknown as { playsInline?: boolean }).playsInline = true;
+      bgmAudioEl.setAttribute('playsinline', 'true');
+      bgmAudioEl.src = getWavUrl('lobby_focus_bgm');
+    }
+    if (bgmAudioEl.paused) {
+      void bgmAudioEl.play().catch(() => {});
+    }
+  } catch {}
+}
+
+export function stopKidsLobbyMusic(): void {
+  try {
+    if (bgmAudioEl && !bgmAudioEl.paused) {
+      bgmAudioEl.pause();
+    }
+  } catch {}
 }
