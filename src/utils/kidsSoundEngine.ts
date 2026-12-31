@@ -37,7 +37,8 @@ type SoundId =
   | 'emote_super_charge'
   | 'emote_rock_star'
   | 'emote_ninja_flip'
-  | 'emote_royal_salute';
+  | 'emote_royal_salute'
+  | 'ufo_abduction';
 
 interface NoteSpec {
   start: number;
@@ -335,6 +336,16 @@ function getSoundNotes(id: SoundId): NoteSpec[] {
         { start: 1.12, dur: 0.5, freq: 1046.5, vol: 0.46, wave: 'triangle' },
         { start: 1.12, dur: 0.5, freq: 783.99, vol: 0.34, wave: 'sawtooth' },
       ];
+    case 'ufo_abduction':
+      // Dramatic Fortnite-style Elimination UFO Mothership descent + rising plasma tractor beam!
+      return [
+        { start: 0.0, dur: 0.35, freq: 220, endFreq: 95, vol: 0.48, wave: 'sawtooth' },
+        { start: 0.08, dur: 0.55, freq: 680, endFreq: 310, vol: 0.36, wave: 'sine' },
+        { start: 0.35, dur: 0.45, freq: 150, endFreq: 420, vol: 0.44, wave: 'triangle' },
+        { start: 0.72, dur: 0.5, freq: 320, endFreq: 860, vol: 0.42, wave: 'sine' },
+        { start: 1.15, dur: 0.55, freq: 520, endFreq: 1320, vol: 0.46, wave: 'triangle' },
+        { start: 1.15, dur: 0.55, freq: 180, endFreq: 660, vol: 0.34, wave: 'sawtooth' },
+      ];
   }
 }
 
@@ -582,4 +593,8 @@ export function playEmoteRiffSound(emoteId: string): void {
     default:
       playSound('emote_victory_dance');
   }
+}
+
+export function playUfoAbductionSound(): void {
+  playSound('ufo_abduction');
 }

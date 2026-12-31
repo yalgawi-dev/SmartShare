@@ -100,6 +100,7 @@ interface AdventureWorld3DRendererProps {
   activeTntRef?: React.MutableRefObject<AdventureActiveTnt[]>;
   enemyProjectilesRef?: React.MutableRefObject<AdventureProjectile[]>;
   respawnBeamUntilRef?: React.MutableRefObject<number>;
+  parkedVehiclesRef?: React.MutableRefObject<{ jeep: { x: number; y: number }; heli: { x: number; y: number } }>;
   onTapWorld: (wx: number, wy: number) => void;
   onWebGlFallback?: () => void;
 }
@@ -314,6 +315,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   activeTntRef,
   enemyProjectilesRef,
   respawnBeamUntilRef,
+  parkedVehiclesRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -1040,17 +1042,27 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const rescuedCount = worldRef.current.rescuePets.filter((pt) => pt.rescued).length;
       const powerScale = 1 + Math.min(3, rescuedCount) * 0.13; // Rescuing animals makes Hero visibly grow stronger!
 
-      // Fortnite-style UFO Tractor-Beam Elimination / Respawn Lift!
+      // Dramatic Fortnite-style Elimination UFO Mothership Tractor-Beam Lift (2.1s cinematic!)
       const beamUntil = respawnBeamUntilRef?.current || 0;
       const beamRemaining = beamUntil - now;
-      if (beamRemaining > 0) {
-        const progress = Math.max(0, Math.min(1, 1 - beamRemaining / 1400));
+      const isAbducting = beamRemaining > 0;
+      if (isAbducting) {
+        const progress = Math.max(0, Math.min(1, 1 - beamRemaining / 2100));
+        const descentY = progress < 0.22 ? (1 - progress / 0.22) * 10 : 0;
         ufoDrone.visible = true;
-        ufoDrone.position.set(hx, 0, hz);
-        ufoDrone.rotation.y = t * 3.5;
-        heroRig.root.position.set(hx, progress * 3.6, hz);
-        heroRig.root.rotation.y = t * 9;
-        heroRig.root.scale.setScalar(Math.max(0.25, powerScale * (1 - progress * 0.65)));
+        ufoDrone.position.set(hx, descentY, hz);
+        ufoDrone.rotation.y = t * 4.6;
+        const rings = (ufoDrone.userData?.risingRings as THREE.Mesh[] | undefined) || [];
+        rings.forEach((ring, idx) => {
+          const cycle = ((t * 2.2 + idx * 0.33) % 1);
+          ring.position.y = 0.4 + cycle * 7.6;
+          const sc = 1.15 - cycle * 0.65;
+          ring.scale.set(sc, sc, 1);
+        });
+        const liftFrac = Math.max(0, (progress - 0.18) / 0.82);
+        heroRig.root.position.set(hx, liftFrac * 6.4, hz);
+        heroRig.root.rotation.y = t * 11;
+        heroRig.root.scale.setScalar(Math.max(0.18, powerScale * (1 - liftFrac * 0.72)));
       } else {
         ufoDrone.visible = false;
         const aimNow = aimStateRef?.current;
@@ -1068,7 +1080,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         heroRig.root.scale.setScalar(powerScale);
       }
 
-      // Animate Flowing River Ripples, Waterfall Splash & Parked Helicopter Rotor!
+      // Animate Flowing River Ripples, Waterfall Splash & Parked Jeep/Helicopter (follows where player exited!)
       for (const rp of riverRipples) {
         rp.position.z += 0.085;
         if (rp.position.z > riverStartZ + riverLenZ - 0.5) {
@@ -1077,6 +1089,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       }
       splashFoam.scale.setScalar(0.85 + Math.sin(t * 10) * 0.25);
       parkedHeli.rotor.rotation.y = t * 5.5;
+      if (parkedVehiclesRef?.current) {
+        parkedJeep.position.set(to3X(parkedVehiclesRef.current.jeep.x), 0, to3Z(parkedVehiclesRef.current.jeep.y));
+        parkedHeli.group.position.set(to3X(parkedVehiclesRef.current.heli.x), 0, to3Z(parkedVehiclesRef.current.heli.y));
+      }
       parkedJeep.visible = st.activeVehicle !== 'jeep';
       parkedHeli.group.visible = st.activeVehicle !== 'heli';
 
@@ -1120,14 +1136,16 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         sm.color.setHex(superActive ? 0xfacc15 : 0x38bdf8);
       }
 
-      // Smooth Brawl Stars 48° Follow Camera (lifts smoothly as hero climbs the 3-Story Sky-Tower!)
-      const camTargetX = hx;
-      const camTargetY = 18.5 + obbyY * 0.92;
-      const camTargetZ = hz + 15.5;
+      // Smooth Brawl Stars 48° Follow Camera (zooms in dramatically during Fortnite UFO Abduction, lifts on 3-Story Sky-Tower!)
+      const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
+      const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
+      const camTargetX = hx + rumbleX;
+      const camTargetY = isAbducting ? 12.2 : 18.5 + obbyY * 0.92;
+      const camTargetZ = hz + (isAbducting ? 11.2 : 15.5) + rumbleZ;
       camera.position.x += (camTargetX - camera.position.x) * 0.14;
       camera.position.y += (camTargetY - camera.position.y) * 0.12;
       camera.position.z += (camTargetZ - camera.position.z) * 0.14;
-      camera.lookAt(camera.position.x, 0.4 + obbyY * 0.85, camera.position.z - 15.5);
+      camera.lookAt(camera.position.x, isAbducting ? 3.8 : 0.4 + obbyY * 0.85, camera.position.z - (isAbducting ? 11.2 : 15.5));
 
       // Update AI Partner
       const ai = aiPartnerRef.current;
@@ -1279,14 +1297,19 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         }
       }
 
-      // Update Rescue Pets
+      // Update Rescue Pets (lively bounce + facing Hero so they clearly follow behind even in a Jeep/Heli!)
       for (const pt of worldRef.current.rescuePets) {
         const entry = petMap.get(pt.id);
         if (!entry) continue;
         entry.cage.visible = !pt.rescued;
         const px = pt.rescued ? pt.followX : pt.x;
         const py = pt.rescued ? pt.followY : pt.y;
-        entry.group.position.set(to3X(px), pt.rescued ? Math.abs(Math.sin(t * 7)) * 0.28 : 0, to3Z(py));
+        const p3x = to3X(px);
+        const p3z = to3Z(py);
+        entry.group.position.set(p3x, pt.rescued ? Math.abs(Math.sin(t * 8)) * 0.42 + obbyY : 0, p3z);
+        if (pt.rescued) {
+          entry.group.rotation.y = Math.atan2(hx - p3x, hz - p3z);
+        }
       }
 
       // Update Victory Portal

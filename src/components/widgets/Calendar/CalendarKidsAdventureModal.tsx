@@ -115,6 +115,7 @@ import {
   playHeroAttackSound,
   playMatchWrongSound,
   playTimerTickSound,
+  playUfoAbductionSound,
   playUiTapSound,
   playVictoryFanfareSound,
   playXpCoinSound,
@@ -309,6 +310,13 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const activeTntRef = useRef<AdventureActiveTnt[]>([]);
   const enemyProjectilesRef = useRef<AdventureProjectile[]>([]);
   const respawnBeamUntilRef = useRef<number>(0);
+  const [ufoAbductionActive, setUfoAbductionActive] = useState<boolean>(false);
+  const parkedVehiclesRef = useRef<{ jeep: { x: number; y: number }; heli: { x: number; y: number } }>({
+    jeep: { x: 380, y: 510 },
+    heli: { x: 640, y: 620 },
+  });
+  const [nearbyVehiclePrompt, setNearbyVehiclePrompt] = useState<'jeep' | 'heli' | null>(null);
+  const lastLockedPetToastRef = useRef<number>(0);
   const [tntCount, setTntCount] = useState<number>(2);
   const [lives, setLives] = useState<number>(3);
   const livesRef = useRef<number>(3);
@@ -798,6 +806,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     );
     activeTntRef.current = [];
     builtWallsRef.current = [];
+    parkedVehiclesRef.current = { jeep: { x: 380, y: 510 }, heli: { x: 640, y: 620 } };
+    setNearbyVehiclePrompt(null);
     setTntCount((t) => Math.max(2, t));
     playerRef.current = {
       x: nextWorld.stageDef.spawnX,
@@ -875,14 +885,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const triggerUfoBeamRespawn = (reasonText: string) => {
     const nowPerf = performance.now();
     if (respawnBeamUntilRef.current > nowPerf) return;
-    respawnBeamUntilRef.current = nowPerf + 1400;
+    respawnBeamUntilRef.current = nowPerf + 2100;
     const p = playerRef.current;
-    p.invulnUntil = Date.now() + 4000;
+    p.invulnUntil = Date.now() + 4500;
     p.targetX = null;
     p.targetY = null;
+    setUfoAbductionActive(true);
+    playUfoAbductionSound();
     showHudFeedback(reasonText);
     window.setTimeout(() => {
-      // After UFO beams hero up, open a Study-to-Revive exam question to restore 100 HP & return to battle!
+      // After dramatic 2.1s Fortnite UFO Mothership abduction, open Study-to-Revive quiz!
+      setUfoAbductionActive(false);
       const s = stateRef.current.stageDef;
       playerRef.current.x = s.spawnX;
       playerRef.current.y = s.spawnY;
@@ -893,7 +906,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         question: pickFreshExamQuestion(),
         coinBypassCost: 25,
       });
-    }, 1350);
+    }, 2050);
   };
 
   const questionQueueRef = useRef<KidsStudyQuestion[]>([]);
@@ -1412,17 +1425,17 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               const z = getZoneNameAt(p.x, p.y);
               setZoneBanner((prev) => (prev.name === z.name ? prev : z));
             }
-            // Walk-Up Parked 3D Vehicles on Map: hop straight into the parked Jeep or Helicopter!
-            if (st.activeVehicle !== 'jeep' && Math.hypot(p.x - 380, p.y - 510) < 46) {
-              setActiveVehicle('jeep');
-              setFuel(100);
-              playVictoryFanfareSound();
-              showHudFeedback('🚙 עלית על ג׳יפ הספורט! מהירות כפולה!');
-            } else if (st.activeVehicle !== 'heli' && Math.hypot(p.x - 640, p.y - 620) < 46) {
-              setActiveVehicle('heli');
-              setFuel(100);
-              playVictoryFanfareSound();
-              showHudFeedback('🚁 המראת במסוק 3D! אפשר לטוס מעל הנהר!');
+            // Fortnite-style Vehicle Proximity Prompt (Enter Jeep / Helicopter via dedicated button — never forced!)
+            if (tick % 8 === 0) {
+              if (st.activeVehicle === 'walk') {
+                const dJeep = Math.hypot(p.x - parkedVehiclesRef.current.jeep.x, p.y - parkedVehiclesRef.current.jeep.y);
+                const dHeli = Math.hypot(p.x - parkedVehiclesRef.current.heli.x, p.y - parkedVehiclesRef.current.heli.y);
+                const nextPrompt: 'jeep' | 'heli' | null =
+                  dJeep < 78 ? 'jeep' : dHeli < 78 ? 'heli' : null;
+                setNearbyVehiclePrompt((prev) => (prev === nextPrompt ? prev : nextPrompt));
+              } else {
+                setNearbyVehiclePrompt((prev) => (prev === null ? prev : null));
+              }
             }
 
             // Floor 1 Neon Sky-Slide: super-fun fast glide back down to the ground!
@@ -1488,10 +1501,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             }
           }
 
-          // 3b. Multi-Rescue Pet Cages (Unlock when player walks near with enough golden keys!)
+          // 3b. Multi-Rescue Pet Cages (Keys + Boss Pet + Clear Feedback when still locked!)
           for (const pet of worldRef.current.rescuePets) {
-            if (pet.rescued || pet.unlockMode !== 'keys') continue;
-            if (st.keysCollected >= pet.keysNeeded && Math.hypot(pet.x - p.x, pet.y - p.y) < 58) {
+            if (pet.rescued) continue;
+            const distPet = Math.hypot(pet.x - p.x, pet.y - p.y);
+            if (distPet >= 66) continue;
+
+            const canUnlock =
+              pet.unlockMode === 'keys'
+                ? st.keysCollected >= pet.keysNeeded
+                : st.stageBossDefeated;
+
+            if (canUnlock) {
               pet.rescued = true;
               pet.followX = pet.x;
               pet.followY = pet.y;
@@ -1505,16 +1526,28 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 void syncLiveRescuedPet(liveRoomRef.current.roomId, pet.id, resolvedUidRef.current);
               }
               addFloat(pet.x, pet.y - 34, `🎉 הצלת את ${pet.name}! +15 🪙 +6 ⭐`, '#4ade80');
+            } else if (Date.now() - lastLockedPetToastRef.current > 2400) {
+              lastLockedPetToastRef.current = Date.now();
+              if (pet.unlockMode === 'keys') {
+                showHudFeedback(
+                  `🗝️ צריך ${pet.keysNeeded} מפתחות מתיבות זהב כדי לשחרר את ${pet.name} (יש לך ${st.keysCollected})`
+                );
+              } else {
+                showHudFeedback(`👑 הבס את ${st.stageDef.bossName} כדי לשחרר את ${pet.name}!`);
+              }
             }
           }
 
-          // 3c. Roblox Pet Follow Train! Every rescued pet flies/runs behind the hero!
+          // 3c. Roblox Pet Follow Train! Every rescued pet zooms cleanly behind the hero's facing direction (even in Jeep/Heli!)
           const rescuedList = worldRef.current.rescuePets.filter((pt) => pt.rescued);
+          const backCos = -Math.cos(lastFacingRef.current);
+          const backSin = -Math.sin(lastFacingRef.current);
           rescuedList.forEach((pet, idx) => {
-            const targetFx = idx === 0 ? p.x - 36 : rescuedList[idx - 1].followX - 28;
-            const targetFy = idx === 0 ? p.y + 18 : rescuedList[idx - 1].followY + 12;
-            pet.followX += (targetFx - pet.followX) * 0.12;
-            pet.followY += (targetFy - pet.followY) * 0.12;
+            const spacing = 56 + idx * 36;
+            const targetFx = p.x + backCos * spacing;
+            const targetFy = p.y + backSin * spacing;
+            pet.followX += (targetFx - pet.followX) * 0.2;
+            pet.followY += (targetFy - pet.followY) * 0.2;
           });
 
           // 3d. Smart AI Partner (CyberFox): flies alongside hero & shoots nearby enemies!
@@ -2637,6 +2670,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             activeTntRef={activeTntRef}
             enemyProjectilesRef={enemyProjectilesRef}
             respawnBeamUntilRef={respawnBeamUntilRef}
+            parkedVehiclesRef={parkedVehiclesRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -2659,6 +2693,44 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           portalY={stageDef.portalY}
           portalUnlocked={portalUnlocked}
         />
+
+        {/* Dramatic Fortnite-style Elimination UFO Mothership Abduction Full-Screen Overlay! */}
+        {ufoAbductionActive && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 29,
+              pointerEvents: 'none',
+              background:
+                'radial-gradient(circle at center, rgba(34,211,238,0.08) 18%, rgba(15,23,42,0.72) 72%, rgba(88,28,135,0.82) 100%)',
+              boxShadow: 'inset 0 0 90px 28px rgba(56, 189, 248, 0.65)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'flex-start',
+              paddingTop: 'max(68px, 12vh)',
+            }}
+          >
+            <div
+              style={{
+                background: 'linear-gradient(135deg, rgba(15,23,42,0.95), rgba(88,28,135,0.94))',
+                border: '2.5px solid #38bdf8',
+                borderRadius: '18px',
+                padding: '10px 22px',
+                boxShadow: '0 0 38px rgba(56,189,248,0.8), 0 12px 28px rgba(0,0,0,0.65)',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#fde047', textShadow: '0 0 14px rgba(250,204,21,0.7)' }}>
+                🛸 נפסלת! חללית ההצלה שואבת אותך...
+              </div>
+              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#bae6fd', marginTop: '2px' }}>
+                התכונן לשאלת לימוד כדי לחזור לקרב!
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Red Damage Vignette Flash when hit by an Enemy or Fireball! */}
         {damageFlash && (
@@ -3020,8 +3092,72 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             pointerEvents: 'none',
           }}
         >
-          {/* Right thumb (in RTL): Interact Chest + Fortnite 3D Wall Build above + Drag-to-Aim Fire Joystick + Super */}
+          {/* Right thumb (in RTL): Fortnite Vehicle Enter/Exit + Interact Chest + Wall Build + TNT + Fire Joystick */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem', pointerEvents: 'auto' }}>
+            {/* Fortnite-style Enter / Exit Vehicle Button! */}
+            {(activeVehicle !== 'walk' || nearbyVehiclePrompt) && (
+              <button
+                type="button"
+                onClick={() => {
+                  unlockKidsAudio();
+                  if (activeVehicle !== 'walk') {
+                    // Park vehicle right next to player so they can hop back in anytime!
+                    const parkX = Math.max(60, Math.min(WORLD_WIDTH - 60, playerRef.current.x + 44));
+                    const parkY = Math.max(60, Math.min(WORLD_HEIGHT - 60, playerRef.current.y));
+                    if (activeVehicle === 'jeep') {
+                      parkedVehiclesRef.current.jeep = { x: parkX, y: parkY };
+                    } else if (activeVehicle === 'heli') {
+                      parkedVehiclesRef.current.heli = { x: parkX, y: parkY };
+                    }
+                    setActiveVehicle('walk');
+                    playUiTapSound();
+                    showHudFeedback('🚶 יצאת מהרכב! אפשר לחזור אליו בכל רגע');
+                  } else if (nearbyVehiclePrompt === 'jeep') {
+                    setActiveVehicle('jeep');
+                    setFuel(100);
+                    setNearbyVehiclePrompt(null);
+                    playVictoryFanfareSound();
+                    showHudFeedback('🚙 עלית על ג׳יפ הספורט! לחץ "צא מהרכב" כדי לרדת');
+                  } else if (nearbyVehiclePrompt === 'heli') {
+                    setActiveVehicle('heli');
+                    setFuel(100);
+                    setNearbyVehiclePrompt(null);
+                    playVictoryFanfareSound();
+                    showHudFeedback('🚁 המראת במסוק 3D! אפשר לטוס מעל הנהר!');
+                  }
+                }}
+                style={{
+                  height: '42px',
+                  padding: '0 14px',
+                  borderRadius: '999px',
+                  border: activeVehicle !== 'walk' ? '2px solid #fdba74' : '2px solid #86efac',
+                  background:
+                    activeVehicle !== 'walk'
+                      ? 'linear-gradient(135deg, rgba(234,88,12,0.95), rgba(194,65,12,0.96))'
+                      : 'linear-gradient(135deg, rgba(22,163,74,0.96), rgba(5,150,105,0.96))',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.32rem',
+                  boxShadow:
+                    activeVehicle !== 'walk'
+                      ? '0 6px 18px rgba(234,88,12,0.55)'
+                      : '0 6px 22px rgba(34,197,94,0.65)',
+                }}
+              >
+                <span>{activeVehicle !== 'walk' ? '🚪' : nearbyVehiclePrompt === 'heli' ? '🚁' : '🚙'}</span>
+                <span>
+                  {activeVehicle !== 'walk'
+                    ? 'צא מהרכב'
+                    : nearbyVehiclePrompt === 'heli'
+                      ? 'עלה למסוק'
+                      : 'עלה לג׳יפ'}
+                </span>
+              </button>
+            )}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <button
                 type="button"

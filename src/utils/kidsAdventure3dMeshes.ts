@@ -463,35 +463,104 @@ export function build3DMountainRange(arenaW: number, arenaH: number, rockColor: 
 }
 
 /**
- * Fortnite-style Glowing Rescue UFO + Cyan Tractor Beam (descends when player is eliminated!).
+ * Dramatic Fortnite-style Elimination UFO Mothership + Multi-Layer Cyan/Violet Tractor Beam + Rising Energy Rings!
  */
 export function build3DUfoBeamDrone(): THREE.Group {
   const g = new THREE.Group();
+
+  // Giant Armored Mothership Saucer Disc
   const disc = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.1, 1.8, 0.55, 18),
-    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.25 })
+    new THREE.CylinderGeometry(2.1, 3.6, 0.95, 24),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.2 })
   );
-  disc.position.y = 5.4;
+  disc.position.y = 8.4;
   g.add(disc);
 
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.9, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.9 })
+  // Glowing Metallic Rim Ring
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(3.45, 0.18, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
   );
-  dome.position.y = 5.65;
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 8.2;
+  g.add(rim);
+
+  // 8 Bright Neon Perimeter Thruster Lights
+  const lightGeo = new THREE.SphereGeometry(0.26, 8, 8);
+  const cyanLightMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+  const violetLightMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * 2 * i) / 8;
+    const bulb = new THREE.Mesh(lightGeo, i % 2 === 0 ? cyanLightMat : violetLightMat);
+    bulb.position.set(Math.cos(a) * 3.15, 8.15, Math.sin(a) * 3.15);
+    g.add(bulb);
+  }
+
+  // Glowing Cockpit Energy Dome
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(1.65, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.25 })
+  );
+  dome.position.y = 8.8;
   g.add(dome);
 
-  const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.55, 1.9, 5.4, 16, 1, true),
+  // Outer Wide Translucent Violet-Cyan Tractor Beam Cone
+  const outerBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1, 3.4, 8.4, 20, 1, true),
     new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.34,
       side: THREE.DoubleSide,
     })
   );
-  beam.position.y = 2.7;
-  g.add(beam);
+  outerBeam.position.y = 4.2;
+  g.add(outerBeam);
+
+  // Inner Bright White-Cyan Core Energy Beam
+  const innerBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 1.35, 8.4, 14, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+    })
+  );
+  innerBeam.position.y = 4.2;
+  g.add(innerBeam);
+
+  // Ground Target Impact Disc under the Beam
+  const groundGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(3.4, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.48,
+      side: THREE.DoubleSide,
+    })
+  );
+  groundGlow.rotation.x = -Math.PI / 2;
+  groundGlow.position.y = 0.09;
+  g.add(groundGlow);
+
+  // 3 Rising Energy Rings (animated upward inside AdventureWorld3DRenderer!)
+  const risingRings: THREE.Mesh[] = [];
+  for (let r = 0; r < 3; r++) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.1 - r * 0.3, 0.12, 8, 24),
+      new THREE.MeshBasicMaterial({
+        color: r % 2 === 0 ? 0x67e8f9 : 0xe879f9,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 1.0 + r * 2.4;
+    g.add(ring);
+    risingRings.push(ring);
+  }
+  g.userData.risingRings = risingRings;
 
   g.visible = false;
   return g;
