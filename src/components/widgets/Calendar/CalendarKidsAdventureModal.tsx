@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu';
+import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
 
 const AdventureWorld3DRenderer = dynamic(() => import('./AdventureWorld3DRenderer'), {
   ssr: false,
@@ -245,8 +246,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const moveDragOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [moveKnob, setMoveKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [aimKnob, setAimKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  // TEMPORARY TESTING FLAG (Rule 12): Dana temporarily shown in Adventure World per user request for bug video recording — remember to re-enable `true` after testing!
-  useKidsFullscreenGameMode(false);
+  const builtWallsRef = useRef<AdventureBuiltWall[]>([]);
+  useKidsFullscreenGameMode(true);
   const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
 
   const bumpDailyQuest = (questId: 'q_chests' | 'q_enemies' | 'q_pets', delta = 1) => {
@@ -910,6 +911,35 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     fireProjectileVolley(false, manualAngle);
   };
 
+  // Fortnite / Roblox 3D Defensive Wall Builder (costs 10 coins, physically blocks monsters & bosses!)
+  const handleBuildDefensiveWall = () => {
+    unlockKidsAudio();
+    if (stateRef.current.paused) return;
+    const WALL_COST = 10;
+    if (coins < WALL_COST) {
+      playMatchWrongSound();
+      setPurchaseToast('🪙 צריך 10 מטבעות לבניית קיר מגן!');
+      window.setTimeout(() => setPurchaseToast(''), 2000);
+      return;
+    }
+    const p = playerRef.current;
+    const ang = lastFacingRef.current;
+    const wx = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + Math.cos(ang) * 72));
+    const wy = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + Math.sin(ang) * 72));
+    const nextWall: AdventureBuiltWall = {
+      id: `wall_${Date.now()}_${Math.random()}`,
+      x: wx,
+      y: wy,
+      angle: ang + Math.PI / 2,
+      hp: 8,
+      expiresAt: Date.now() + 35000,
+    };
+    builtWallsRef.current = [...builtWallsRef.current.slice(-11), nextWall];
+    setCoins((c) => Math.max(0, c - WALL_COST));
+    playUiTapSound();
+    addFloat(wx, wy - 28, '🧱 נבנה קיר מגן!', '#38bdf8');
+  };
+
   // ⚡ Brawl Stars SUPER Power-Up: scales with equipped Hero Power + Learning-Curve Hypercharge!
   const handleTriggerSuperPower = () => {
     unlockKidsAudio();
@@ -1300,8 +1330,12 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           }
           projectilesRef.current = nextProjs;
 
-          // 6. Enemy patrol / chase + Stealth Bush hiding + Super Freeze + Plasma Bumper shield absorption
-          const enemiesFrozen = Date.now() < enemiesFrozenUntilRef.current;
+          // 6. Enemy patrol / chase + Stealth Bush hiding + Super Freeze + Player-Built 3D Walls Collision!
+          const nowWallMs = Date.now();
+          if (builtWallsRef.current.length > 0) {
+            builtWallsRef.current = builtWallsRef.current.filter((w) => w.expiresAt > nowWallMs && w.hp > 0);
+          }
+          const enemiesFrozen = nowWallMs < enemiesFrozenUntilRef.current;
           for (const e of worldRef.current.enemies) {
             if (e.defeated || enemiesFrozen) continue;
             const dToPlayer = Math.hypot(p.x - e.x, p.y - e.y);
@@ -1309,9 +1343,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             if (canSeePlayer && dToPlayer < 240 && dToPlayer > e.radius + 16) {
               const stepX = e.x + ((p.x - e.x) / dToPlayer) * e.speed;
               const stepY = e.y + ((p.y - e.y) / dToPlayer) * e.speed;
-              const slidE = resolve25dObstacleCollision(stepX, stepY, e.radius * 0.7, worldRef.current.landmarks);
-              e.x = slidE.x;
-              e.y = slidE.y;
+              const blockingWall = builtWallsRef.current.find(
+                (w) => Math.hypot(w.x - stepX, w.y - stepY) < e.radius + 36
+              );
+              if (blockingWall) {
+                if (tick % 25 === 0) blockingWall.hp -= 1;
+              } else {
+                const slidE = resolve25dObstacleCollision(stepX, stepY, e.radius * 0.7, worldRef.current.landmarks);
+                e.x = slidE.x;
+                e.y = slidE.y;
+              }
             } else if (dToPlayer <= e.radius + 18 && Date.now() > p.invulnUntil) {
               p.invulnUntil = Date.now() + 1400;
               if (st.shieldHitsLeft > 0) {
@@ -2165,6 +2206,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             myUid={resolvedUidRef.current}
             stateRef={stateRef}
             aimStateRef={aimStateRef}
+            builtWallsRef={builtWallsRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -2175,6 +2217,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
           />
         )}
+
+        {/* Roblox / Fortnite Live Corner Radar Minimap */}
+        <AdventureWorld3DMinimap
+          playerRef={playerRef}
+          worldRef={worldRef}
+          builtWallsRef={builtWallsRef}
+          liveRoomRef={liveRoomRef}
+          myUid={resolvedUidRef.current}
+          portalX={stageDef.portalX}
+          portalY={stageDef.portalY}
+          portalUnlocked={portalUnlocked}
+        />
 
         {/* SINGLE Slim Translucent Top HUD Bar (~44px — Zero Cognitive Overload!) */}
         <div
@@ -2449,30 +2503,55 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             pointerEvents: 'none',
           }}
         >
-          {/* Right thumb (in RTL): Interact Chest above + Drag-to-Aim Fire Joystick + Super */}
+          {/* Right thumb (in RTL): Interact Chest + Fortnite 3D Wall Build above + Drag-to-Aim Fire Joystick + Super */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem', pointerEvents: 'auto' }}>
-            <button
-              type="button"
-              onClick={handleInteractNearestChest}
-              style={{
-                height: '42px',
-                padding: '0 14px',
-                borderRadius: '999px',
-                border: '2px solid #fde047',
-                background: 'linear-gradient(135deg, rgba(245,158,11,0.92), rgba(217,119,6,0.94))',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
-              }}
-            >
-              <span>🎁</span>
-              <span>פתח תיבה</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <button
+                type="button"
+                onClick={handleInteractNearestChest}
+                style={{
+                  height: '40px',
+                  padding: '0 12px',
+                  borderRadius: '999px',
+                  border: '2px solid #fde047',
+                  background: 'linear-gradient(135deg, rgba(245,158,11,0.92), rgba(217,119,6,0.94))',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.28rem',
+                  boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
+                }}
+              >
+                <span>🎁</span>
+                <span>תיבה</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleBuildDefensiveWall}
+                style={{
+                  height: '40px',
+                  padding: '0 12px',
+                  borderRadius: '999px',
+                  border: '2px solid #7dd3fc',
+                  background: 'linear-gradient(135deg, rgba(2,132,199,0.92), rgba(3,105,161,0.94))',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.28rem',
+                  boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
+                }}
+              >
+                <span>🧱</span>
+                <span>בנה (10🪙)</span>
+              </button>
+            </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
               {/* Brawl Stars Drag-to-Aim Fire Joystick (Tap = Auto-Aim, Drag = 360° 3D Laser Sight!) */}

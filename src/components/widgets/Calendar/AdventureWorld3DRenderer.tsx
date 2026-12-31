@@ -16,6 +16,7 @@ import {
 } from '@/utils/kidsAdventureEngine';
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
+import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
 
 const SCALE = 20; // 1 Three.js unit = 20 world px -> 80 x 55 3D arena
 const to3X = (wx: number) => (wx - WORLD_WIDTH / 2) / SCALE;
@@ -60,6 +61,7 @@ interface AdventureWorld3DRendererProps {
   myUid: string;
   stateRef: React.MutableRefObject<Adventure3DStateSnapshot>;
   aimStateRef?: React.MutableRefObject<{ active: boolean; angle: number }>;
+  builtWallsRef?: React.MutableRefObject<AdventureBuiltWall[]>;
   onTapWorld: (wx: number, wy: number) => void;
   onWebGlFallback?: () => void;
 }
@@ -269,6 +271,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   myUid,
   stateRef,
   aimStateRef,
+  builtWallsRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -346,14 +349,106 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     wallRight.position.set(arenaW / 2, 0.55, 0);
     scene.add(wallRight);
 
-    // Horizontal road strip across map center (matches world feel!)
-    const roadMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(arenaW, 3.6),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
-    );
-    roadMesh.rotation.x = -Math.PI / 2;
-    roadMesh.position.y = 0.03;
-    scene.add(roadMesh);
+    // Rich 3D Cross-Roads + Golden Dashed Center Lines
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    const roadH = new THREE.Mesh(new THREE.PlaneGeometry(arenaW, 3.6), roadMat);
+    roadH.rotation.x = -Math.PI / 2;
+    roadH.position.y = 0.03;
+    scene.add(roadH);
+
+    const roadV = new THREE.Mesh(new THREE.PlaneGeometry(3.2, arenaH), roadMat);
+    roadV.rotation.x = -Math.PI / 2;
+    roadV.position.set(-10, 0.03, 0);
+    scene.add(roadV);
+
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let dx = -arenaW / 2 + 3; dx < arenaW / 2 - 2; dx += 5) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.22), dashMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(dx, 0.045, 0);
+      scene.add(dash);
+    }
+
+    // Shimmering 3D Blue River + 2 Wooden Bridges with Guardrails!
+    const riverX = arenaW * 0.2;
+    const riverMat = new THREE.MeshStandardMaterial({
+      color: stageNumber === 4 ? 0xf97316 : 0x0ea5e9,
+      emissive: stageNumber === 4 ? 0xea580c : 0x0284c7,
+      emissiveIntensity: stageNumber === 4 ? 0.65 : 0.25,
+      roughness: 0.2,
+    });
+    const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, arenaH), riverMat);
+    riverMesh.rotation.x = -Math.PI / 2;
+    riverMesh.position.set(riverX, 0.035, 0);
+    scene.add(riverMesh);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 });
+    [0, -14].forEach((bz) => {
+      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 4.2), woodMat);
+      bridgeDeck.position.set(riverX, 0.14, bz);
+      scene.add(bridgeDeck);
+      const rail1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.2), woodMat);
+      rail1.position.set(riverX, 0.48, bz - 1.95);
+      scene.add(rail1);
+      const rail2 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.2), woodMat);
+      rail2.position.set(riverX, 0.48, bz + 1.95);
+      scene.add(rail2);
+    });
+
+    // Dense Vibrant 3D Scenery (Flowers, Crates, Glowing Street Lamps, Drifting Clouds — zero empty voids!)
+    const flowerColors = [0xf472b6, 0xfacc15, 0x38bdf8, 0xc084fc, 0xfb7185];
+    const flowerGeo = new THREE.DodecahedronGeometry(0.22, 0);
+    for (let i = 0; i < 42; i++) {
+      const fx = ((i * 19.7) % (arenaW - 8)) - (arenaW / 2 - 4);
+      const fz = ((i * 13.3) % (arenaH - 8)) - (arenaH / 2 - 4);
+      if (Math.abs(fx - riverX) < 3.2 || Math.abs(fz) < 2.6) continue;
+      const fl = new THREE.Mesh(
+        flowerGeo,
+        new THREE.MeshStandardMaterial({ color: flowerColors[i % flowerColors.length], roughness: 0.6 })
+      );
+      fl.position.set(fx, 0.18, fz);
+      scene.add(fl);
+    }
+
+    const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6 });
+    const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (let lx = -arenaW / 2 + 8; lx < arenaW / 2 - 6; lx += 14) {
+      if (Math.abs(lx - riverX) < 4) continue;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 2.6, 6), lampPoleMat);
+      pole.position.set(lx, 1.3, -2.4);
+      scene.add(pole);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), lampBulbMat);
+      bulb.position.set(lx, 2.7, -2.4);
+      scene.add(bulb);
+    }
+
+    const crateGeo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 });
+    for (let ci = 0; ci < 14; ci++) {
+      const cx = ((ci * 23.1 + 7) % (arenaW - 10)) - (arenaW / 2 - 5);
+      const cz = ((ci * 17.7 + 5) % (arenaH - 10)) - (arenaH / 2 - 5);
+      if (Math.abs(cx - riverX) < 3.5 || Math.abs(cz) < 3) continue;
+      const cr = new THREE.Mesh(crateGeo, crateMat);
+      cr.position.set(cx, 0.48, cz);
+      cr.rotation.y = (ci * 0.7) % Math.PI;
+      scene.add(cr);
+    }
+
+    // Soft Drifting White 3D Clouds overhead
+    const cloudMeshes: THREE.Group[] = [];
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+    for (let cl = 0; cl < 6; cl++) {
+      const cg = new THREE.Group();
+      const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.8, 8, 8), cloudMat);
+      const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 8), cloudMat);
+      c2.position.set(1.4, -0.2, 0.2);
+      const c3 = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 8), cloudMat);
+      c3.position.set(-1.3, -0.2, -0.2);
+      cg.add(c1, c2, c3);
+      cg.position.set(-30 + cl * 13, 13.5, -20 + (cl % 3) * 18);
+      scene.add(cg);
+      cloudMeshes.push(cg);
+    }
 
     // Build Static 3D Landmarks (Trees, Houses, Castles, Rocks, Stealth Bushes)
     const landmarksGroup = new THREE.Group();
@@ -549,18 +644,85 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     portalGroup.add(portalCore);
     scene.add(portalGroup);
 
-    // 3D Glowing Waypoint Chevrons Pool (6 animated arrows pointing to NEAREST objective!)
+    // Sleek Flat Glowing Floor Path Dots (hugging ground y=0.07 — NEVER looks like flying bullets!)
     const chevrons: THREE.Mesh[] = [];
-    const chevGeo = new THREE.ConeGeometry(0.32, 0.72, 4);
-    chevGeo.rotateX(Math.PI / 2);
-    const chevMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const chevGeo = new THREE.RingGeometry(0.16, 0.34, 16);
+    chevGeo.rotateX(-Math.PI / 2);
+    const chevMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+    });
     for (let i = 0; i < 6; i++) {
       const m = new THREE.Mesh(chevGeo, chevMat);
-      m.position.y = 0.35;
+      m.position.y = 0.07;
       m.visible = false;
       scene.add(m);
       chevrons.push(m);
     }
+
+    // Fortnite / Roblox Player-Built 3D Defensive Walls Pool (up to 12 glowing armored walls!)
+    const builtWallPool: THREE.Group[] = [];
+    const builtWallBaseMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.35,
+      roughness: 0.35,
+      metalness: 0.5,
+    });
+    const builtWallTrimMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+    for (let i = 0; i < 12; i++) {
+      const wg = new THREE.Group();
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.85, 0.62), builtWallBaseMat);
+      slab.position.y = 0.92;
+      wg.add(slab);
+      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.16, 0.72), builtWallTrimMat);
+      topTrim.position.y = 1.9;
+      wg.add(topTrim);
+      wg.visible = false;
+      scene.add(wg);
+      builtWallPool.push(wg);
+    }
+
+    // Brawl Stars 3D Impact Spark Particles Pool (bursts on enemy hits!)
+    interface Spark3D {
+      mesh: THREE.Mesh;
+      vx: number;
+      vy: number;
+      vz: number;
+      life: number;
+    }
+    const sparks: Spark3D[] = [];
+    const sparkGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+    for (let i = 0; i < 32; i++) {
+      const sm = new THREE.Mesh(
+        sparkGeo,
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfacc15 : 0xfb923c })
+      );
+      sm.visible = false;
+      scene.add(sm);
+      sparks.push({ mesh: sm, vx: 0, vy: 0, vz: 0, life: 0 });
+    }
+    let sparkCursor = 0;
+    const spawnHitBurst = (wx: number, wy: number) => {
+      const bx = to3X(wx);
+      const bz = to3Z(wy);
+      for (let k = 0; k < 8; k++) {
+        const sp = sparks[sparkCursor % sparks.length];
+        sparkCursor += 1;
+        const a = (Math.PI * 2 * k) / 8 + Math.random() * 0.4;
+        const spd = 0.09 + Math.random() * 0.12;
+        sp.mesh.position.set(bx, 1.0, bz);
+        sp.mesh.visible = true;
+        sp.vx = Math.cos(a) * spd;
+        sp.vy = 0.14 + Math.random() * 0.12;
+        sp.vz = Math.sin(a) * spd;
+        sp.life = 22;
+      }
+    };
+    const prevEnemyHpMap = new Map<string, number>();
+    const enemyFlashUntilMap = new Map<string, number>();
 
     // Pulsing 3D Target Beacon Ring
     const targetRing = new THREE.Mesh(
@@ -733,15 +895,63 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         entry.group.scale.setScalar(ch.opened ? 0.72 : 1.0);
       }
 
-      // Update Enemies
+      // Drift clouds slowly overhead
+      for (const cg of cloudMeshes) {
+        cg.position.x += 0.018;
+        if (cg.position.x > arenaW / 2 + 16) cg.position.x = -arenaW / 2 - 16;
+      }
+
+      // Update Player-Built 3D Defensive Walls
+      const activeWalls = builtWallsRef?.current || [];
+      for (let i = 0; i < builtWallPool.length; i++) {
+        const w = activeWalls[i];
+        if (w) {
+          builtWallPool[i].visible = true;
+          builtWallPool[i].position.set(to3X(w.x), 0, to3Z(w.y));
+          builtWallPool[i].rotation.y = Math.atan2(Math.cos(w.angle), Math.sin(w.angle));
+        } else {
+          builtWallPool[i].visible = false;
+        }
+      }
+
+      // Update 3D Impact Spark Particles
+      for (const sp of sparks) {
+        if (sp.life > 0) {
+          sp.life -= 1;
+          sp.mesh.position.x += sp.vx;
+          sp.mesh.position.y += sp.vy;
+          sp.mesh.position.z += sp.vz;
+          sp.vy -= 0.012;
+          sp.mesh.rotation.x += 0.18;
+          sp.mesh.rotation.y += 0.22;
+          if (sp.life <= 0 || sp.mesh.position.y < 0.05) {
+            sp.life = 0;
+            sp.mesh.visible = false;
+          }
+        }
+      }
+
+      // Update Enemies + Brawl Stars White Hit-Flash & 3D Spark Burst on Damage!
       for (const en of worldRef.current.enemies) {
         const entry = enemyMap.get(en.id);
         if (!entry) continue;
+        const prevHp = prevEnemyHpMap.get(en.id);
+        if (prevHp !== undefined && en.hp < prevHp) {
+          spawnHitBurst(en.x, en.y);
+          enemyFlashUntilMap.set(en.id, now + 110);
+        }
+        prevEnemyHpMap.set(en.id, en.hp);
         entry.group.visible = !en.defeated;
         if (!en.defeated) {
           entry.group.position.set(to3X(en.x), Math.abs(Math.sin(t * 5 + en.homeX)) * 0.18, to3Z(en.y));
           const pct = Math.max(0.02, Math.min(1, en.hp / Math.max(1, en.maxHp)));
           entry.hpFill.scale.x = pct;
+          const flashing = (enemyFlashUntilMap.get(en.id) || 0) > now;
+          const bodyMesh = entry.group.children[0] as THREE.Mesh | undefined;
+          if (bodyMesh && (bodyMesh.material as THREE.MeshStandardMaterial).emissive) {
+            (bodyMesh.material as THREE.MeshStandardMaterial).emissive.setHex(flashing ? 0xffffff : 0x000000);
+            (bodyMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = flashing ? 0.85 : 0;
+          }
         }
       }
 
@@ -823,12 +1033,13 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         const dist3 = Math.hypot(tx - hx, tz - hz);
         const ang3 = Math.atan2(tx - hx, tz - hz);
         for (let i = 0; i < chevrons.length; i++) {
-          const frac = ((i / chevrons.length) + (t * 0.55) % 1) % 1;
-          const d = 1.8 + frac * Math.min(dist3 - 1.8, 16);
-          if (dist3 > 2.6 && d < dist3 - 1.1) {
+          const frac = (i + 1) / (chevrons.length + 1);
+          const d = 2.0 + frac * Math.min(dist3 - 2.2, 14);
+          if (dist3 > 3.0 && d < dist3 - 1.2) {
             chevrons[i].visible = true;
-            chevrons[i].position.set(hx + Math.sin(ang3) * d, 0.36, hz + Math.cos(ang3) * d);
-            chevrons[i].rotation.y = ang3;
+            chevrons[i].position.set(hx + Math.sin(ang3) * d, 0.08, hz + Math.cos(ang3) * d);
+            const pulse = 0.82 + Math.sin(t * 5 - i * 0.6) * 0.22;
+            chevrons[i].scale.setScalar(pulse);
           } else {
             chevrons[i].visible = false;
           }
