@@ -1096,6 +1096,22 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           onClick={() => {
             unlockKidsAudio();
             playUiTapSound();
+            // Rule 19 (Android 1-Tap Native Auto-Landscape): Request fullscreen + landscape lock inside the user tap gesture!
+            if (selectedMode === 'adventure' && typeof window !== 'undefined') {
+              const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+              if (!isApple) {
+                try {
+                  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+                  const req = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen?.();
+                  Promise.resolve(req)
+                    .then(() => {
+                      const ori = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
+                      return ori?.lock?.('landscape');
+                    })
+                    .catch(() => {});
+                } catch {}
+              }
+            }
             onLaunchGameMode(selectedMode, selectedStage);
           }}
           style={{

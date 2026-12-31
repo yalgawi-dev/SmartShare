@@ -155,3 +155,129 @@ export function build3DTntCrateMesh(): THREE.Group {
 
   return g;
 }
+
+/**
+ * Builds a menacing Roblox / Brawl Stars 3D Monster or Giant Stage Boss
+ * (horns, glowing angry red eyes, white fangs, swinging claw arms + weapon, stomping legs, and red ground Danger Ring!).
+ */
+export function buildMenacing3DEnemyMesh(
+  kind: 'wolf' | 'snake' | 'king_boss',
+  isStageBoss: boolean
+): { group: THREE.Group; bodyMesh: THREE.Mesh; leftArm: THREE.Group; rightArm: THREE.Group; hpFill: THREE.Mesh } {
+  const g = new THREE.Group();
+  const sc = isStageBoss ? 1.85 : 1.0;
+
+  const skinColor = isStageBoss ? 0x7f1d1d : kind === 'snake' ? 0x14532d : 0x4c1d95;
+  const armorColor = isStageBoss ? 0x1e293b : kind === 'snake' ? 0x166534 : 0x2e1065;
+
+  const matBody = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.45, metalness: 0.25 });
+  const matArmor = new THREE.MeshStandardMaterial({ color: armorColor, roughness: 0.4, metalness: 0.4 });
+  const matHorn = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
+  const matEye = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+  const matWeapon = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 0.7,
+    metalness: 0.6,
+  });
+
+  // Red Danger Ring on ground so kids INSTANTLY recognize enemies!
+  const dangerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.72 * sc, 0.96 * sc, 20),
+    new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+  );
+  dangerRing.rotation.x = -Math.PI / 2;
+  dangerRing.position.y = 0.05;
+  g.add(dangerRing);
+
+  // Muscular Monster Torso (index 1 -> bodyMesh for Hit-Flash!)
+  const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.92 * sc, 0.9 * sc, 0.68 * sc), matBody);
+  bodyMesh.position.y = 0.92 * sc;
+  g.add(bodyMesh);
+
+  // Monster Head with Angry Red Eyes & White Fangs
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.74 * sc, 0.62 * sc, 0.64 * sc), matArmor);
+  head.position.set(0, 1.66 * sc, 0.06 * sc);
+  g.add(head);
+
+  const eyeGeo = new THREE.BoxGeometry(0.18 * sc, 0.12 * sc, 0.08 * sc);
+  const eyeL = new THREE.Mesh(eyeGeo, matEye);
+  eyeL.position.set(-0.18 * sc, 1.72 * sc, 0.39 * sc);
+  eyeL.rotation.z = -0.25;
+  const eyeR = new THREE.Mesh(eyeGeo, matEye);
+  eyeR.position.set(0.18 * sc, 1.72 * sc, 0.39 * sc);
+  eyeR.rotation.z = 0.25;
+  g.add(eyeL, eyeR);
+
+  // White Fangs
+  const fangGeo = new THREE.ConeGeometry(0.06 * sc, 0.16 * sc, 4);
+  fangGeo.rotateX(Math.PI);
+  const fangL = new THREE.Mesh(fangGeo, matHorn);
+  fangL.position.set(-0.14 * sc, 1.44 * sc, 0.38 * sc);
+  const fangR = new THREE.Mesh(fangGeo, matHorn);
+  fangR.position.set(0.14 * sc, 1.44 * sc, 0.38 * sc);
+  g.add(fangL, fangR);
+
+  // 2 Menacing Curved Horns
+  const hornGeo = new THREE.ConeGeometry(0.12 * sc, 0.45 * sc, 5);
+  const hornL = new THREE.Mesh(hornGeo, matHorn);
+  hornL.position.set(-0.32 * sc, 2.08 * sc, 0);
+  hornL.rotation.z = 0.45;
+  const hornR = new THREE.Mesh(hornGeo, matHorn);
+  hornR.position.set(0.32 * sc, 2.08 * sc, 0);
+  hornR.rotation.z = -0.45;
+  g.add(hornL, hornR);
+
+  if (isStageBoss) {
+    const crown = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38 * sc, 0.3 * sc, 0.26 * sc, 6),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.6, metalness: 0.85 })
+    );
+    crown.position.y = 2.1 * sc;
+    g.add(crown);
+  }
+
+  // Swinging Claw Arms + Glowing Red Weapon!
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.64 * sc, 1.25 * sc, 0);
+  const la = new THREE.Mesh(new THREE.BoxGeometry(0.3 * sc, 0.72 * sc, 0.3 * sc), matArmor);
+  la.position.y = -0.28 * sc;
+  leftArm.add(la);
+  g.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.64 * sc, 1.25 * sc, 0);
+  const ra = new THREE.Mesh(new THREE.BoxGeometry(0.3 * sc, 0.72 * sc, 0.3 * sc), matArmor);
+  ra.position.y = -0.28 * sc;
+  rightArm.add(ra);
+  const club = new THREE.Mesh(new THREE.BoxGeometry(0.16 * sc, 0.95 * sc, 0.16 * sc), matWeapon);
+  club.position.set(0, -0.55 * sc, 0.45 * sc);
+  club.rotation.x = Math.PI / 2.4;
+  rightArm.add(club);
+  g.add(rightArm);
+
+  // 2 Stomping Legs
+  const legGeo = new THREE.BoxGeometry(0.32 * sc, 0.52 * sc, 0.34 * sc);
+  const legL = new THREE.Mesh(legGeo, matArmor);
+  legL.position.set(-0.24 * sc, 0.26 * sc, 0);
+  const legR = new THREE.Mesh(legGeo, matArmor);
+  legR.position.set(0.24 * sc, 0.26 * sc, 0);
+  g.add(legL, legR);
+
+  // 3D Overhead HP Bar
+  const hpBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4 * sc, 0.2),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+  );
+  hpBg.position.y = 2.48 * sc;
+  g.add(hpBg);
+
+  const hpFill = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.34 * sc, 0.14),
+    new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+  );
+  hpFill.position.set(0, 2.48 * sc, 0.02);
+  g.add(hpFill);
+
+  return { group: g, bodyMesh, leftArm, rightArm, hpFill };
+}

@@ -301,8 +301,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     createFortressWallsForStage(getStageDef(initialStage || 1).portalX, getStageDef(initialStage || 1).portalY)
   );
   const activeTntRef = useRef<AdventureActiveTnt[]>([]);
+  const enemyProjectilesRef = useRef<AdventureProjectile[]>([]);
   const [tntCount, setTntCount] = useState<number>(2);
+  const [damageFlash, setDamageFlash] = useState<boolean>(false);
   useKidsFullscreenGameMode(true);
+
+  // Unlock orientation & exit fullscreen cleanly when leaving Adventure World
+  useEffect(() => {
+    return () => {
+      try {
+        (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
+        if (document.fullscreenElement) {
+          void document.exitFullscreen?.();
+        }
+      } catch {}
+    };
+  }, []);
   const claimableDailyQuestsCount = useMemo(() => countClaimableDailyQuests(dailyQuests), [dailyQuests]);
 
   const bumpDailyQuest = (questId: 'q_chests' | 'q_enemies' | 'q_pets', delta = 1) => {
@@ -1526,8 +1540,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 e.x = slidE.x;
                 e.y = slidE.y;
               }
-            } else if (dToPlayer <= e.radius + 18 && Date.now() > p.invulnUntil) {
-              p.invulnUntil = Date.now() + 1400;
+            } else if (dToPlayer <= e.radius + 22 && Date.now() > p.invulnUntil) {
+              p.invulnUntil = Date.now() + 1250;
+              // Real Physical Knockback away from attacking monster!
+              const kbAng = Math.atan2(p.y - e.y, p.x - e.x);
+              const kbX = Math.max(40, Math.min(WORLD_WIDTH - 40, p.x + Math.cos(kbAng) * 44));
+              const kbY = Math.max(40, Math.min(WORLD_HEIGHT - 40, p.y + Math.sin(kbAng) * 44));
+              if (!isBlockedByRiver(kbX, kbY, false)) {
+                p.x = kbX;
+                p.y = kbY;
+              }
               if (st.shieldHitsLeft > 0) {
                 setShieldHitsLeft((s) => Math.max(0, s - 1));
                 playUiTapSound();
@@ -1540,15 +1562,28 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 }
               } else {
                 playMatchWrongSound();
+                setDamageFlash(true);
+                window.setTimeout(() => setDamageFlash(false), 260);
                 const dmg = sDef.enemyDamageMultiplier || 1;
                 setHp((h) => {
-                  const nextHp = sDef.isChallengeStage ? Math.max(0, h - dmg) : Math.max(1, h - dmg);
-                  if (sDef.isChallengeStage && nextHp <= 0) {
-                    setChallengeFailedReason('💔 האויבים בפרק האתגר ניצחו אותך! שדרג מגן/נשק או צרף חבר ונסה שוב!');
+                  const nextHp = Math.max(0, h - dmg);
+                  if (nextHp <= 0) {
+                    if (sDef.isChallengeStage) {
+                      setChallengeFailedReason('💔 האויבים בפרק האתגר ניצחו אותך! שדרג מגן/נשק או צרף חבר ונסה שוב!');
+                      return 0;
+                    }
+                    // Fair Roblox Respawn: real stakes (-15 coins) + teleport back to spawn with full HP (keep keys & pets!)
+                    p.x = sDef.spawnX;
+                    p.y = sDef.spawnY;
+                    p.targetX = null;
+                    p.targetY = null;
+                    setCoins((c) => Math.max(0, c - 15));
+                    showHudFeedback('💥 הובסת! חזרת להתחלה עם ❤️ מלא (-15 🪙)');
+                    return 5;
                   }
                   return nextHp;
                 });
-                addFloat(p.x, p.y - 30, dmg > 1 ? `אאוץ׳! -${dmg} ❤️` : 'אאוץ׳! ירה בו ⚡', '#f87171');
+                addFloat(p.x, p.y - 30, `💥 ${e.name} פגע בך! -${dmg} ❤️`, '#f87171');
               }
             } else {
               const dHome = Math.hypot(e.homeX - e.x, e.homeY - e.y);
@@ -1557,6 +1592,73 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 e.y += ((e.homeY - e.y) / dHome) * 0.6;
               }
             }
+
+            // Boss & Guards shoot glowing red 3D Fireballs when player is within ranged sight!
+            const shootInterval = e.isStageBoss ? 95 : 165;
+            if (canSeePlayer && dToPlayer > 75 && dToPlayer < 290 && (tick + Math.round(e.homeX)) % shootInterval === 0) {
+              const fAng = Math.atan2(p.y - e.y, p.x - e.x);
+              const fSpd = e.isStageBoss ? 6.2 : 4.8;
+              enemyProjectilesRef.current.push({
+                id: `efb_${Date.now()}_${Math.random()}`,
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(fAng) * fSpd,
+                vy: Math.sin(fAng) * fSpd,
+                color: '#ff3b30',
+                damage: e.isStageBoss ? 2 : 1,
+                life: 62,
+              });
+            }
+          }
+
+          // Update Enemy Fireballs (blocked by player-built 3D walls & fortress walls, hurt player on hit!)
+          if (enemyProjectilesRef.current.length > 0) {
+            const nextEProjs: AdventureProjectile[] = [];
+            for (const ep of enemyProjectilesRef.current) {
+              ep.x += ep.vx;
+              ep.y += ep.vy;
+              ep.life -= 1;
+              let stopped = ep.life <= 0;
+              if (!stopped) {
+                const hitWall = builtWallsRef.current.find((w) => Math.hypot(w.x - ep.x, w.y - ep.y) < 34);
+                if (hitWall) {
+                  hitWall.hp -= 1;
+                  stopped = true;
+                }
+              }
+              if (!stopped && Math.hypot(p.x - ep.x, p.y - ep.y) < 24 && Date.now() > p.invulnUntil) {
+                stopped = true;
+                p.invulnUntil = Date.now() + 900;
+                if (st.shieldHitsLeft > 0) {
+                  setShieldHitsLeft((s) => Math.max(0, s - 1));
+                  playUiTapSound();
+                  showHudFeedback('🛡️ המגן עצר כדור אש!');
+                } else {
+                  playMatchWrongSound();
+                  setDamageFlash(true);
+                  window.setTimeout(() => setDamageFlash(false), 240);
+                  setHp((h) => {
+                    const nextHp = Math.max(0, h - ep.damage);
+                    if (nextHp <= 0) {
+                      if (sDef.isChallengeStage) {
+                        setChallengeFailedReason('🔥 כדור האש של הבוס ניצח אותך! בנה קיר מגן ונסה שוב!');
+                        return 0;
+                      }
+                      p.x = sDef.spawnX;
+                      p.y = sDef.spawnY;
+                      p.targetX = null;
+                      p.targetY = null;
+                      setCoins((c) => Math.max(0, c - 15));
+                      showHudFeedback('🔥 כדור אש הפיל אותך! חזרת להתחלה (-15 🪙)');
+                      return 5;
+                    }
+                    return nextHp;
+                  });
+                }
+              }
+              if (!stopped) nextEProjs.push(ep);
+            }
+            enemyProjectilesRef.current = nextEProjs;
           }
         }
 
@@ -2382,6 +2484,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             builtWallsRef={builtWallsRef}
             fortressWallsRef={fortressWallsRef}
             activeTntRef={activeTntRef}
+            enemyProjectilesRef={enemyProjectilesRef}
             onTapWorld={handleTapWorld3D}
             onWebGlFallback={() => setUse3dWorld(false)}
           />
@@ -2404,6 +2507,20 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           portalY={stageDef.portalY}
           portalUnlocked={portalUnlocked}
         />
+
+        {/* Red Damage Vignette Flash when hit by an Enemy or Fireball! */}
+        {damageFlash && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 28,
+              pointerEvents: 'none',
+              boxShadow: 'inset 0 0 70px 22px rgba(239, 68, 68, 0.78)',
+              background: 'rgba(239, 68, 68, 0.14)',
+            }}
+          />
+        )}
 
         {/* SINGLE Slim Translucent Top HUD Bar (~44px — Zero Cognitive Overload!) */}
         <div

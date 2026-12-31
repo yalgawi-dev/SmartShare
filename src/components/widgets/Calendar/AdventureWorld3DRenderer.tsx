@@ -17,7 +17,11 @@ import {
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
 import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
-import { build3DTntCrateMesh, buildCute3DPetMesh } from '@/utils/kidsAdventure3dMeshes';
+import {
+  build3DTntCrateMesh,
+  buildCute3DPetMesh,
+  buildMenacing3DEnemyMesh,
+} from '@/utils/kidsAdventure3dMeshes';
 
 export interface AdventureFortressWall {
   id: string;
@@ -81,6 +85,7 @@ interface AdventureWorld3DRendererProps {
   builtWallsRef?: React.MutableRefObject<AdventureBuiltWall[]>;
   fortressWallsRef?: React.MutableRefObject<AdventureFortressWall[]>;
   activeTntRef?: React.MutableRefObject<AdventureActiveTnt[]>;
+  enemyProjectilesRef?: React.MutableRefObject<AdventureProjectile[]>;
   onTapWorld: (wx: number, wy: number) => void;
   onWebGlFallback?: () => void;
 }
@@ -293,6 +298,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
   builtWallsRef,
   fortressWallsRef,
   activeTntRef,
+  enemyProjectilesRef,
   onTapWorld,
   onWebGlFallback,
 }) => {
@@ -576,56 +582,26 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       chestMap.set(ch.id, { group: cg, beam, lid });
     }
 
-    // 3D Enemies & Giant Stage Bosses Map
-    const enemyMap = new Map<string, { group: THREE.Group; hpFill: THREE.Mesh }>();
+    // Menacing 3D Horned Monsters & Giant Armored Stage Bosses (with Red Danger Ring + Swinging Weapons!)
+    const enemyMap = new Map<
+      string,
+      { group: THREE.Group; bodyMesh: THREE.Mesh; leftArm: THREE.Group; rightArm: THREE.Group; hpFill: THREE.Mesh }
+    >();
     for (const en of worldRef.current.enemies) {
-      const eg = new THREE.Group();
-      const sc = en.isStageBoss ? 2.05 : 1.0;
+      const built = buildMenacing3DEnemyMesh(en.kind, Boolean(en.isStageBoss));
+      scene.add(built.group);
+      enemyMap.set(en.id, built);
+    }
 
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95 * sc, 1.05 * sc, 0.75 * sc),
-        new THREE.MeshStandardMaterial({
-          color: en.isStageBoss ? 0x991b1b : en.kind === 'snake' ? 0x15803d : 0x581c87,
-          roughness: 0.4,
-          metalness: 0.3,
-        })
-      );
-      body.position.y = 0.65 * sc;
-      eg.add(body);
-
-      const eyes = new THREE.Mesh(
-        new THREE.BoxGeometry(0.62 * sc, 0.18 * sc, 0.1 * sc),
-        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xef4444, emissiveIntensity: 1.2 })
-      );
-      eyes.position.set(0, 0.85 * sc, 0.38 * sc);
-      eg.add(eyes);
-
-      if (en.isStageBoss) {
-        const crown = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.55, 0.45, 0.35, 6),
-          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.5, metalness: 0.8 })
-        );
-        crown.position.y = 1.38 * sc;
-        eg.add(crown);
-      }
-
-      // 3D Overhead HP Bar
-      const hpBg = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.4 * sc, 0.18),
-        new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
-      );
-      hpBg.position.y = 1.65 * sc;
-      eg.add(hpBg);
-
-      const hpFill = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.34 * sc, 0.13),
-        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
-      );
-      hpFill.position.set(0, 1.65 * sc, 0.02);
-      eg.add(hpFill);
-
-      scene.add(eg);
-      enemyMap.set(en.id, { group: eg, hpFill });
+    // Glowing Red 3D Enemy Fireballs Pool (12 fireballs shot by Boss & Guards!)
+    const enemyFireballPool: THREE.Mesh[] = [];
+    const fbGeo = new THREE.SphereGeometry(0.32, 10, 10);
+    const fbMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+    for (let i = 0; i < 12; i++) {
+      const fm = new THREE.Mesh(fbGeo, fbMat);
+      fm.visible = false;
+      scene.add(fm);
+      enemyFireballPool.push(fm);
     }
 
     // Adorable Roblox 3D Rescue Pets (with ears, eyes, snout, paws, wings/horn!) + Golden Cages
@@ -1074,7 +1050,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         }
       }
 
-      // Update Enemies + Brawl Stars White Hit-Flash & 3D Spark Burst on Damage!
+      // Update Enemies + Face Player + Swinging Attack Arms + White Hit-Flash & 3D Spark Burst!
       for (const en of worldRef.current.enemies) {
         const entry = enemyMap.get(en.id);
         if (!entry) continue;
@@ -1086,15 +1062,34 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         prevEnemyHpMap.set(en.id, en.hp);
         entry.group.visible = !en.defeated;
         if (!en.defeated) {
-          entry.group.position.set(to3X(en.x), Math.abs(Math.sin(t * 5 + en.homeX)) * 0.18, to3Z(en.y));
+          const ex3 = to3X(en.x);
+          const ez3 = to3Z(en.y);
+          entry.group.position.set(ex3, Math.abs(Math.sin(t * 6 + en.homeX)) * 0.16, ez3);
+          entry.group.rotation.y = Math.atan2(hx - ex3, hz - ez3);
+          entry.leftArm.rotation.x = Math.sin(t * 8 + en.homeX) * 0.7;
+          entry.rightArm.rotation.x = -Math.sin(t * 8 + en.homeX) * 0.9 - 0.35;
           const pct = Math.max(0.02, Math.min(1, en.hp / Math.max(1, en.maxHp)));
           entry.hpFill.scale.x = pct;
           const flashing = (enemyFlashUntilMap.get(en.id) || 0) > now;
-          const bodyMesh = entry.group.children[0] as THREE.Mesh | undefined;
-          if (bodyMesh && (bodyMesh.material as THREE.MeshStandardMaterial).emissive) {
-            (bodyMesh.material as THREE.MeshStandardMaterial).emissive.setHex(flashing ? 0xffffff : 0x000000);
-            (bodyMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = flashing ? 0.85 : 0;
+          const mat = entry.bodyMesh.material as THREE.MeshStandardMaterial;
+          if (mat && mat.emissive) {
+            mat.emissive.setHex(flashing ? 0xffffff : 0x000000);
+            mat.emissiveIntensity = flashing ? 0.9 : 0;
           }
+        }
+      }
+
+      // Update Glowing Red 3D Enemy Fireballs
+      const eProjs = enemyProjectilesRef?.current || [];
+      for (let i = 0; i < enemyFireballPool.length; i++) {
+        const ep = eProjs[i];
+        if (ep) {
+          enemyFireballPool[i].visible = true;
+          enemyFireballPool[i].position.set(to3X(ep.x), 1.0, to3Z(ep.y));
+          const pulse = 0.95 + Math.sin(t * 20 + i) * 0.2;
+          enemyFireballPool[i].scale.setScalar(pulse);
+        } else {
+          enemyFireballPool[i].visible = false;
         }
       }
 
