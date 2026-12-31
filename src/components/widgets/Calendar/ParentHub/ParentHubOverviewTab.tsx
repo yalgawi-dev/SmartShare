@@ -52,7 +52,12 @@ interface ParentHubOverviewTabProps {
   eventsByLayerId: Record<string, CalendarEventItem[]>;
   todayIso: string;
   onApproveEvent: (layer: StandaloneCalendarLayer, ev: CalendarEventItem, xpVal: number) => Promise<void>;
-  onResetRound: (layer: StandaloneCalendarLayer, kidUid: string, kidName: string) => Promise<void>;
+  onResetRound: (
+    layer: StandaloneCalendarLayer,
+    kidUid: string,
+    kidName: string,
+    nextReward?: { rewardTitle?: string; goalXp?: number }
+  ) => Promise<void>;
   onRenameKid: (layer: StandaloneCalendarLayer, kidUid: string, newName: string) => Promise<void>;
   onBuildWeakWordsExam: (layer: StandaloneCalendarLayer, words: Array<{ en: string; he: string }>) => void;
   onOpenSettingsTab: () => void;
@@ -94,6 +99,10 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
   const [feedFilter, setFeedFilter] = useState<'all' | 'completed' | 'pending' | 'missed'>('all');
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
+  const [showNextRoundSetup, setShowNextRoundSetup] = useState(false);
+  const [nextRewardTitleDraft, setNextRewardTitleDraft] = useState('');
+  const [nextGoalXpDraft, setNextGoalXpDraft] = useState('');
+  const [submittingNextRound, setSubmittingNextRound] = useState(false);
 
   // Auto-select single child so 1-child families see instant data without an extra tap
   const effectiveKidKey =
@@ -629,24 +638,134 @@ export const ParentHubOverviewTab: React.FC<ParentHubOverviewTabProps> = ({
               </div>
             </div>
 
-            {reached && (
+            {reached && !showNextRoundSetup && (
               <button
                 type="button"
-                onClick={() => void onResetRound(activeKid.layer, activeKid.uid, activeKid.name)}
+                onClick={() => {
+                  setNextRewardTitleDraft(activeKid.rewardTitle || '');
+                  setNextGoalXpDraft(String(activeKid.goalXp || 500));
+                  setShowNextRoundSetup(true);
+                }}
                 style={{
                   width: '100%',
-                  padding: '0.6rem',
+                  padding: '0.65rem',
                   borderRadius: '12px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #16a34a, #059669)',
-                  color: '#ffffff',
-                  fontSize: '0.82rem',
+                  background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+                  color: '#0f172a',
+                  fontSize: '0.84rem',
                   fontWeight: 900,
                   cursor: 'pointer',
+                  boxShadow: '0 6px 16px rgba(245,158,11,0.32)',
                 }}
               >
-                🏆 הפרס הושג! ממש פרס ופתח סבב חדש
+                🏆 הפרס הושג! ממש פרס והגדר סבב חדש
               </button>
+            )}
+
+            {reached && showNextRoundSetup && (
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1.5px solid #f59e0b',
+                  borderRadius: '14px',
+                  padding: '0.75rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem',
+                }}
+              >
+                <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f172a' }}>
+                  🎁 הגדרת פרס ויעד לסבב החדש (אופציונלי)
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 800, color: '#475569' }}>שם הפרס לסבב הבא</label>
+                  <input
+                    type="text"
+                    value={nextRewardTitleDraft}
+                    onChange={(e) => setNextRewardTitleDraft(e.target.value)}
+                    placeholder="לדוגמה: Fortnite / V-Bucks או שעת משחק"
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '0.48rem 0.68rem',
+                      borderRadius: '10px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      background: '#ffffff',
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 800, color: '#475569' }}>יעד נקודות לסבב הבא (⭐)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={nextGoalXpDraft}
+                    onChange={(e) => setNextGoalXpDraft(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="לדוגמה: 5000"
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '0.48rem 0.68rem',
+                      borderRadius: '10px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.84rem',
+                      fontWeight: 900,
+                      background: '#ffffff',
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.15rem' }}>
+                  <button
+                    type="button"
+                    disabled={submittingNextRound}
+                    onClick={async () => {
+                      setSubmittingNextRound(true);
+                      try {
+                        const parsedGoal = Number(nextGoalXpDraft);
+                        await onResetRound(activeKid.layer, activeKid.uid, activeKid.name, {
+                          rewardTitle: nextRewardTitleDraft.trim() || undefined,
+                          goalXp: Number.isFinite(parsedGoal) && parsedGoal >= 20 ? parsedGoal : undefined,
+                        });
+                        setShowNextRoundSetup(false);
+                      } finally {
+                        setSubmittingNextRound(false);
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '0.58rem',
+                      borderRadius: '11px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #16a34a, #059669)',
+                      color: '#ffffff',
+                      fontSize: '0.82rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {submittingNextRound ? '⏳ פותח סבב...' : '🚀 אשר ופתח סבב חדש!'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNextRoundSetup(false)}
+                    style={{
+                      padding: '0.58rem 0.85rem',
+                      borderRadius: '11px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#475569',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ביטול
+                  </button>
+                </div>
+              </div>
             )}
           </div>
 

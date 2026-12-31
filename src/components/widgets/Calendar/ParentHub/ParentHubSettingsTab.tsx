@@ -42,11 +42,17 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const debounceRef = useRef<number | null>(null);
   const savedTimerRef = useRef<number | null>(null);
+  const isEditingGoalRef = useRef<boolean>(false);
+  const isEditingTitleRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!activeLayer) return;
-    setRewardTitle(activeLayer.kidsRewardTitle || '');
-    setGoalXpInput(String(activeLayer.kidsRewardGoalXp || 500));
+    if (!isEditingTitleRef.current) {
+      setRewardTitle(activeLayer.kidsRewardTitle || '');
+    }
+    if (!isEditingGoalRef.current) {
+      setGoalXpInput(String(activeLayer.kidsRewardGoalXp || 500));
+    }
     setStudyGrade(activeLayer.kidsStudyGrade || 'g5_6');
     setGameStageXp(activeLayer.kidsXpRules?.gameStageXp ?? 100);
     setStudyRoundXp(activeLayer.kidsXpRules?.studyRoundXp ?? 120);
@@ -185,12 +191,18 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
           <input
             type="text"
             value={rewardTitle}
+            onFocus={() => {
+              isEditingTitleRef.current = true;
+            }}
             onChange={(e) => {
               const v = e.target.value;
               setRewardTitle(v);
               scheduleTextAutoSave({ rewardTitle: v });
             }}
-            onBlur={() => void persistSettings({ rewardTitle })}
+            onBlur={() => {
+              isEditingTitleRef.current = false;
+              void persistSettings({ rewardTitle });
+            }}
             placeholder="לדוגמה: Fortnite / V-Bucks או שעת משחק"
             style={{
               width: '100%',
@@ -207,19 +219,33 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
           <label style={{ fontSize: '0.73rem', fontWeight: 800, color: '#475569' }}>יעד נקודות (⭐)</label>
           <input
-            type="number"
-            min={20}
-            step={50}
+            type="text"
+            inputMode="numeric"
             value={goalXpInput}
+            onFocus={() => {
+              isEditingGoalRef.current = true;
+            }}
             onChange={(e) => {
-              const v = e.target.value;
-              setGoalXpInput(v);
-              const parsed = Number(v);
-              if (Number.isFinite(parsed) && parsed >= 20) {
+              const digitsOnly = e.target.value.replace(/[^\d]/g, '');
+              setGoalXpInput(digitsOnly);
+              // Cancel any pending stale auto-save immediately so backspacing NEVER resurrects old digits like "42"!
+              if (debounceRef.current) {
+                window.clearTimeout(debounceRef.current);
+                debounceRef.current = null;
+              }
+              const parsed = Number(digitsOnly);
+              if (digitsOnly.length > 0 && Number.isFinite(parsed) && parsed >= 20) {
                 scheduleTextAutoSave({ goalXp: parsed });
               }
             }}
-            onBlur={() => void persistSettings({ goalXp: numericGoal })}
+            onBlur={() => {
+              isEditingGoalRef.current = false;
+              const parsed = Number(goalXpInput);
+              const safeGoal = Number.isFinite(parsed) && parsed >= 20 ? parsed : 200;
+              setGoalXpInput(String(safeGoal));
+              void persistSettings({ goalXp: safeGoal });
+            }}
+            placeholder="הזן יעד נקודות..."
             style={{
               width: '100%',
               boxSizing: 'border-box',

@@ -543,7 +543,15 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
               eventsByLayerId={eventsByLayerId}
               todayIso={todayIso}
               onApproveEvent={onApproveEvent}
-              onResetRound={onResetRound}
+              onResetRound={async (layer, kidUid, kidName, nextReward) => {
+                if (nextReward && (nextReward.rewardTitle || nextReward.goalXp)) {
+                  await onSaveLayerSettings(layer.id, {
+                    ...(nextReward.rewardTitle ? { kidsRewardTitle: nextReward.rewardTitle } : {}),
+                    ...(nextReward.goalXp ? { kidsRewardGoalXp: nextReward.goalXp } : {}),
+                  });
+                }
+                await onResetRound(layer, kidUid, kidName);
+              }}
               onRenameKid={onRenameKid}
               onBuildWeakWordsExam={(_layer, words) => {
                 setActiveTab('exams');
