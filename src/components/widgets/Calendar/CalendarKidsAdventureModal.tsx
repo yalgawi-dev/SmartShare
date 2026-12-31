@@ -1703,9 +1703,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               setRescuedPetIds((prev) => (prev.includes(bossPet.id) ? prev : [...prev, bossPet.id]));
             }
             playVictoryFanfareSound();
-            setCoins((c) => c + sDef.rewardCoins);
-            setSessionCoinsEarned((s) => s + sDef.rewardCoins);
-            setSessionXpEarned((x) => x + sDef.rewardXp);
+            const stageBonusCoins = Math.max(180, sDef.rewardCoins * 2);
+            setCoins((c) => c + stageBonusCoins);
+            setSessionCoinsEarned((s) => s + stageBonusCoins);
+            setSessionXpEarned((x) => x + Math.max(35, sDef.rewardXp * 2));
             setStageClearBanner(true);
           }
 
@@ -3983,8 +3984,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 <span>⚡ מילים נכונות: {correctWordsRef.current.size}</span>
               </div>
             </div>
-            <div style={{ fontSize: '0.86rem', color: '#a7f3d0', fontWeight: 800 }}>
-              +{stageDef.rewardCoins} 🪙 מטבעות • +{stageDef.rewardXp} ⭐ XP נצברו!
+            <div style={{ fontSize: '0.95rem', color: '#a7f3d0', fontWeight: 900 }}>
+              +{Math.max(180, sessionCoinsEarned)} 🪙 מטבעות • +{displayedFinalXp} ⭐ XP נצברו!
             </div>
             <button
               type="button"
