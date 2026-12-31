@@ -366,9 +366,6 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
               </span>
             )}
           </div>
-          <div style={{ fontSize: '0.67rem', color: '#cbd5e1', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            סובב את הדמות ב-3D, בחר משחק ולחץ שחק!
-          </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
           {onAdminGrantTestCoins && (
