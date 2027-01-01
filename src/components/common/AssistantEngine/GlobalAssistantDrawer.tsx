@@ -129,6 +129,7 @@ export const GlobalAssistantDrawer: React.FC = () => {
   const [bugVideoDurationSec, setBugVideoDurationSec] = useState<number>(0);
   const [isHidingForCapture, setIsHidingForCapture] = useState(false);
   const [isRecordingBugVideo, setIsRecordingBugVideo] = useState(false);
+  const [recorderHudPosition, setRecorderHudPosition] = useState<'bottom' | 'top'>('bottom');
   const [recordingRemainingSec, setRecordingRemainingSec] = useState(BUG_VIDEO_MAX_SECONDS);
   const [isVideoRecordingAssistantVisible, setIsVideoRecordingAssistantVisible] = useState(false);
   const [isRecordingMicMuted, setIsRecordingMicMuted] = useState(false);
@@ -674,31 +675,52 @@ export const GlobalAssistantDrawer: React.FC = () => {
         onChange={handleAttachGalleryFile}
       />
 
-      {/* FLOATING 35s COUNTDOWN VIDEO RECORDER HUD (Shown while Assistant is hidden during bug recording) */}
+      {/* FLOATING 35s COUNTDOWN VIDEO RECORDER HUD (Defaults to Bottom + 1-Tap Top/Bottom Toggle so it NEVER covers top HUD controls!) */}
       {isRecordingBugVideo && (
         <div
           data-bug-recorder-hud="true"
           style={{
             position: 'fixed',
-            top: '14px',
+            ...(recorderHudPosition === 'bottom'
+              ? { bottom: 'max(14px, env(safe-area-inset-bottom))' }
+              : { top: 'max(14px, env(safe-area-inset-top))' }),
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 2147483645,
-            background: 'rgba(15, 23, 42, 0.92)',
+            background: 'rgba(15, 23, 42, 0.94)',
             backdropFilter: 'blur(8px)',
             color: '#ffffff',
-            padding: '8px 14px',
+            padding: '6px 11px',
             borderRadius: '999px',
             boxShadow: '0 10px 25px rgba(239, 68, 68, 0.38)',
             border: '2px solid #ef4444',
             display: 'flex',
             alignItems: 'center',
-            gap: '10px',
+            gap: '7px',
             direction: 'rtl',
-            fontSize: '0.80rem',
-            fontWeight: 700
+            fontSize: '0.74rem',
+            fontWeight: 700,
+            maxWidth: '96vw',
+            whiteSpace: 'nowrap',
           }}
         >
+          <button
+            type="button"
+            onClick={() => setRecorderHudPosition((p) => (p === 'bottom' ? 'top' : 'bottom'))}
+            title={recorderHudPosition === 'bottom' ? 'הזז למעלה' : 'הזז למטה'}
+            style={{
+              background: 'rgba(255,255,255,0.18)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '999px',
+              padding: '3px 7px',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            {recorderHudPosition === 'bottom' ? '⬆️' : '⬇️'}
+          </button>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#fca5a5' }}>
             <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#ef4444', display: 'inline-block' }} />
             מקליט מסך וקול

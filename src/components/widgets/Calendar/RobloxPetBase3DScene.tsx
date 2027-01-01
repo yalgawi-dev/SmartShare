@@ -108,6 +108,69 @@ const EGG_DOCK_POSITIONS: Array<{ eggId: KidsPetEggDef['id']; x: number; z: numb
   { eggId: 'egg_omega', x: -12.9, z: -2.4 },
 ];
 
+function finalizeCrispCanvasTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  // Disable mipmap blurring so Hebrew/English signs stay RAZOR-SHARP at every distance!
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createProceduralSurfaceTexture(kind: 'grass' | 'tiles' | 'asphalt'): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    if (kind === 'grass') {
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 420; i++) {
+        ctx.fillStyle = i % 3 === 0 ? '#16a34a' : i % 3 === 1 ? '#4ade80' : '#15803d';
+        const gx = (i * 53) % 256;
+        const gy = (i * 97) % 256;
+        ctx.fillRect(gx, gy, 4 + (i % 5), 10 + (i % 8));
+      }
+    } else if (kind === 'tiles') {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 3;
+      for (let g = 0; g <= 256; g += 64) {
+        ctx.beginPath();
+        ctx.moveTo(g, 0);
+        ctx.lineTo(g, 256);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, g);
+        ctx.lineTo(256, g);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillRect(128, 128, 64, 64);
+    } else {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 500; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.18)';
+        ctx.fillRect((i * 71) % 256, (i * 113) % 256, 3, 3);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(kind === 'grass' ? 22 : kind === 'asphalt' ? 18 : 6, kind === 'grass' ? 22 : kind === 'asphalt' ? 3 : 6);
+  tex.anisotropy = 8;
+  return tex;
+}
+
 function createBaseNameBannerTexture(name: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -137,10 +200,7 @@ function createBaseNameBannerTexture(name: string): THREE.CanvasTexture {
     ctx.textBaseline = 'middle';
     ctx.fillText(`🏛️ ${name}`, 512, 114);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+  return finalizeCrispCanvasTexture(c);
 }
 
 function createEggPodSignSprite(egg: KidsPetEggDef): THREE.Sprite {
@@ -178,9 +238,7 @@ function createEggPodSignSprite(egg: KidsPetEggDef): THREE.Sprite {
     ctx.font = '900 42px "Heebo", system-ui, sans-serif';
     ctx.fillText(`🪙 ${egg.costCoins.toLocaleString('he-IL')}`, 320, 194);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  const tex = finalizeCrispCanvasTexture(c);
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sp = new THREE.Sprite(mat);
   sp.scale.set(2.9, 1.16, 1);
@@ -297,11 +355,10 @@ function createPetSignSprite(
       ctx.fillText(gStage === 'adult' ? '🧪 מוכן למכונת המוטציות!' : '🍖 האכל חטיפי לימוד לגדילה', 270, 232);
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = finalizeCrispCanvasTexture(c);
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(3.55, 1.82, 1);
+  sp.scale.set(3.65, 1.88, 1);
   return sp;
 }
 
@@ -656,10 +713,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     neonPoint.position.set(0, 7.5, 0);
     scene.add(neonPoint);
 
-    // Wide Open-Air Lush Green Grass Neighborhood Lawn (Steal-a-Brainrot Plaza!)
+    // Wide Open-Air Textured Lush Green Grass Neighborhood Lawn (Steal-a-Brainrot Plaza!)
+    const grassTex = createProceduralSurfaceTexture('grass');
+    const asphaltTex = createProceduralSurfaceTexture('asphalt');
+    const tilesTex = createProceduralSurfaceTexture('tiles');
     const parkLawn = new THREE.Mesh(
       new THREE.PlaneGeometry(130, 130),
-      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.85, metalness: 0.02 })
     );
     parkLawn.rotation.x = -Math.PI / 2;
     parkLawn.position.y = -0.18;
@@ -668,7 +728,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     // Long Central Roblox Neighborhood Street running end-to-end (Bases on North side & Bases on South side, Mutation Factory in the middle!)
     const boulevard = new THREE.Mesh(
       new THREE.PlaneGeometry(116, 10.8),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72 })
+      new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.72 })
     );
     boulevard.rotation.x = -Math.PI / 2;
     boulevard.position.set(0, -0.12, 16.0);
@@ -811,10 +871,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     eggPavSign.position.set(EGG_PAVILION_CENTER.x, 5.2, -5.6);
     scene.add(eggPavSign);
 
-    // Floor 1 Hall (16 x 16) sitting cleanly on the Sunny Green Lawn
+    // Floor 1 Hall (16 x 16) with Modern Neon-Tiled Marble Floor sitting cleanly on the Sunny Green Lawn
     const floor1 = new THREE.Mesh(
       new THREE.BoxGeometry(16, 0.42, 16),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({ map: tilesTex, roughness: 0.35, metalness: 0.25 })
     );
     floor1.position.y = -0.18;
     scene.add(floor1);
@@ -892,17 +952,58 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     securityDoorMesh.visible = isBaseLockedRef.current;
     scene.add(securityDoorMesh);
 
-    // Inside 3D Glowing Glass Elevator Shaft & Cabin (Back-Center x=0, z=-6.3) gliding cleanly across Floors 1 -> 2 -> 3!
-    const elevShaft = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 13.8, 2.4),
-      new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.12, wireframe: true })
+    // REAL Solid 3D Glass-and-Chrome Inside Elevator Shaft & Cabin (Back-Center x=0, z=-6.3 — ZERO wireframe lines!)
+    const elevChromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 });
+    const elevGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.08,
+      metalness: 0.4,
+      side: THREE.DoubleSide,
+    });
+    // 4 Vertical Chrome Elevator Guide Rails
+    [
+      [-1.32, -7.42],
+      [1.32, -7.42],
+      [-1.32, -5.18],
+      [1.32, -5.18],
+    ].forEach(([rx, rz]) => {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 13.9, 10), elevChromeMat);
+      rail.position.set(rx, 6.95, rz);
+      scene.add(rail);
+    });
+    // Solid Translucent Glass Back & Side Shaft Walls
+    const elevBackGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 13.8), elevGlassMat);
+    elevBackGlass.position.set(0, 6.9, -7.42);
+    scene.add(elevBackGlass);
+    const elevLeftGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 13.8), elevGlassMat);
+    elevLeftGlass.rotation.y = Math.PI / 2;
+    elevLeftGlass.position.set(-1.32, 6.9, -6.3);
+    scene.add(elevLeftGlass);
+    const elevRightGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 13.8), elevGlassMat);
+    elevRightGlass.rotation.y = Math.PI / 2;
+    elevRightGlass.position.set(1.32, 6.9, -6.3);
+    scene.add(elevRightGlass);
+    // Glowing Moving Elevator Cabin Group (Floor + Lit Roof + Neon Trim!)
+    const elevCabin = new THREE.Group();
+    const elevFloorPad = new THREE.Mesh(
+      new THREE.BoxGeometry(2.45, 0.24, 2.15),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0284c7, emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.25 })
     );
-    elevShaft.position.set(0, 6.9, -6.3);
-    scene.add(elevShaft);
-    const elevCabin = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.24, 2.2),
-      new THREE.MeshStandardMaterial({ color: 0x00f5ff, emissive: 0x0284c7, emissiveIntensity: 0.65, roughness: 0.2 })
+    elevCabin.add(elevFloorPad);
+    const elevTrimRing = new THREE.Mesh(
+      new THREE.BoxGeometry(2.5, 0.1, 2.2),
+      new THREE.MeshBasicMaterial({ color: 0x00f5ff })
     );
+    elevTrimRing.position.y = 0.14;
+    elevCabin.add(elevTrimRing);
+    const elevRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(2.45, 0.18, 2.15),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x38bdf8, emissiveIntensity: 0.55, metalness: 0.7 })
+    );
+    elevRoof.position.y = 2.95;
+    elevCabin.add(elevRoof);
     elevCabin.position.set(0, 0.12, -6.3);
     scene.add(elevCabin);
 
@@ -1151,8 +1252,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       mCtx.font = '900 24px "Heebo", system-ui, sans-serif';
       mCtx.fillText('🚪 כניסה  ←  ⚡ תהליך  ←  ✨ יציאה', 240, 96);
     }
-    const mutSignTex = new THREE.CanvasTexture(mutSignCanvas);
-    mutSignTex.colorSpace = THREE.SRGBColorSpace;
+    const mutSignTex = finalizeCrispCanvasTexture(mutSignCanvas);
     const mutSignSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: mutSignTex, transparent: true, depthTest: false }));
     mutSignSprite.scale.set(3.2, 0.94, 1);
     mutSignSprite.position.set(0, 3.25, 0);
@@ -1608,36 +1708,37 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Smart Context-Aware AUTOMATIC Camera Zoom (Zero manual zoom buttons — adapts seamlessly to every situation!)
+      // Smart Context-Aware AUTOMATIC Camera Zoom with Dynamic Portrait FOV (68° on narrow phones so you ALWAYS see wide surroundings!)
       const isPortraitNow = camera.aspect < 1;
+      const desiredFov = isPortraitNow ? 68 : 54;
+      if (Math.abs(camera.fov - desiredFov) > 0.5) {
+        camera.fov = desiredFov;
+        camera.updateProjectionMatrix();
+      }
       const inEggPavilion = hx < -9.5 && hz < 9.5;
-      const onLongStreet = hz >= 9.0;
+      const onLongStreet = hz >= 8.5;
       const nearMachineNow = Math.hypot(hx - MUTATION_CHAMBER_POS.x, hz - MUTATION_CHAMBER_POS.z) < 6.5;
       const watchingMutation = phaseNow !== 'idle';
 
-      let targetCamDist = isPortraitNow ? 14.2 : 11.4; // Default inside Base
-      let targetCamY = heroRoot.position.y + (isPortraitNow ? 8.2 : 6.4);
+      let targetCamDist = isPortraitNow ? 19.5 : 13.8; // Wide, clear view inside Base!
+      let targetCamY = heroRoot.position.y + (isPortraitNow ? 11.2 : 7.6);
       let focusX = hx;
       let focusZ = hz;
 
       if (watchingMutation) {
-        // Auto-frame the Outdoor Conveyor Mutation Machine like a movie!
-        targetCamDist = isPortraitNow ? 14.5 : 11.5;
-        targetCamY = 6.5;
+        targetCamDist = isPortraitNow ? 17.5 : 12.8;
+        targetCamY = 8.0;
         focusX = MUTATION_CHAMBER_POS.x;
         focusZ = MUTATION_CHAMBER_POS.z;
       } else if (inEggPavilion) {
-        // Close crisp showcase of the 4 Glowing Mystery Eggs
-        targetCamDist = isPortraitNow ? 12.6 : 10.2;
-        targetCamY = heroRoot.position.y + (isPortraitNow ? 6.8 : 5.4);
+        targetCamDist = isPortraitNow ? 16.5 : 11.8;
+        targetCamY = heroRoot.position.y + (isPortraitNow ? 9.0 : 6.4);
       } else if (nearMachineNow) {
-        // Focused conveyor framing
-        targetCamDist = isPortraitNow ? 13.4 : 10.8;
-        targetCamY = heroRoot.position.y + (isPortraitNow ? 7.4 : 5.8);
+        targetCamDist = isPortraitNow ? 17.0 : 12.2;
+        targetCamY = heroRoot.position.y + (isPortraitNow ? 9.2 : 6.6);
       } else if (onLongStreet) {
-        // Wide open neighborhood panorama along the Long Central Street!
-        targetCamDist = isPortraitNow ? 20.5 : 16.2;
-        targetCamY = heroRoot.position.y + (isPortraitNow ? 12.2 : 9.4);
+        targetCamDist = isPortraitNow ? 26.5 : 18.5;
+        targetCamY = heroRoot.position.y + (isPortraitNow ? 15.2 : 10.6);
       }
 
       camera.position.x += (focusX + Math.sin(cameraYaw) * targetCamDist - camera.position.x) * 0.11;

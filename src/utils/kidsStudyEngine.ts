@@ -746,9 +746,9 @@ export function generateAdaptiveQuestionBatch(
   // Exam-date-aware priority selection (nearest upcoming exam first, auto-spillover at >= 80% mastery!)
   const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
   const hasActiveExamVocab = examPool.words.length >= 4;
-  // When parent loaded active exam words, focus ~90% of questions directly on the upcoming exam words!
+  // When subject is 'mix' ("הכל"), ALWAYS provide a genuine balanced mix of Math, English & Hebrew (never 90% English!)
   const mixCycle: Array<'math' | 'english' | 'hebrew'> = hasActiveExamVocab
-    ? ['english', 'english', 'english', 'english', 'english', 'english', 'english', 'english', 'english', 'math']
+    ? ['english', 'math', 'english', 'hebrew', 'math', 'english']
     : shuffle(['math', 'english', 'hebrew']);
   const maxWeakInject = Array.isArray(weakWords) && weakWords.length > 0
     ? Math.min(weakWords.length, count >= 8 ? 3 : 2)

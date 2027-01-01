@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useSpaces } from '@/app/context/SpacesContext';
@@ -83,16 +84,33 @@ import { CalendarKidsCelebrationModal } from './CalendarKidsCelebrationModal';
 import { CalendarKidsChestModal } from './CalendarKidsChestModal';
 import { CalendarKidsParentApprovalBar } from './CalendarKidsParentApprovalBar';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
-import { CalendarKidsArenaModal } from './CalendarKidsArenaModal';
-import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
 import { CalendarKidsVocabBankModal } from './CalendarKidsVocabBankModal';
 import { CalendarKidsWordMatchModal } from './CalendarKidsWordMatchModal';
 import { CalendarKidsSpellingModal } from './CalendarKidsSpellingModal';
 import { CalendarKidsMockDictationModal } from './CalendarKidsMockDictationModal';
 import { CalendarKidsLeaderboardModal } from './CalendarKidsLeaderboardModal';
-import { CalendarKidsDuelModal } from './CalendarKidsDuelModal';
-import { CalendarKidsAdventureModal } from './CalendarKidsAdventureModal';
-import { CalendarKidsRobloxStageHub } from './CalendarKidsRobloxStageHub';
+
+// Code-split heavy 3D / Three.js & Game Engines on-demand so `/calendar` boots in <1s even on weak cellular!
+const CalendarKidsArenaModal = dynamic(
+  () => import('./CalendarKidsArenaModal').then((m) => m.CalendarKidsArenaModal),
+  { ssr: false }
+);
+const CalendarKidsCurriculumModal = dynamic(
+  () => import('./CalendarKidsCurriculumModal').then((m) => m.CalendarKidsCurriculumModal),
+  { ssr: false }
+);
+const CalendarKidsDuelModal = dynamic(
+  () => import('./CalendarKidsDuelModal').then((m) => m.CalendarKidsDuelModal),
+  { ssr: false }
+);
+const CalendarKidsAdventureModal = dynamic(
+  () => import('./CalendarKidsAdventureModal').then((m) => m.CalendarKidsAdventureModal),
+  { ssr: false }
+);
+const CalendarKidsRobloxStageHub = dynamic(
+  () => import('./CalendarKidsRobloxStageHub').then((m) => m.CalendarKidsRobloxStageHub),
+  { ssr: false }
+);
 import { computeLearningCurve } from '@/utils/learningCurveEngine';
 import { CalendarParentCommandHubModal } from './CalendarParentCommandHubModal';
 import type { AdventureEmoteId } from '@/utils/kidsAdventureEngine';

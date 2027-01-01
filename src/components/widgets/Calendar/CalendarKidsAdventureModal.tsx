@@ -1014,9 +1014,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const hit = nextFromQueue();
     if (hit) return hit;
 
-    // Refill a fresh 12-question batch; if parent has dictation words, force English so exam words dominate!
-    const effectiveSubj: KidsStudySubject =
-      Array.isArray(customVocab) && customVocab.length >= 4 ? 'english' : subject;
+    // ALWAYS strictly respect the parent's selected subject ('math' | 'english' | 'hebrew' | 'mix')!
+    // Never silently override Math or Hebrew to English just because customVocab exists!
+    const effectiveSubj: KidsStudySubject = subject;
     const batch = generateAdaptiveQuestionBatch(
       grade,
       effectiveSubj,
@@ -4727,16 +4727,28 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         </div>
       )}
 
-      {/* RECHARGE / LEGENDARY CHEST QUIZ */}
+      {/* RECHARGE / LEGENDARY CHEST QUIZ (Zero-Clipping Compact Responsive Layout for 360px Landscape!) */}
       {activeQuizModal && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 1000001, background: 'rgba(2,6,23,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0.85rem' }}
+          style={{ position: 'fixed', inset: 0, zIndex: 1000001, background: 'rgba(2,6,23,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0.45rem' }}
         >
           <div
-            style={{ width: '100%', maxWidth: '430px', borderRadius: '22px', background: 'linear-gradient(180deg, #0f172a, #1e1b4b)', border: '2px solid #facc15', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+            style={{
+              width: '100%',
+              maxWidth: '520px',
+              maxHeight: '92dvh',
+              overflowY: 'auto',
+              borderRadius: '20px',
+              background: 'linear-gradient(180deg, #0f172a, #1e1b4b)',
+              border: '2px solid #facc15',
+              padding: '0.65rem 0.85rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.45rem',
+            }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontWeight: 900, fontSize: '0.94rem', color: '#fde047' }}>
+              <div style={{ fontWeight: 900, fontSize: '0.84rem', color: '#fde047' }}>
                 {activeQuizModal.reason === 'revive'
                   ? '🛸 נגמרו החיים! ענה על שאלת לימוד לחזרה עם ❤️ 100 HP!'
                   : activeQuizModal.reason === 'recharge'
@@ -4755,14 +4767,14 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       showHudFeedback('⚡ אין תחמושת! ענה על השאלה כדי לטעון את הנשק');
                     }
                   }}
-                  style={{ border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', borderRadius: '50%', width: '28px', height: '28px', cursor: 'pointer' }}
+                  style={{ border: 'none', background: 'rgba(255,255,255,0.14)', color: '#fff', borderRadius: '50%', width: '26px', height: '26px', cursor: 'pointer', flexShrink: 0 }}
                 >
                   ✕
                 </button>
               )}
             </div>
 
-            <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: '16px', padding: '0.85rem', textAlign: 'center' }}>
+            <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: '14px', padding: '0.52rem 0.7rem', textAlign: 'center' }}>
               <StudyPromptDisplay prompt={activeQuizModal.question.prompt} autoSpeak />
             </div>
 
@@ -4775,7 +4787,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               />
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
               {activeQuizModal.question.options.map((opt, idx) => {
                 const picked = quizSelectedOpt === idx;
                 const isCorrect = idx === activeQuizModal.question.correctIndex;
@@ -4786,9 +4798,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                     onClick={() => handleQuizAnswer(idx)}
                     style={{
                       border: '1px solid rgba(255,255,255,0.2)',
-                      borderBottom: '4px solid #334155',
-                      borderRadius: '13px',
-                      padding: '0.72rem 0.5rem',
+                      borderBottom: '3px solid #334155',
+                      borderRadius: '12px',
+                      padding: '0.52rem 0.45rem',
                       background:
                         quizSelectedOpt !== null && isCorrect
                           ? '#16a34a'
@@ -4797,7 +4809,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                             : 'rgba(30,41,59,0.95)',
                       color: '#ffffff',
                       fontWeight: 900,
-                      fontSize: '0.88rem',
+                      fontSize: '0.84rem',
                       cursor: 'pointer',
                     }}
                   >
@@ -4814,16 +4826,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 onClick={handleCoinBypass}
                 style={{
                   border: '1px solid rgba(250,204,21,0.55)',
-                  borderRadius: '12px',
-                  padding: '0.55rem',
+                  borderRadius: '10px',
+                  padding: '0.42rem',
                   background: coins >= activeQuizModal.coinBypassCost ? 'rgba(250,204,21,0.2)' : 'rgba(255,255,255,0.05)',
                   color: coins >= activeQuizModal.coinBypassCost ? '#fde047' : '#64748b',
                   fontWeight: 900,
-                  fontSize: '0.78rem',
+                  fontSize: '0.74rem',
                   cursor: coins >= activeQuizModal.coinBypassCost ? 'pointer' : 'not-allowed',
                 }}
               >
-                🪙 או שלם {activeQuizModal.coinBypassCost} מטבעות לטעינה/פתיחה מיידית (יש לך {coins} 🪙)
+                🪙 או שלם {activeQuizModal.coinBypassCost} מטבעות (יש לך {coins} 🪙)
               </button>
             )}
           </div>

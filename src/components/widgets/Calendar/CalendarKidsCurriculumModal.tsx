@@ -73,7 +73,8 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   const [selectedCategory, setSelectedCategory] = useState<'all' | CurriculumCategory>('all');
   const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
   const [stage, setStage] = useState<'list' | 'lesson' | 'quiz' | 'result'>('list');
-  const [showVocabEditor, setShowVocabEditor] = useState(true);
+  const [showVocabEditor, setShowVocabEditor] = useState(false);
+  const [vocabSearchQuery, setVocabSearchQuery] = useState('');
   const [newVocabEn, setNewVocabEn] = useState('');
   const [newVocabHe, setNewVocabHe] = useState('');
   const [savingVocab, setSavingVocab] = useState(false);
@@ -662,36 +663,73 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
                         + הוסף
                       </button>
                     </div>
-                    {customVocab.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                        {customVocab.map((p, idx) => (
-                          <span
-                            key={`${p.en}_${idx}`}
+                    {customVocab.length > 0 && (() => {
+                      const qNorm = vocabSearchQuery.trim().toLowerCase();
+                      const indexed = customVocab
+                        .map((p, idx) => ({ p, idx }))
+                        .filter(({ p }) => !qNorm || p.en.toLowerCase().includes(qNorm) || p.he.toLowerCase().includes(qNorm));
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                          {customVocab.length > 6 && (
+                            <input
+                              type="text"
+                              value={vocabSearchQuery}
+                              onChange={(e) => setVocabSearchQuery(e.target.value)}
+                              placeholder={`🔍 חפש מתוך ${customVocab.length} מילים...`}
+                              style={{
+                                width: '100%',
+                                borderRadius: '10px',
+                                border: '1px solid #cbd5e1',
+                                background: '#f8fafc',
+                                padding: '6px 10px',
+                                fontSize: '0.76rem',
+                                fontWeight: 700,
+                                color: '#0f172a',
+                                outline: 'none',
+                              }}
+                            />
+                          )}
+                          <div
                             style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.3rem',
-                              background: '#eff6ff',
-                              color: '#1e40af',
-                              borderRadius: '999px',
-                              padding: '3px 9px',
-                              fontSize: '0.72rem',
-                              fontWeight: 800,
-                            }}
+                              maxHeight: '210px',
+                              overflowY: 'auto',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '12px',
+                              background: '#f8fafc',
+                              divideY: '1px solid #e2e8f0',
+                            } as React.CSSProperties}
                           >
-                            <span dir="ltr">{p.en}</span>
-                            <span>= {p.he}</span>
-                            <button
-                              type="button"
-                              onClick={() => void handleRemoveVocabPair(idx)}
-                              style={{ border: 'none', background: 'transparent', color: '#64748b', fontSize: '0.7rem', cursor: 'pointer', padding: 0 }}
-                            >
-                              ✕
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                            {indexed.map(({ p, idx }) => (
+                              <div
+                                key={`${p.en}_${idx}`}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: '0.5rem',
+                                  padding: '6px 10px',
+                                  borderBottom: '1px solid #e2e8f0',
+                                  fontSize: '0.76rem',
+                                }}
+                              >
+                                <span style={{ fontWeight: 800, color: '#0f172a' }}>{p.he}</span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                  <span dir="ltr" style={{ fontWeight: 800, color: '#1d4ed8' }}>{p.en}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRemoveVocabPair(idx)}
+                                    title="הסר מילה"
+                                    style={{ border: 'none', background: 'rgba(239,68,68,0.1)', color: '#dc2626', borderRadius: '6px', width: '22px', height: '22px', fontSize: '0.7rem', fontWeight: 900, cursor: 'pointer' }}
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
