@@ -1883,18 +1883,30 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         }
       }
 
-      // Update Rescue Pets (lively bounce + facing Hero so they clearly follow behind even in a Jeep/Heli!)
+      // Update Rescue Pets: caged animals stay at their cage; once rescued they beam joyfully UP into the Rescue Plane / World Album (ZERO clutter/herd behind Hero!)
       for (const pt of worldRef.current.rescuePets) {
         const entry = petMap.get(pt.id);
         if (!entry) continue;
         entry.cage.visible = !pt.rescued;
-        const px = pt.rescued ? pt.followX : pt.x;
-        const py = pt.rescued ? pt.followY : pt.y;
-        const p3x = to3X(px);
-        const p3z = to3Z(py);
-        entry.group.position.set(p3x, pt.rescued ? Math.abs(Math.sin(t * 8)) * 0.42 + obbyY : 0, p3z);
-        if (pt.rescued) {
-          entry.group.rotation.y = Math.atan2(hx - p3x, hz - p3z);
+        const p3x = to3X(pt.x);
+        const p3z = to3Z(pt.y);
+        if (!pt.rescued) {
+          entry.group.visible = true;
+          entry.group.scale.setScalar(1);
+          entry.group.position.set(p3x, Math.abs(Math.sin(t * 3.5)) * 0.14, p3z);
+        } else {
+          const ud = entry.group.userData as { rescuedAt?: number };
+          if (!ud.rescuedAt) ud.rescuedAt = now;
+          const elapsed = (now - ud.rescuedAt) / 1000;
+          if (elapsed < 1.15) {
+            const frac = elapsed / 1.15;
+            entry.group.visible = true;
+            entry.group.position.set(p3x, frac * 13.5, p3z);
+            entry.group.rotation.y = t * 10;
+            entry.group.scale.setScalar(Math.max(0.05, 1 - frac * 0.92));
+          } else {
+            entry.group.visible = false;
+          }
         }
       }
 

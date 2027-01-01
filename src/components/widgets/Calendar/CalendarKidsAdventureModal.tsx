@@ -119,7 +119,7 @@ import { useHardwareBack } from '@/hooks/useHardwareBack';
 import { CalendarKidsLiveLobbyModal } from './CalendarKidsLiveLobbyModal';
 import { CalendarKidsPetEggsModal } from './CalendarKidsPetEggsModal';
 import { CalendarKidsDailyQuestsModal } from './CalendarKidsDailyQuestsModal';
-import { getCompanionPetById } from '@/utils/kidsPetEggsEngine';
+import { getCompanionPetById, pickCountryRescuePet } from '@/utils/kidsPetEggsEngine';
 import {
   countClaimableDailyQuests,
   getItemUpgradeCost,
@@ -271,6 +271,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [equippedPetId, setEquippedPetId] = useState<string | null>(() =>
     initialAdventureProgress?.equippedPetId || null
   );
+  const [rescuedPetCounts, setRescuedPetCounts] = useState<Record<string, number>>(() => ({
+    ...(initialAdventureProgress?.rescuedPetCounts || {}),
+  }));
   const [showPetEggs, setShowPetEggs] = useState(false);
   const activePetDef = useMemo(() => getCompanionPetById(equippedPetId), [equippedPetId]);
   const [itemLevels, setItemLevels] = useState<Record<string, number>>(() =>
@@ -1673,12 +1676,25 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               setCoins((c) => c + 25);
               setSessionCoinsEarned((s) => s + 25);
               setSessionXpEarned((x) => x + 16);
+              const rescuedSlotIdx = worldRef.current.rescuePets.filter((rp) => rp.rescued).length - 1;
+              const albumPet = pickCountryRescuePet(st.stageDef.stage, rescuedSlotIdx);
+              setRescuedPetCounts((prev) => ({
+                ...prev,
+                [albumPet.id]: (prev[albumPet.id] || 0) + 1,
+              }));
+              speakEnglish(albumPet.englishName);
               setRescuedPetIds((prev) => (prev.includes(pet.id) ? prev : [...prev, pet.id]));
               bumpDailyQuest('q_pets', 1);
               if (liveRoomRef.current?.roomId) {
                 void syncLiveRescuedPet(liveRoomRef.current.roomId, pet.id, resolvedUidRef.current);
               }
-              addFloat(pet.x, pet.y - 34, `🎉 הצלת את ${pet.name}! +15 🪙 +6 ⭐`, '#4ade80');
+              addFloat(
+                pet.x,
+                pet.y - 34,
+                `🎉 ${albumPet.emoji} ${albumPet.name} (${albumPet.englishName}) שוגר לאלבום!`,
+                '#4ade80'
+              );
+              showHudFeedback(`🌍 הצלת את ${albumPet.name} (${albumPet.englishName})! נוסף לאלבום העולמי`);
             } else if (Date.now() - lastLockedPetToastRef.current > 2400) {
               lastLockedPetToastRef.current = Date.now();
               if (pet.unlockMode === 'keys') {
@@ -2737,6 +2753,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     unlockedUpgrades,
     ownedPetIds,
     ...(equippedPetId ? { equippedPetId } : {}),
+    rescuedPetCounts,
     itemLevels,
     dailyQuests,
   });
@@ -4745,6 +4762,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           coins={coins}
           ownedPetIds={ownedPetIds}
           equippedPetId={equippedPetId}
+          rescuedPetCounts={rescuedPetCounts}
           onHatchComplete={({ nextCoins, nextOwnedPetIds, nextEquippedPetId, petName }) => {
             setCoins(nextCoins);
             setOwnedPetIds(nextOwnedPetIds);

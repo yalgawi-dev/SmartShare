@@ -178,6 +178,8 @@ export interface KidsLayerProgress {
     /** Companion pets hatched from Roblox Pet Eggs */
     ownedPetIds?: string[];
     equippedPetId?: string;
+    /** World Rescue Album counts per animal ID (e.g. { pet_dolphin: 3, pet_lion: 1 }) */
+    rescuedPetCounts?: Record<string, number>;
     /** Upgrade levels (Lv.1..Lv.10) for vehicles & weapons (Phase C) */
     itemLevels?: Record<string, number>;
     /** Daily quests state keyed by YYYY-MM-DD (Phase C) */

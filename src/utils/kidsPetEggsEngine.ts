@@ -5,6 +5,10 @@ import type { AdventureItemRarity } from './kidsAdventureEngine';
 export interface KidsCompanionPetDef {
   id: string;
   name: string;
+  /** English animal name taught naturally on rescue, egg hatch, and album view! */
+  englishName: string;
+  /** Home country biome (1=Amazon, 2=Egypt, 3=Iceland, 4=Japan, 5=Star City, 6=Coral Ocean) */
+  biomeIndex: 1 | 2 | 3 | 4 | 5 | 6;
   emoji: string;
   rarity: AdventureItemRarity;
   /** Extra movement speed multiplier (e.g. 0.15 = +15%) */
@@ -30,9 +34,12 @@ export interface KidsPetEggDef {
 }
 
 export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
+  // 1: Amazon Rainforest (Brazil)
   {
     id: 'pet_pup',
     name: 'גור פיקסל',
+    englishName: 'Puppy',
+    biomeIndex: 1,
     emoji: '🐶',
     rarity: 'common',
     speedBonus: 0.08,
@@ -42,8 +49,37 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     tagline: 'חבר נאמן שמאיץ את הריצה',
   },
   {
+    id: 'pet_parrot',
+    name: 'תוכי האמזונס',
+    englishName: 'Parrot',
+    biomeIndex: 1,
+    emoji: '🦜',
+    rarity: 'rare',
+    speedBonus: 0.12,
+    coinBonus: 0.16,
+    autoAttackDamage: 1,
+    auraColor: '#22c55e',
+    tagline: 'עף ביער הגשם ומאתר תיבות זהב',
+  },
+  {
+    id: 'pet_panda',
+    name: 'פנדה נינג׳ה',
+    englishName: 'Panda',
+    biomeIndex: 1,
+    emoji: '🐼',
+    rarity: 'epic',
+    speedBonus: 0.16,
+    coinBonus: 0.2,
+    autoAttackDamage: 2,
+    auraColor: '#c084fc',
+    tagline: 'שוריקן סגול אוטומטי על בוסים',
+  },
+  // 2: Egypt Pyramids
+  {
     id: 'pet_cat',
-    name: 'חתול ניאון',
+    name: 'חתול פרעה',
+    englishName: 'Cat',
+    biomeIndex: 2,
     emoji: '🐱',
     rarity: 'common',
     speedBonus: 0.05,
@@ -53,19 +89,50 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     tagline: 'מריח מטבעות זהב ממרחק',
   },
   {
-    id: 'pet_fox',
-    name: 'שועל סייבר',
-    emoji: '🦊',
+    id: 'pet_camel',
+    name: 'גמל הפירמידות',
+    englishName: 'Camel',
+    biomeIndex: 2,
+    emoji: '🐪',
     rarity: 'rare',
-    speedBonus: 0.12,
-    coinBonus: 0.15,
+    speedBonus: 0.14,
+    coinBonus: 0.18,
     autoAttackDamage: 1,
+    auraColor: '#f59e0b',
+    tagline: 'חוצה דיונות זהב במהירות שיא',
+  },
+  {
+    id: 'pet_lion',
+    name: 'אריה הזהב',
+    englishName: 'Lion',
+    biomeIndex: 2,
+    emoji: '🦁',
+    rarity: 'legendary',
+    speedBonus: 0.24,
+    coinBonus: 0.28,
+    autoAttackDamage: 3,
+    auraColor: '#facc15',
+    tagline: 'שאגת זהב שממיסה מפלצות',
+  },
+  // 3: Iceland Arctic Peaks
+  {
+    id: 'pet_penguin',
+    name: 'פינגווין הקוטב',
+    englishName: 'Penguin',
+    biomeIndex: 3,
+    emoji: '🐧',
+    rarity: 'common',
+    speedBonus: 0.09,
+    coinBonus: 0.12,
+    autoAttackDamage: 0,
     auraColor: '#38bdf8',
-    tagline: 'יורה ניצוצות כחולים על אויבים',
+    tagline: 'מחליק על הקרח ואוסף קריסטלים',
   },
   {
     id: 'pet_owl',
-    name: 'ינשוף חכם',
+    name: 'ינשוף שלג חכם',
+    englishName: 'Owl',
+    biomeIndex: 3,
     emoji: '🦉',
     rarity: 'rare',
     speedBonus: 0.1,
@@ -75,52 +142,37 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     tagline: 'מכפיל מטבעות ומגן מהאוויר',
   },
   {
-    id: 'pet_panda',
-    name: 'פנדה נינג׳ה',
-    emoji: '🐼',
-    rarity: 'epic',
-    speedBonus: 0.16,
-    coinBonus: 0.2,
-    autoAttackDamage: 2,
-    auraColor: '#c084fc',
-    tagline: 'שוריקן סגול אוטומטי על בוסים',
-  },
-  {
     id: 'pet_wolf',
-    name: 'זאב ברק',
+    name: 'זאב ברק קפוא',
+    englishName: 'Wolf',
+    biomeIndex: 3,
     emoji: '🐺',
     rarity: 'epic',
     speedBonus: 0.2,
     coinBonus: 0.22,
     autoAttackDamage: 2,
     auraColor: '#a855f7',
-    tagline: 'מהיר כברק ותוקף זאבים',
+    tagline: 'מהיר כברק ותוקף אויבים',
   },
+  // 4: Japan Dragon Island
   {
-    id: 'pet_lion',
-    name: 'אריה הזהב',
-    emoji: '🦁',
-    rarity: 'legendary',
-    speedBonus: 0.24,
-    coinBonus: 0.28,
-    autoAttackDamage: 3,
-    auraColor: '#facc15',
-    tagline: 'שאגת זהב שממיסה מפלצות',
-  },
-  {
-    id: 'pet_unicorn',
-    name: 'חד־קרן קריסטל',
-    emoji: '🦄',
-    rarity: 'legendary',
-    speedBonus: 0.26,
-    coinBonus: 0.32,
-    autoAttackDamage: 3,
-    auraColor: '#fde047',
-    tagline: 'קרן קסם מוזהבת ובונוס אוצר',
+    id: 'pet_fox',
+    name: 'שועל סייבר',
+    englishName: 'Fox',
+    biomeIndex: 4,
+    emoji: '🦊',
+    rarity: 'rare',
+    speedBonus: 0.12,
+    coinBonus: 0.15,
+    autoAttackDamage: 1,
+    auraColor: '#38bdf8',
+    tagline: 'יורה ניצוצות כחולים על אויבים',
   },
   {
     id: 'pet_phoenix',
     name: 'עוף חול מיתי',
+    englishName: 'Phoenix',
+    biomeIndex: 4,
     emoji: '🦅',
     rarity: 'mythic',
     speedBonus: 0.3,
@@ -132,6 +184,8 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
   {
     id: 'pet_dragon',
     name: 'דרקון לבה מיתי',
+    englishName: 'Dragon',
+    biomeIndex: 4,
     emoji: '🐉',
     rarity: 'mythic',
     speedBonus: 0.32,
@@ -140,9 +194,25 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     auraColor: '#fb7185',
     tagline: 'נשימת לבה עוצמתית על כל אויב',
   },
+  // 5: Star City Space
+  {
+    id: 'pet_unicorn',
+    name: 'חד־קרן קריסטל',
+    englishName: 'Unicorn',
+    biomeIndex: 5,
+    emoji: '🦄',
+    rarity: 'legendary',
+    speedBonus: 0.26,
+    coinBonus: 0.32,
+    autoAttackDamage: 3,
+    auraColor: '#fde047',
+    tagline: 'קרן קסם מוזהבת ובונוס אוצר',
+  },
   {
     id: 'pet_prism_fox',
     name: 'שועל פריזמה סודי',
+    englishName: 'Prism Fox',
+    biomeIndex: 5,
     emoji: '🦊',
     rarity: 'secret',
     speedBonus: 0.36,
@@ -154,6 +224,8 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
   {
     id: 'pet_omega_dragon',
     name: 'דרקון האינסוף סודי',
+    englishName: 'Omega Dragon',
+    biomeIndex: 5,
     emoji: '🐉',
     rarity: 'secret',
     speedBonus: 0.42,
@@ -161,6 +233,46 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     autoAttackDamage: 6,
     auraColor: '#f59e0b',
     tagline: 'החיה הנדירה במשחק 🌈 — כוח קוסמי עליון!',
+  },
+  // 6: Coral Ocean Islands
+  {
+    id: 'pet_turtle',
+    name: 'צב הים הירוק',
+    englishName: 'Sea Turtle',
+    biomeIndex: 6,
+    emoji: '🐢',
+    rarity: 'common',
+    speedBonus: 0.1,
+    coinBonus: 0.14,
+    autoAttackDamage: 0,
+    auraColor: '#14b8a6',
+    tagline: 'שוחה בשוניות ומעניק מגן ימי',
+  },
+  {
+    id: 'pet_dolphin',
+    name: 'דולפין האלמוגים',
+    englishName: 'Dolphin',
+    biomeIndex: 6,
+    emoji: '🐬',
+    rarity: 'epic',
+    speedBonus: 0.22,
+    coinBonus: 0.25,
+    autoAttackDamage: 2,
+    auraColor: '#06b6d4',
+    tagline: 'קופץ מעל הגלים ותוקף כרישים',
+  },
+  {
+    id: 'pet_shark',
+    name: 'כריש היהלום',
+    englishName: 'Shark',
+    biomeIndex: 6,
+    emoji: '🦈',
+    rarity: 'legendary',
+    speedBonus: 0.28,
+    coinBonus: 0.34,
+    autoAttackDamage: 4,
+    auraColor: '#3b82f6',
+    tagline: 'מלך האוקיינוס הנדיר באיי האלמוגים!',
   },
 ];
 
@@ -229,6 +341,24 @@ export const KIDS_PET_EGGS: KidsPetEggDef[] = [
 export function getCompanionPetById(id?: string | null): KidsCompanionPetDef | null {
   if (!id) return null;
   return KIDS_COMPANION_PETS.find((p) => p.id === id) || null;
+}
+
+/**
+ * Picks a country-native animal from the World Rescue Album for the given stage,
+ * weighted by rarity so common animals appear often while rare/legendary animals motivate exploring!
+ */
+export function pickCountryRescuePet(stageNum: number, slotIndex = 0): KidsCompanionPetDef {
+  const biomeIdx = (((Math.max(1, Math.floor(stageNum || 1)) - 1) % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
+  const nativePets = KIDS_COMPANION_PETS.filter((p) => p.biomeIndex === biomeIdx);
+  if (nativePets.length === 0) return KIDS_COMPANION_PETS[0];
+  // Slot 0 = usually common/first, Slot 1 = weighted roll, Slot 2 (boss cage) = higher chance for rarest!
+  const roll = Math.random();
+  if (slotIndex >= 2) {
+    return roll < 0.55 ? nativePets[nativePets.length - 1] : nativePets[Math.min(1, nativePets.length - 1)];
+  }
+  if (roll < 0.14) return nativePets[nativePets.length - 1];
+  if (roll < 0.48) return nativePets[Math.min(1, nativePets.length - 1)];
+  return nativePets[0];
 }
 
 /**
