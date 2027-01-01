@@ -592,12 +592,45 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     sun.position.set(18, 34, 22);
     scene.add(sun);
 
+    // Procedural High-Craft 256x256 Ground Texture per Country Biome (zero download size, crisp 60FPS on mobile!)
+    const groundTexCanvas = document.createElement('canvas');
+    groundTexCanvas.width = 256;
+    groundTexCanvas.height = 256;
+    const gCtx = groundTexCanvas.getContext('2d');
+    if (gCtx) {
+      const hexBase = `#${biome.ground.toString(16).padStart(6, '0')}`;
+      const hexAlt = `#${biome.grid.toString(16).padStart(6, '0')}`;
+      const hexAcc = `#${biome.accent.toString(16).padStart(6, '0')}`;
+      gCtx.fillStyle = hexBase;
+      gCtx.fillRect(0, 0, 256, 256);
+      // Subtle stylized Roblox terrain checkerboard + micro-details
+      gCtx.fillStyle = hexAlt;
+      gCtx.globalAlpha = 0.28;
+      gCtx.fillRect(0, 0, 128, 128);
+      gCtx.fillRect(128, 128, 128, 128);
+      gCtx.globalAlpha = 0.35;
+      for (let i = 0; i < 24; i++) {
+        const px = ((i * 73) % 240) + 8;
+        const py = ((i * 131) % 240) + 8;
+        gCtx.fillStyle = i % 3 === 0 ? hexAcc : hexAlt;
+        gCtx.beginPath();
+        gCtx.arc(px, py, i % 4 === 0 ? 5 : 3, 0, Math.PI * 2);
+        gCtx.fill();
+      }
+      gCtx.globalAlpha = 1;
+    }
+    const groundTex = new THREE.CanvasTexture(groundTexCanvas);
+    groundTex.colorSpace = THREE.SRGBColorSpace;
+    groundTex.wrapS = THREE.RepeatWrapping;
+    groundTex.wrapT = THREE.RepeatWrapping;
+    groundTex.repeat.set(22, 22);
+
     // Ground Arena + Extended Horizon Skirt + Clean 3D Perimeter Border (zero grid-in-sky!)
     const arenaW = WORLD_WIDTH / SCALE;
     const arenaH = WORLD_HEIGHT / SCALE;
     const groundMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(arenaW + 90, arenaH + 90),
-      new THREE.MeshStandardMaterial({ color: biome.ground, roughness: 0.92 })
+      new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.85, metalness: 0.05 })
     );
     groundMesh.rotation.x = -Math.PI / 2;
     scene.add(groundMesh);

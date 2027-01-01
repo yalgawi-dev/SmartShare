@@ -60,16 +60,21 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     const h = Math.max(150, height);
 
     const hasSquad = squadHeroIds.length > 0;
-    const baseCamY = hasSquad ? 1.62 : 1.54;
-    const baseLookY = 1.22;
+    const baseCamY = hasSquad ? 1.56 : 1.46;
+    const baseLookY = 1.06;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, width / h, 0.1, 50);
-    camera.position.set(0, baseCamY, hasSquad ? 5.55 : 4.45);
+    camera.position.set(0, baseCamY, hasSquad ? 6.05 : 5.05);
     camera.lookAt(0, baseLookY, 0);
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
     } catch {
       return;
     }

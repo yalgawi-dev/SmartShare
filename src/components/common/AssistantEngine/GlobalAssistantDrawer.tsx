@@ -203,6 +203,14 @@ export const GlobalAssistantDrawer: React.FC = () => {
   useHardwareBack(isOpen && isBugComposerOpen && !lightboxMedia, () => setIsBugComposerOpen(false), 'assistant_bug_composer');
   useHardwareBack(isOpen && !isBugComposerOpen && !lightboxMedia, () => setIsOpen(false), 'assistant_drawer');
 
+  // Apple-clean state reset: closing Dana ALWAYS resets the bug composer so next open starts fresh in chat!
+  useEffect(() => {
+    if (!isOpen && !isRecordingBugVideo) {
+      setIsBugComposerOpen(false);
+      setBugPanelTab('new');
+    }
+  }, [isOpen, isRecordingBugVideo]);
+
   const setScreenshotWithPreview = (blob: Blob | null) => {
     if (bugScreenshotUrl) URL.revokeObjectURL(bugScreenshotUrl);
     setBugScreenshotBlob(blob);
