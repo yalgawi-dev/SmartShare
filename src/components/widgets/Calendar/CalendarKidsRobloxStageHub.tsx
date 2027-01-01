@@ -48,6 +48,18 @@ const RobloxAvatar3DStage = dynamic(() => import('./RobloxAvatar3DStage'), {
   ),
 });
 
+const RobloxCountryPortals3DHub = dynamic(
+  () => import('./RobloxCountryPortals3DHub').then((m) => m.RobloxCountryPortals3DHub),
+  {
+    ssr: false,
+    loading: () => (
+      <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7dd3fc', fontSize: '0.82rem', fontWeight: 900 }}>
+        🚪 טוען אולם שערי מדינות 3D...
+      </div>
+    ),
+  }
+);
+
 export type KidsLobbyGameMode = 'adventure' | 'arena' | 'word_match' | 'spelling' | 'mock_dictation' | 'duel';
 
 export interface KidsUpcomingExamQuest {
@@ -188,6 +200,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   // Fortnite-Style Lobby: starts on a GIANT open 3D Stage (hubTab = null), and any tab opens a sleek floating drawer!
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party' | null>(null);
   const [showLobbyPetsAlbum, setShowLobbyPetsAlbum] = useState(false);
+  const [stageViewMode, setStageViewMode] = useState<'stage' | 'portals'>('stage');
   const [selectedMode, setSelectedMode] = useState<KidsLobbyGameMode>('adventure');
   const [previewHeroId, setPreviewHeroId] = useState<string | null>(null);
   const [emoteBurstTick, setEmoteBurstTick] = useState(0);
@@ -459,13 +472,13 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         </div>
       </div>
 
-      {/* FORTNITE / BRAWL STARS NEVER-SHRINKING GIANT 3D SQUAD STAGE! */}
+      {/* FORTNITE / BRAWL STARS NEVER-SHRINKING GIANT 3D SQUAD STAGE OR 3D WALKABLE COUNTRY PORTAL PLAZA! */}
       <div
         style={{
           position: 'relative',
           flex: 1,
           minHeight: 0,
-          padding: '0.2rem 0.75rem 0.35rem',
+          padding: stageViewMode === 'portals' ? 0 : '0.2rem 0.75rem 0.35rem',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -474,6 +487,93 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           overflow: 'hidden',
         }}
       >
+        {/* Clean 1-Tap Switcher between 3D Hero Stage & Walkable 3D Country Portal Plaza! */}
+        <div
+          style={{
+            position: 'absolute',
+            top: '8px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 12,
+            display: 'flex',
+            gap: '4px',
+            background: 'rgba(2, 6, 23, 0.76)',
+            backdropFilter: 'blur(8px)',
+            border: '1px solid rgba(125,211,252,0.38)',
+            borderRadius: '999px',
+            padding: '3px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setStageViewMode('stage');
+            }}
+            style={{
+              border: 'none',
+              borderRadius: '999px',
+              padding: '4px 12px',
+              background: stageViewMode === 'stage' ? '#38bdf8' : 'transparent',
+              color: stageViewMode === 'stage' ? '#0f172a' : '#cbd5e1',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            🎭 במת הדמות
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setHubTab(null);
+              setStageViewMode('portals');
+            }}
+            style={{
+              border: 'none',
+              borderRadius: '999px',
+              padding: '4px 12px',
+              background: stageViewMode === 'portals' ? '#facc15' : 'transparent',
+              color: stageViewMode === 'portals' ? '#0f172a' : '#fef08a',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            🚪 שערי המדינות 3D
+          </button>
+        </div>
+
+        {stageViewMode === 'portals' ? (
+          <RobloxCountryPortals3DHub
+            activeHeroId={displayedHeroId}
+            selectedStage={selectedStage}
+            onEnterCountryGate={(stNum) => {
+              onSelectStage(stNum);
+              setSelectedMode('adventure');
+              // Trigger Android native auto-landscape lock right as Hero warps through the 3D Portal Gate!
+              if (typeof window !== 'undefined' && !/iPad|iPhone|iPod/.test(navigator.userAgent || '')) {
+                try {
+                  const ori = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
+                  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+                  const req = !document.fullscreenElement
+                    ? el.requestFullscreen
+                      ? el.requestFullscreen()
+                      : el.webkitRequestFullscreen?.()
+                    : Promise.resolve();
+                  Promise.resolve(req)
+                    .then(() => ori?.lock?.('landscape'))
+                    .catch(() => {});
+                } catch {}
+              }
+              onLaunchGameMode('adventure', stNum);
+            }}
+          />
+        ) : (
+        <>
         <div
           style={{
             width: '100%',
@@ -711,6 +811,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           <div style={{ marginTop: '0.35rem', fontSize: '0.72rem', fontWeight: 900, color: '#fde047', textAlign: 'center' }}>
             {shopNotice}
           </div>
+        )}
+        </>
         )}
       </div>
 
@@ -1360,68 +1462,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       </div>
       )}
 
-      {/* ROBLOX-STYLE COUNTRY PORTAL GATES STRIP (6 Glowing Country Tunnels with Flag + Name — 1-Tap Entry!) */}
-      <div
-        style={{
-          padding: '0.35rem 0.65rem 0.25rem',
-          background: 'rgba(2,6,23,0.88)',
-          borderTop: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex',
-          gap: '0.4rem',
-          overflowX: 'auto',
-          WebkitOverflowScrolling: 'touch',
-        }}
-      >
-        {([1, 2, 3, 4, 5, 6] as const).map((stNum) => {
-          const cm = getRescueCountryMeta(stNum);
-          const isPicked = selectedStage === stNum;
-          const gateColors: Record<number, string> = {
-            1: '#10b981',
-            2: '#f59e0b',
-            3: '#38bdf8',
-            4: '#ef4444',
-            5: '#a855f7',
-            6: '#06b6d4',
-          };
-          const gc = gateColors[stNum] || '#38bdf8';
-          return (
-            <button
-              key={stNum}
-              type="button"
-              onClick={() => {
-                playUiTapSound();
-                onSelectStage(stNum);
-                setSelectedMode('adventure');
-              }}
-              style={{
-                flexShrink: 0,
-                minWidth: '72px',
-                borderRadius: '16px 16px 10px 10px',
-                padding: '0.35rem 0.45rem',
-                border: isPicked ? `2px solid #facc15` : `1.5px solid ${gc}88`,
-                background: isPicked
-                  ? `linear-gradient(180deg, ${gc}55 0%, rgba(15,23,42,0.95) 100%)`
-                  : `linear-gradient(180deg, ${gc}22 0%, rgba(15,23,42,0.88) 100%)`,
-                boxShadow: isPicked ? `0 0 14px ${gc}88` : 'none',
-                color: '#ffffff',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '1px',
-              }}
-            >
-              <span style={{ fontSize: '0.62rem', fontWeight: 900, color: '#fef08a', whiteSpace: 'nowrap' }}>
-                {cm.flag} {cm.shortName}
-              </span>
-              <span style={{ fontSize: '1.05rem', lineHeight: 1.1 }}>{cm.emoji}</span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* BIG FORTNITE / ROBLOX LAUNCH BUTTON */}
-      <div style={{ padding: '0.45rem 0.75rem 0.85rem', background: 'rgba(2,6,23,0.9)', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+      <div style={{ padding: '0.55rem 0.75rem 0.85rem', background: 'rgba(2,6,23,0.9)', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
         <button
           type="button"
           onClick={() => {
