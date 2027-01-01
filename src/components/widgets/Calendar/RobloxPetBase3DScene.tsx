@@ -239,9 +239,9 @@ function createEggPodSignSprite(egg: KidsPetEggDef): THREE.Sprite {
     ctx.fillText(`🪙 ${egg.costCoins.toLocaleString('he-IL')}`, 320, 194);
   }
   const tex = finalizeCrispCanvasTexture(c);
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(2.9, 1.16, 1);
+  sp.scale.set(2.65, 1.06, 1);
   return sp;
 }
 
@@ -356,9 +356,9 @@ function createPetSignSprite(
     }
   }
   const tex = finalizeCrispCanvasTexture(c);
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(3.65, 1.88, 1);
+  sp.scale.set(2.85, 1.46, 1);
   return sp;
 }
 
@@ -1138,7 +1138,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     scene.add(baseSignMesh);
 
     // 4 Dedicated 3D Mystery Egg Incubation Pods along the Back Hatchery Wing (Floor 1)!
-    const eggDockMeshes: Array<{ eggId: KidsPetEggDef['id']; x: number; z: number; eggMesh: THREE.Mesh; ring: THREE.Mesh }> = [];
+    const eggDockMeshes: Array<{ eggId: KidsPetEggDef['id']; x: number; z: number; eggMesh: THREE.Mesh; ring: THREE.Mesh; sign: THREE.Sprite }> = [];
     const eggHexMap: Record<KidsPetEggDef['id'], number> = {
       egg_forest: 0x10b981,
       egg_gold: 0xfacc15,
@@ -1199,12 +1199,12 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       podSign.position.set(dock.x, 3.05, dock.z);
       scene.add(podSign);
 
-      eggDockMeshes.push({ eggId: dock.eggId, x: dock.x, z: dock.z, eggMesh, ring: podRing });
+      eggDockMeshes.push({ eggId: dock.eggId, x: dock.x, z: dock.z, eggMesh, ring: podRing, sign: podSign });
     });
 
-    // Build all 12 Glowing Pedestal Stations!
+    // Build all 18 Glowing Pedestal Stations!
     const stationRings: THREE.Mesh[] = [];
-    const stationPetGroups = new Map<number, { petId: string; sig: string; group: THREE.Group }>();
+    const stationPetGroups = new Map<number, { petId: string; sig: string; group: THREE.Group; sign: THREE.Sprite }>();
 
     // Outdoor 3D Central Mutation Factory with Physical Input & Output Conveyor Belts!
     const mutChamberGroup = new THREE.Group();
@@ -1310,7 +1310,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       mCtx.fillText('🚪 כניסה  ←  ⚡ תהליך  ←  ✨ יציאה', 240, 96);
     }
     const mutSignTex = finalizeCrispCanvasTexture(mutSignCanvas);
-    const mutSignSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: mutSignTex, transparent: true, depthTest: false }));
+    const mutSignSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: mutSignTex, transparent: true, depthTest: true }));
     mutSignSprite.scale.set(3.2, 0.94, 1);
     mutSignSprite.position.set(0, 3.25, 0);
     mutChamberGroup.add(mutSignSprite);
@@ -1585,11 +1585,11 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               attach3DMutationVisuals(pg, mRec.mutationId);
             }
             const sign = createPetSignSprite(pDef, rescuedCountsRef.current[pDef.id] || 0, treatsCnt, mRec);
-            sign.position.set(0, 2.75, 0);
+            sign.position.set(0, 2.45, 0);
             pg.add(sign);
             pg.position.set(st.x, st.y + 0.42, st.z);
             scene.add(pg);
-            stationPetGroups.set(st.index, { petId: desiredPid, sig, group: pg });
+            stationPetGroups.set(st.index, { petId: desiredPid, sig, group: pg, sign });
           }
         } else if (!desiredPid && cur) {
           scene.remove(cur.group);
@@ -1597,6 +1597,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
         const liveEntry = stationPetGroups.get(st.index);
         if (liveEntry) {
+          const distToPet = Math.hypot(heroRoot.position.x - st.x, heroRoot.position.z - st.z);
+          liveEntry.sign.visible = st.floor === lockedFloorRef.current && distToPet < 13.5;
           const mutDef = mRec ? getPetMutationById(mRec.mutationId) : null;
           const feedStart = feedBounceUntilRef.current[liveEntry.petId] || 0;
           const feedElapsed = feedStart > 0 ? now - feedStart : 99999;
@@ -1852,15 +1854,17 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         baseSignMat.needsUpdate = true;
       }
 
-      // Animate 4 3D Mystery Egg Docking Pods + detect proximity on Floor 1!
+      // Animate 4 3D Mystery Egg Docking Pods + smart proximity sign visibility (NEVER bleeds into the Base!)
+      mutSignSprite.visible = lockedFloorRef.current === 1 && hz > 4.5;
       let closestEgg: KidsPetEggDef['id'] | null = null;
       let closestEggDist = 2.6;
       for (let ei = 0; ei < eggDockMeshes.length; ei++) {
         const em = eggDockMeshes[ei];
         em.eggMesh.rotation.y = t * 1.4 + ei;
         em.eggMesh.position.y = 1.35 + Math.sin(t * 3.2 + ei) * 0.14;
+        const de = Math.hypot(hx - em.x, hz - em.z);
+        em.sign.visible = lockedFloorRef.current === 1 && hx < -6.0 && de < 15.0;
         if (heroRoot.position.y < 1.8) {
-          const de = Math.hypot(hx - em.x, hz - em.z);
           if (de < closestEggDist) {
             closestEggDist = de;
             closestEgg = em.eggId;
