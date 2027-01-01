@@ -211,8 +211,14 @@ function saveSlotLayout(slots: Record<number, string>): void {
   } catch {}
 }
 
-// Central 3D Mutation Machine Location (Front-Right Glowing Chamber with Entry & Exit Portals!)
-const MUTATION_CHAMBER_POS = { x: 2.85, z: 5.9 };
+// Outdoor 3D Central Mutation Factory with Physical Input & Output Conveyor Belts on the Sunny Green Lawn!
+const MUTATION_CHAMBER_POS = { x: 15.2, z: 4.0 };
+const CONVEYOR_INPUT_SLOTS = [
+  { x: 13.0, z: 4.0 },
+  { x: 11.9, z: 4.0 },
+  { x: 10.8, z: 4.0 },
+];
+const CONVEYOR_OUTPUT_PAD = { x: 18.8, z: 4.0 };
 
 function createPetSignSprite(
   pet: KidsCompanionPetDef,
@@ -337,15 +343,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     duplicateRefundCoins: number;
   } | null>(null);
   const [evolutionState, setEvolutionState] = useState<LocalPetEvolutionState>(() => loadLocalPetEvolutionState());
-  const [nearMutationChamber, setNearMutationChamber] = useState(false);
-  const [showMutationModal, setShowMutationModal] = useState(false);
-  const [selectedMutationPets, setSelectedMutationPets] = useState<string[]>([]);
-  const [mutationRunning, setMutationRunning] = useState(false);
-  const [mutationResult, setMutationResult] = useState<{
-    pet: KidsCompanionPetDef;
-    mutation: PetMutationDef;
-    stampedRarityPercent: number;
-  } | null>(null);
+  const [nearConveyorZone, setNearConveyorZone] = useState<'input' | 'output' | null>(null);
+  const [conveyorInputPets, setConveyorInputPets] = useState<string[]>([]);
+  const [conveyorOutputPetId, setConveyorOutputPetId] = useState<string | null>(null);
+  const [conveyorPhase, setConveyorPhase] = useState<'idle' | 'entering' | 'reacting' | 'exiting'>('idle');
 
   const slotPetsRef = useRef(slotPets);
   slotPetsRef.current = slotPets;
@@ -353,9 +354,16 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   carriedPetRef.current = carriedPetId;
   const evolutionRef = useRef(evolutionState);
   evolutionRef.current = evolutionState;
+  const conveyorInputRef = useRef(conveyorInputPets);
+  conveyorInputRef.current = conveyorInputPets;
+  const conveyorOutputRef = useRef(conveyorOutputPetId);
+  conveyorOutputRef.current = conveyorOutputPetId;
+  const conveyorPhaseRef = useRef(conveyorPhase);
+  conveyorPhaseRef.current = conveyorPhase;
+  const conveyorPhaseStartRef = useRef<number>(0);
   const baseNameRef = useRef(baseName);
   baseNameRef.current = baseName;
-  const teleportFloorRef = useRef<1 | 2 | 3 | 'eggs' | null>(null);
+  const teleportFloorRef = useRef<1 | 2 | 3 | 'eggs' | 'machine' | null>(null);
   const lockedFloorRef = useRef<1 | 2 | 3>(1);
   const floor3UnlockedRef = useRef(floor3Unlocked);
   floor3UnlockedRef.current = floor3Unlocked;
@@ -402,17 +410,47 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     }
   };
 
-  const handleRunCentralMutation = () => {
-    if (mutationRunning || selectedMutationPets.length === 0) return;
-    const mainPetId = selectedMutationPets[0];
+  const handlePlaceCarriedOnConveyor = () => {
+    if (!carriedPetId || conveyorPhase !== 'idle' || conveyorInputPets.length >= 3) return;
+    playUiTapSound();
+    const pDef = getCompanionPetById(carriedPetId);
+    setConveyorInputPets((prev) => [...prev, carriedPetId]);
+    setCarriedPetId(null);
+    showToast(`📥 ${pDef?.name || 'החיה'} עלתה לתור על מסוע הכניסה! (${conveyorInputPets.length + 1}/3)`);
+  };
+
+  const handleReturnLastFromConveyor = () => {
+    if (conveyorPhase !== 'idle' || conveyorInputPets.length === 0 || carriedPetId) return;
+    playUiTapSound();
+    const lastId = conveyorInputPets[conveyorInputPets.length - 1];
+    setConveyorInputPets((prev) => prev.slice(0, -1));
+    setCarriedPetId(lastId);
+    const pDef = getCompanionPetById(lastId);
+    showToast(`↩️ החזרת את ${pDef?.name || 'החיה'} לידיים שלך`);
+  };
+
+  const handleStartConveyorMachine = () => {
+    if (conveyorPhase !== 'idle' || conveyorInputPets.length === 0 || conveyorOutputPetId) return;
+    const queued = [...conveyorInputPets];
+    const mainPetId = queued[0];
     const mainPet = getCompanionPetById(mainPetId);
     if (!mainPet) return;
     playDragonFireMatchSound(4);
-    setMutationRunning(true);
+    conveyorPhaseStartRef.current = performance.now();
+    setConveyorPhase('entering');
+    showToast('🚪 החיות נכנסות על המסוע אל תוך מכונת המוטציות!');
+
+    // Phase 1 (0 -> 1.4s): Pets physically ride along the Input Conveyor INTO the chamber!
     window.setTimeout(() => {
-      // Dynamic Central Machine odds factoring active community size + combined pets count!
-      const activeCommunityEstimate = 120;
-      const rolled = rollCentralMutation(activeCommunityEstimate, selectedMutationPets.length);
+      conveyorPhaseStartRef.current = performance.now();
+      setConveyorPhase('reacting');
+      playDragonFireMatchSound(3);
+      showToast('⚡ מוטציה בעיצומה! מחשב נדירות ויוצר כוח־על חדש...');
+    }, 1400);
+
+    // Phase 2 (1.4s -> 3.0s): Reactor spins & flashes -> compute dynamic mutation -> Exit onto Output Conveyor!
+    window.setTimeout(() => {
+      const rolled = rollCentralMutation(120, queued.length);
       const nextEvo: LocalPetEvolutionState = {
         ...evolutionRef.current,
         mutationsByPetId: {
@@ -426,15 +464,29 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       };
       setEvolutionState(nextEvo);
       saveLocalPetEvolutionState(nextEvo);
+      setConveyorInputPets([]);
+      setConveyorOutputPetId(mainPetId);
+      conveyorPhaseStartRef.current = performance.now();
+      setConveyorPhase('exiting');
       playVictoryFanfareSound();
       speakEnglish(mainPet.englishName);
-      setMutationRunning(false);
-      setMutationResult({
-        pet: mainPet,
-        mutation: rolled.mutation,
-        stampedRarityPercent: rolled.stampedRarityPercent,
-      });
-    }, 2800);
+      showToast(`✨ יצאה מוטציה על המסוע! ${rolled.mutation.name} (${rolled.stampedRarityPercent}%)`);
+    }, 3000);
+
+    // Phase 3 (3.0s -> 4.4s): Mutated pet arrives at the Golden Output Pick-Up Pad!
+    window.setTimeout(() => {
+      setConveyorPhase('idle');
+    }, 4400);
+  };
+
+  const handlePickUpMutatedFromOutput = () => {
+    if (!conveyorOutputPetId || carriedPetId || conveyorPhase !== 'idle') return;
+    playUiTapSound();
+    const pid = conveyorOutputPetId;
+    setConveyorOutputPetId(null);
+    setCarriedPetId(pid);
+    const pDef = getCompanionPetById(pid);
+    showToast(`🙌 הרמת את ${pDef?.name || 'המוטציה'} מהמסוע! קח אותה לתחנה בבייס!`);
   };
 
   const handleSaveBaseName = () => {
@@ -883,47 +935,87 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     const stationRings: THREE.Mesh[] = [];
     const stationPetGroups = new Map<number, { petId: string; sig: string; group: THREE.Group }>();
 
-    // Central 3D Mutation Machine Chamber (Entry Gate + Glowing Glass Reactor + Exit Gate!)
+    // Outdoor 3D Central Mutation Factory with Physical Input & Output Conveyor Belts!
     const mutChamberGroup = new THREE.Group();
     mutChamberGroup.position.set(MUTATION_CHAMBER_POS.x, 0, MUTATION_CHAMBER_POS.z);
     const chBase = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 0.35, 1.8),
+      new THREE.BoxGeometry(2.8, 0.45, 2.2),
       new THREE.MeshStandardMaterial({ color: 0x1e1b4b, metalness: 0.7, roughness: 0.25 })
     );
-    chBase.position.y = 0.18;
+    chBase.position.y = 0.22;
     mutChamberGroup.add(chBase);
-    const chGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(2.3, 2.35, 1.5),
-      new THREE.MeshStandardMaterial({
-        color: 0xc084fc,
-        emissive: 0x7e22ce,
-        emissiveIntensity: 0.32,
-        transparent: true,
-        opacity: 0.28,
-        roughness: 0.1,
-      })
-    );
-    chGlass.position.y = 1.5;
+    const chGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xc084fc,
+      emissive: 0x7e22ce,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.1,
+    });
+    const chGlass = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 1.9), chGlassMat);
+    chGlass.position.y = 1.75;
     mutChamberGroup.add(chGlass);
-    // Green Entry Arch (left side) & Gold Exit Arch (right side)
+    // Green Entry Arch (left) & Gold Exit Arch (right)
     const entryDoor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 2.1, 1.2),
-      new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.65 })
+      new THREE.BoxGeometry(0.18, 2.4, 1.5),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.7 })
     );
-    entryDoor.position.set(-1.18, 1.38, 0);
+    entryDoor.position.set(-1.32, 1.55, 0);
     mutChamberGroup.add(entryDoor);
     const exitDoor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 2.1, 1.2),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.65 })
+      new THREE.BoxGeometry(0.18, 2.4, 1.5),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 })
     );
-    exitDoor.position.set(1.18, 1.38, 0);
+    exitDoor.position.set(1.32, 1.55, 0);
     mutChamberGroup.add(exitDoor);
     const mutReactorRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.72, 0.08, 8, 24),
+      new THREE.TorusGeometry(0.85, 0.09, 8, 24),
       new THREE.MeshBasicMaterial({ color: 0xe879f9 })
     );
-    mutReactorRing.position.set(0, 1.45, 0);
+    mutReactorRing.position.set(0, 1.65, 0);
     mutChamberGroup.add(mutReactorRing);
+
+    // Physical Input Conveyor Belt (Left side: x = -4.9 .. -1.35) & Output Conveyor Belt (Right side: x = +1.35 .. +4.6)
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.35 });
+    const inBelt = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.32, 1.5), beltMat);
+    inBelt.position.set(-3.2, 0.16, 0);
+    mutChamberGroup.add(inBelt);
+    const outBelt = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.32, 1.5), beltMat);
+    outBelt.position.set(3.1, 0.16, 0);
+    mutChamberGroup.add(outBelt);
+
+    // Animated Glowing Belt Rollers / Chevrons showing physical conveyor direction -> -> ->
+    const inBeltBars: THREE.Mesh[] = [];
+    const outBeltBars: THREE.Mesh[] = [];
+    const greenBarMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    const goldBarMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let bi = 0; bi < 5; bi++) {
+      const ib = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 1.25), greenBarMat);
+      ib.position.set(-4.8 + bi * 0.78, 0.34, 0);
+      mutChamberGroup.add(ib);
+      inBeltBars.push(ib);
+
+      const ob = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 1.25), goldBarMat);
+      ob.position.set(1.5 + bi * 0.72, 0.34, 0);
+      mutChamberGroup.add(ob);
+      outBeltBars.push(ob);
+    }
+    // Glowing Golden Output Pick-Up Pad at the end of the Output Conveyor!
+    const outputPadRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.09, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    );
+    outputPadRing.rotation.x = Math.PI / 2;
+    outputPadRing.position.set(CONVEYOR_OUTPUT_PAD.x - MUTATION_CHAMBER_POS.x, 0.38, 0);
+    mutChamberGroup.add(outputPadRing);
+
+    // Physical 3D Pet Groups standing on Input Conveyor & Output Conveyor!
+    const conveyorInputGroup = new THREE.Group();
+    scene.add(conveyorInputGroup);
+    let builtConveyorInSig = '';
+    const conveyorOutputGroup = new THREE.Group();
+    scene.add(conveyorOutputGroup);
+    let builtConveyorOutSig = '';
     // Floating 3D Sign above the Central Mutation Chamber
     const mutSignCanvas = document.createElement('canvas');
     mutSignCanvas.width = 480;
@@ -1058,7 +1150,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         const hitPt = new THREE.Vector3();
         if (raycaster.ray.intersectPlane(walkPlane, hitPt)) {
           const minX = lockedFloorRef.current === 1 ? -22.5 : -7.1;
-          const maxX = lockedFloorRef.current === 1 ? 14.0 : 7.1;
+          const maxX = lockedFloorRef.current === 1 ? 23.5 : 7.1;
           const maxZ = lockedFloorRef.current === 1 ? 18.5 : 7.1;
           tapWalkTarget = {
             x: Math.max(minX, Math.min(maxX, hitPt.x)),
@@ -1087,7 +1179,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
 
     let lastNearbyReported: number | null = null;
     let lastNearbyEggReported: KidsPetEggDef['id'] | null = null;
-    let lastNearMutReported = false;
+    let lastNearConveyorReported: 'input' | 'output' | null = null;
     let rafId = 0;
     let prevNow = performance.now();
 
@@ -1141,15 +1233,97 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Spin Central Mutation Machine Reactor Ring & detect proximity!
-      mutReactorRing.rotation.y = t * 2.6;
-      mutReactorRing.rotation.x = Math.sin(t * 1.8) * 0.45;
-      const nearMutNow =
-        heroRoot.position.y < 1.8 &&
-        Math.hypot(heroRoot.position.x - MUTATION_CHAMBER_POS.x, heroRoot.position.z - MUTATION_CHAMBER_POS.z) < 2.95;
-      if (nearMutNow !== lastNearMutReported) {
-        lastNearMutReported = nearMutNow;
-        setNearMutationChamber(nearMutNow);
+      // Animate Outdoor Mutation Conveyor Belts, Physical Queued Pets Entering, Reactor Flash & Mutated Pet Exiting!
+      const phaseNow = conveyorPhaseRef.current;
+      const beltSpeed = phaseNow === 'entering' || phaseNow === 'exiting' ? 3.2 : 0.75;
+      inBeltBars.forEach((b, idx) => {
+        b.position.x = -4.9 + (((idx * 0.78 + t * beltSpeed) % 3.6 + 3.6) % 3.6);
+      });
+      outBeltBars.forEach((b, idx) => {
+        b.position.x = 1.45 + (((idx * 0.72 + t * beltSpeed) % 3.4 + 3.4) % 3.4);
+      });
+      mutReactorRing.rotation.y = t * (phaseNow === 'reacting' ? 14.0 : 2.6);
+      mutReactorRing.rotation.x = Math.sin(t * (phaseNow === 'reacting' ? 12.0 : 1.8)) * 0.55;
+      chGlassMat.emissiveIntensity = phaseNow === 'reacting' ? 0.65 + Math.sin(t * 24) * 0.35 : 0.32;
+
+      // Sync Physical 3D Pets standing in line on the Input Conveyor Belt!
+      const inIds = conveyorInputRef.current;
+      const inSig = inIds.join(',');
+      if (inSig !== builtConveyorInSig) {
+        while (conveyorInputGroup.children.length > 0) conveyorInputGroup.remove(conveyorInputGroup.children[0]);
+        inIds.forEach((pid, idx) => {
+          const pDef = getCompanionPetById(pid);
+          if (!pDef) return;
+          const m = buildCute3DPetMesh(pDef.id, pDef.name);
+          m.scale.setScalar(1.05);
+          const slot = CONVEYOR_INPUT_SLOTS[idx] || CONVEYOR_INPUT_SLOTS[0];
+          m.position.set(slot.x, 0.36, slot.z);
+          m.rotation.y = Math.PI / 2;
+          conveyorInputGroup.add(m);
+        });
+        builtConveyorInSig = inSig;
+      }
+      if (phaseNow === 'entering') {
+        const frac = Math.min(1, (now - conveyorPhaseStartRef.current) / 1400);
+        conveyorInputGroup.children.forEach((child, idx) => {
+          const slot = CONVEYOR_INPUT_SLOTS[idx] || CONVEYOR_INPUT_SLOTS[0];
+          child.position.x = slot.x + (MUTATION_CHAMBER_POS.x - slot.x) * frac;
+          child.position.y = 0.36 + Math.abs(Math.sin(t * 10 + idx)) * 0.12;
+        });
+      } else {
+        conveyorInputGroup.children.forEach((child, idx) => {
+          const slot = CONVEYOR_INPUT_SLOTS[idx] || CONVEYOR_INPUT_SLOTS[0];
+          child.position.x = slot.x;
+          child.position.y = 0.36 + Math.abs(Math.sin(t * 4 + idx)) * 0.08;
+        });
+      }
+
+      // Sync Physical 3D Mutated Pet riding OUT onto the Golden Output Conveyor Pad!
+      const outId = conveyorOutputRef.current;
+      const outMut = outId ? evoNow.mutationsByPetId[outId] : null;
+      const outSig = outId ? `${outId}_${outMut?.mutationId || 'none'}` : '';
+      if (outSig !== builtConveyorOutSig) {
+        while (conveyorOutputGroup.children.length > 0) conveyorOutputGroup.remove(conveyorOutputGroup.children[0]);
+        if (outId) {
+          const pDef = getCompanionPetById(outId);
+          if (pDef) {
+            const og = new THREE.Group();
+            const pm = buildCute3DPetMesh(pDef.id, pDef.name);
+            pm.scale.setScalar(1.22);
+            og.add(pm);
+            if (outMut?.mutationId) attach3DMutationVisuals(og, outMut.mutationId);
+            const sign = createPetSignSprite(pDef, rescuedCountsRef.current[pDef.id] || 0, evoNow.growthByPetId[pDef.id]?.treatsFed || 0, outMut);
+            sign.position.set(0, 2.75, 0);
+            og.add(sign);
+            og.position.set(MUTATION_CHAMBER_POS.x, 0.38, CONVEYOR_OUTPUT_PAD.z);
+            conveyorOutputGroup.add(og);
+          }
+        }
+        builtConveyorOutSig = outSig;
+      }
+      if (conveyorOutputGroup.children.length > 0) {
+        const og = conveyorOutputGroup.children[0];
+        if (phaseNow === 'exiting') {
+          const frac = Math.min(1, (now - conveyorPhaseStartRef.current) / 1400);
+          og.position.x = MUTATION_CHAMBER_POS.x + (CONVEYOR_OUTPUT_PAD.x - MUTATION_CHAMBER_POS.x) * frac;
+        } else {
+          og.position.x = CONVEYOR_OUTPUT_PAD.x;
+        }
+        og.position.y = 0.4 + Math.abs(Math.sin(t * 4.2)) * 0.16;
+        og.rotation.y = Math.sin(t * 1.4) * 0.4;
+      }
+
+      // Detect proximity to Input Conveyor vs Output Conveyor on Floor 1!
+      let convZone: 'input' | 'output' | null = null;
+      if (heroRoot.position.y < 1.8) {
+        const dIn = Math.hypot(heroRoot.position.x - 11.9, heroRoot.position.z - MUTATION_CHAMBER_POS.z);
+        const dOut = Math.hypot(heroRoot.position.x - CONVEYOR_OUTPUT_PAD.x, heroRoot.position.z - CONVEYOR_OUTPUT_PAD.z);
+        if (dOut < 3.1) convZone = 'output';
+        else if (dIn < 3.4) convZone = 'input';
+      }
+      if (convZone !== lastNearConveyorReported) {
+        lastNearConveyorReported = convZone;
+        setNearConveyorZone(convZone);
       }
 
       // Sync Carried Pet in Hero's Hands!
@@ -1175,7 +1349,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const mag = Math.hypot(j.dx, j.dy);
       let movingNow = false;
       const minXWalk = lockedFloorRef.current === 1 ? -22.5 : -7.1;
-      const maxXWalk = lockedFloorRef.current === 1 ? 14.0 : 7.1;
+      const maxXWalk = lockedFloorRef.current === 1 ? 23.5 : 7.1;
       const maxZWalk = lockedFloorRef.current === 1 ? 18.5 : 7.1;
       if (mag > 0.08) {
         tapWalkTarget = null;
@@ -1219,6 +1393,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         if (destFloor === 'eggs') {
           lockedFloorRef.current = 1;
           heroRoot.position.set(EGG_PAVILION_CENTER.x, 0, 2.2);
+          setActiveFloor(1);
+        } else if (destFloor === 'machine') {
+          lockedFloorRef.current = 1;
+          heroRoot.position.set(11.9, 0, 7.2);
           setActiveFloor(1);
         } else if (destFloor === 3 && floor3UnlockedRef.current) {
           lockedFloorRef.current = 3;
@@ -1446,15 +1624,34 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #facc15',
               borderRadius: '999px',
-              padding: '6px 11px',
+              padding: '6px 10px',
               background: 'rgba(126,34,206,0.92)',
               color: '#fef08a',
-              fontSize: '0.74rem',
+              fontSize: '0.72rem',
               fontWeight: 900,
               cursor: 'pointer',
             }}
           >
-            🥚 קומת הביצים
+            🥚 ביצים
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              teleportFloorRef.current = 'machine';
+            }}
+            style={{
+              border: '1.5px solid #e879f9',
+              borderRadius: '999px',
+              padding: '6px 10px',
+              background: 'rgba(147,51,234,0.92)',
+              color: '#f5d0fe',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            🧪 למכונה
           </button>
           <button
             type="button"
@@ -1553,28 +1750,85 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           gap: '0.45rem',
         }}
       >
-        {nearMutationChamber && !showMutationModal && (
+        {/* Physical Outdoor Conveyor Belt Actions (Zero list-picking — carry pets onto the Input Belt & pick up the Mutation from the Output Belt!) */}
+        {nearConveyorZone === 'input' && conveyorPhase === 'idle' && (
+          <>
+            {carriedPetId && conveyorInputPets.length < 3 && (
+              <button
+                type="button"
+                onClick={handlePlaceCarriedOnConveyor}
+                style={{
+                  border: '2px solid #4ade80',
+                  borderRadius: '999px',
+                  padding: '11px 18px',
+                  background: 'linear-gradient(135deg, #16a34a, #059669)',
+                  color: '#ffffff',
+                  fontSize: '0.84rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  boxShadow: '0 8px 22px rgba(22,163,74,0.55)',
+                }}
+              >
+                📥 שים על מסוע הכניסה ({conveyorInputPets.length}/3)
+              </button>
+            )}
+            {conveyorInputPets.length > 0 && !conveyorOutputPetId && (
+              <button
+                type="button"
+                onClick={handleStartConveyorMachine}
+                style={{
+                  border: '2px solid #fde047',
+                  borderRadius: '999px',
+                  padding: '12px 20px',
+                  background: 'linear-gradient(135deg, #c026d3, #7c3aed)',
+                  color: '#ffffff',
+                  fontSize: '0.88rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  boxShadow: '0 8px 26px rgba(192,38,211,0.65)',
+                }}
+              >
+                ⚡ הפעל מכונת מוטציות! ({conveyorInputPets.length} בתור)
+              </button>
+            )}
+            {conveyorInputPets.length > 0 && !carriedPetId && (
+              <button
+                type="button"
+                onClick={handleReturnLastFromConveyor}
+                style={{
+                  border: '1.5px solid #cbd5e1',
+                  borderRadius: '999px',
+                  padding: '8px 14px',
+                  background: 'rgba(15, 23, 42, 0.88)',
+                  color: '#e2e8f0',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ↩️ הורד מהמסוע
+              </button>
+            )}
+          </>
+        )}
+
+        {nearConveyorZone === 'output' && conveyorOutputPetId && conveyorPhase === 'idle' && !carriedPetId && (
           <button
             type="button"
-            onClick={() => {
-              playUiTapSound();
-              setSelectedMutationPets(ownedPetIds.slice(0, 1));
-              setMutationResult(null);
-              setShowMutationModal(true);
-            }}
+            onClick={handlePickUpMutatedFromOutput}
             style={{
-              border: '2px solid #e879f9',
+              border: '2px solid #fde047',
               borderRadius: '999px',
-              padding: '11px 18px',
-              background: 'linear-gradient(135deg, #9333ea, #c026d3)',
+              padding: '12px 20px',
+              background: 'linear-gradient(135deg, #f59e0b, #d97706)',
               color: '#ffffff',
-              fontSize: '0.86rem',
+              fontSize: '0.88rem',
               fontWeight: 900,
               cursor: 'pointer',
-              boxShadow: '0 8px 24px rgba(192,38,211,0.55)',
+              boxShadow: '0 8px 26px rgba(245,158,11,0.65)',
             }}
           >
-            🧪 פתח מכונת מוטציות!
+            🙌 הרם את המוטציה ממסוע היציאה!
           </button>
         )}
 
@@ -1991,222 +2245,6 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
                 ⭐ הוצא למשימה
               </button>
             </div>
-          </div>
-        </div>
-      )}
-      {/* Central 3D Mutation Machine Modal (Entry -> Dynamic Rarity Chamber -> Exit Reveal!) */}
-      {showMutationModal && (
-        <div
-          onClick={() => {
-            if (!mutationRunning) setShowMutationModal(false);
-          }}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 60,
-            background: 'rgba(2, 6, 23, 0.88)',
-            backdropFilter: 'blur(10px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '14px',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: '420px',
-              maxHeight: '86dvh',
-              overflowY: 'auto',
-              borderRadius: '26px',
-              background: 'linear-gradient(155deg, #1e1b4b, #0f172a)',
-              border: '2.5px solid #e879f9',
-              boxShadow: '0 0 42px rgba(192,38,211,0.45)',
-              padding: '18px',
-              color: '#ffffff',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#f0abfc' }}>
-                🧪 מכונת המוטציות המרכזית
-              </div>
-              {!mutationRunning && (
-                <button
-                  type="button"
-                  onClick={() => setShowMutationModal(false)}
-                  style={{
-                    width: '30px',
-                    height: '30px',
-                    borderRadius: '50%',
-                    border: 'none',
-                    background: 'rgba(255,255,255,0.14)',
-                    color: '#ffffff',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                  }}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-
-            {mutationRunning ? (
-              <div style={{ padding: '28px 10px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                <div style={{ fontSize: '3.8rem', filter: 'drop-shadow(0 0 24px #e879f9)' }}>⚡🧪✨</div>
-                <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#fde047' }}>
-                  🚪 החיות נכנסו למכונה... תהליך מוטציה בעיצומו!
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#cbd5e1', fontWeight: 700 }}>
-                  מחשב נדירות דינמית לפי כלל השחקנים ויוצר כוח־על מוטציוני...
-                </div>
-              </div>
-            ) : mutationResult ? (
-              <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '10px 4px' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 900, color: mutationResult.mutation.colorHex }}>
-                  ✨ יצא מדלת היציאה! • נדירות רשומה: {mutationResult.stampedRarityPercent}%
-                </div>
-                <div style={{ fontSize: '3.8rem', lineHeight: 1 }}>{mutationResult.pet.emoji}</div>
-                <div style={{ fontSize: '1.15rem', fontWeight: 900 }}>
-                  {mutationResult.pet.name} — {mutationResult.mutation.name}
-                </div>
-                <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#7dd3fc' }}>
-                  {mutationResult.mutation.extraPowerBadge}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#cbd5e1', fontWeight: 700 }}>
-                  {mutationResult.mutation.extraPowerDesc}
-                </div>
-                <div style={{ display: 'flex', gap: '8px', width: '100%', marginTop: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playUiTapSound();
-                      setCarriedPetId(mutationResult.pet.id);
-                      setShowMutationModal(false);
-                      setMutationResult(null);
-                      showToast(`🙌 הרמת את ${mutationResult.pet.name} (${mutationResult.mutation.name})!`);
-                    }}
-                    style={{
-                      flex: 1,
-                      border: 'none',
-                      borderRadius: '14px',
-                      padding: '10px',
-                      background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                      color: '#ffffff',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    🙌 הרם לבייס שלי!
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playUiTapSound();
-                      onEquipPet(mutationResult.pet.id);
-                      setShowMutationModal(false);
-                      setMutationResult(null);
-                      showToast(`⭐ ${mutationResult.pet.name} המוטציוני יוצא איתך למגרש!`);
-                    }}
-                    style={{
-                      flex: 1,
-                      border: 'none',
-                      borderRadius: '14px',
-                      padding: '10px',
-                      background: 'linear-gradient(135deg, #10b981, #059669)',
-                      color: '#ffffff',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ⭐ צא איתו למגרש
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div style={{ fontSize: '0.76rem', color: '#cbd5e1', fontWeight: 700 }}>
-                  בחר 1 עד 3 חיות להכניס לדלת הכניסה — ככל שמכניסים יותר חיות, הסיכוי למוטציה מיתית/סודית גדל!
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {ownedPetIds.map((pid) => {
-                    const pDef = getCompanionPetById(pid);
-                    if (!pDef) return null;
-                    const sel = selectedMutationPets.includes(pid);
-                    const hasMut = evolutionState.mutationsByPetId[pid];
-                    return (
-                      <button
-                        key={pid}
-                        type="button"
-                        onClick={() => {
-                          playUiTapSound();
-                          setSelectedMutationPets((prev) =>
-                            prev.includes(pid)
-                              ? prev.filter((x) => x !== pid)
-                              : prev.length < 3
-                                ? [...prev, pid]
-                                : prev
-                          );
-                        }}
-                        style={{
-                          border: sel ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.2)',
-                          borderRadius: '12px',
-                          padding: '6px 10px',
-                          background: sel ? 'rgba(192,38,211,0.35)' : 'rgba(15,23,42,0.75)',
-                          color: '#ffffff',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {pDef.emoji} {pDef.name} {hasMut ? '✨' : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-                {/* Transparent Dynamic Odds Table */}
-                <div style={{ background: 'rgba(15,23,42,0.7)', borderRadius: '14px', padding: '8px 10px', display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'center' }}>
-                  {computeDynamicMutationOdds(120, Math.max(1, selectedMutationPets.length)).map(({ mutation, percent }) => (
-                    <span
-                      key={mutation.id}
-                      style={{
-                        fontSize: '0.66rem',
-                        fontWeight: 900,
-                        color: mutation.colorHex,
-                        background: 'rgba(255,255,255,0.06)',
-                        padding: '3px 7px',
-                        borderRadius: '999px',
-                      }}
-                    >
-                      {mutation.name} • {percent}%
-                    </span>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  disabled={selectedMutationPets.length === 0}
-                  onClick={handleRunCentralMutation}
-                  style={{
-                    border: 'none',
-                    borderRadius: '16px',
-                    padding: '12px',
-                    background:
-                      selectedMutationPets.length > 0
-                        ? 'linear-gradient(135deg, #c026d3, #7c3aed)'
-                        : 'rgba(71,85,105,0.6)',
-                    color: '#ffffff',
-                    fontSize: '0.92rem',
-                    fontWeight: 900,
-                    cursor: selectedMutationPets.length > 0 ? 'pointer' : 'not-allowed',
-                  }}
-                >
-                  ⚡ הפעל מכונת מוטציות ({selectedMutationPets.length}/3 חיות)
-                </button>
-              </>
-            )}
           </div>
         </div>
       )}
