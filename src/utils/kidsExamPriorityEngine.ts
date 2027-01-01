@@ -250,37 +250,143 @@ export function partitionVocabByExamDate(
   };
 }
 
+const VERIFIED_MASTERY_STORAGE_KEY = 'smartshare_verified_mastery_v1';
+
+export interface VerifiedMasteryEntry {
+  hits: number;
+  misses: number;
+  streak: number;
+  lastAskedAt: number;
+}
+
+export function getVerifiedMasteryMap(): Record<string, VerifiedMasteryEntry> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(VERIFIED_MASTERY_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, VerifiedMasteryEntry>) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
- * Picks the active exam-weighted vocabulary list for question generation (Daily Study / Arena).
- * - Before exam date (mastery < 80%): focuses on nearest exam words (+ unscheduled if nearest has < 4).
- * - Once mastery >= 80%: seamlessly blends Exam #1 + Exam #2 (auto-spillover!).
- * - When all exams are in the past: returns full cumulative archive for Spaced Repetition.
+ * Anti-Guessing Spaced-Repetition Tracker:
+ * - A word/item is ONLY "Verified Mastered" once answered right >= 2 times with streak >= 2 (eliminates lucky guesses!).
+ * - Any wrong answer on a retention check resets streak to 0 so the algorithm drills it again immediately!
+ */
+export function recordVerifiedStudyOutcome(keyRaw: string, isCorrect: boolean): void {
+  if (typeof window === 'undefined') return;
+  const key = String(keyRaw || '').trim().toLowerCase();
+  if (!key) return;
+  try {
+    const map = getVerifiedMasteryMap();
+    const cur = map[key] || { hits: 0, misses: 0, streak: 0, lastAskedAt: 0 };
+    map[key] = {
+      hits: isCorrect ? cur.hits + 1 : cur.hits,
+      misses: isCorrect ? cur.misses : cur.misses + 1,
+      streak: isCorrect ? cur.streak + 1 : 0,
+      lastAskedAt: Date.now(),
+    };
+    window.localStorage.setItem(VERIFIED_MASTERY_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export function isVerifiedMastered(keyRaw: string, verifiedMap: Record<string, VerifiedMasteryEntry>): boolean {
+  const rec = verifiedMap[String(keyRaw || '').trim().toLowerCase()];
+  if (!rec) return false;
+  return rec.hits >= 2 && rec.streak >= 2;
+}
+
+/**
+ * Picks the active exam-weighted vocabulary list & smart adaptive subject schedule for question generation.
+ * - Anti-guessing: counts a word as truly ready ONLY when verified (>= 2 correct streak) OR mastered with no recent misses!
+ * - Imminent upcoming exam (<= 10 days) & readiness < 80%: concentrates ~75% on exam subject (drilling weak/unverified + 20% retention checks!).
+ * - Ready (>= 80% verified) & exam hasn't passed yet: tapers smoothly to ~40% maintenance review until exam passes!
+ * - Past / No upcoming exam: balanced multi-subject learning!
  */
 export function selectActiveExamVocabPool(
   items: KidsCustomVocabItem[] | undefined,
   masteredWords?: string[],
   weakWords?: string[]
-): { words: KidsCustomVocabItem[]; label: string } {
-  const part = partitionVocabByExamDate(items, masteredWords, weakWords);
-  if (part.totalCount === 0) return { words: [], label: '' };
+): {
+  words: KidsCustomVocabItem[];
+  retentionWords: KidsCustomVocabItem[];
+  label: string;
+  readinessPercent: number;
+  isUpcomingExamActive: boolean;
+  recommendedMixCycle: Array<'math' | 'english' | 'hebrew'>;
+} {
+  const verifiedMap = getVerifiedMasteryMap();
+  const verifiedMasteredList = Array.from(
+    new Set([
+      ...(masteredWords || []).filter((w) => {
+        const rec = verifiedMap[String(w || '').trim().toLowerCase()];
+        return !rec || rec.streak >= 2;
+      }),
+      ...Object.entries(verifiedMap)
+        .filter(([, r]) => r.hits >= 2 && r.streak >= 2)
+        .map(([k]) => k),
+    ])
+  );
+  const weakFromMissed = Object.entries(verifiedMap)
+    .filter(([, r]) => r.misses > 0 && r.streak < 2)
+    .map(([k]) => k);
+  const combinedWeak = Array.from(new Set([...(weakWords || []), ...weakFromMissed]));
 
-  if (part.nearestExam && part.nearestExam.words.length >= 4) {
-    if (part.nearestExam.masteryPercent >= 80 && part.upcomingExams.length > 0) {
-      // Auto-Spillover: mix Exam #1 + Exam #2!
-      return {
-        words: [...part.nearestExam.words, ...part.upcomingExams[0].words],
-        label: '📝 למבחן הקרוב + הבא:',
-      };
-    }
+  const part = partitionVocabByExamDate(items, verifiedMasteredList, combinedWeak);
+  const balancedMix: Array<'math' | 'english' | 'hebrew'> = ['math', 'english', 'hebrew'];
+
+  if (part.totalCount === 0) {
     return {
-      words: part.nearestExam.words,
-      label: part.nearestExam.examDate ? `📝 למבחן (${formatHebrewExamDate(part.nearestExam.examDate)}):` : '📝 למבחן:',
+      words: [],
+      retentionWords: [],
+      label: '',
+      readinessPercent: 100,
+      isUpcomingExamActive: false,
+      recommendedMixCycle: balancedMix,
     };
   }
 
+  const nearest = part.nearestExam;
+  const isUpcomingActive = Boolean(
+    nearest && nearest.words.length >= 4 && (nearest.daysUntil === undefined || (nearest.daysUntil >= 0 && nearest.daysUntil <= 14))
+  );
+  const readiness = nearest ? nearest.masteryPercent : 0;
+
+  // Dynamic calendar-exam-aware subject mix for 'mix' ("הכל") mode:
+  // - Not ready (<80%) for an upcoming exam -> 75% exam focus (6/8) + 25% Math/Hebrew
+  // - Ready (>=80%) before exam date passes -> tapers down to 40% maintenance (2/5) + 60% Math/Hebrew!
+  const recommendedMixCycle: Array<'math' | 'english' | 'hebrew'> = isUpcomingActive
+    ? readiness < 80
+      ? ['english', 'english', 'english', 'math', 'english', 'english', 'english', 'hebrew']
+      : ['english', 'math', 'hebrew', 'english', 'math']
+    : balancedMix;
+
+  const verifiedSet = new Set(verifiedMasteredList.map((w) => String(w || '').trim().toLowerCase()));
+  const activeWords =
+    nearest && nearest.words.length >= 4
+      ? nearest.masteryPercent >= 80 && part.upcomingExams.length > 0
+        ? [...nearest.words, ...part.upcomingExams[0].words]
+        : nearest.words
+      : part.priorityPool;
+
+  const retentionWords = activeWords.filter((w) => verifiedSet.has(w.en.toLowerCase()));
+  const label =
+    nearest && nearest.words.length >= 4
+      ? nearest.masteryPercent >= 80 && part.upcomingExams.length > 0
+        ? '📝 למבחן הקרוב + הבא:'
+        : nearest.examDate
+          ? `📝 למבחן (${formatHebrewExamDate(nearest.examDate)} • מוכנות ${readiness}%):`
+          : `📝 למבחן (מוכנות ${readiness}%):`
+      : '📝 מאוצר המילים שלך:';
+
   return {
-    words: part.priorityPool,
-    label: '📝 מאוצר המילים שלך:',
+    words: activeWords,
+    retentionWords,
+    label,
+    readinessPercent: readiness,
+    isUpcomingExamActive: isUpcomingActive,
+    recommendedMixCycle,
   };
 }
 

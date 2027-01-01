@@ -253,9 +253,12 @@ export function generateMathQuestion(grade: KidsGradeBand, skillLevel = 2): Kids
   }
 
   if (grade === 'g7_9') {
-    const mode = randInt(0, 2);
+    // Full Israeli Ministry of Education Middle School (חטיבת ביניים ז׳–ט׳) Math & Geometry Engine (11 modes!)
+    const mode = randInt(0, 10);
+
+    // 0: Linear equation ax + b = c
     if (mode === 0) {
-      const a = randInt(2, lvl <= 2 ? 5 : 9);
+      const a = randInt(2, lvl <= 2 ? 6 : 9);
       const x = randInt(lvl <= 2 ? 2 : -6, 12);
       const b = randInt(3, 18);
       const c = a * x + b;
@@ -266,11 +269,271 @@ export function generateMathQuestion(grade: KidsGradeBand, skillLevel = 2): Kids
         prompt: `פתור את המשוואה:  ${a}x + ${b} = ${c}`,
         options,
         correctIndex,
+        hint: `העבר את [[${b}]] לאגף השני בסימן הפוך, ואז חלק במקדם [[${a}]].`,
         explanation: `מעבירים אגף: ${a}x = ${c - b}, מחלקים ב-${a} ומקבלים x = ${x}.`,
         difficulty: lvl,
       };
     }
+
+    // 1: Parentheses equation a(x - b) = c OR variable on both sides
     if (mode === 1) {
+      if (randInt(0, 1) === 0) {
+        const a = randInt(2, 5);
+        const b = randInt(2, 7);
+        const x = randInt(b + 1, b + 8);
+        const c = a * (x - b);
+        const { options, correctIndex } = buildNumericOptions(x, 3);
+        return {
+          id: uid,
+          subject: 'math',
+          prompt: `פתור משוואה עם סוגריים:  ${a}(x - ${b}) = ${c}`,
+          options,
+          correctIndex,
+          hint: `פתח סוגריים בעזרת חוק הפילוג ([[${a}·x - ${a * b} = ${c}]]) או חלק קודם את שני האגפים ב-[${a}].`,
+          explanation: `מחלקים ב-${a}: x - ${b} = ${x - b}, ולכן x = ${x}.`,
+          difficulty: lvl,
+        };
+      }
+      const x = randInt(2, 9);
+      const a = randInt(4, 8);
+      const d = randInt(2, a - 1);
+      const b = randInt(2, 10);
+      const e = (a - d) * x - b;
+      const { options, correctIndex } = buildNumericOptions(x, 3);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `פתור (משתנה בשני אגפים):  ${a}x - ${b} = ${d}x + ${e}`,
+        options,
+        correctIndex,
+        hint: `רכז את ה-[[x]] באגף שמאל (${a - d}x) ואת המספרים החופשיים באגף ימין!`,
+        explanation: `(${a} - ${d})x = ${e} + ${b} ← ${a - d}x = ${e + b} ← x = ${x}.`,
+        difficulty: lvl,
+      };
+    }
+
+    // 2: Geometry — Triangle Congruence (חפיפת משולשים: צ.ז.צ / ז.צ.ז / צ.צ.צ / ז.ז.ז לא משפט!)
+    if (mode === 2) {
+      const congruenceBank: Array<{ prompt: string; opts: string[]; ansIdx: number; hint: string; exp: string }> = [
+        {
+          prompt: '📐 חפיפת משולשים: בשני משולשים שתי צלעות שוות והזווית שביניהן שווה. לפי איזה משפט המשולשים חופפים?',
+          opts: ['צ.ז.צ (צלע-זווית-צלע)', 'ז.צ.ז (זווית-צלע-זווית)', 'צ.צ.צ (צלע-צלע-צלע)', 'ז.ז.ז (זווית-זווית-זווית)'],
+          ansIdx: 0,
+          hint: 'שים לב לסדר הנתונים: [[צלע]] → [[זווית כלואה ביניהן]] → [[צלע]]!',
+          exp: 'שתי צלעות והזווית הכלואה ביניהן = משפט חפיפה צ.ז.צ.',
+        },
+        {
+          prompt: '📐 חפיפת משולשים: בשני משולשים שתי זוויות שוות והצלע שביניהן שווה. לפי איזה משפט הם חופפים?',
+          opts: ['ז.צ.ז (זווית-צלע-זווית)', 'צ.ז.צ (צלע-זווית-צלע)', 'צ.צ.צ (צלע-צלע-צלע)', 'לא ניתן להוכיח חפיפה'],
+          ansIdx: 0,
+          hint: 'הצלע נמצאת בדיוק בין שתי הזוויות: [[זווית]] ← [[צלע]] ← [[זווית]]!',
+          exp: 'שתי זוויות והצלע הכלואה ביניהן = משפט חפיפה ז.צ.ז.',
+        },
+        {
+          prompt: '📐 חפיפת משולשים: כל שלוש הצלעות במשולש ABC שוות לשלוש הצלעות במשולש DEF. מהו משפט החפיפה?',
+          opts: ['צ.צ.צ (צלע-צלע-צלע)', 'צ.ז.צ (צלע-זווית-צלע)', 'ז.צ.ז (זווית-צלע-זווית)', 'ז.ז.ז'],
+          ansIdx: 0,
+          hint: 'נתונות לנו [[3 צלעות]] שוות בהתאמה ללא זוויות.',
+          exp: 'שלוש צלעות שוות בהתאמה = משפט חפיפה צ.צ.צ.',
+        },
+        {
+          prompt: '📐 חפיפת משולשים: בשני משולשים כל 3 הזוויות שוות (60°, 60°, 60°), אך אין נתון על הצלעות. האם הם בהכרח חופפים?',
+          opts: ['לא! ז.ז.ז מוכיח דמיון בלבד, לא חפיפה', 'כן, לפי משפט ז.ז.ז', 'כן, לפי משפט צ.צ.צ', 'רק אם הם משולשים חדי-זווית'],
+          ansIdx: 0,
+          hint: 'דמיין משולש קטן ומשולש ענק עם אותן זוויות — [[ז.ז.ז]] אינו משפט חפיפה!',
+          exp: 'משולשים עם זוויות שוות יכולים להיות בגדלים שונים (דומים אך לא חופפים).',
+        },
+        {
+          prompt: '📐 נתון ΔABC ≅ ΔDEF (משולשים חופפים). אם AB = 9 ס״מ ו-∠B = 50°, מה נכון בהכרח?',
+          opts: ['DE = 9 ס״מ וגם ∠E = 50°', 'EF = 9 ס״מ וגם ∠D = 50°', 'DF = 9 ס״מ וגם ∠F = 50°', 'אי אפשר לדעת בלי ציור'],
+          ansIdx: 0,
+          hint: 'בכתיב החפיפה [[ΔABC ≅ ΔDEF]] סדר האותיות קובע התאמה: A↔D, [[B↔E]], C↔F!',
+          exp: 'מול AB נמצאת הצלע DE (9 ס״מ), ומול הזווית B נמצאת הזווית E (50°).',
+        },
+      ];
+      const item = congruenceBank[randInt(0, congruenceBank.length - 1)];
+      const tagged = item.opts.map((text, i) => ({ text, ok: i === item.ansIdx }));
+      const sh = shuffle(tagged);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: item.prompt,
+        options: sh.map((x) => x.text),
+        correctIndex: sh.findIndex((x) => x.ok),
+        hint: item.hint,
+        explanation: item.exp,
+        difficulty: lvl,
+      };
+    }
+
+    // 3: Geometry — Triangle Angle Sum (180°) & Isosceles Triangle (משולש שווה-שוקיים)
+    if (mode === 3) {
+      if (randInt(0, 1) === 0) {
+        const a1 = randInt(35, 85);
+        const a2 = randInt(30, 125 - a1);
+        const ans = 180 - a1 - a2;
+        const { options, correctIndex } = buildNumericOptions(ans, 10);
+        return {
+          id: uid,
+          subject: 'math',
+          prompt: `📐 במשולש נתונות שתי זוויות: ${a1}° ו-${a2}°. מה גודל הזווית השלישית (במעלות)?`,
+          options: options.map((o) => `${o}°`),
+          correctIndex,
+          hint: `כלל ברזל בגאומטריה: סכום הזוויות בכל משולש הוא תמיד [[180°]]!`,
+          explanation: `180° - (${a1}° + ${a2}°) = ${ans}°.`,
+          difficulty: lvl,
+        };
+      }
+      const head = [40, 50, 60, 70, 80, 100, 120][randInt(0, 6)];
+      const baseAngle = (180 - head) / 2;
+      const { options, correctIndex } = buildNumericOptions(baseAngle, 10);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `📐 במשולש שווה־שוקיים זווית הראש היא ${head}°. מה גודל כל אחת מזוויות הבסיס?`,
+        options: options.map((o) => `${o}°`),
+        correctIndex,
+        hint: `במשולש שווה־שוקיים [[זוויות הבסיס שוות]]! חשב (180° - ${head}°) וחלק ב-[[2]].`,
+        explanation: `(180° - ${head}°) ÷ 2 = ${baseAngle}°.`,
+        difficulty: lvl,
+      };
+    }
+
+    // 4: Geometry — Adjacent / Vertical / Parallel-Line Angles (זוויות צמודות, קודקודיות ומקבילים)
+    if (mode === 4) {
+      const a = randInt(35, 135);
+      const askSupp = randInt(0, 1) === 0;
+      const ans = askSupp ? 180 - a : a;
+      const { options, correctIndex } = buildNumericOptions(ans, 15);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: askSupp
+          ? `📐 שתי זוויות צמודות על קו ישר. אם האחת היא ${a}°, מה גודל הזווית השנייה?`
+          : `📐 בין שני ישרים מקבילים נחתכות זוויות מתחלפות. אם האחת היא ${a}°, מה גודל הזווית המתחלפת לה?`,
+        options: options.map((o) => `${o}°`),
+        correctIndex,
+        hint: askSupp
+          ? `סכום זוויות צמודות על ישר אחד הוא תמיד [[180°]]!`
+          : `בין ישרים מקבילים, זוויות מתחלפות (צורת Z) הן תמיד [[שוות]]!`,
+        explanation: askSupp ? `180° - ${a}° = ${ans}°.` : `זוויות מתחלפות בין מקבילים שוות, לכן ${ans}°.`,
+        difficulty: lvl,
+      };
+    }
+
+    // 5: Geometry — Pythagorean Theorem (משפט פיתגורס)
+    if (mode === 5) {
+      const triples: Array<[number, number, number]> = [
+        [3, 4, 5],
+        [6, 8, 10],
+        [5, 12, 13],
+        [9, 12, 15],
+        [8, 15, 17],
+      ];
+      const [a, b, c] = triples[randInt(0, triples.length - 1)];
+      const { options, correctIndex } = buildNumericOptions(c, 3);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `📐 משפט פיתגורס: במשולש ישר־זווית הניצבים הם ${a} ס״מ ו-${b} ס״מ. מה אורך היתר?`,
+        options: options.map((o) => `${o} ס״מ`),
+        correctIndex,
+        hint: `נוסחת פיתגורס: [[a² + b² = c²]] → חשב ${a}² + ${b}² = ${a * a + b * b} והוצא שורש!`,
+        explanation: `${a}² + ${b}² = ${a * a} + ${b * b} = ${c * c}, והשורש של ${c * c} הוא ${c} ס״מ.`,
+        difficulty: lvl,
+      };
+    }
+
+    // 6: Linear Function y = mx + b (פונקציה קווית: שיפוע / חיתוך / הצבה)
+    if (mode === 6) {
+      const m = [2, 3, 4, -2, -3][randInt(0, 4)];
+      const b = randInt(-6, 9);
+      const xVal = randInt(2, 5);
+      const yVal = m * xVal + b;
+      const bStr = b >= 0 ? `+ ${b}` : `- ${Math.abs(b)}`;
+      const { options, correctIndex } = buildNumericOptions(yVal, 4, true);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `📈 בפונקציה הקווית  y = ${m}x ${bStr}  — מה הערך של y כאשר x = ${xVal}?`,
+        options,
+        correctIndex,
+        hint: `הצב [[x = ${xVal}]] במקום x: חשב (${m} × ${xVal}) ${bStr}.`,
+        explanation: `y = ${m} × ${xVal} ${bStr} = ${m * xVal} ${bStr} = ${yVal}.`,
+        difficulty: lvl,
+      };
+    }
+
+    // 7: Geometry Area of Triangle & Trapezoid (שטח משולש וטרפז)
+    if (mode === 7) {
+      if (randInt(0, 1) === 0) {
+        const base = randInt(4, 14) * 2;
+        const h = randInt(3, 10);
+        const ans = (base * h) / 2;
+        const { options, correctIndex } = buildNumericOptions(ans, 8);
+        return {
+          id: uid,
+          subject: 'math',
+          prompt: `📐 מהו השטח של משולש שבסיסו ${base} ס״מ והגובה לבסיס הוא ${h} ס״מ?`,
+          options: options.map((o) => `${o} סמ״ר`),
+          correctIndex,
+          hint: `שטח משולש = [[(בסיס × גובה) ÷ 2]] — אל תשכח לחלק ב-2!`,
+          explanation: `(${base} × ${h}) ÷ 2 = ${ans} סמ״ר.`,
+          difficulty: lvl,
+        };
+      }
+      const a = randInt(4, 10);
+      const b = a + randInt(2, 8);
+      const h = randInt(2, 6) * 2;
+      const ans = ((a + b) * h) / 2;
+      const { options, correctIndex } = buildNumericOptions(ans, 10);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `📐 מהו השטח של טרפז שבסיסיו ${a} ס״מ ו-${b} ס״מ וגובהו ${h} ס״מ?`,
+        options: options.map((o) => `${o} סמ״ר`),
+        correctIndex,
+        hint: `שטח טרפז = [[(סכום הבסיסים × גובה) ÷ 2]]!`,
+        explanation: `((${a} + ${b}) × ${h}) ÷ 2 = ${ans} סמ״ר.`,
+        difficulty: lvl,
+      };
+    }
+
+    // 8: Exponents & Square Roots (חוקי חזקות ושורשים)
+    if (mode === 8) {
+      if (randInt(0, 1) === 0) {
+        const p1 = randInt(2, 5);
+        const p2 = randInt(2, 5);
+        const ans = p1 + p2;
+        const { options, correctIndex } = buildNumericOptions(ans, 2);
+        return {
+          id: uid,
+          subject: 'math',
+          prompt: `חוקי חזקות:  2^${p1} × 2^${p2} = 2^?  (מה המעריך החסר?)`,
+          options,
+          correctIndex,
+          hint: `בכפל חזקות בעלות אותו בסיס [[מחברים את המעריכים]] (${p1} + ${p2})!`,
+          explanation: `2^${p1} × 2^${p2} = 2^(${p1}+${p2}) = 2^${ans}.`,
+          difficulty: lvl,
+        };
+      }
+      const base = randInt(4, 15);
+      const sq = base * base;
+      const { options, correctIndex } = buildNumericOptions(base, 3);
+      return {
+        id: uid,
+        subject: 'math',
+        prompt: `מהו השורש הריבועי של ${sq}  (√${sq})?`,
+        options,
+        correctIndex,
+        hint: `איזה מספר כפול עצמו נותן [[${sq}]]?`,
+        explanation: `${base} × ${base} = ${sq}, לכן √${sq} = ${base}.`,
+        difficulty: lvl,
+      };
+    }
+
+    // 9: Signed Numbers (מספרים מכוונים)
+    if (mode === 9) {
       const a = randInt(-12, -2);
       const b = randInt(-9, 12);
       const ans = a * b;
@@ -281,20 +544,25 @@ export function generateMathQuestion(grade: KidsGradeBand, skillLevel = 2): Kids
         prompt: `חשב עם מספרים מכוונים:  (${a}) × (${b})`,
         options,
         correctIndex,
+        hint: `כלל הסימנים: [[מינוס × מינוס = פלוס]], [[מינוס × פלוס = מינוס]]!`,
         explanation: `מכפלת (${a}) ב-(${b}) שווה ${ans}.`,
         difficulty: lvl,
       };
     }
-    const base = randInt(3, lvl <= 2 ? 9 : 14);
-    const sq = base * base;
-    const { options, correctIndex } = buildNumericOptions(base, 3);
+
+    // 10: Percentages / Discount (אחוזים והנחות)
+    const origPrice = [80, 100, 120, 150, 200, 250, 300][randInt(0, 6)];
+    const discPct = [10, 20, 25, 30, 50][randInt(0, 4)];
+    const finalPrice = Math.round(origPrice * (1 - discPct / 100));
+    const { options, correctIndex } = buildNumericOptions(finalPrice, 15);
     return {
       id: uid,
       subject: 'math',
-      prompt: `מהו השורש הריבועי של ${sq}  (√${sq})?`,
-      options,
+      prompt: `מוצר עולה ${origPrice} ₪ ויש עליו ${discPct}% הנחה. כמה נשלם אחרי ההנחה?`,
+      options: options.map((o) => `${o} ₪`),
       correctIndex,
-      explanation: `${base} × ${base} = ${sq}, לכן √${sq} = ${base}.`,
+      hint: `חשב קודם ${discPct}% מ-${origPrice} (= ${(origPrice * discPct) / 100} ₪) והפחת מהמחיר המקורי!`,
+      explanation: `ההנחה היא ${(origPrice * discPct) / 100} ₪, לכן המחיר הסופי הוא ${origPrice} - ${(origPrice * discPct) / 100} = ${finalPrice} ₪.`,
       difficulty: lvl,
     };
   }
@@ -746,10 +1014,9 @@ export function generateAdaptiveQuestionBatch(
   // Exam-date-aware priority selection (nearest upcoming exam first, auto-spillover at >= 80% mastery!)
   const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
   const hasActiveExamVocab = examPool.words.length >= 4;
-  // When subject is 'mix' ("הכל"), ALWAYS provide a genuine balanced mix of Math, English & Hebrew (never 90% English!)
-  const mixCycle: Array<'math' | 'english' | 'hebrew'> = hasActiveExamVocab
-    ? ['english', 'math', 'english', 'hebrew', 'math', 'english']
-    : shuffle(['math', 'english', 'hebrew']);
+  // Calendar-Exam-Aware Smart Readiness Mix (only applies in 'mix' / "הכל" mode!
+  // Explicit single-subject selection like 'math' or 'hebrew' is ALWAYS 100% respected!)
+  const mixCycle: Array<'math' | 'english' | 'hebrew'> = examPool.recommendedMixCycle;
   const maxWeakInject = Array.isArray(weakWords) && weakWords.length > 0
     ? Math.min(weakWords.length, count >= 8 ? 3 : 2)
     : 0;

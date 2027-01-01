@@ -8,6 +8,7 @@ import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu
 import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import type { AdventureActiveTnt, AdventureFortressWall } from './AdventureWorld3DRenderer';
 import { getPetMutationById, grantStudyFoodTreats, loadLocalPetEvolutionState } from '@/utils/kidsPetEvolutionEngine';
+import { recordVerifiedStudyOutcome } from '@/utils/kidsExamPriorityEngine';
 
 function createFortressWallsForStage(_stageNum: number, _cx: number, _cy: number): AdventureFortressWall[] {
   // Kept clean & open across all stages for smooth, frustration-free gameplay for kids!
@@ -2722,6 +2723,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const q = activeQuizModal.question;
     const isCorrect = optIdx === q.correctIndex;
     const vocabWord = extractEnglishVocabWord(q.prompt, q.options[q.correctIndex]);
+    // Feed the Anti-Guessing Spaced-Repetition Readiness Engine on EVERY answer!
+    recordVerifiedStudyOutcome(vocabWord || q.prompt, isCorrect);
     if (isCorrect) {
       playDragonFireMatchSound(2);
       grantStudyFoodTreats(1);
