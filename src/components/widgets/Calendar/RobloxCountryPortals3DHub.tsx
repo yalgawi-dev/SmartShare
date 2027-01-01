@@ -17,6 +17,7 @@ interface RobloxCountryPortals3DHubProps {
   activeHeroId: string;
   selectedStage: number;
   onEnterCountryGate: (stageNum: number) => void;
+  onBackToStage?: () => void;
 }
 
 const PORTAL_STAGES: Array<{ stage: number; color: number; hex: string }> = [
@@ -35,7 +36,6 @@ function createGateSignSprite(flag: string, title: string, accentHex: string): T
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Pill sign board
     ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
     ctx.strokeStyle = accentHex;
     ctx.lineWidth = 8;
@@ -45,7 +45,7 @@ function createGateSignSprite(flag: string, title: string, accentHex: string): T
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 52px "Heebo", system-ui, sans-serif';
+    ctx.font = '900 54px "Heebo", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${flag} ${title}`, 256, 78);
@@ -54,24 +54,29 @@ function createGateSignSprite(flag: string, title: string, accentHex: string): T
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(3.4, 0.98, 1);
+  sprite.scale.set(4.2, 1.2, 1);
   return sprite;
 }
 
 /**
- * Real Walkable 3D Roblox-Style Country Portal Plaza (Rules 6, 8, 13).
- * Hero stands in a glowing 3D plaza surrounded by 6 walk-through Country Portal Tunnels.
- * Tap anywhere on the floor or directly on any 3D portal gate -> Hero runs physically into
- * the tunnel and warps straight into that country's rescue mission!
+ * Real Spacious 360° Walkable Roblox Country Portal Plaza (Rules 6, 8, 13).
+ * - Bright, spacious circular plaza with 6 walk-through 3D Country Portal Tunnels all around (360°).
+ * - Left thumb joystick walks freely anywhere in the plaza (ZERO accidental auto-walks!).
+ * - Drag anywhere on screen to orbit the camera 360° around the plaza to see every country gate!
+ * - Walk physically through any glowing country gate to warp straight into that country!
  */
 export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps> = ({
   activeHeroId,
   selectedStage,
   onEnterCountryGate,
+  onBackToStage,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const onEnterRef = useRef(onEnterCountryGate);
   onEnterRef.current = onEnterCountryGate;
+  const joyVecRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [enteringCountry, setEnteringCountry] = useState<string | null>(null);
 
   useEffect(() => {
@@ -82,12 +87,10 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
     const height = Math.max(260, container.clientHeight || 380);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1228);
-    scene.fog = new THREE.Fog(0x0b1228, 22, 48);
+    scene.background = new THREE.Color(0x1d4ed8); // Bright cheerful Roblox sky blue!
+    scene.fog = new THREE.Fog(0x1d4ed8, 34, 78);
 
-    const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 100);
-    camera.position.set(0, 7.6, 12.2);
-    camera.lookAt(0, 1.5, -2.5);
+    const camera = new THREE.PerspectiveCamera(54, width / height, 0.1, 120);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -102,131 +105,129 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.18;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Crisp Studio + Plaza Lighting
-    scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e1b4b, 1.15));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    dirLight.position.set(8, 16, 10);
+    // Bright Daylight Plaza Lighting (high contrast so Hero & Gates pop clearly!)
+    scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x334155, 1.35));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.45);
+    dirLight.position.set(12, 22, 14);
     scene.add(dirLight);
-    const rimLight = new THREE.PointLight(0x38bdf8, 1.5, 35);
-    rimLight.position.set(0, 8, -4);
-    scene.add(rimLight);
 
-    // Glowing Circular 3D Hub Plaza Floor
+    // Spacious Bright Circular 3D Hub Plaza Floor (Radius 22m — plenty of room to roam with friends!)
     const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(14.5, 15.2, 0.5, 40),
-      new THREE.MeshStandardMaterial({ color: 0x16213e, roughness: 0.45, metalness: 0.3 })
+      new THREE.CylinderGeometry(22, 23, 0.6, 48),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.18 })
     );
-    floor.position.y = -0.25;
+    floor.position.y = -0.3;
     scene.add(floor);
 
+    const innerPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.2, 6.5, 0.12, 36),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 })
+    );
+    innerPad.position.y = 0.02;
+    scene.add(innerPad);
+
     const centerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.2, 0.09, 8, 40),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+      new THREE.TorusGeometry(6.3, 0.14, 8, 44),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
     centerRing.rotation.x = Math.PI / 2;
-    centerRing.position.y = 0.03;
+    centerRing.position.y = 0.09;
     scene.add(centerRing);
 
     const outerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(13.8, 0.14, 8, 48),
-      new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.45 })
+      new THREE.TorusGeometry(21.2, 0.2, 8, 60),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.65 })
     );
     outerRing.rotation.x = Math.PI / 2;
-    outerRing.position.y = 0.05;
+    outerRing.position.y = 0.08;
     scene.add(outerRing);
 
-    // Build 6 Walk-Through 3D Country Portal Tunnels in a wide semicircle in front of the Hero!
+    // Build 6 Walk-Through 3D Country Portal Tunnels spaced evenly around the 360° Plaza!
     const gates: Array<{
       stage: number;
       country: string;
       pos: THREE.Vector3;
       vortex: THREE.Mesh;
-      ring: THREE.Mesh;
-      hitBox: THREE.Mesh;
     }> = [];
 
-    const radius = 9.4;
+    const gateRadius = 15.8;
     PORTAL_STAGES.forEach((ps, idx) => {
       const cm = getRescueCountryMeta(ps.stage);
-      // Spread smoothly across the front semicircle (-72° to +72°) so all 6 gates are clearly visible!
-      const angle = -Math.PI * 0.4 + (idx / (PORTAL_STAGES.length - 1)) * (Math.PI * 0.8);
-      const gx = Math.sin(angle) * radius;
-      const gz = -Math.cos(angle) * radius + 1.8;
+      const angle = (idx / PORTAL_STAGES.length) * Math.PI * 2 - Math.PI / 2;
+      const gx = Math.cos(angle) * gateRadius;
+      const gz = Math.sin(angle) * gateRadius;
+
+      // Glowing walkway path from center plaza to each Country Gate!
+      const pathLen = gateRadius - 6.8;
+      const path = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.06, pathLen),
+        new THREE.MeshStandardMaterial({ color: ps.color, emissive: ps.color, emissiveIntensity: 0.28, roughness: 0.6 })
+      );
+      path.position.set(Math.cos(angle) * (6.4 + pathLen / 2), 0.03, Math.sin(angle) * (6.4 + pathLen / 2));
+      path.lookAt(0, 0.03, 0);
+      scene.add(path);
 
       const gateGroup = new THREE.Group();
       gateGroup.position.set(gx, 0, gz);
-      gateGroup.lookAt(0, 0, 2.5);
+      gateGroup.lookAt(0, 0, 0);
 
       const isCurrent = selectedStage === ps.stage;
       const archMat = new THREE.MeshStandardMaterial({
         color: isCurrent ? 0xfacc15 : ps.color,
         emissive: ps.color,
-        emissiveIntensity: isCurrent ? 0.85 : 0.45,
+        emissiveIntensity: isCurrent ? 0.9 : 0.5,
         roughness: 0.25,
-        metalness: 0.6,
+        metalness: 0.55,
       });
 
-      // Glowing Portal Arch Ring + Short 3D Tunnel Depth
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.2, 12, 28, Math.PI * 1.15), archMat);
-      ring.position.y = 1.55;
-      ring.rotation.z = -Math.PI * 0.075;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.26, 12, 32, Math.PI * 1.12), archMat);
+      ring.position.y = 2.1;
+      ring.rotation.z = -Math.PI * 0.06;
       gateGroup.add(ring);
 
       const tunnelWall = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.52, 1.52, 1.55, 18, 1, true, 0, Math.PI),
+        new THREE.CylinderGeometry(2.1, 2.1, 2.2, 18, 1, true, 0, Math.PI),
         new THREE.MeshStandardMaterial({
           color: 0x0f172a,
           emissive: ps.color,
-          emissiveIntensity: 0.22,
+          emissiveIntensity: 0.26,
           side: THREE.DoubleSide,
           roughness: 0.5,
         })
       );
       tunnelWall.rotation.z = Math.PI / 2;
       tunnelWall.rotation.y = Math.PI / 2;
-      tunnelWall.position.set(0, 1.55, -0.78);
+      tunnelWall.position.set(0, 2.1, -1.1);
       gateGroup.add(tunnelWall);
 
-      // Left & Right Pillars
-      const pillarGeo = new THREE.BoxGeometry(0.42, 2.2, 0.55);
-      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
+      const pillarGeo = new THREE.BoxGeometry(0.55, 2.9, 0.72);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.3 });
       const pL = new THREE.Mesh(pillarGeo, pillarMat);
-      pL.position.set(-1.48, 1.1, 0);
+      pL.position.set(-2.05, 1.45, 0);
       gateGroup.add(pL);
       const pR = pL.clone();
-      pR.position.x = 1.48;
+      pR.position.x = 2.05;
       gateGroup.add(pR);
 
-      // Swirling Glowing Energy Portal Interior
       const vortex = new THREE.Mesh(
-        new THREE.CircleGeometry(1.32, 24),
+        new THREE.CircleGeometry(1.85, 28),
         new THREE.MeshBasicMaterial({
           color: ps.color,
           transparent: true,
-          opacity: 0.62,
+          opacity: 0.72,
           side: THREE.DoubleSide,
         })
       );
-      vortex.position.set(0, 1.55, -0.05);
+      vortex.position.set(0, 2.1, -0.06);
       gateGroup.add(vortex);
 
-      // Crisp 3D Country Flag + Name Sign Floating Directly Above the Gate!
       const sign = createGateSignSprite(cm.flag, cm.shortName, ps.hex);
-      sign.position.set(0, 3.65, 0);
+      sign.position.set(0, 4.75, 0);
       gateGroup.add(sign);
-
-      // Invisible generous raycast hitbox for 1-tap gate selection
-      const hitBox = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 4.2, 2.4),
-        new THREE.MeshBasicMaterial({ visible: false })
-      );
-      hitBox.position.set(0, 2.0, 0);
-      hitBox.userData = { gateStage: ps.stage };
-      gateGroup.add(hitBox);
 
       scene.add(gateGroup);
       gates.push({
@@ -234,22 +235,27 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
         country: `${cm.flag} ${cm.country}`,
         pos: new THREE.Vector3(gx, 0, gz),
         vortex,
-        ring,
-        hitBox,
       });
     });
 
-    // Walkable Player 3D Hero in the Center of the Plaza!
+    // Walkable Player 3D Hero in the Center of the Plaza with Bright Visibility Halo Ring!
     const heroDef = getArenaHeroById(activeHeroId);
     const heroSpec = getHero3DVisualSpec(heroDef.id, heroDef.accentColor);
     const heroRoot = new THREE.Group();
-    heroRoot.position.set(0, 0, 3.2);
+    heroRoot.position.set(0, 0, 0);
     scene.add(heroRoot);
 
-    // Lightweight hologram beacon while `.glb` loads
+    const playerHalo = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.05, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    playerHalo.rotation.x = -Math.PI / 2;
+    playerHalo.position.y = 0.11;
+    heroRoot.add(playerHalo);
+
     const holoBeam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.45, 0.55, 2.1, 14),
-      new THREE.MeshBasicMaterial({ color: heroSpec.accent, transparent: true, opacity: 0.35 })
+      new THREE.MeshBasicMaterial({ color: heroSpec.accent, transparent: true, opacity: 0.45 })
     );
     holoBeam.position.y = 1.05;
     heroRoot.add(holoBeam);
@@ -260,7 +266,7 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
     let isRunning = false;
     let disposed = false;
 
-    void loadGlbHeroInstance(heroDef.id, 1.95).then((inst) => {
+    void loadGlbHeroInstance(heroDef.id, 2.1).then((inst) => {
       if (!inst || disposed) return;
       glbInst = inst;
       holoBeam.visible = false;
@@ -276,66 +282,30 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
       }
     });
 
-    // Glowing Ground Target Ring when tapping where to walk
-    const walkRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.4, 0.68, 22),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
-    );
-    walkRing.rotation.x = -Math.PI / 2;
-    walkRing.position.y = 0.06;
-    walkRing.visible = false;
-    scene.add(walkRing);
-
-    const targetPos = new THREE.Vector3(0, 0, 3.2);
-    let hasTarget = false;
-    let targetGateStage: number | null = null;
+    // 360° Free Orbit Camera by Dragging Anywhere on Screen!
+    let cameraYaw = 0; // 0 looks straight toward North gate (Amazon)
+    let dragPointerId: number | null = null;
+    let lastDragX = 0;
     let enteredGate = false;
 
-    const raycaster = new THREE.Raycaster();
-    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const hitVec = new THREE.Vector3();
-    const gateHitBoxes = gates.map((g) => g.hitBox);
-    // 550ms input guard on mount so the tap that opened the 3D Portal Plaza NEVER accidentally sends Hero running into a gate!
-    const openedAt = performance.now();
-
-    const handlePointer = (e: PointerEvent) => {
-      if (enteredGate || performance.now() - openedAt < 550) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      const ndc = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1
-      );
-      raycaster.setFromCamera(ndc, camera);
-      const gateHits = raycaster.intersectObjects(gateHitBoxes, false);
-      if (gateHits.length > 0) {
-        const st = Number(gateHits[0].object.userData?.gateStage || 1);
-        const gObj = gates.find((g) => g.stage === st);
-        if (gObj) {
-          playUiTapSound();
-          targetPos.copy(gObj.pos);
-          targetGateStage = gObj.stage;
-          hasTarget = true;
-          walkRing.position.set(gObj.pos.x, 0.08, gObj.pos.z);
-          walkRing.visible = true;
-          return;
-        }
-      }
-      if (raycaster.ray.intersectPlane(groundPlane, hitVec)) {
-        // Clamp within plaza radius
-        const distFromCenter = Math.hypot(hitVec.x, hitVec.z);
-        if (distFromCenter > 12.5) {
-          hitVec.x = (hitVec.x / distFromCenter) * 12.5;
-          hitVec.z = (hitVec.z / distFromCenter) * 12.5;
-        }
-        targetPos.set(hitVec.x, 0, hitVec.z);
-        targetGateStage = null;
-        hasTarget = true;
-        walkRing.position.set(hitVec.x, 0.08, hitVec.z);
-        walkRing.visible = true;
-      }
+    const onDown = (e: PointerEvent) => {
+      dragPointerId = e.pointerId;
+      lastDragX = e.clientX;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (dragPointerId !== e.pointerId) return;
+      const dx = e.clientX - lastDragX;
+      lastDragX = e.clientX;
+      cameraYaw -= dx * 0.0095;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (dragPointerId === e.pointerId) dragPointerId = null;
     };
 
-    renderer.domElement.addEventListener('pointerdown', handlePointer);
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointermove', onMove);
+    renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('pointercancel', onUp);
 
     const syncSize = () => {
       if (!container) return;
@@ -357,42 +327,46 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
       prevNow = now;
       const t = now * 0.001;
 
-      // Animate all 6 Country Portal Vortices
       for (const g of gates) {
-        g.vortex.rotation.z = t * 1.8;
+        g.vortex.rotation.z = t * 1.9;
         const sc = 0.94 + Math.sin(t * 4 + g.stage) * 0.06;
         g.vortex.scale.set(sc, sc, 1);
       }
 
-      // Move Hero smoothly toward tapped floor point or chosen Country Portal Gate
+      // Camera-Relative Joystick Movement (like Roblox 3rd-person! Walk freely anywhere!)
+      const j = joyVecRef.current;
+      const mag = Math.hypot(j.dx, j.dy);
       let movingNow = false;
-      if (hasTarget && !enteredGate) {
-        const dx = targetPos.x - heroRoot.position.x;
-        const dz = targetPos.z - heroRoot.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.35) {
-          movingNow = true;
-          const step = Math.min(dist, 9.2 * dt);
-          heroRoot.position.x += (dx / dist) * step;
-          heroRoot.position.z += (dz / dist) * step;
-          heroRoot.rotation.y = Math.atan2(dx, dz);
-        } else {
-          hasTarget = false;
-          walkRing.visible = false;
+      if (mag > 0.08 && !enteredGate) {
+        movingNow = true;
+        // Forward is -cos(cameraYaw) in Z, -sin(cameraYaw) in X
+        const fwdX = -Math.sin(cameraYaw);
+        const fwdZ = -Math.cos(cameraYaw);
+        const rightX = Math.cos(cameraYaw);
+        const rightZ = -Math.sin(cameraYaw);
+        const moveX = rightX * j.dx + fwdX * (-j.dy);
+        const moveZ = rightZ * j.dx + fwdZ * (-j.dy);
+        const speed = 10.5 * dt;
+        heroRoot.position.x += moveX * speed;
+        heroRoot.position.z += moveZ * speed;
+        const distFromCenter = Math.hypot(heroRoot.position.x, heroRoot.position.z);
+        if (distFromCenter > 19.8) {
+          heroRoot.position.x = (heroRoot.position.x / distFromCenter) * 19.8;
+          heroRoot.position.z = (heroRoot.position.z / distFromCenter) * 19.8;
         }
+        heroRoot.rotation.y = Math.atan2(moveX, moveZ);
       }
 
-      // Check if Hero physically walked through ANY 3D Country Portal Gate!
+      // Only enter a Country Gate when Hero physically walks through its doorway!
       if (!enteredGate) {
         for (const g of gates) {
-          const distGate = Math.hypot(heroRoot.position.x - g.pos.x, heroRoot.position.z - g.pos.z);
-          if (distGate < 1.85 && (targetGateStage === g.stage || distGate < 1.45)) {
+          if (Math.hypot(heroRoot.position.x - g.pos.x, heroRoot.position.z - g.pos.z) < 2.2) {
             enteredGate = true;
             playDragonFireMatchSound(4);
             setEnteringCountry(g.country);
             window.setTimeout(() => {
               if (!disposed) onEnterRef.current(g.stage);
-            }, 420);
+            }, 380);
             break;
           }
         }
@@ -412,12 +386,19 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
         }
       }
 
-      // Smooth 3rd-person follow camera keeping all 6 gates framed!
-      const camTargetX = heroRoot.position.x * 0.45;
-      const camTargetZ = heroRoot.position.z + 9.2;
-      camera.position.x += (camTargetX - camera.position.x) * 0.1;
-      camera.position.z += (camTargetZ - camera.position.z) * 0.1;
-      camera.lookAt(heroRoot.position.x * 0.55, 1.8, heroRoot.position.z - 5.2);
+      // Smooth 360° Roblox Orbit Follow Camera behind Hero!
+      const camDist = 11.2;
+      const camHeight = 6.2;
+      const targetCamX = heroRoot.position.x + Math.sin(cameraYaw) * camDist;
+      const targetCamZ = heroRoot.position.z + Math.cos(cameraYaw) * camDist;
+      camera.position.x += (targetCamX - camera.position.x) * 0.16;
+      camera.position.y += (camHeight - camera.position.y) * 0.16;
+      camera.position.z += (targetCamZ - camera.position.z) * 0.16;
+      camera.lookAt(
+        heroRoot.position.x - Math.sin(cameraYaw) * 4.0,
+        2.1,
+        heroRoot.position.z - Math.cos(cameraYaw) * 4.0
+      );
 
       renderer.render(scene, camera);
     };
@@ -427,22 +408,54 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
       disposed = true;
       window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      renderer.domElement.removeEventListener('pointerdown', handlePointer);
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointermove', onMove);
+      renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('pointercancel', onUp);
       renderer.dispose();
     };
   }, [activeHeroId, selectedStage]);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', touchAction: 'none' }}>
       <div ref={mountRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />
+
+      {/* Optional Back to Hero Stage button when opened full-screen */}
+      {onBackToStage && (
+        <button
+          type="button"
+          onClick={() => {
+            playUiTapSound();
+            onBackToStage();
+          }}
+          style={{
+            position: 'absolute',
+            top: 'max(10px, env(safe-area-inset-top))',
+            right: '12px',
+            zIndex: 15,
+            border: '1.5px solid rgba(255,255,255,0.35)',
+            borderRadius: '999px',
+            padding: '6px 14px',
+            background: 'rgba(15,23,42,0.82)',
+            color: '#ffffff',
+            fontSize: '0.78rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+          }}
+        >
+          🎭 חזור לבמה
+        </button>
+      )}
+
+      {/* Subtle Bottom Instruction Pill */}
       <div
         style={{
           position: 'absolute',
-          bottom: '10px',
+          top: 'max(10px, env(safe-area-inset-top))',
           left: '50%',
           transform: 'translateX(-50%)',
-          background: 'rgba(2, 6, 23, 0.78)',
-          border: '1px solid rgba(125,211,252,0.45)',
+          background: 'rgba(15, 23, 42, 0.82)',
+          border: '1px solid rgba(125,211,252,0.5)',
           borderRadius: '999px',
           padding: '5px 14px',
           color: '#e0f2fe',
@@ -452,7 +465,73 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
           whiteSpace: 'nowrap',
         }}
       >
-        {enteringCountry ? `🌀 משתגר אל ${enteringCountry}...` : '👆 הקש על שער מדינה 3D כדי לרוץ ולהיכנס אליו!'}
+        {enteringCountry ? `🌀 משתגר אל ${enteringCountry}...` : '🕹️ לך בג׳ויסטיק לשער מדינה • 👆 גרור לסובב 360°'}
+      </div>
+
+      {/* Left-Side Free-Roam Movement Joystick (Zero accidental gate runs!) */}
+      <div
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+          joyOriginRef.current = { x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={(e) => {
+          const orig = joyOriginRef.current;
+          if (!orig) return;
+          const dx = e.clientX - orig.x;
+          const dy = e.clientY - orig.y;
+          const dist = Math.hypot(dx, dy);
+          const maxR = 34;
+          if (dist > 3) {
+            const ang = Math.atan2(dy, dx);
+            const clamped = Math.min(maxR, dist);
+            joyVecRef.current = { dx: Math.cos(ang), dy: Math.sin(ang) };
+            setJoyKnob({ x: Math.cos(ang) * clamped, y: Math.sin(ang) * clamped });
+          } else {
+            joyVecRef.current = { dx: 0, dy: 0 };
+            setJoyKnob({ x: 0, y: 0 });
+          }
+        }}
+        onPointerUp={() => {
+          joyOriginRef.current = null;
+          joyVecRef.current = { dx: 0, dy: 0 };
+          setJoyKnob({ x: 0, y: 0 });
+        }}
+        onPointerCancel={() => {
+          joyOriginRef.current = null;
+          joyVecRef.current = { dx: 0, dy: 0 };
+          setJoyKnob({ x: 0, y: 0 });
+        }}
+        style={{
+          position: 'absolute',
+          bottom: 'max(18px, env(safe-area-inset-bottom))',
+          left: '18px',
+          zIndex: 15,
+          width: '94px',
+          height: '94px',
+          borderRadius: '50%',
+          border: '2.5px solid rgba(255,255,255,0.45)',
+          background: 'rgba(15, 23, 42, 0.5)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          touchAction: 'none',
+          userSelect: 'none',
+        }}
+      >
+        <div
+          style={{
+            transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
+            width: '44px',
+            height: '44px',
+            borderRadius: '50%',
+            background: 'radial-gradient(circle, #ffffff, #cbd5e1)',
+            border: '2px solid #38bdf8',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.45)',
+            pointerEvents: 'none',
+          }}
+        />
       </div>
     </div>
   );

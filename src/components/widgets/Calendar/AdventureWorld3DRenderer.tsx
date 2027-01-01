@@ -131,10 +131,11 @@ function getBiomeColors(stage: number): BiomeColors {
     return { sky: 0xbae6fd, ground: 0xcbe8f6, grid: 0x93c5fd, border: 0x0284c7, treeFoliage: 0x0e7490, rock: 0x64748b, accent: 0x38bdf8 };
   }
   if (kind === 4) {
-    return { sky: 0x2a0a0a, ground: 0x292524, grid: 0x7c2d12, border: 0xea580c, treeFoliage: 0x991b1b, rock: 0x44403c, accent: 0xf97316 };
+    // Japan Dragon Island: Warm, High-Contrast Volcanic Stone (bright enough to clearly see Hero, Pets & Chests!)
+    return { sky: 0x7c2d12, ground: 0x57534e, grid: 0x78716c, border: 0xf97316, treeFoliage: 0xdc2626, rock: 0x44403c, accent: 0xfb923c };
   }
   if (kind === 5) {
-    return { sky: 0x0b1026, ground: 0x111836, grid: 0x1e3a8a, border: 0x38bdf8, treeFoliage: 0x7c3aed, rock: 0x312e81, accent: 0x22d3ee };
+    return { sky: 0x1e1b4b, ground: 0x1e293b, grid: 0x334155, border: 0x38bdf8, treeFoliage: 0x8b5cf6, rock: 0x475569, accent: 0x22d3ee };
   }
   if (kind === 6) {
     // Stage 6+: Tropical Coral Islands & Turquoise Ocean World!
@@ -886,6 +887,15 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     const heroSpec = getHero3DVisualSpec(heroDef.id, heroDef.accentColor);
     const heroRig = buildRobloxHeroMesh(heroSpec.accent, heroSpec.body, heroSpec.armor);
     scene.add(heroRig.root);
+
+    // Bright Cyan-Gold Visibility Ring directly under Hero's feet so Hero ALWAYS stands out on every terrain!
+    const heroFloorHalo = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.05, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+    );
+    heroFloorHalo.rotation.x = -Math.PI / 2;
+    heroFloorHalo.position.y = 0.09;
+    heroRig.root.add(heroFloorHalo);
 
     // Real 3D Dynamic Drop-Shadow under Hero (critical for instant depth perception when jumping & climbing stairs!)
     const heroShadow = new THREE.Mesh(
@@ -1692,8 +1702,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const isChoosingDropCam = dropCam?.phase === 'choosing';
       const isGlidingDropCam = dropCam?.phase === 'gliding';
       const zoomMode = st.cameraZoomMode || 'normal';
-      const baseCamY = zoomMode === 'wide' ? 36.5 : zoomMode === 'close' ? 9.2 : 19.0;
-      const baseCamZ = zoomMode === 'wide' ? 29.5 : zoomMode === 'close' ? 8.4 : 15.8;
+      // Closer, crisp default action camera (normal) so Hero, Pets & Chests are big & unmistakable; Wide is 1-tap away!
+      const baseCamY = zoomMode === 'wide' ? 32.0 : zoomMode === 'close' ? 9.2 : 13.8;
+      const baseCamZ = zoomMode === 'wide' ? 25.5 : zoomMode === 'close' ? 8.2 : 11.4;
       const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
       const camTargetX = isChoosingDropCam ? 0 : isRidingZipline ? heroRig.root.position.x : hx + rumbleX;

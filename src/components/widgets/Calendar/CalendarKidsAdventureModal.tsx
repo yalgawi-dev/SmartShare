@@ -1647,11 +1647,24 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             }
           }
 
-          // 3. Auto-open common chests when walking/magnetizing near them
-          const autoChestRadius = st.hasMagnet ? 105 : 44;
+          // 3. Auto-open ALL chests (common AND quiz chests!) as soon as Hero walks onto them!
+          const autoChestRadius = st.hasMagnet ? 105 : 54;
           for (const ch of worldRef.current.chests) {
-            if (!ch.opened && !ch.requiresQuizKey && Math.hypot(ch.x - p.x, ch.y - p.y) < autoChestRadius) {
-              grantChestRewards(ch, 1);
+            if (!ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) < autoChestRadius) {
+              if (!ch.requiresQuizKey) {
+                grantChestRewards(ch, 1);
+              } else if (Date.now() - lastLockedPetToastRef.current > 2600) {
+                lastLockedPetToastRef.current = Date.now();
+                setQuizSelectedOpt(null);
+                setShowQuizHint(false);
+                setActiveQuizModal({
+                  reason: 'chest',
+                  chestId: ch.id,
+                  question: pickFreshExamQuestion(),
+                  coinBypassCost: Math.max(10, ch.coinCostToOpen),
+                });
+                break;
+              }
             }
           }
 
@@ -2806,10 +2819,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   };
 
   const missionPromptText = portalUnlocked
-    ? `🌀 שער הניצחון פתוח! לך אל ה־🌀 להציל את ${stageDef.rescueTargetName}!`
+    ? `🌀 כנס לשער!`
     : keysCollected < stageDef.keysRequired
-      ? `🗝️ משימה: אסוף ${keysCollected}/${stageDef.keysRequired} מפתחות זהב (עקוב אחרי החץ הצהוב ➤)`
-      : `⚔️ הבס את ${stageDef.bossName} כדי לשחרר את ${stageDef.rescueTargetName} ${stageDef.rescueEmoji}!`;
+      ? `🗝️ ${keysCollected}/${stageDef.keysRequired} • ${stageDef.rescueEmoji} הצל את ${stageDef.rescueTargetName}`
+      : `⚔️ הבס ${stageDef.bossName} • ${stageDef.rescueEmoji} ${stageDef.rescueTargetName}`;
 
   const modalNode = (
     <div
@@ -3402,34 +3415,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 gap: '0.45rem',
                 pointerEvents: 'auto',
                 width: '100%',
-                maxWidth: '380px',
+                maxWidth: '340px',
               }}
             >
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.35rem', width: '100%' }}>
-                {[
-                  { label: '🏘️ כפר', x: 260, y: 420 },
-                  { label: '🌊 נהר', x: 670, y: 760 },
-                  { label: '👑 בוס', x: 1120, y: 420 },
-                ].map((spot) => (
-                  <button
-                    key={spot.label}
-                    type="button"
-                    onClick={() => startParachuteDrop(spot.x, spot.y)}
-                    style={{
-                      border: '1.5px solid rgba(125,211,252,0.65)',
-                      background: 'rgba(15,23,42,0.88)',
-                      color: '#ffffff',
-                      borderRadius: '12px',
-                      padding: '8px 6px',
-                      fontSize: '0.78rem',
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {spot.label}
-                  </button>
-                ))}
-              </div>
               <button
                 type="button"
                 onClick={() => {

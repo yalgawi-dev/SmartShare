@@ -200,7 +200,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   // Fortnite-Style Lobby: starts on a GIANT open 3D Stage (hubTab = null), and any tab opens a sleek floating drawer!
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party' | null>(null);
   const [showLobbyPetsAlbum, setShowLobbyPetsAlbum] = useState(false);
-  const [stageViewMode, setStageViewMode] = useState<'stage' | 'portals'>('stage');
+  const [showPortalsPlaza, setShowPortalsPlaza] = useState(false);
   const [selectedMode, setSelectedMode] = useState<KidsLobbyGameMode>('adventure');
   const [previewHeroId, setPreviewHeroId] = useState<string | null>(null);
   const [emoteBurstTick, setEmoteBurstTick] = useState(0);
@@ -472,13 +472,13 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         </div>
       </div>
 
-      {/* FORTNITE / BRAWL STARS NEVER-SHRINKING GIANT 3D SQUAD STAGE OR 3D WALKABLE COUNTRY PORTAL PLAZA! */}
+      {/* FORTNITE / BRAWL STARS NEVER-SHRINKING GIANT 3D SQUAD STAGE! */}
       <div
         style={{
           position: 'relative',
           flex: 1,
           minHeight: 0,
-          padding: stageViewMode === 'portals' ? 0 : '0.2rem 0.75rem 0.35rem',
+          padding: '0.2rem 0.75rem 0.35rem',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -487,93 +487,6 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           overflow: 'hidden',
         }}
       >
-        {/* Clean 1-Tap Switcher between 3D Hero Stage & Walkable 3D Country Portal Plaza! */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '8px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 12,
-            display: 'flex',
-            gap: '4px',
-            background: 'rgba(2, 6, 23, 0.76)',
-            backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(125,211,252,0.38)',
-            borderRadius: '999px',
-            padding: '3px',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              setStageViewMode('stage');
-            }}
-            style={{
-              border: 'none',
-              borderRadius: '999px',
-              padding: '4px 12px',
-              background: stageViewMode === 'stage' ? '#38bdf8' : 'transparent',
-              color: stageViewMode === 'stage' ? '#0f172a' : '#cbd5e1',
-              fontSize: '0.72rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            🎭 במת הדמות
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              setHubTab(null);
-              setStageViewMode('portals');
-            }}
-            style={{
-              border: 'none',
-              borderRadius: '999px',
-              padding: '4px 12px',
-              background: stageViewMode === 'portals' ? '#facc15' : 'transparent',
-              color: stageViewMode === 'portals' ? '#0f172a' : '#fef08a',
-              fontSize: '0.72rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            🚪 שערי המדינות 3D
-          </button>
-        </div>
-
-        {stageViewMode === 'portals' ? (
-          <RobloxCountryPortals3DHub
-            activeHeroId={displayedHeroId}
-            selectedStage={selectedStage}
-            onEnterCountryGate={(stNum) => {
-              onSelectStage(stNum);
-              setSelectedMode('adventure');
-              // Trigger Android native auto-landscape lock right as Hero warps through the 3D Portal Gate!
-              if (typeof window !== 'undefined' && !/iPad|iPhone|iPod/.test(navigator.userAgent || '')) {
-                try {
-                  const ori = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
-                  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
-                  const req = !document.fullscreenElement
-                    ? el.requestFullscreen
-                      ? el.requestFullscreen()
-                      : el.webkitRequestFullscreen?.()
-                    : Promise.resolve();
-                  Promise.resolve(req)
-                    .then(() => ori?.lock?.('landscape'))
-                    .catch(() => {});
-                } catch {}
-              }
-              onLaunchGameMode('adventure', stNum);
-            }}
-          />
-        ) : (
-        <>
         <div
           style={{
             width: '100%',
@@ -811,8 +724,6 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           <div style={{ marginTop: '0.35rem', fontSize: '0.72rem', fontWeight: 900, color: '#fde047', textAlign: 'center' }}>
             {shopNotice}
           </div>
-        )}
-        </>
         )}
       </div>
 
@@ -1469,10 +1380,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           onClick={() => {
             unlockKidsAudio();
             playUiTapSound();
-            // Rule 19 (Android 1-Tap Native Auto-Landscape): Request Fullscreen + Landscape Lock reliably on Android Chrome & PWA!
-            if (selectedMode === 'adventure' && typeof window !== 'undefined') {
-              const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
-              if (!isApple) {
+            if (selectedMode === 'adventure') {
+              // Zero extra buttons! Pressing "Play Adventure" walks straight into the Full-Screen 360° Roblox Country Portal Plaza!
+              if (typeof window !== 'undefined' && !/iPad|iPhone|iPod/.test(navigator.userAgent || '')) {
                 try {
                   const ori = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
                   const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
@@ -1486,6 +1396,9 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                     .catch(() => {});
                 } catch {}
               }
+              setHubTab(null);
+              setShowPortalsPlaza(true);
+              return;
             }
             onLaunchGameMode(selectedMode, selectedStage);
           }}
@@ -1506,6 +1419,22 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           {launchCta.label}
         </button>
       </div>
+
+      {/* Full-Screen Walkable 360° Roblox Country Portal Plaza (opens straight from "Play Adventure"!) */}
+      {showPortalsPlaza && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000010, background: '#1d4ed8' }}>
+          <RobloxCountryPortals3DHub
+            activeHeroId={displayedHeroId}
+            selectedStage={selectedStage}
+            onBackToStage={() => setShowPortalsPlaza(false)}
+            onEnterCountryGate={(stNum) => {
+              setShowPortalsPlaza(false);
+              onSelectStage(stNum);
+              onLaunchGameMode('adventure', stNum);
+            }}
+          />
+        </div>
+      )}
 
       {/* Direct 1-Tap World Rescue Album, Glowing Pet Base & Egg Hatchery right inside Lobby! */}
       {showLobbyPetsAlbum && (
