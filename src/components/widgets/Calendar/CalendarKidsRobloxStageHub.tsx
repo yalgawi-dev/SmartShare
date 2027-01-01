@@ -13,6 +13,7 @@ import {
   type AdventureWeaponId,
 } from '@/utils/kidsAdventureEngine';
 import { ARENA_HEROES, getArenaHeroById } from '@/utils/kidsArenaCatalog';
+import { preloadHeroGlbModels } from '@/utils/kidsGlbHeroLoader';
 import {
   computeLearningHypercharge,
   getHeroPowerProfile,
@@ -268,6 +269,19 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Quietly preload Next & Previous skins into persistent CacheStorage so `<` / `>` skin arrows load INSTANTLY!
+  useEffect(() => {
+    const curId = previewHeroId || activeHeroId;
+    const idx = ARENA_HEROES.findIndex((h) => h.id === curId);
+    if (idx < 0) return;
+    const prevHero = ARENA_HEROES[(idx - 1 + ARENA_HEROES.length) % ARENA_HEROES.length];
+    const nextHero = ARENA_HEROES[(idx + 1) % ARENA_HEROES.length];
+    const timer = window.setTimeout(() => {
+      preloadHeroGlbModels([nextHero.id, prevHero.id]);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [previewHeroId, activeHeroId]);
 
   // Daily rotating Item Shop (deterministic per calendar day, Fortnite style!)
   const dailyShopHeroes = useMemo(() => {

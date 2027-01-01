@@ -34,6 +34,7 @@ export const GLB_HERO_MODEL_URLS: Record<string, string> = {
 
 let sharedLoader: GLTFLoader | null = null;
 const gltfCache = new Map<string, Promise<GLTF>>();
+const GLB_PERSISTENT_CACHE_NAME = 'smartshare-3d-heroes-v1';
 
 function getSharedGltfLoader(): GLTFLoader {
   if (sharedLoader) return sharedLoader;
@@ -47,6 +48,67 @@ function getSharedGltfLoader(): GLTFLoader {
   }
   sharedLoader = loader;
   return loader;
+}
+
+/**
+ * Fetches a `.glb` binary from persistent CacheStorage (instant ~40ms on repeat visits!)
+ * or network with a strict 9s timeout so slow mobile connections NEVER hang the podium!
+ */
+async function fetchGlbArrayBufferCached(url: string): Promise<ArrayBuffer> {
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const cache = await window.caches.open(GLB_PERSISTENT_CACHE_NAME);
+      const cached = await cache.match(url);
+      if (cached && cached.ok) {
+        return await cached.arrayBuffer();
+      }
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 9000);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const clone = res.clone();
+        void cache.put(url, clone).catch(() => {});
+        return await res.arrayBuffer();
+      } finally {
+        window.clearTimeout(timer);
+      }
+    } catch {
+      // Fallback to direct timed fetch if CacheStorage is unavailable
+    }
+  }
+  const ctrl = new AbortController();
+  const timer = typeof window !== 'undefined' ? window.setTimeout(() => ctrl.abort(), 9000) : null;
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.arrayBuffer();
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+async function loadGltfWithCache(url: string): Promise<GLTF> {
+  const loader = getSharedGltfLoader();
+  const buf = await fetchGlbArrayBufferCached(url);
+  return await loader.parseAsync(buf, '');
+}
+
+/**
+ * Quietly preloads adjacent skin `.glb` files into memory & CacheStorage so `<` / `>` skin
+ * arrows switch skins almost instantaneously!
+ */
+export function preloadHeroGlbModels(heroIds: string[]): void {
+  if (typeof window === 'undefined') return;
+  for (const id of heroIds) {
+    const url = GLB_HERO_MODEL_URLS[id];
+    if (!url || gltfCache.has(url)) continue;
+    const p = loadGltfWithCache(url);
+    p.catch(() => {
+      gltfCache.delete(url);
+    });
+    gltfCache.set(url, p);
+  }
 }
 
 export interface LoadedGlbHeroInstance {
@@ -71,8 +133,7 @@ export async function loadGlbHeroInstance(
 
   let loadPromise = gltfCache.get(url);
   if (!loadPromise) {
-    const loader = getSharedGltfLoader();
-    loadPromise = loader.loadAsync(url);
+    loadPromise = loadGltfWithCache(url);
     gltfCache.set(url, loadPromise);
   }
 
