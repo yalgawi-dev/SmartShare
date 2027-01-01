@@ -108,68 +108,80 @@ const EGG_DOCK_POSITIONS: Array<{ eggId: KidsPetEggDef['id']; x: number; z: numb
 
 function createBaseNameBannerTexture(name: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 768;
-  c.height = 144;
+  c.width = 1024;
+  c.height = 224;
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, c.width, c.height);
-    const grad = ctx.createLinearGradient(0, 0, c.width, 0);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(0.5, '#1e3a8a');
-    grad.addColorStop(1, '#0f172a');
+    const grad = ctx.createLinearGradient(0, 0, c.width, c.height);
+    grad.addColorStop(0, '#090d1f');
+    grad.addColorStop(0.5, '#1e1b4b');
+    grad.addColorStop(1, '#090d1f');
     ctx.fillStyle = grad;
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 10;
+    ctx.shadowColor = '#00f5ff';
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = '#00f5ff';
+    ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.roundRect(10, 10, 748, 124, 28);
+    ctx.roundRect(18, 18, 988, 188, 38);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 54px "Heebo", system-ui, sans-serif';
+    ctx.shadowColor = '#facc15';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 76px "Heebo", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`🏛️ ${name}`, 384, 74);
+    ctx.fillText(`🏛️ ${name}`, 512, 114);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
 function createEggPodSignSprite(egg: KidsPetEggDef): THREE.Sprite {
   const c = document.createElement('canvas');
-  c.width = 440;
-  c.height = 176;
+  c.width = 640;
+  c.height = 256;
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+    ctx.fillStyle = 'rgba(9, 13, 31, 0.96)';
+    ctx.shadowColor = egg.borderColor;
+    ctx.shadowBlur = 20;
     ctx.strokeStyle = egg.borderColor;
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 12;
     ctx.beginPath();
-    ctx.roundRect(10, 10, 420, 156, 26);
+    ctx.roundRect(16, 16, 608, 224, 34);
     ctx.fill();
     ctx.stroke();
 
+    ctx.shadowBlur = 10;
     ctx.fillStyle = '#fde047';
-    ctx.font = '900 24px "Heebo", system-ui, sans-serif';
+    ctx.font = '900 34px "Heebo", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('❓ ביצת הפתעה מסתורית', 220, 40);
+    ctx.fillText('❓ ביצת הפתעה מסתורית', 320, 62);
 
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 8;
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 32px "Heebo", system-ui, sans-serif';
-    ctx.fillText(egg.name, 220, 88);
+    ctx.font = '900 46px "Heebo", system-ui, sans-serif';
+    ctx.fillText(egg.name, 320, 128);
 
-    ctx.fillStyle = '#7dd3fc';
-    ctx.font = '900 28px "Heebo", system-ui, sans-serif';
-    ctx.fillText(`🪙 ${egg.costCoins.toLocaleString('he-IL')}`, 220, 136);
+    ctx.shadowColor = '#00f5ff';
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '900 42px "Heebo", system-ui, sans-serif';
+    ctx.fillText(`🪙 ${egg.costCoins.toLocaleString('he-IL')}`, 320, 194);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(2.55, 1.02, 1);
+  sp.scale.set(2.9, 1.16, 1);
   return sp;
 }
 
@@ -347,9 +359,6 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const [conveyorInputPets, setConveyorInputPets] = useState<string[]>([]);
   const [conveyorOutputPetId, setConveyorOutputPetId] = useState<string | null>(null);
   const [conveyorPhase, setConveyorPhase] = useState<'idle' | 'entering' | 'reacting' | 'exiting'>('idle');
-  const [zoomLevel, setZoomLevel] = useState<'normal' | 'wide' | 'close'>('normal');
-  const zoomLevelRef = useRef(zoomLevel);
-  zoomLevelRef.current = zoomLevel;
 
   const slotPetsRef = useRef(slotPets);
   slotPetsRef.current = slotPets;
@@ -653,12 +662,25 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     boulevard.rotation.x = -Math.PI / 2;
     boulevard.position.set(0, -0.12, 16.0);
     scene.add(boulevard);
-    // Clean White Sidewalk Curbs along BOTH sides of the Long Street
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
-    [10.5, 21.5].forEach((cz) => {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(116, 0.22, 0.55), curbMat);
-      curb.position.set(0, -0.04, cz);
-      scene.add(curb);
+    // Vibrant Glowing Neon Sidewalk Curbs + Overhead Roblox Neon Street Arches!
+    const curbNeonCyan = new THREE.MeshBasicMaterial({ color: 0x00f5ff });
+    const curbNeonMagenta = new THREE.MeshBasicMaterial({ color: 0xff2ad4 });
+    const curbN = new THREE.Mesh(new THREE.BoxGeometry(116, 0.28, 0.45), curbNeonCyan);
+    curbN.position.set(0, 0.02, 10.5);
+    scene.add(curbN);
+    const curbS = new THREE.Mesh(new THREE.BoxGeometry(116, 0.28, 0.45), curbNeonMagenta);
+    curbS.position.set(0, 0.02, 21.5);
+    scene.add(curbS);
+    // Glowing Neon Arches framing the Long Central Street!
+    [-26, -11, 11, 26].forEach((ax, idx) => {
+      const archMat = new THREE.MeshBasicMaterial({ color: idx % 2 === 0 ? 0x00f5ff : 0xfacc15 });
+      const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 6.2, 8), archMat);
+      pL.position.set(ax, 3.1, 10.5);
+      const pR = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 6.2, 8), archMat);
+      pR.position.set(ax, 3.1, 21.5);
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 11.3), archMat);
+      topBar.position.set(ax, 6.2, 16.0);
+      scene.add(pL, pR, topBar);
     });
     // Dashed Yellow Street Centerline Stripes running end-to-end
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
@@ -878,14 +900,15 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       scene.add(trim);
     });
 
-    // Giant Glowing 3D Neon Base Name Sign above the Back Hatchery Wall (visible right when you enter!)
+    // Giant Glowing 3D Neon Base Name Sign mounted proudly on the FRONT ARCH facing the Long Central Street!
     let renderedBaseName = baseNameRef.current;
     const baseSignMat = new THREE.MeshBasicMaterial({
       map: createBaseNameBannerTexture(renderedBaseName),
       transparent: true,
+      side: THREE.DoubleSide,
     });
-    const baseSignMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 1.65), baseSignMat);
-    baseSignMesh.position.set(0, 7.35, -7.78);
+    const baseSignMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 2.05), baseSignMat);
+    baseSignMesh.position.set(0, 5.45, 7.95);
     scene.add(baseSignMesh);
 
     // 4 Dedicated 3D Mystery Egg Incubation Pods along the Back Hatchery Wing (Floor 1)!
@@ -1154,15 +1177,19 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     };
     const onMove = (e: PointerEvent) => {
       if (dragPointerId !== e.pointerId) return;
+      const totalDist = Math.hypot(e.clientX - downX, e.clientY - downY);
       const dx = e.clientX - lastDragX;
       lastDragX = e.clientX;
-      dragTotalPx += Math.hypot(e.clientX - downX, e.clientY - downY) > 6 ? Math.abs(dx) + 2 : 0;
-      cameraYaw -= dx * 0.0095;
+      if (totalDist > 14) {
+        dragTotalPx = Math.max(dragTotalPx, totalDist);
+        cameraYaw -= dx * 0.0095;
+      }
     };
     const onUp = (e: PointerEvent) => {
       if (dragPointerId !== e.pointerId) return;
       dragPointerId = null;
-      if (dragTotalPx < 14 && Math.hypot(e.clientX - downX, e.clientY - downY) < 16) {
+      const totalDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (dragTotalPx < 22 && totalDist < 22) {
         const rect = renderer.domElement.getBoundingClientRect();
         pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1505,26 +1532,42 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Portrait-Smart Wide 360° Neighborhood Follow Camera (Normal / Wide / Close) so you ALWAYS see your surroundings!
+      // Smart Context-Aware AUTOMATIC Camera Zoom (Zero manual zoom buttons — adapts seamlessly to every situation!)
       const isPortraitNow = camera.aspect < 1;
-      const zLvl = zoomLevelRef.current;
-      const camDist =
-        zLvl === 'wide'
-          ? isPortraitNow ? 26.0 : 21.0
-          : zLvl === 'close'
-            ? isPortraitNow ? 10.5 : 8.5
-            : isPortraitNow ? 17.5 : 13.8;
-      const camY =
-        heroRoot.position.y +
-        (zLvl === 'wide'
-          ? isPortraitNow ? 15.5 : 12.5
-          : zLvl === 'close'
-            ? 4.8
-            : isPortraitNow ? 10.2 : 7.6);
-      camera.position.x += (hx + Math.sin(cameraYaw) * camDist - camera.position.x) * 0.16;
-      camera.position.y += (camY - camera.position.y) * 0.16;
-      camera.position.z += (hz + Math.cos(cameraYaw) * camDist - camera.position.z) * 0.16;
-      camera.lookAt(hx - Math.sin(cameraYaw) * 1.6, heroRoot.position.y + 1.2, hz - Math.cos(cameraYaw) * 1.6);
+      const inEggPavilion = hx < -9.5 && hz < 9.5;
+      const onLongStreet = hz >= 9.0;
+      const nearMachineNow = Math.hypot(hx - MUTATION_CHAMBER_POS.x, hz - MUTATION_CHAMBER_POS.z) < 6.5;
+      const watchingMutation = phaseNow !== 'idle';
+
+      let targetCamDist = isPortraitNow ? 14.2 : 11.4; // Default inside Base
+      let targetCamY = heroRoot.position.y + (isPortraitNow ? 8.2 : 6.4);
+      let focusX = hx;
+      let focusZ = hz;
+
+      if (watchingMutation) {
+        // Auto-frame the Outdoor Conveyor Mutation Machine like a movie!
+        targetCamDist = isPortraitNow ? 14.5 : 11.5;
+        targetCamY = 6.5;
+        focusX = MUTATION_CHAMBER_POS.x;
+        focusZ = MUTATION_CHAMBER_POS.z;
+      } else if (inEggPavilion) {
+        // Close crisp showcase of the 4 Glowing Mystery Eggs
+        targetCamDist = isPortraitNow ? 12.6 : 10.2;
+        targetCamY = heroRoot.position.y + (isPortraitNow ? 6.8 : 5.4);
+      } else if (nearMachineNow) {
+        // Focused conveyor framing
+        targetCamDist = isPortraitNow ? 13.4 : 10.8;
+        targetCamY = heroRoot.position.y + (isPortraitNow ? 7.4 : 5.8);
+      } else if (onLongStreet) {
+        // Wide open neighborhood panorama along the Long Central Street!
+        targetCamDist = isPortraitNow ? 20.5 : 16.2;
+        targetCamY = heroRoot.position.y + (isPortraitNow ? 12.2 : 9.4);
+      }
+
+      camera.position.x += (focusX + Math.sin(cameraYaw) * targetCamDist - camera.position.x) * 0.11;
+      camera.position.y += (targetCamY - camera.position.y) * 0.11;
+      camera.position.z += (focusZ + Math.cos(cameraYaw) * targetCamDist - camera.position.z) * 0.11;
+      camera.lookAt(focusX - Math.sin(cameraYaw) * 1.4, heroRoot.position.y + 1.3, focusZ - Math.cos(cameraYaw) * 1.4);
 
       renderer.render(scene, camera);
     };
@@ -1571,38 +1614,50 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           pointerEvents: 'none',
         }}
       >
-        {/* Row 1: Base Name + Coins + Treats + Exit */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              setDraftBaseName(baseName);
-              setIsEditingName(true);
-            }}
-            title="לחץ כדי לשנות את שם הבייס שלך"
-            style={{
-              background: 'rgba(15, 23, 42, 0.88)',
-              border: '1.5px solid #facc15',
-              borderRadius: '999px',
-              padding: '5px 11px',
-              color: '#fef08a',
-              fontSize: '0.72rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              pointerEvents: 'auto',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-              maxWidth: '72%',
-              overflow: 'hidden',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>🏛️ {baseName} ✏️</span>
-            <span style={{ color: '#fde047' }}>🪙{coins.toLocaleString('he-IL')}</span>
-            <span style={{ color: '#86efac' }}>🍖{evolutionState.petFoodTreats}</span>
-          </button>
+        {/* Row 1: Dedicated ALWAYS-VISIBLE Coins & Treats Wallet + Base Name + Exit */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '5px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', pointerEvents: 'auto', minWidth: 0 }}>
+            <div
+              style={{
+                background: 'linear-gradient(135deg, rgba(180,83,9,0.96), rgba(217,119,6,0.96))',
+                border: '2px solid #fde047',
+                borderRadius: '999px',
+                padding: '5px 11px',
+                color: '#ffffff',
+                fontSize: '0.78rem',
+                fontWeight: 900,
+                whiteSpace: 'nowrap',
+                boxShadow: '0 4px 14px rgba(250,204,21,0.45)',
+              }}
+            >
+              🪙 {coins.toLocaleString('he-IL')} • 🍖 {evolutionState.petFoodTreats}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setDraftBaseName(baseName);
+                setIsEditingName(true);
+              }}
+              title="לחץ כדי לשנות את שם הבייס שלך"
+              style={{
+                background: 'rgba(15, 23, 42, 0.88)',
+                border: '1.5px solid #00f5ff',
+                borderRadius: '999px',
+                padding: '5px 9px',
+                color: '#e0f2fe',
+                fontSize: '0.7rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                maxWidth: '120px',
+              }}
+            >
+              🏛️ {baseName} ✏️
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -1748,26 +1803,6 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             }}
           >
             🤝 טרייד
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              setZoomLevel((prev) => (prev === 'normal' ? 'wide' : prev === 'wide' ? 'close' : 'normal'));
-            }}
-            style={{
-              border: '1.5px solid #7dd3fc',
-              borderRadius: '999px',
-              padding: '5px 10px',
-              background: 'rgba(15, 23, 42, 0.88)',
-              color: '#e0f2fe',
-              fontSize: '0.7rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {zoomLevel === 'wide' ? '🔭 רחב' : zoomLevel === 'close' ? '🔍 קרוב' : '🎥 זום'}
           </button>
           {onOpenEggsAlbum && (
             <button
@@ -1998,8 +2033,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             }}
           >
             {coins >= nearbyEggDef.costCoins
-              ? `🥚 בקע ${nearbyEggDef.name} (🪙 ${nearbyEggDef.costCoins.toLocaleString('he-IL')})`
-              : `🔒 צריך 🪙 ${nearbyEggDef.costCoins.toLocaleString('he-IL')} לביצה זו`}
+              ? `✅ בקע ${nearbyEggDef.name} (🪙 ${nearbyEggDef.costCoins.toLocaleString('he-IL')})`
+              : `🔒 חסר עוד 🪙 ${(nearbyEggDef.costCoins - coins).toLocaleString('he-IL')} (יש לך ${coins.toLocaleString('he-IL')})`}
           </button>
         )}
 
