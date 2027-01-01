@@ -1953,143 +1953,31 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
             </div>
           )}
 
-          {/* 3.2 UNIVERSAL VISUAL AVATAR PICKER — WORKS IN ALL CALENDARS (Kids + My Private People + Parents + General) */}
-          <CalendarPersonPicker
-            config={config}
-            currentUserId={currentUserId}
-            currentUserAvatarUrl={currentUserAvatarUrl}
-            userPeople={userPeople}
-            value={
-              assignedParentScope
-                ? { kind: 'parent', id: assignedParentScope }
-                : childScope !== 'all'
-                  ? { kind: 'child', id: childScope }
-                  : taggedPerson?.name
-                    ? { kind: 'person', id: taggedPerson.id, name: taggedPerson.name, avatarUrl: taggedPerson.avatarUrl }
-                    : { kind: 'general' }
-            }
-            onChange={(next: SelectedPersonValue) => {
-              if (next.kind === 'child' && next.id) {
-                setChildScope(next.id);
-                setAssignedParentScope('');
-                setTaggedPerson({ id: next.id, name: next.name, avatarUrl: next.avatarUrl });
-              } else if (next.kind === 'parent' && (next.id === 'parent_a' || next.id === 'parent_b')) {
-                setAssignedParentScope(next.id);
-                setChildScope('all');
-                setTaggedPerson(null);
-              } else if (next.kind === 'person' && next.name) {
-                setChildScope('all');
-                setAssignedParentScope('');
-                setTaggedPerson({ id: next.id, name: next.name, avatarUrl: next.avatarUrl });
-              } else {
-                setChildScope('all');
-                setAssignedParentScope('');
-                setTaggedPerson(null);
-              }
-            }}
-            onCreatePerson={onCreateUserPerson}
-          />
-
-          {/* 3.25 SHARED CALENDAR TASK ASSIGNEE ("👤 אחראי לביצוע" — ONLY on shared calendars when enabled, NEVER personal!) */}
-          {enableTaskAssignee && sharedMembers.length > 0 && visibility !== 'private' && (
-            <CalendarTaskAssigneePicker
-              members={sharedMembers}
-              currentUserId={currentUserId}
-              selectedUserId={assigneeUserId}
-              onChange={(next) => {
-                setAssigneeUserId(next.userId);
-                setAssigneeName(next.name || '');
-                setAssigneeAvatar(next.avatarUrl || '');
-              }}
-            />
-          )}
-
-          {/* 3.28 OPTIONAL DEADLINE ("⏳ עד מתי לסיים?") — 100% optional, zero clutter if not used! */}
+          {/* 3.1 ESSENTIAL 1-TAP FILE / PHOTO / EXAM MATERIAL ATTACHMENT (Always visible — NEVER hidden inside accordion!) */}
           <div
             style={{
               background: '#ffffff',
-              borderRadius: '14px',
-              padding: '0.5rem 0.72rem',
-              border: hasDueDate ? '1.5px solid #f59e0b' : '1px solid #e2e8f0',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.45rem',
+              borderRadius: '16px',
+              padding: '0.65rem 0.8rem',
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
-                ⏳ עד מתי לסיים? <span style={{ fontWeight: 600, color: '#64748b', fontSize: '0.68rem' }}>(אופציונלי)</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (hasDueDate) {
-                    setHasDueDate(false);
-                    setDueDate('');
-                    setDueTime('');
-                  } else {
-                    setHasDueDate(true);
-                    setDueDate(dueDate || selectedDate);
-                  }
-                }}
-                style={{
-                  border: 'none',
-                  borderRadius: '999px',
-                  padding: '3px 10px',
-                  background: hasDueDate ? '#fef3c7' : '#f1f5f9',
-                  color: hasDueDate ? '#b45309' : '#475569',
-                  fontSize: '0.72rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                {hasDueDate ? '✕ ללא תאריך יעד' : '+ הגדר יעד'}
-              </button>
-            </div>
-            {hasDueDate && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.45rem', alignItems: 'center' }}>
-                <input
-                  type="date"
-                  value={dueDate || selectedDate}
-                  min={selectedDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '0.42rem 0.55rem',
-                    borderRadius: '10px',
-                    border: '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                    color: '#0f172a',
-                    fontSize: '0.8rem',
-                    fontWeight: 800,
-                  }}
-                />
-                <input
-                  type="time"
-                  value={dueTime}
-                  onChange={(e) => setDueTime(e.target.value)}
-                  title="שעת יעד (אופציונלי)"
-                  style={{
-                    padding: '0.42rem 0.5rem',
-                    borderRadius: '10px',
-                    border: '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                    color: '#0f172a',
-                    fontSize: '0.8rem',
-                    fontWeight: 800,
-                  }}
-                />
-              </div>
-            )}
+            <CalendarEventAttachmentsComposer
+              spaceId={targetSpaceId || defaultTargetSpaceId || 'calendar'}
+              attachments={attachments}
+              onChange={setAttachments}
+              vaultDocuments={vaultDocuments}
+            />
           </div>
 
-          {/* 3.5 APPLE PROGRESSIVE DISCLOSURE: Collapsed by default with live summary badges + real iOS Switch! */}
+          {/* 3.5 APPLE PROGRESSIVE DISCLOSURE: All secondary options cleanly collapsed by default (zero cognitive overload!) */}
           <div
             style={{
               background: '#ffffff',
               borderRadius: '16px',
               overflow: 'hidden',
               boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+              marginBottom: '0.35rem',
             }}
           >
             <button
@@ -2111,15 +1999,15 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                <span>עוד אפשרויות</span>
+                <span>עוד אפשרויות (שיוך, אחראי, תאריך יעד, עדיפות)</span>
                 {priority !== 'normal' && (
                   <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: '999px', background: PRIORITY_META[priority].bg, color: PRIORITY_META[priority].color }}>
                     {PRIORITY_META[priority].icon} {PRIORITY_META[priority].label}
                   </span>
                 )}
-                {attachments.length > 0 && (
-                  <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: '999px', background: '#E5E5EA', color: '#1c1c1e' }}>
-                    📎 {attachments.length}
+                {hasDueDate && (
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: '999px', background: '#fef3c7', color: '#b45309' }}>
+                    ⏳ יעד
                   </span>
                 )}
                 {requireConfirmation && (
@@ -2141,6 +2029,136 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                 gap: '0.65rem',
               }}
             >
+              {/* UNIVERSAL VISUAL AVATAR PICKER ("למי שייך האירוע?") */}
+              <CalendarPersonPicker
+                config={config}
+                currentUserId={currentUserId}
+                currentUserAvatarUrl={currentUserAvatarUrl}
+                userPeople={userPeople}
+                value={
+                  assignedParentScope
+                    ? { kind: 'parent', id: assignedParentScope }
+                    : childScope !== 'all'
+                      ? { kind: 'child', id: childScope }
+                      : taggedPerson?.name
+                        ? { kind: 'person', id: taggedPerson.id, name: taggedPerson.name, avatarUrl: taggedPerson.avatarUrl }
+                        : { kind: 'general' }
+                }
+                onChange={(next: SelectedPersonValue) => {
+                  if (next.kind === 'child' && next.id) {
+                    setChildScope(next.id);
+                    setAssignedParentScope('');
+                    setTaggedPerson({ id: next.id, name: next.name, avatarUrl: next.avatarUrl });
+                  } else if (next.kind === 'parent' && (next.id === 'parent_a' || next.id === 'parent_b')) {
+                    setAssignedParentScope(next.id);
+                    setChildScope('all');
+                    setTaggedPerson(null);
+                  } else if (next.kind === 'person' && next.name) {
+                    setChildScope('all');
+                    setAssignedParentScope('');
+                    setTaggedPerson({ id: next.id, name: next.name, avatarUrl: next.avatarUrl });
+                  } else {
+                    setChildScope('all');
+                    setAssignedParentScope('');
+                    setTaggedPerson(null);
+                  }
+                }}
+                onCreatePerson={onCreateUserPerson}
+              />
+
+              {/* SHARED CALENDAR TASK ASSIGNEE ("אחראי לביצוע") */}
+              {enableTaskAssignee && sharedMembers.length > 0 && visibility !== 'private' && (
+                <CalendarTaskAssigneePicker
+                  members={sharedMembers}
+                  currentUserId={currentUserId}
+                  selectedUserId={assigneeUserId}
+                  onChange={(next) => {
+                    setAssigneeUserId(next.userId);
+                    setAssigneeName(next.name || '');
+                    setAssigneeAvatar(next.avatarUrl || '');
+                  }}
+                />
+              )}
+
+              {/* OPTIONAL DEADLINE ("עד מתי לסיים?") */}
+              <div
+                style={{
+                  background: '#f8fafc',
+                  borderRadius: '14px',
+                  padding: '0.5rem 0.72rem',
+                  border: hasDueDate ? '1.5px solid #f59e0b' : '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f172a' }}>
+                    ⏳ עד מתי לסיים? <span style={{ fontWeight: 600, color: '#64748b', fontSize: '0.68rem' }}>(אופציונלי)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (hasDueDate) {
+                        setHasDueDate(false);
+                        setDueDate('');
+                        setDueTime('');
+                      } else {
+                        setHasDueDate(true);
+                        setDueDate(dueDate || selectedDate);
+                      }
+                    }}
+                    style={{
+                      border: 'none',
+                      borderRadius: '999px',
+                      padding: '3px 10px',
+                      background: hasDueDate ? '#fef3c7' : '#e2e8f0',
+                      color: hasDueDate ? '#b45309' : '#475569',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {hasDueDate ? '✕ ללא תאריך יעד' : '+ הגדר יעד'}
+                  </button>
+                </div>
+                {hasDueDate && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.45rem', alignItems: 'center' }}>
+                    <input
+                      type="date"
+                      value={dueDate || selectedDate}
+                      min={selectedDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.42rem 0.55rem',
+                        borderRadius: '10px',
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#0f172a',
+                        fontSize: '0.8rem',
+                        fontWeight: 800,
+                      }}
+                    />
+                    <input
+                      type="time"
+                      value={dueTime}
+                      onChange={(e) => setDueTime(e.target.value)}
+                      title="שעת יעד (אופציונלי)"
+                      style={{
+                        padding: '0.42rem 0.5rem',
+                        borderRadius: '10px',
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#0f172a',
+                        fontSize: '0.8rem',
+                        fontWeight: 800,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
               {/* ONE-TAP PRIORITY SELECTOR (Normal / Important / Urgent) */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#64748b', flexShrink: 0 }}>עדיפות:</span>
@@ -2169,14 +2187,6 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                   );
                 })}
               </div>
-
-              {/* RICH MEDIA & DOCUMENT ATTACHMENTS */}
-              <CalendarEventAttachmentsComposer
-                spaceId={targetSpaceId || defaultTargetSpaceId || 'calendar'}
-                attachments={attachments}
-                onChange={setAttachments}
-                vaultDocuments={vaultDocuments}
-              />
 
               {/* Apple iOS Toggle Switch for 1-Tap Confirmation Request */}
               {(lockToCurrentSpace || visibility === 'shared') && (
@@ -2234,6 +2244,35 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
           )}
           </div>
 
+          </div>
+
+          {/* Apple-Grade Sticky Primary Save Footer (NEVER clipped at bottom, NEVER covered by Dana!) */}
+          <div
+            style={{
+              padding: '0.65rem 0.9rem calc(0.75rem + env(safe-area-inset-bottom))',
+              background: '#ffffff',
+              borderTop: '1px solid #e2e8f0',
+              flexShrink: 0,
+            }}
+          >
+            <button
+              type="submit"
+              disabled={saving || !title.trim()}
+              style={{
+                width: '100%',
+                border: 'none',
+                borderRadius: '14px',
+                padding: '0.78rem',
+                background: !title.trim() ? '#cbd5e1' : '#007AFF',
+                color: '#ffffff',
+                fontSize: '0.94rem',
+                fontWeight: 900,
+                cursor: !title.trim() ? 'not-allowed' : 'pointer',
+                boxShadow: !title.trim() ? 'none' : '0 6px 16px rgba(0,122,255,0.28)',
+              }}
+            >
+              {saving ? '⏳ שומר...' : editingEvent ? '✅ שמור שינויים' : '✅ שמור משימה'}
+            </button>
           </div>
         </form>
         </div>,
