@@ -3372,7 +3372,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         )}
 
-        {/* Fortnite-Style Sky Parachute Drop-In HUD (Choose your landing spot on the 3D Country Map!) */}
+        {/* Clean Minimal Fortnite Drop-In HUD (Zero giant box blocking Planet Earth!) */}
         {dropInPhase === 'choosing' && !worldFlightBanner && (
           <div
             style={{
@@ -3382,29 +3382,22 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               pointerEvents: 'none',
               display: 'flex',
               flexDirection: 'column',
-              justifyContent: 'space-between',
+              justifyContent: 'flex-end',
               alignItems: 'center',
-              padding: 'max(54px, 9vh) 12px max(22px, env(safe-area-inset-bottom))',
+              gap: '0.45rem',
+              padding: '0 12px max(18px, env(safe-area-inset-bottom))',
             }}
           >
             <div
               style={{
-                background: 'rgba(15, 23, 42, 0.9)',
-                backdropFilter: 'blur(8px)',
-                border: '2px solid #38bdf8',
-                borderRadius: '18px',
-                padding: '9px 18px',
+                fontSize: '0.96rem',
+                fontWeight: 900,
+                color: '#fef08a',
+                textShadow: '0 2px 10px rgba(0,0,0,0.92), 0 0 18px rgba(15,23,42,0.9)',
                 textAlign: 'center',
-                boxShadow: '0 10px 30px rgba(0,0,0,0.6)',
-                maxWidth: '92vw',
               }}
             >
-              <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fde047' }}>
-                {countryMeta.emoji} {countryMeta.country}
-              </div>
-              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#e0f2fe', marginTop: '2px' }}>
-                🐾 {countryMeta.mission} • 🪂 הקש על המפה או בחר נקודת נחיתה!
-              </div>
+              {countryMeta.flag} {countryMeta.country}
             </div>
 
             <div

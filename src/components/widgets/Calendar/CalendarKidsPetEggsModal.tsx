@@ -33,6 +33,60 @@ interface CalendarKidsPetEggsModalProps {
 
 const HATCH_TAPS_REQUIRED = 4;
 
+const AVAILABLE_3D_PET_PORTRAITS = new Set([
+  'pet_pup',
+  'pet_parrot',
+  'pet_panda',
+  'pet_cat',
+  'pet_camel',
+  'pet_lion',
+  'pet_fox',
+  'pet_phoenix',
+  'pet_dragon',
+  'pet_unicorn',
+  'pet_prism_fox',
+  'pet_omega_dragon',
+  'pet_turtle',
+]);
+
+const PetPortrait3D: React.FC<{ pet: KidsCompanionPetDef; size: number; radius: number }> = ({ pet, size, radius }) => {
+  if (AVAILABLE_3D_PET_PORTRAITS.has(pet.id)) {
+    return (
+      <img
+        src={`/kids-pets/${pet.id}.jpg`}
+        alt={pet.name}
+        loading="lazy"
+        style={{
+          width: `${size}px`,
+          height: `${size}px`,
+          borderRadius: `${radius}px`,
+          objectFit: 'cover',
+          border: `2px solid ${pet.auraColor}`,
+          boxShadow: `0 0 18px ${pet.auraColor}80`,
+        }}
+      />
+    );
+  }
+  return (
+    <div
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        borderRadius: `${radius}px`,
+        background: `radial-gradient(circle at 50% 35%, ${pet.auraColor}55, #0f172a 85%)`,
+        border: `2px solid ${pet.auraColor}`,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: `${Math.round(size * 0.56)}px`,
+        boxShadow: `0 0 16px ${pet.auraColor}66`,
+      }}
+    >
+      {pet.emoji}
+    </div>
+  );
+};
+
 export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> = ({
   coins,
   ownedPetIds,
@@ -291,7 +345,7 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
               >
                 {revealResult.isDuplicate ? '✨ כפילות — החזר 25% מטבעות!' : '🎉 חיה חדשה בקעה!'} • {rMeta.label}
               </span>
-              <div style={{ fontSize: '3.2rem', lineHeight: 1.1 }}>{revealResult.pet.emoji}</div>
+              <PetPortrait3D pet={revealResult.pet} size={108} radius={20} />
               <div style={{ fontSize: '1.08rem', fontWeight: 900 }}>{revealResult.pet.name}</div>
               <button
                 type="button"
@@ -471,15 +525,7 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
                       >
                         {rMeta.label} {rescueCnt > 0 ? `• הוצלה ×${rescueCnt}` : ''}
                       </span>
-                      <div
-                        style={{
-                          fontSize: '2.45rem',
-                          lineHeight: 1.1,
-                          filter: `drop-shadow(0 0 12px ${pet.auraColor})`,
-                        }}
-                      >
-                        {pet.emoji}
-                      </div>
+                      <PetPortrait3D pet={pet} size={84} radius={16} />
                       {/* Glowing Pedestal Base Bar */}
                       <div
                         style={{
@@ -595,9 +641,26 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
                             opacity: discovered ? 1 : 0.65,
                           }}
                         >
-                          <span style={{ fontSize: '1.6rem', filter: discovered ? 'none' : 'grayscale(1) brightness(0.4)' }}>
-                            {discovered ? pet.emoji : '❓'}
-                          </span>
+                          {discovered ? (
+                            <PetPortrait3D pet={pet} size={70} radius={14} />
+                          ) : (
+                            <div
+                              style={{
+                                width: '68px',
+                                height: '68px',
+                                borderRadius: '14px',
+                                background: 'rgba(15,23,42,0.72)',
+                                border: '1px dashed rgba(255,255,255,0.22)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: '1.65rem',
+                                color: '#64748b',
+                              }}
+                            >
+                              ?
+                            </div>
+                          )}
                           <span style={{ fontSize: '0.68rem', fontWeight: 900 }}>
                             {discovered ? pet.name : 'חיה מסתורית'}
                           </span>

@@ -57,14 +57,18 @@ export const RobloxAvatar3DStage: React.FC<RobloxAvatar3DStageProps> = ({
     if (!container) return;
 
     const width = Math.max(220, container.clientWidth || 320);
-    const h = Math.max(150, height);
+    // Responsive height cap: in landscape (short viewport), never exceed 50% of screen height so Hero head NEVER clips!
+    const maxSafeH = typeof window !== 'undefined' && window.innerHeight < 520
+      ? Math.max(150, Math.round(window.innerHeight * 0.48))
+      : height;
+    const h = Math.max(150, Math.min(height, maxSafeH));
 
     const hasSquad = squadHeroIds.length > 0;
-    const baseCamY = hasSquad ? 1.56 : 1.46;
-    const baseLookY = 1.06;
+    const baseCamY = hasSquad ? 1.56 : 1.48;
+    const baseLookY = 1.08;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, width / h, 0.1, 50);
-    camera.position.set(0, baseCamY, hasSquad ? 6.05 : 5.05);
+    camera.position.set(0, baseCamY, hasSquad ? 6.15 : 5.25);
     camera.lookAt(0, baseLookY, 0);
 
     let renderer: THREE.WebGLRenderer;

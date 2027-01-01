@@ -201,6 +201,19 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party' | null>(null);
   const [showLobbyPetsAlbum, setShowLobbyPetsAlbum] = useState(false);
   const [showPortalsPlaza, setShowPortalsPlaza] = useState(false);
+
+  // Automatically restore Portrait orientation & exit Fullscreen whenever returning from Landscape Game to Lobby Stage!
+  useEffect(() => {
+    if (showPortalsPlaza) return;
+    try {
+      const ori = screen.orientation as ScreenOrientation & { lock?: (m: string) => Promise<void>; unlock?: () => void };
+      ori?.unlock?.();
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch?.(() => {});
+      }
+      void ori?.lock?.('portrait')?.catch?.(() => {});
+    } catch {}
+  }, [showPortalsPlaza]);
   const [selectedMode, setSelectedMode] = useState<KidsLobbyGameMode>('adventure');
   const [previewHeroId, setPreviewHeroId] = useState<string | null>(null);
   const [emoteBurstTick, setEmoteBurstTick] = useState(0);
