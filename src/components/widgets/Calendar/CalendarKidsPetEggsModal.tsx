@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { ADVENTURE_RARITY_META, getRescueCountryMeta } from '@/utils/kidsAdventureEngine';
 import {
   KIDS_COMPANION_PETS,
@@ -16,8 +17,14 @@ import {
 } from '@/utils/kidsSoundEngine';
 import { speakEnglish } from './StudyPromptDisplay';
 
+const RobloxPetBase3DScene = dynamic(
+  () => import('./RobloxPetBase3DScene').then((m) => m.RobloxPetBase3DScene),
+  { ssr: false }
+);
+
 interface CalendarKidsPetEggsModalProps {
   coins: number;
+  activeHeroId?: string;
   ownedPetIds: string[];
   equippedPetId: string | null;
   rescuedPetCounts?: Record<string, number>;
@@ -89,6 +96,7 @@ const PetPortrait3D: React.FC<{ pet: KidsCompanionPetDef; size: number; radius: 
 
 export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> = ({
   coins,
+  activeHeroId = 'hero-ninja',
   ownedPetIds,
   equippedPetId,
   rescuedPetCounts = {},
@@ -97,6 +105,7 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
   onClose,
 }) => {
   const [tab, setTab] = useState<'eggs' | 'base' | 'album'>('eggs');
+  const [show3dBase, setShow3dBase] = useState(false);
   const [hatchingEgg, setHatchingEgg] = useState<KidsPetEggDef | null>(null);
   const [hatchTaps, setHatchTaps] = useState<number>(0);
   const [revealResult, setRevealResult] = useState<{
@@ -469,11 +478,33 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
           </div>
         )}
 
-        {/* Tab 2: Glowing Pedestal Showcase Base (Choose 1 Active Sidekick — Zero Map Clutter!) */}
+        {/* Tab 2: Glowing Pedestal Showcase Base + 1-Tap Full-Screen 2-Story 3D Walkable Pet Sanctuary Base! */}
         {tab === 'base' && !hatchingEgg && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShow3dBase(true);
+              }}
+              style={{
+                width: '100%',
+                border: '2px solid #fde047',
+                borderBottom: '4px solid #b45309',
+                borderRadius: '16px',
+                padding: '0.78rem 0.9rem',
+                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                color: '#0f172a',
+                fontSize: '0.92rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                boxShadow: '0 8px 24px rgba(245,158,11,0.45)',
+              }}
+            >
+              🏛️ כנס לבייס ה-3D שלי! (2 קומות • הרם והזז חיות 🙌)
+            </button>
             <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#cbd5e1', textAlign: 'center' }}>
-              🏛️ הבייס הזוהר שלך — בחר <strong>שותף חילוץ 1</strong> שילווה אותך במפה (ללא עומס!)
+              בבייס ה-3D אפשר לעלות לקומה 2, להרים חיות ולהזיז אותן בין 12 תחנות!
             </div>
             {ownedPetIds.length === 0 ? (
               <div
@@ -691,6 +722,17 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
           </div>
         )}
       </div>
+
+      {/* Interactive 2-Story 3D Pet Sanctuary Base (Walk, Climb Stairs, Pick Up & Move Pets between 12 Stations!) */}
+      {show3dBase && (
+        <RobloxPetBase3DScene
+          activeHeroId={activeHeroId}
+          ownedPetIds={ownedPetIds}
+          equippedPetId={equippedPetId}
+          onEquipPet={onEquipPet}
+          onClose={() => setShow3dBase(false)}
+        />
+      )}
     </div>
   );
 };

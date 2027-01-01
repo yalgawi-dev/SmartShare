@@ -1453,6 +1453,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       {showLobbyPetsAlbum && (
         <CalendarKidsPetEggsModal
           coins={coins}
+          activeHeroId={displayedHeroId}
           ownedPetIds={ownedPetIds}
           equippedPetId={equippedPetId}
           rescuedPetCounts={rescuedPetCounts}

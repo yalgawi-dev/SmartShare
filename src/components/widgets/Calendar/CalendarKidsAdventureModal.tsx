@@ -4780,6 +4780,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
       {showPetEggs && (
         <CalendarKidsPetEggsModal
           coins={coins}
+          activeHeroId={activeHeroId}
           ownedPetIds={ownedPetIds}
           equippedPetId={equippedPetId}
           rescuedPetCounts={rescuedPetCounts}
