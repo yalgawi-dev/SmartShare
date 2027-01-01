@@ -13,6 +13,7 @@ import {
   type KidsPetEggDef,
 } from '@/utils/kidsPetEggsEngine';
 import {
+  attach3DAdultCrown,
   attach3DMutationVisuals,
   computeDynamicMutationOdds,
   computePetGrowthStage,
@@ -1259,6 +1260,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             const petMesh = buildCute3DPetMesh(pDef.id, pDef.name);
             petMesh.scale.setScalar(1.15 * gScale);
             pg.add(petMesh);
+            if (gStage === 'adult') {
+              attach3DAdultCrown(pg);
+            }
             if (mRec?.mutationId) {
               attach3DMutationVisuals(pg, mRec.mutationId);
             }

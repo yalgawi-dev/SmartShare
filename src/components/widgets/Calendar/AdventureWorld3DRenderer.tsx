@@ -16,6 +16,7 @@ import {
 } from '@/utils/kidsAdventureEngine';
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import {
+  attach3DAdultCrown,
   attach3DMutationVisuals,
   computePetGrowthStage,
   getPetMutationById,
@@ -1689,6 +1690,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               const pet3d = buildCute3DPetMesh(activeCompanion.id, activeCompanion.name);
               pet3d.scale.setScalar(0.95 * gScale);
               companionPetRoot.add(pet3d);
+              if (gStage === 'adult') {
+                attach3DAdultCrown(companionPetRoot);
+              }
               if (petMut?.mutationId) {
                 attach3DMutationVisuals(companionPetRoot, petMut.mutationId);
               }

@@ -218,6 +218,33 @@ export function rollCentralMutation(
   return { mutation: fallback.mutation, stampedRarityPercent: fallback.percent };
 }
 
+export function attach3DAdultCrown(petGroup: THREE.Group): void {
+  const crownGroup = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+    metalness: 0.85,
+  });
+  const baseBand = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.14, 14), goldMat);
+  crownGroup.add(baseBand);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.24, 5), goldMat);
+    tip.position.set(Math.cos(a) * 0.24, 0.17, Math.sin(a) * 0.24);
+    crownGroup.add(tip);
+  }
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.09, 0),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+  );
+  gem.position.set(0, 0.04, 0.31);
+  crownGroup.add(gem);
+  crownGroup.position.set(0, 1.52, 0);
+  petGroup.add(crownGroup);
+}
+
 /**
  * Shared 3D Mutation Visual Attachment (DRY Single Source of Truth — used inside BOTH the 3D Pet Base
  * AND the 3D Adventure Battlefield so mutations look identical & unforgettable everywhere!).
