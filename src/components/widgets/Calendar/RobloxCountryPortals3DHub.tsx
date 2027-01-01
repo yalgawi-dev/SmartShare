@@ -91,7 +91,11 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
     } catch {
       return;
     }
@@ -291,9 +295,11 @@ export const RobloxCountryPortals3DHub: React.FC<RobloxCountryPortals3DHubProps>
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hitVec = new THREE.Vector3();
     const gateHitBoxes = gates.map((g) => g.hitBox);
+    // 550ms input guard on mount so the tap that opened the 3D Portal Plaza NEVER accidentally sends Hero running into a gate!
+    const openedAt = performance.now();
 
     const handlePointer = (e: PointerEvent) => {
-      if (enteredGate) return;
+      if (enteredGate || performance.now() - openedAt < 550) return;
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,

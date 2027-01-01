@@ -3590,7 +3590,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           </div>
         )}
 
-        {/* Brawl Stars Dual-Stick Controls: Left Thumb Movement Joystick + Right Thumb Drag-to-Aim Fire Joystick! */}
+        {/* Brawl Stars Dual-Stick Controls: Hidden during Pre-Drop Orbit ('choosing') so ZERO buttons ever overlap! */}
+        {dropInPhase !== 'choosing' && (
         <div
           style={{
             position: 'absolute',
@@ -3604,8 +3605,16 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             pointerEvents: 'none',
           }}
         >
-          {/* Right thumb (in RTL): Fortnite Vehicle Enter/Exit + Interact Chest + Wall Build + TNT + Fire Joystick */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem', pointerEvents: 'auto' }}>
+          {/* Right thumb (in RTL): Only shown once landed so Sky-Dive stays clean (left joystick steers parachute!) */}
+          <div
+            style={{
+              display: dropInPhase === 'landed' ? 'flex' : 'none',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              gap: '0.5rem',
+              pointerEvents: 'auto',
+            }}
+          >
             {/* Fortnite-style Enter / Exit Vehicle Button! */}
             {(activeVehicle !== 'walk' || nearbyVehiclePrompt) && (
               <button
@@ -3995,6 +4004,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* Clean Pause & Secondary Actions Drawer */}

@@ -10,18 +10,40 @@ export function buildCute3DPetMesh(petId: string, petName: string): THREE.Group 
   const g = new THREE.Group();
   const key = `${petId} ${petName}`.toLowerCase();
 
-  let primary = 0x34d399; // emerald dragon default
-  let belly = 0xa7f3d0;
-  let accent = 0xfacc15;
+  let primary = 0xd97706; // golden puppy default
+  let belly = 0xfef3c7;
+  let accent = 0x92400e;
   let hasWings = false;
   let hasHorn = false;
+  let hasMane = false;
+  let hasFloppyEars = false;
+  let isAquatic = false;
 
-  if (key.includes('שועל') || key.includes('fox')) {
+  if (key.includes('pup') || key.includes('גור') || key.includes('כלב')) {
+    primary = 0xd97706;
+    belly = 0xfef3c7;
+    accent = 0x78350f;
+    hasFloppyEars = true;
+  } else if (key.includes('cat') || key.includes('חתול')) {
+    primary = 0xf59e0b;
+    belly = 0xfffbeb;
+    accent = 0xb45309;
+  } else if (key.includes('lion') || key.includes('אריה')) {
+    primary = 0xf59e0b;
+    belly = 0xfef3c7;
+    accent = 0x92400e;
+    hasMane = true;
+  } else if (key.includes('dolphin') || key.includes('דולפין') || key.includes('shark') || key.includes('כריש')) {
+    primary = key.includes('shark') || key.includes('כריש') ? 0x3b82f6 : 0x06b6d4;
+    belly = 0xe0f2fe;
+    accent = 0x0284c7;
+    isAquatic = true;
+  } else if (key.includes('שועל') || key.includes('fox')) {
     primary = 0xf97316;
     belly = 0xffedd5;
     accent = 0x7c2d12;
-  } else if (key.includes('ינשוף') || key.includes('owl') || key.includes('עוף') || key.includes('חול')) {
-    primary = 0x8b5cf6;
+  } else if (key.includes('ינשוף') || key.includes('owl') || key.includes('עוף') || key.includes('חול') || key.includes('parrot') || key.includes('תוכי')) {
+    primary = key.includes('parrot') || key.includes('תוכי') ? 0x22c55e : 0x8b5cf6;
     belly = 0xede9fe;
     accent = 0xfacc15;
     hasWings = true;
@@ -30,10 +52,14 @@ export function buildCute3DPetMesh(petId: string, petName: string): THREE.Group 
     belly = 0xfce7f3;
     accent = 0xf472b6;
     hasHorn = true;
-  } else if (key.includes('פנדה') || key.includes('panda')) {
+  } else if (key.includes('פנדה') || key.includes('panda') || key.includes('penguin') || key.includes('פינגווין')) {
     primary = 0xf8fafc;
     belly = 0x1e293b;
     accent = 0x0f172a;
+  } else if (key.includes('wolf') || key.includes('זאב')) {
+    primary = 0x64748b;
+    belly = 0xe2e8f0;
+    accent = 0x334155;
   } else {
     // Dragon cub!
     primary = 0x10b981;
@@ -42,54 +68,84 @@ export function buildCute3DPetMesh(petId: string, petName: string): THREE.Group 
     hasWings = true;
   }
 
-  const matMain = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.45 });
-  const matBelly = new THREE.MeshStandardMaterial({ color: belly, roughness: 0.5 });
-  const matAccent = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.35, metalness: 0.2 });
-  const matEye = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  const matMain = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.42, metalness: 0.08 });
+  const matBelly = new THREE.MeshStandardMaterial({ color: belly, roughness: 0.48 });
+  const matAccent = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.38, metalness: 0.12 });
+  const matEye = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.5 });
+  const matShine = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  // Chunky cute body
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.48, 0.82), matMain);
-  body.position.y = 0.42;
+  // Smooth rounded anatomical torso
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), matMain);
+  body.scale.set(0.85, 0.72, isAquatic ? 1.45 : 1.18);
+  body.position.y = 0.46;
   g.add(body);
 
-  const bellyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.72), matBelly);
-  bellyMesh.position.set(0, 0.34, 0.08);
+  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), matBelly);
+  bellyMesh.scale.set(0.82, 0.58, 1.05);
+  bellyMesh.position.set(0, 0.38, 0.06);
   g.add(bellyMesh);
 
-  // Cute oversized Roblox pet head
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.54), matMain);
-  head.position.set(0, 0.78, 0.32);
+  // Smooth rounded realistic head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), matMain);
+  head.position.set(0, 0.84, 0.38);
   g.add(head);
 
-  // Snout / Nose
-  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.16), matBelly);
-  snout.position.set(0, 0.7, 0.62);
+  // Rounded Snout + Black Shiny Nose
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), matBelly);
+  snout.scale.set(1.05, 0.78, 1.15);
+  snout.position.set(0, 0.76, 0.68);
   g.add(snout);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), matEye);
+  nose.position.set(0, 0.81, 0.83);
+  g.add(nose);
 
-  // 2 Cute Eyes
-  const eyeGeo = new THREE.BoxGeometry(0.1, 0.12, 0.05);
-  const eyeL = new THREE.Mesh(eyeGeo, matEye);
-  eyeL.position.set(-0.15, 0.84, 0.6);
-  const eyeR = new THREE.Mesh(eyeGeo, matEye);
-  eyeR.position.set(0.15, 0.84, 0.6);
-  g.add(eyeL, eyeR);
+  // Expressive Glossy Round Eyes + White Highlight Sparkles
+  [-0.14, 0.14].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), matEye);
+    eye.position.set(ex, 0.91, 0.69);
+    g.add(eye);
+    const sparkle = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), matShine);
+    sparkle.position.set(ex + 0.02, 0.935, 0.745);
+    g.add(sparkle);
+  });
 
-  // 2 Pointy Ears
-  const earGeo = new THREE.ConeGeometry(0.13, 0.28, 4);
-  const earL = new THREE.Mesh(earGeo, matAccent);
-  earL.position.set(-0.2, 1.14, 0.28);
-  const earR = new THREE.Mesh(earGeo, matAccent);
-  earR.position.set(0.2, 1.14, 0.28);
-  g.add(earL, earR);
+  // Species-Specific Ears / Mane / Dorsal Fin
+  if (hasFloppyEars) {
+    // Realistic floppy puppy ears!
+    [-0.32, 0.32].forEach((ex) => {
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.22, 6, 8), matAccent);
+      ear.position.set(ex, 0.82, 0.34);
+      ear.rotation.z = ex < 0 ? 0.35 : -0.35;
+      g.add(ear);
+    });
+  } else if (isAquatic) {
+    const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.36, 4), matAccent);
+    dorsal.position.set(0, 0.86, -0.05);
+    dorsal.rotation.x = -0.35;
+    g.add(dorsal);
+  } else {
+    const earGeo = new THREE.ConeGeometry(0.11, 0.26, 8);
+    const earL = new THREE.Mesh(earGeo, matAccent);
+    earL.position.set(-0.2, 1.16, 0.32);
+    const earR = new THREE.Mesh(earGeo, matAccent);
+    earR.position.set(0.2, 1.16, 0.32);
+    g.add(earL, earR);
+  }
+
+  if (hasMane) {
+    const mane = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.12, 10, 18), matAccent);
+    mane.position.set(0, 0.84, 0.26);
+    g.add(mane);
+  }
 
   // Optional Unicorn Horn
   if (hasHorn) {
     const horn = new THREE.Mesh(
-      new THREE.ConeGeometry(0.08, 0.36, 6),
+      new THREE.ConeGeometry(0.075, 0.36, 8),
       new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.5 })
     );
-    horn.position.set(0, 1.2, 0.45);
-    horn.rotation.x = 0.25;
+    horn.position.set(0, 1.22, 0.48);
+    horn.rotation.x = 0.28;
     g.add(horn);
   }
 

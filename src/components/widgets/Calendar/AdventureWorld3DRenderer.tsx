@@ -569,7 +569,11 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
     } catch {
       onFallbackRef.current?.();
       return;
@@ -1698,7 +1702,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const camTargetY = isChoosingDropCam || isZoomingEarth
         ? 54.0
         : isGlidingDropCam
-          ? Math.max(baseCamY, heroSkyY + 9.5)
+          ? Math.max(baseCamY, heroSkyY + 13.5)
           : isAbducting
             ? 12.2
             : isRidingZipline
@@ -1709,24 +1713,28 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         : isZoomingEarth
           ? 30.0 - ((dropCam?.progress || 0) / 0.22) * 20.0
           : isGlidingDropCam
-            ? hz + 9.2 + (dropCam?.progress || 0) * (baseCamZ - 9.2)
+            ? hz + 10.5 + (dropCam?.progress || 0) * (baseCamZ - 10.5)
             : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
       const camFollowLerp = isChoosingDropCam ? 0.14 : isGlidingDropCam ? 0.18 : 0.24;
       camera.position.x += (camTargetX - camera.position.x) * camFollowLerp;
       camera.position.y += (camTargetY - camera.position.y) * (isGlidingDropCam ? 0.18 : 0.14);
       camera.position.z += (camTargetZ - camera.position.z) * camFollowLerp;
       camera.lookAt(
-        isChoosingDropCam || isZoomingEarth ? 0 : camera.position.x,
+        isChoosingDropCam || isZoomingEarth ? 0 : isGlidingDropCam ? hx : camera.position.x,
         isChoosingDropCam || isZoomingEarth
           ? 52.0
           : isGlidingDropCam
-            ? Math.max(0.4, heroSkyY - 3.5)
+            ? 0.5
             : isAbducting
               ? 3.8
               : isRidingZipline
                 ? heroRig.root.position.y
                 : 0.4 + obbyY * 0.85,
-        isChoosingDropCam || isZoomingEarth ? 0 : isGlidingDropCam ? hz : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
+        isChoosingDropCam || isZoomingEarth
+          ? 0
+          : isGlidingDropCam
+            ? hz - 3.5
+            : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
       );
 
       // Update AI Partner
