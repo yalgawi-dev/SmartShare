@@ -66,6 +66,7 @@ interface BaseStationDef {
 
 const FLOOR3_UNLOCK_COST = 25000;
 const FLOOR3_STORAGE_KEY = 'smartshare_pet_base_floor3_v1';
+const BASE_LOCKED_STORAGE_KEY = 'smartshare_pet_base_locked_v1';
 
 // Up to 18 Glowing Pedestal Stations (Hard Cap!): 6 Floor 1 + 6 Floor 2 + 6 Unlockable Floor 3 VIP Penthouse!
 const BASE_STATIONS: BaseStationDef[] = [
@@ -336,6 +337,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     }
     return false;
   });
+  const [isBaseLocked, setIsBaseLocked] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem(BASE_LOCKED_STORAGE_KEY);
+      if (saved !== null) return saved === '1';
+    }
+    return true;
+  });
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [baseToast, setBaseToast] = useState<string>('');
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -380,6 +388,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const lockedFloorRef = useRef<1 | 2 | 3>(1);
   const floor3UnlockedRef = useRef(floor3Unlocked);
   floor3UnlockedRef.current = floor3Unlocked;
+  const isBaseLockedRef = useRef(isBaseLocked);
+  isBaseLockedRef.current = isBaseLocked;
   const rescuedCountsRef = useRef(rescuedPetCounts);
   rescuedCountsRef.current = rescuedPetCounts;
   const joyVecRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
@@ -818,46 +828,91 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     carpet.position.y = 0.02;
     scene.add(carpet);
 
-    // Glass & Steel Sanctuary Cage Perimeter Walls + Glowing Laser Entry Door (Front Z=+8)
+    // Full 3-Story Glass & Steel Sanctuary Enclosure (14.2m tall covering Floor 1, 2 & 3 completely — zero unenclosed floors!)
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       transparent: true,
       opacity: 0.16,
-      roughness: 0.1,
-      metalness: 0.5,
+      roughness: 0.08,
+      metalness: 0.45,
       side: THREE.DoubleSide,
     });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.3 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.28 });
 
-    // Back, Left, Right Glass Walls (Height 9.5m covering BOTH Floor 1 & Floor 2!)
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 9.5, 0.25), glassMat);
-    backWall.position.set(0, 4.75, -8);
+    // Back, Left, Right + Front Left/Right Glass Walls (14.2m tall!) + Glass Skylight Roof
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 14.2, 0.25), glassMat);
+    backWall.position.set(0, 7.1, -8);
     scene.add(backWall);
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 9.5, 16), glassMat);
-    leftWall.position.set(-8, 4.75, 0);
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 14.2, 16), glassMat);
+    leftWall.position.set(-8, 7.1, 0);
     scene.add(leftWall);
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 9.5, 16), glassMat);
-    rightWall.position.set(8, 4.75, 0);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 14.2, 16), glassMat);
+    rightWall.position.set(8, 7.1, 0);
     scene.add(rightWall);
+    // Front Left & Front Right Glass Panels framing the Center Security Gate + Upper Front Glass (Floor 2 & 3)
+    const frontLeftWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 14.2, 0.25), glassMat);
+    frontLeftWall.position.set(-5.2, 7.1, 8);
+    scene.add(frontLeftWall);
+    const frontRightWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 14.2, 0.25), glassMat);
+    frontRightWall.position.set(5.2, 7.1, 8);
+    scene.add(frontRightWall);
+    const frontUpperGlass = new THREE.Mesh(new THREE.BoxGeometry(4.8, 9.8, 0.25), glassMat);
+    frontUpperGlass.position.set(0, 9.3, 8);
+    scene.add(frontUpperGlass);
+    const roofGlass = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.2, 16.2), glassMat);
+    roofGlass.position.set(0, 14.2, 0);
+    scene.add(roofGlass);
 
-    // 4 Corner Steel Pillars + Laser Security Gate Frame at Front (Z=+8)
+    // 4 Full-Height Corner Steel Pillars (14.4m) + Doorframe Pillars
     [
       [-7.9, -7.9],
       [7.9, -7.9],
       [-7.9, 7.9],
       [7.9, 7.9],
     ].forEach(([px, pz]) => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 9.6, 0.65), steelMat);
-      col.position.set(px, 4.8, pz);
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 14.4, 0.65), steelMat);
+      col.position.set(px, 7.2, pz);
       scene.add(col);
     });
-    // Front Laser Security Bars (signature Steal-a-Brainrot Base look!)
-    const laserMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.55 });
-    for (let ly = 0.9; ly <= 3.6; ly += 0.9) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.2, 8), laserMat);
-      bar.rotation.z = Math.PI / 2;
-      bar.position.set(0, ly, 7.9);
-      scene.add(bar);
+    [-2.4, 2.4].forEach((dx) => {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.4, 0.32), steelMat);
+      frame.position.set(dx, 2.2, 7.95);
+      scene.add(frame);
+    });
+
+    // Real Interactive Front Security Laser Door (Red/Amber shield when Locked to strangers; completely open/invisible when Unlocked!)
+    const securityDoorMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.32,
+      side: THREE.DoubleSide,
+    });
+    const securityDoorMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.2), securityDoorMat);
+    securityDoorMesh.position.set(0, 2.1, 7.95);
+    securityDoorMesh.visible = isBaseLockedRef.current;
+    scene.add(securityDoorMesh);
+
+    // Inside 3D Glowing Glass Elevator Shaft & Cabin (Back-Center x=0, z=-6.3) gliding cleanly across Floors 1 -> 2 -> 3!
+    const elevShaft = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 13.8, 2.4),
+      new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.12, wireframe: true })
+    );
+    elevShaft.position.set(0, 6.9, -6.3);
+    scene.add(elevShaft);
+    const elevCabin = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.24, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x00f5ff, emissive: 0x0284c7, emissiveIntensity: 0.65, roughness: 0.2 })
+    );
+    elevCabin.position.set(0, 0.12, -6.3);
+    scene.add(elevCabin);
+
+    // Clean Exterior Architectural Side Staircase mounted OUTSIDE the Right Glass Wall (x=+8.9, zero interior clutter!)
+    const extStepMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.28, roughness: 0.35 });
+    for (let si = 0; si < 20; si++) {
+      const frac = si / 19;
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.7), extStepMat);
+      step.position.set(8.9, 0.3 + frac * 9.0, 6.2 - frac * 12.4);
+      scene.add(step);
     }
 
     // Floor 2 Upper VIP Mezzanine Deck (Left & Right Balconies + Back Bridge at y=4.6!)
@@ -872,7 +927,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     backBridge.position.set(0, 4.42, -6.0);
     scene.add(backBridge);
 
-    // Floor 3 Golden VIP Penthouse Deck (y=9.2 — unlocks up to 18 stations hard cap!)
+    // Floor 3 Golden VIP Penthouse Deck (y=9.2 — with full 4-sided Golden Safety Railings!)
     const floor3Group = new THREE.Group();
     const vipDeckMat = new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.25, metalness: 0.55 });
     const f3Left = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.36, 15.6), vipDeckMat);
@@ -885,10 +940,22 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     f3Center.position.set(0, 9.02, 0);
     floor3Group.add(f3Center);
     const goldTrimMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const goldGlassRailMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22, side: THREE.DoubleSide });
     [-7.8, 7.8].forEach((gx) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 15.6), goldTrimMat);
-      rail.position.set(gx, 9.25, 0);
-      floor3Group.add(rail);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 15.6), goldTrimMat);
+      topRail.position.set(gx, 10.35, 0);
+      floor3Group.add(topRail);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.15, 15.6), goldGlassRailMat);
+      panel.position.set(gx, 9.75, 0);
+      floor3Group.add(panel);
+    });
+    [-7.8, 7.8].forEach((gz) => {
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.16, 0.16), goldTrimMat);
+      topRail.position.set(0, 10.35, gz);
+      floor3Group.add(topRail);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.15, 0.1), goldGlassRailMat);
+      panel.position.set(0, 9.75, gz);
+      floor3Group.add(panel);
     });
     floor3Group.visible = floor3UnlockedRef.current;
     scene.add(floor3Group);
@@ -1434,8 +1501,12 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Sync Floor 3 Golden VIP Penthouse visibility dynamically!
+      // Sync Floor 3 Golden VIP Penthouse, Front Security Laser Door & Inside Glass Elevator Cabin!
       floor3Group.visible = floor3UnlockedRef.current;
+      securityDoorMesh.visible = isBaseLockedRef.current;
+      if (isBaseLockedRef.current) {
+        securityDoorMat.opacity = 0.24 + Math.sin(t * 5.0) * 0.08;
+      }
 
       // Clean 1-Tap Elevator Teleport between Floor 1, Floor 2, Floor 3 VIP & Mystical Egg Pavilion!
       if (teleportFloorRef.current !== null) {
@@ -1466,11 +1537,12 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Strict, Zero-Bug Floor Height Lock (100% separation between floors — clicking Floor 1 NEVER jumps to Floor 2!)
+      // Strict, Zero-Bug Floor Height Lock + Smooth Inside Glass Elevator Cabin glide!
       const hx = heroRoot.position.x;
       const hz = heroRoot.position.z;
       const targetY = lockedFloorRef.current === 3 ? 9.2 : lockedFloorRef.current === 2 ? 4.6 : 0;
       heroRoot.position.y += (targetY - heroRoot.position.y) * 0.28;
+      elevCabin.position.y += (targetY + 0.12 - elevCabin.position.y) * 0.22;
 
       // Update 3D Base Name Banner if user renamed their base!
       if (baseNameRef.current !== renderedBaseName) {
@@ -1685,7 +1757,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           </button>
         </div>
 
-        {/* Row 2: Compact Action Pills (Floor / Eggs / Mutation Street / Trade / Zoom) */}
+        {/* Row 2: Explicit Inside Elevator Floor Pills (1 | 2 | 3) + Security Gate Lock + Eggs / Machine / Trade */}
         <div
           style={{
             display: 'flex',
@@ -1697,42 +1769,73 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             paddingBottom: '2px',
           }}
         >
+          {([1, 2, 3] as const).map((fl) => {
+            const isLockedF3 = fl === 3 && !floor3Unlocked;
+            const isCurrent = activeFloor === fl;
+            return (
+              <button
+                key={fl}
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  if (fl === 3 && !floor3Unlocked) {
+                    if (coins >= FLOOR3_UNLOCK_COST) {
+                      setFloor3Unlocked(true);
+                      if (typeof window !== 'undefined') {
+                        window.localStorage.setItem(FLOOR3_STORAGE_KEY, '1');
+                      }
+                      onHatchComplete?.({
+                        nextCoins: coins - FLOOR3_UNLOCK_COST,
+                        nextOwnedPetIds: ownedPetIds,
+                        nextEquippedPetId: equippedPetId || ownedPetIds[0] || '',
+                        petName: 'קומה 3 VIP',
+                      });
+                      playVictoryFanfareSound();
+                      teleportFloorRef.current = 3;
+                      showToast('👑 פתחת את קומה 3 VIP (18 תחנות בבייס!)');
+                    } else {
+                      showToast(`🔒 קומה 3 VIP עולה ${FLOOR3_UNLOCK_COST.toLocaleString('he-IL')} 🪙 (חסר עוד ${(FLOOR3_UNLOCK_COST - coins).toLocaleString('he-IL')})`);
+                    }
+                    return;
+                  }
+                  teleportFloorRef.current = fl;
+                }}
+                style={{
+                  border: isCurrent ? '2px solid #fde047' : '1.5px solid #38bdf8',
+                  borderRadius: '999px',
+                  padding: '5px 9px',
+                  background: isCurrent
+                    ? 'linear-gradient(135deg, #0284c7, #2563eb)'
+                    : isLockedF3
+                      ? 'rgba(51, 65, 85, 0.9)'
+                      : 'rgba(15, 23, 42, 0.88)',
+                  color: '#ffffff',
+                  fontSize: '0.7rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {fl === 3 ? (isLockedF3 ? '🔒 ק3' : '👑 ק3') : `🛗 ק${fl}`}
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={() => {
               playUiTapSound();
-              if (activeFloor === 1) {
-                teleportFloorRef.current = 2;
-              } else if (activeFloor === 2 && floor3Unlocked) {
-                teleportFloorRef.current = 3;
-              } else if (activeFloor === 2 && !floor3Unlocked) {
-                if (coins >= FLOOR3_UNLOCK_COST) {
-                  setFloor3Unlocked(true);
-                  if (typeof window !== 'undefined') {
-                    window.localStorage.setItem(FLOOR3_STORAGE_KEY, '1');
-                  }
-                  onHatchComplete?.({
-                    nextCoins: coins - FLOOR3_UNLOCK_COST,
-                    nextOwnedPetIds: ownedPetIds,
-                    nextEquippedPetId: equippedPetId || ownedPetIds[0] || '',
-                    petName: 'קומה 3 VIP',
-                  });
-                  playVictoryFanfareSound();
-                  teleportFloorRef.current = 3;
-                  showToast('👑 פתחת את קומה 3 VIP (18 תחנות מקסימום בבייס!)');
-                } else {
-                  teleportFloorRef.current = 1;
-                  showToast(`🔒 קומה 3 VIP עולה ${FLOOR3_UNLOCK_COST.toLocaleString('he-IL')} 🪙`);
-                }
-              } else {
-                teleportFloorRef.current = 1;
+              const nextLocked = !isBaseLocked;
+              setIsBaseLocked(nextLocked);
+              if (typeof window !== 'undefined') {
+                window.localStorage.setItem(BASE_LOCKED_STORAGE_KEY, nextLocked ? '1' : '0');
               }
+              showToast(nextLocked ? '🔒 שער הבייס ננעל לזרים (רק חברים מאושרים נכנסים!)' : '🔓 שער הבייס פתוח לביקורים!');
             }}
             style={{
-              border: '1.5px solid #38bdf8',
+              border: `1.5px solid ${isBaseLocked ? '#f43f5e' : '#4ade80'}`,
               borderRadius: '999px',
-              padding: '5px 10px',
-              background: activeFloor === 3 ? 'linear-gradient(135deg, #d97706, #b45309)' : 'rgba(2,132,199,0.9)',
+              padding: '5px 9px',
+              background: isBaseLocked ? 'rgba(190,18,60,0.92)' : 'rgba(21,128,61,0.92)',
               color: '#ffffff',
               fontSize: '0.7rem',
               fontWeight: 900,
@@ -1740,13 +1843,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               whiteSpace: 'nowrap',
             }}
           >
-            {activeFloor === 1
-              ? '⬆️ קומה 2'
-              : activeFloor === 2
-                ? floor3Unlocked
-                  ? '👑 קומה 3'
-                  : '🔓 קומה 3 (25K)'
-                : '⬇️ קומה 1'}
+            {isBaseLocked ? '🔒 נעול' : '🔓 פתוח'}
           </button>
           <button
             type="button"
