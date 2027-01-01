@@ -275,6 +275,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     ...(initialAdventureProgress?.rescuedPetCounts || {}),
   }));
   const [showPetEggs, setShowPetEggs] = useState(false);
+  const petShieldReadyAtRef = useRef<number>(0);
+  const petHealReadyAtRef = useRef<number>(0);
   const activePetDef = useMemo(() => getCompanionPetById(equippedPetId), [equippedPetId]);
   const [itemLevels, setItemLevels] = useState<Record<string, number>>(() =>
     initialAdventureProgress?.itemLevels ? { ...initialAdventureProgress.itemLevels } : {}
@@ -348,9 +350,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     setDropInPhase('gliding');
 
     const startedAt = performance.now();
-    const durationMs = 4500;
+    const durationMs = 6400;
     let chutePopped = false;
-    showHudFeedback('✈️ קפצת לשמיים! כוון עם הג׳ויסטיק לאן לנחות!');
+    showHudFeedback('✈️ קפצת ממטוס החילוץ! כוון עם הג׳ויסטיק לאן לנחות!');
     const stepGlide = (now: number) => {
       const p = Math.min(1, (now - startedAt) / durationMs);
       dropInRef.current.progress = p;
@@ -1647,8 +1649,26 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             }
           }
 
+          // 2c. Companion Pet Passive Heal Aura (heal_aura / cosmic_nova) regenerates +1 HP every 22s!
+          if (
+            st.activePetDef &&
+            (st.activePetDef.superpowerType === 'heal_aura' || st.activePetDef.superpowerType === 'cosmic_nova') &&
+            Date.now() >= petHealReadyAtRef.current
+          ) {
+            petHealReadyAtRef.current = Date.now() + 22000;
+            setHp((curHp) => {
+              if (curHp >= 5) return curHp;
+              addFloat(p.x, p.y - 38, `💚 ${st.activePetDef?.name} ריפא אותך! +1 ❤️`, '#4ade80');
+              return Math.min(5, curHp + 1);
+            });
+          }
+
           // 3. Auto-open ALL chests (common AND quiz chests!) as soon as Hero walks onto them!
-          const autoChestRadius = st.hasMagnet ? 105 : 54;
+          const petHasMagnet =
+            st.activePetDef?.superpowerType === 'coin_magnet' ||
+            st.activePetDef?.superpowerType === 'treasure_radar' ||
+            st.activePetDef?.superpowerType === 'cosmic_nova';
+          const autoChestRadius = st.hasMagnet || petHasMagnet ? 114 : 54;
           for (const ch of worldRef.current.chests) {
             if (!ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) < autoChestRadius) {
               if (!ch.requiresQuizKey) {
@@ -1862,9 +1882,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             if (e.defeated || enemiesFrozen) continue;
             const dToPlayer = Math.hypot(p.x - e.x, p.y - e.y);
             const canSeePlayer = !isStealthedRef.current || dToPlayer < 58;
+            const petFrostSlow =
+              st.activePetDef &&
+              (st.activePetDef.superpowerType === 'frost_slow' || st.activePetDef.superpowerType === 'cosmic_nova') &&
+              dToPlayer < 220
+                ? 0.65
+                : 1;
             if (canSeePlayer && dToPlayer < 240 && dToPlayer > e.radius + 16) {
-              const stepX = e.x + ((p.x - e.x) / dToPlayer) * e.speed;
-              const stepY = e.y + ((p.y - e.y) / dToPlayer) * e.speed;
+              const stepX = e.x + ((p.x - e.x) / dToPlayer) * e.speed * petFrostSlow;
+              const stepY = e.y + ((p.y - e.y) / dToPlayer) * e.speed * petFrostSlow;
               const blockingWall = builtWallsRef.current.find(
                 (w) => Math.hypot(w.x - stepX, w.y - stepY) < e.radius + 36
               );
@@ -1885,7 +1911,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 p.x = kbX;
                 p.y = kbY;
               }
-              if (st.shieldHitsLeft > 0) {
+              const petHasAutoShield =
+                st.activePetDef &&
+                (st.activePetDef.superpowerType === 'shield_guard' || st.activePetDef.superpowerType === 'cosmic_nova') &&
+                Date.now() >= petShieldReadyAtRef.current;
+              if (petHasAutoShield) {
+                petShieldReadyAtRef.current = Date.now() + 18000;
+                playUiTapSound();
+                addFloat(p.x, p.y - 34, `🛡️ ${st.activePetDef?.name} חסם את המכה!`, '#38bdf8');
+              } else if (st.shieldHitsLeft > 0) {
                 setShieldHitsLeft((s) => Math.max(0, s - 1));
                 playUiTapSound();
                 if (st.hasFireShield) {
@@ -1963,7 +1997,15 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               if (!stopped && Math.hypot(p.x - ep.x, p.y - ep.y) < 24 && Date.now() > p.invulnUntil) {
                 stopped = true;
                 p.invulnUntil = Date.now() + 900;
-                if (st.shieldHitsLeft > 0) {
+                const petHasAutoShield =
+                st.activePetDef &&
+                (st.activePetDef.superpowerType === 'shield_guard' || st.activePetDef.superpowerType === 'cosmic_nova') &&
+                Date.now() >= petShieldReadyAtRef.current;
+              if (petHasAutoShield) {
+                petShieldReadyAtRef.current = Date.now() + 18000;
+                playUiTapSound();
+                addFloat(p.x, p.y - 34, `🛡️ ${st.activePetDef?.name} חסם את המכה!`, '#38bdf8');
+              } else if (st.shieldHitsLeft > 0) {
                   setShieldHitsLeft((s) => Math.max(0, s - 1));
                   playUiTapSound();
                   showHudFeedback('🛡️ המגן עצר כדור אש!');
@@ -3155,7 +3197,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 playUiTapSound();
                 setShowPetEggs(true);
               }}
-              title="אלבום החיות העולמי, הבייס הזוהר וביצים"
+              title="כניסה ישירה לבייס החיות ה-3D (2 קומות), ביצים ואלבום"
               style={{
                 height: '36px',
                 padding: '0 8px',
@@ -3173,8 +3215,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                 whiteSpace: 'nowrap',
               }}
             >
-              <span>🐾</span>
-              {!isPortraitMobile && <span>אלבום</span>}
+              <span>🏛️</span>
+              {!isPortraitMobile && <span>הבייס</span>}
             </button>
 
             <button
@@ -4784,6 +4826,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
           ownedPetIds={ownedPetIds}
           equippedPetId={equippedPetId}
           rescuedPetCounts={rescuedPetCounts}
+          initialOpen3dBase={true}
+          closeLabel="▶️ המשך משחק"
           onHatchComplete={({ nextCoins, nextOwnedPetIds, nextEquippedPetId, petName }) => {
             setCoins(nextCoins);
             setOwnedPetIds(nextOwnedPetIds);

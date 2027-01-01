@@ -2,6 +2,16 @@
 
 import type { AdventureItemRarity } from './kidsAdventureEngine';
 
+export type PetSuperpowerType =
+  | 'speed_dash'
+  | 'coin_magnet'
+  | 'shield_guard'
+  | 'frost_slow'
+  | 'fire_bolt'
+  | 'heal_aura'
+  | 'treasure_radar'
+  | 'cosmic_nova';
+
 export interface KidsCompanionPetDef {
   id: string;
   name: string;
@@ -17,6 +27,12 @@ export interface KidsCompanionPetDef {
   coinBonus: number;
   /** Companion auto-attack bolt damage (0 = passive companion) */
   autoAttackDamage: number;
+  /** Unique active/passive gameplay superpower that justifies switching pets! */
+  superpowerType: PetSuperpowerType;
+  superpowerName: string;
+  superpowerDesc: string;
+  /** Collectible study value displayed above the pet in the 3D Sanctuary Base (Steal-a-Brainrot style) */
+  studyValueCoins: number;
   auraColor: string;
   tagline: string;
 }
@@ -42,9 +58,13 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     biomeIndex: 1,
     emoji: '🐶',
     rarity: 'common',
-    speedBonus: 0.08,
+    speedBonus: 0.14,
     coinBonus: 0.05,
     autoAttackDamage: 0,
+    superpowerType: 'speed_dash',
+    superpowerName: '💨 טורבו ריצה',
+    superpowerDesc: 'מאיץ את הריצה שלך ומוסיף זינוק קליל',
+    studyValueCoins: 1200,
     auraColor: '#94a3b8',
     tagline: 'חבר נאמן שמאיץ את הריצה',
   },
@@ -56,8 +76,12 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     emoji: '🦜',
     rarity: 'rare',
     speedBonus: 0.12,
-    coinBonus: 0.16,
+    coinBonus: 0.18,
     autoAttackDamage: 1,
+    superpowerType: 'treasure_radar',
+    superpowerName: '🧭 רדאר אוצרות',
+    superpowerDesc: 'פותח תיבות מרחוק ומגדיל מטבעות לימוד',
+    studyValueCoins: 3800,
     auraColor: '#22c55e',
     tagline: 'עף ביער הגשם ומאתר תיבות זהב',
   },
@@ -71,6 +95,10 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.16,
     coinBonus: 0.2,
     autoAttackDamage: 2,
+    superpowerType: 'fire_bolt',
+    superpowerName: '🌀 שוריקן אוטומטי',
+    superpowerDesc: 'יורה שוריקנים אוטומטיים על בוסים ומפלצות',
+    studyValueCoins: 12500,
     auraColor: '#c084fc',
     tagline: 'שוריקן סגול אוטומטי על בוסים',
   },
@@ -82,9 +110,13 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     biomeIndex: 2,
     emoji: '🐱',
     rarity: 'common',
-    speedBonus: 0.05,
-    coinBonus: 0.1,
+    speedBonus: 0.06,
+    coinBonus: 0.14,
     autoAttackDamage: 0,
+    superpowerType: 'coin_magnet',
+    superpowerName: '🧲 מגנט אוצרות',
+    superpowerDesc: 'מושך אוטומטית תיבות ומטבעות מרחוק',
+    studyValueCoins: 1500,
     auraColor: '#cbd5e1',
     tagline: 'מריח מטבעות זהב ממרחק',
   },
@@ -98,8 +130,12 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.14,
     coinBonus: 0.18,
     autoAttackDamage: 1,
+    superpowerType: 'shield_guard',
+    superpowerName: '🛡️ מגן המדבר',
+    superpowerDesc: 'חוסם אוטומטית מכה ממפלצת או בוס כל 18 שניות',
+    studyValueCoins: 4200,
     auraColor: '#f59e0b',
-    tagline: 'חוצה דיונות זהב במהירות שיא',
+    tagline: 'חוצה דיונות זהב ומגן עליך במדבר',
   },
   {
     id: 'pet_lion',
@@ -111,8 +147,12 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.24,
     coinBonus: 0.28,
     autoAttackDamage: 3,
+    superpowerType: 'shield_guard',
+    superpowerName: '🛡️ שאגת מגן ואש',
+    superpowerDesc: 'מגן אוטומטי + ירי זהב עוצמתי על בוסים',
+    studyValueCoins: 36000,
     auraColor: '#facc15',
-    tagline: 'שאגת זהב שממיסה מפלצות',
+    tagline: 'שאגת זהב שממיסה מפלצות ומגנה עליך',
   },
   // 3: Iceland Arctic Peaks
   {
@@ -122,11 +162,15 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     biomeIndex: 3,
     emoji: '🐧',
     rarity: 'common',
-    speedBonus: 0.09,
+    speedBonus: 0.1,
     coinBonus: 0.12,
     autoAttackDamage: 0,
+    superpowerType: 'frost_slow',
+    superpowerName: '❄️ גל קרח מאט',
+    superpowerDesc: 'מאט מפלצות ובוסים סביבך ב-35%',
+    studyValueCoins: 1600,
     auraColor: '#38bdf8',
-    tagline: 'מחליק על הקרח ואוסף קריסטלים',
+    tagline: 'מחליק על הקרח ומאט אויבים',
   },
   {
     id: 'pet_owl',
@@ -136,8 +180,12 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     emoji: '🦉',
     rarity: 'rare',
     speedBonus: 0.1,
-    coinBonus: 0.2,
+    coinBonus: 0.22,
     autoAttackDamage: 1,
+    superpowerType: 'treasure_radar',
+    superpowerName: '🦉 עין אוצרות',
+    superpowerDesc: 'בונוס מטבעות לימוד + ירי אווירי',
+    studyValueCoins: 4500,
     auraColor: '#22d3ee',
     tagline: 'מכפיל מטבעות ומגן מהאוויר',
   },
@@ -148,11 +196,15 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     biomeIndex: 3,
     emoji: '🐺',
     rarity: 'epic',
-    speedBonus: 0.2,
+    speedBonus: 0.22,
     coinBonus: 0.22,
     autoAttackDamage: 2,
+    superpowerType: 'frost_slow',
+    superpowerName: '❄️⚡ ברק מקפיא',
+    superpowerDesc: 'מאט אויבים ב-35% ותוקף מרחוק',
+    studyValueCoins: 14000,
     auraColor: '#a855f7',
-    tagline: 'מהיר כברק ותוקף אויבים',
+    tagline: 'מהיר כברק ומקפיא אויבים',
   },
   // 4: Japan Dragon Island
   {
@@ -162,9 +214,13 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     biomeIndex: 4,
     emoji: '🦊',
     rarity: 'rare',
-    speedBonus: 0.12,
+    speedBonus: 0.14,
     coinBonus: 0.15,
     autoAttackDamage: 1,
+    superpowerType: 'fire_bolt',
+    superpowerName: '⚡ ניצוץ סייבר',
+    superpowerDesc: 'יורה ניצוצות כחולים על מפלצות שמתקרבות',
+    studyValueCoins: 4800,
     auraColor: '#38bdf8',
     tagline: 'יורה ניצוצות כחולים על אויבים',
   },
@@ -178,8 +234,12 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.3,
     coinBonus: 0.38,
     autoAttackDamage: 4,
+    superpowerType: 'heal_aura',
+    superpowerName: '🔥💚 תחייה ואש',
+    superpowerDesc: 'מרפא אוטומטית כוח + מטיל כדורי אש מיתיים',
+    studyValueCoins: 85000,
     auraColor: '#f43f5e',
-    tagline: 'מטיל כדורי אש מיתיים בלי הפסקה',
+    tagline: 'מטיל כדורי אש מיתיים ומרפא אותך',
   },
   {
     id: 'pet_dragon',
@@ -191,6 +251,10 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.32,
     coinBonus: 0.42,
     autoAttackDamage: 4,
+    superpowerType: 'fire_bolt',
+    superpowerName: '🔥 נשימת לבה',
+    superpowerDesc: 'ירי לבה אדיר על כל בוס ומפלצת במפה',
+    studyValueCoins: 92000,
     auraColor: '#fb7185',
     tagline: 'נשימת לבה עוצמתית על כל אויב',
   },
@@ -205,8 +269,12 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.26,
     coinBonus: 0.32,
     autoAttackDamage: 3,
+    superpowerType: 'heal_aura',
+    superpowerName: '🦄💚 הילת ריפוי',
+    superpowerDesc: 'מרפא כוח אוטומטית כל 25 שניות + בונוס אוצר',
+    studyValueCoins: 42000,
     auraColor: '#fde047',
-    tagline: 'קרן קסם מוזהבת ובונוס אוצר',
+    tagline: 'קרן קסם מרפאה ובונוס אוצר',
   },
   {
     id: 'pet_prism_fox',
@@ -218,6 +286,10 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.36,
     coinBonus: 0.48,
     autoAttackDamage: 5,
+    superpowerType: 'cosmic_nova',
+    superpowerName: '🌈 הילת פריזמה',
+    superpowerDesc: 'כוח משולב: מגן אוטומטי + מגנט אוצרות + אש קוסמית',
+    studyValueCoins: 185000,
     auraColor: '#f472b6',
     tagline: 'נדירות סודית 🌈 — הילת קשת וכוח פריזמה',
   },
@@ -231,6 +303,10 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.42,
     coinBonus: 0.55,
     autoAttackDamage: 6,
+    superpowerType: 'cosmic_nova',
+    superpowerName: '🌈👑 כוח אומגה עליון',
+    superpowerDesc: 'מגן + מגנט + הקפאה + אש קוסמית בעוצמה מקסימלית!',
+    studyValueCoins: 300000,
     auraColor: '#f59e0b',
     tagline: 'החיה הנדירה במשחק 🌈 — כוח קוסמי עליון!',
   },
@@ -245,8 +321,12 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.1,
     coinBonus: 0.14,
     autoAttackDamage: 0,
+    superpowerType: 'heal_aura',
+    superpowerName: '💚 שריון מרפא',
+    superpowerDesc: 'מרפא כוח אוטומטית תוך כדי השחייה והריצה',
+    studyValueCoins: 1800,
     auraColor: '#14b8a6',
-    tagline: 'שוחה בשוניות ומעניק מגן ימי',
+    tagline: 'שוחה בשוניות ומעניק ריפוי ימי',
   },
   {
     id: 'pet_dolphin',
@@ -255,11 +335,15 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     biomeIndex: 6,
     emoji: '🐬',
     rarity: 'epic',
-    speedBonus: 0.22,
+    speedBonus: 0.24,
     coinBonus: 0.25,
     autoAttackDamage: 2,
+    superpowerType: 'coin_magnet',
+    superpowerName: '🐬🧲 גל מגנטי',
+    superpowerDesc: 'מהירות שיא + משיכת תיבות ומטבעות מרחוק',
+    studyValueCoins: 16500,
     auraColor: '#06b6d4',
-    tagline: 'קופץ מעל הגלים ותוקף כרישים',
+    tagline: 'קופץ מעל הגלים ומושך אוצרות',
   },
   {
     id: 'pet_shark',
@@ -271,6 +355,10 @@ export const KIDS_COMPANION_PETS: KidsCompanionPetDef[] = [
     speedBonus: 0.28,
     coinBonus: 0.34,
     autoAttackDamage: 4,
+    superpowerType: 'shield_guard',
+    superpowerName: '🦈🛡️ שריון יהלום',
+    superpowerDesc: 'חוסם מכות אוטומטית + תקיפת יהלום אדירה',
+    studyValueCoins: 45000,
     auraColor: '#3b82f6',
     tagline: 'מלך האוקיינוס הנדיר באיי האלמוגים!',
   },

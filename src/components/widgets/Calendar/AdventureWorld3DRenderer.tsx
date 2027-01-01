@@ -1579,20 +1579,21 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
             heroRig.root.scale.setScalar(powerScale);
           } else if (drop && drop.phase === 'gliding') {
             const pDrop = drop.progress;
-            if (pDrop < 0.22) {
-              // Phase 0: Rocket straight from Space Orbit into Planet Earth!
-              scene.background = new THREE.Color(0x0b1736).lerp(brightSkyBlue, pDrop / 0.22);
+            if (pDrop < 0.16) {
+              // Phase 0: Fast cinematic zoom from Space Orbit right up to the Rescue Airplane flying high above the country!
+              const zFrac = pDrop / 0.16;
+              scene.background = new THREE.Color(0x0b1736).lerp(brightSkyBlue, zFrac);
               scene.fog = null;
               earthGlobe.visible = true;
               earthGlobe.rotation.y = t * 0.6;
-              earthGlobe.scale.setScalar(1 + (pDrop / 0.22) * 3.8);
+              earthGlobe.scale.setScalar(1 + zFrac * 3.8);
               rescuePlane.visible = true;
-              rescuePlane.position.set(hx, 66, hz - (pDrop / 0.22) * 8);
-              rescuePlane.rotation.set(0.15, Math.PI, 0);
-              rescuePlane.scale.setScalar(1.3);
+              rescuePlane.position.set(hx, 94, hz + 4 - zFrac * 4);
+              rescuePlane.rotation.set(0.05, Math.PI, 0);
+              rescuePlane.scale.setScalar(1.65);
               parachuteMesh.visible = false;
               landingCrosshair.visible = false;
-              heroRig.root.position.set(hx, 68, hz);
+              heroRig.root.position.set(hx, 92, hz);
             } else {
               earthGlobe.visible = false;
               scene.background = brightSkyBlue;
@@ -1601,29 +1602,29 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               landingCrosshair.position.set(hx, 0.18, hz);
               const chPulse = 0.9 + Math.sin(t * 9) * 0.18;
               landingCrosshair.scale.set(chPulse, chPulse, 1);
-              // Hero jumps straight out of the Rescue Airplane as it flies overhead!
-              const planeFlyFrac = Math.min(1, (pDrop - 0.22) / 0.45);
-              rescuePlane.visible = pDrop < 0.68;
-              rescuePlane.position.set(hx + planeFlyFrac * 26, 63, hz - 6 - planeFlyFrac * 42);
-              rescuePlane.rotation.set(0, Math.PI + 0.45, -0.15);
-              rescuePlane.scale.setScalar(1.45);
-              if (pDrop < 0.52) {
-                // Phase 1: Freefall Sky-Dive out of the Rescue Plane through blue sky & white clouds (y=62 -> 24)!
-                const diveFrac = (pDrop - 0.22) / 0.3;
-                const skyY = 62 - diveFrac * 38;
+              // Hero physically exits the Rescue Airplane at high altitude (y=92) as the plane continues flying forward!
+              const planeFlyFrac = Math.min(1, (pDrop - 0.16) / 0.48);
+              rescuePlane.visible = pDrop < 0.66;
+              rescuePlane.position.set(hx + planeFlyFrac * 22, 94 + planeFlyFrac * 4, hz - planeFlyFrac * 58);
+              rescuePlane.rotation.set(0.04, Math.PI + 0.28, -0.12);
+              rescuePlane.scale.setScalar(1.7);
+              if (pDrop < 0.42) {
+                // Phase 1: High-altitude leap OUT of the Rescue Plane & thrilling freefall sky-dive (y=92 -> 42)!
+                const diveFrac = (pDrop - 0.16) / 0.26;
+                const skyY = 92 - diveFrac * 50;
                 parachuteMesh.visible = false;
                 heroRig.root.position.set(hx, skyY, hz);
-                heroRig.root.rotation.set(1.12, smoothYaw, Math.sin(t * 9) * 0.12);
+                heroRig.root.rotation.set(1.12, smoothYaw, Math.sin(t * 10) * 0.16);
                 heroRig.root.scale.setScalar(powerScale * 1.15);
               } else {
-                // Phase 2: POP! Multi-panel Fortnite Glider deploys & player steers onto the country below (y=24 -> 0)!
-                const glideFrac = (pDrop - 0.52) / 0.48;
-                const skyY = Math.max(0, (1 - glideFrac) * 24);
-                const popScale = Math.min(1.3, glideFrac * 6.0);
+                // Phase 2: POP! Wide Parachute Canopy deploys at y=42 and glides smoothly down for ~3.7 seconds!
+                const glideFrac = (pDrop - 0.42) / 0.58;
+                const skyY = Math.max(0, (1 - glideFrac) * 42);
+                const popScale = Math.min(1.55, glideFrac * 8.5);
                 parachuteMesh.visible = true;
                 parachuteMesh.scale.setScalar(popScale);
                 heroRig.root.position.set(hx, skyY, hz);
-                heroRig.root.rotation.set(0.16 * (1 - glideFrac), smoothYaw, Math.sin(t * 4.2) * 0.16);
+                heroRig.root.rotation.set(0.12 * (1 - glideFrac), smoothYaw, Math.sin(t * 3.6) * 0.18);
                 heroRig.root.scale.setScalar(powerScale);
               }
             }
@@ -1740,13 +1741,22 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const baseCamZ = zoomMode === 'wide' ? 25.5 : zoomMode === 'close' ? 8.2 : 11.4;
       const rumbleX = isAbducting ? Math.sin(t * 55) * 0.22 : 0;
       const rumbleZ = isAbducting ? Math.cos(t * 48) * 0.22 : 0;
-      const camTargetX = isChoosingDropCam ? 0 : isRidingZipline ? heroRig.root.position.x : hx + rumbleX;
       const heroSkyY = heroRig.root.position.y;
-      const isZoomingEarth = isGlidingDropCam && (dropCam?.progress || 0) < 0.22;
+      const pCamDrop = dropCam?.progress || 0;
+      const isZoomingEarth = isGlidingDropCam && pCamDrop < 0.16;
+      // Blend smoothly into normal action camera during final 14% of landing!
+      const landingBlend = isGlidingDropCam && pCamDrop > 0.86 ? (pCamDrop - 0.86) / 0.14 : 0;
+      const camTargetX = isChoosingDropCam
+        ? 0
+        : isGlidingDropCam && !isZoomingEarth
+          ? hx + 6.8 * (1 - landingBlend)
+          : isRidingZipline
+            ? heroRig.root.position.x
+            : hx + rumbleX;
       const camTargetY = isChoosingDropCam || isZoomingEarth
         ? 54.0
         : isGlidingDropCam
-          ? Math.max(baseCamY, heroSkyY + 13.5)
+          ? (heroSkyY + 2.1) * (1 - landingBlend) + baseCamY * landingBlend
           : isAbducting
             ? 12.2
             : isRidingZipline
@@ -1755,9 +1765,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       const camTargetZ = isChoosingDropCam
         ? 30.0
         : isZoomingEarth
-          ? 30.0 - ((dropCam?.progress || 0) / 0.22) * 20.0
+          ? 30.0 - (pCamDrop / 0.16) * 20.0
           : isGlidingDropCam
-            ? hz + 10.5 + (dropCam?.progress || 0) * (baseCamZ - 10.5)
+            ? hz + 10.6 * (1 - landingBlend) + baseCamZ * landingBlend
             : (isRidingZipline ? heroRig.root.position.z : hz) + (isAbducting ? 11.2 : baseCamZ) + rumbleZ;
       const camFollowLerp = isChoosingDropCam ? 0.14 : isGlidingDropCam ? 0.18 : 0.24;
       camera.position.x += (camTargetX - camera.position.x) * camFollowLerp;
@@ -1768,7 +1778,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         isChoosingDropCam || isZoomingEarth
           ? 52.0
           : isGlidingDropCam
-            ? 0.5
+            ? (heroSkyY + 2.0) * (1 - landingBlend) + 0.4 * landingBlend
             : isAbducting
               ? 3.8
               : isRidingZipline
@@ -1777,7 +1787,7 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
         isChoosingDropCam || isZoomingEarth
           ? 0
           : isGlidingDropCam
-            ? hz - 3.5
+            ? hz
             : camera.position.z - (isAbducting ? 11.2 : baseCamZ)
       );
 

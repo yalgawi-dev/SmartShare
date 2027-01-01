@@ -28,6 +28,10 @@ interface CalendarKidsPetEggsModalProps {
   ownedPetIds: string[];
   equippedPetId: string | null;
   rescuedPetCounts?: Record<string, number>;
+  /** Open directly inside the 2-Story 3D Sanctuary Base in 1 tap (zero extra clicks!) */
+  initialOpen3dBase?: boolean;
+  /** Label for the top-right exit button (e.g. '▶️ המשך משחק' when opened mid-game) */
+  closeLabel?: string;
   onHatchComplete: (params: {
     nextCoins: number;
     nextOwnedPetIds: string[];
@@ -100,12 +104,14 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
   ownedPetIds,
   equippedPetId,
   rescuedPetCounts = {},
+  initialOpen3dBase = false,
+  closeLabel,
   onHatchComplete,
   onEquipPet,
   onClose,
 }) => {
   const [tab, setTab] = useState<'eggs' | 'base' | 'album'>('eggs');
-  const [show3dBase, setShow3dBase] = useState(false);
+  const [show3dBase, setShow3dBase] = useState<boolean>(initialOpen3dBase);
   const [hatchingEgg, setHatchingEgg] = useState<KidsPetEggDef | null>(null);
   const [hatchTaps, setHatchTaps] = useState<number>(0);
   const [revealResult, setRevealResult] = useState<{
@@ -160,6 +166,25 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
   const totalDiscoveredCount = KIDS_COMPANION_PETS.filter(
     (p) => ownedPetIds.includes(p.id) || (rescuedPetCounts[p.id] || 0) > 0
   ).length;
+
+  // 1-Tap Direct Fullscreen 3D Pet Sanctuary Base (never wrapped inside clickable backdrop!)
+  if (show3dBase) {
+    return (
+      <RobloxPetBase3DScene
+        activeHeroId={activeHeroId}
+        ownedPetIds={ownedPetIds}
+        equippedPetId={equippedPetId}
+        rescuedPetCounts={rescuedPetCounts}
+        closeLabel={closeLabel || '▶️ חזור'}
+        onEquipPet={onEquipPet}
+        onOpenEggsAlbum={() => {
+          setShow3dBase(false);
+          setTab('eggs');
+        }}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <div
@@ -248,7 +273,11 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
               type="button"
               onClick={() => {
                 playUiTapSound();
-                setTab(t.id);
+                if (t.id === 'base') {
+                  setShow3dBase(true);
+                } else {
+                  setTab(t.id);
+                }
               }}
               style={{
                 borderRadius: '12px',
@@ -722,17 +751,6 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
           </div>
         )}
       </div>
-
-      {/* Interactive 2-Story 3D Pet Sanctuary Base (Walk, Climb Stairs, Pick Up & Move Pets between 12 Stations!) */}
-      {show3dBase && (
-        <RobloxPetBase3DScene
-          activeHeroId={activeHeroId}
-          ownedPetIds={ownedPetIds}
-          equippedPetId={equippedPetId}
-          onEquipPet={onEquipPet}
-          onClose={() => setShow3dBase(false)}
-        />
-      )}
     </div>
   );
 };

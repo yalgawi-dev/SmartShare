@@ -865,7 +865,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       <div style={{ padding: '0.3rem 0.55rem 0.3rem', display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.24rem', background: 'rgba(2,6,23,0.82)' }}>
         {[
           { id: 'games' as const, label: '🎮 משחק' },
-          { id: 'album' as const, label: '🐾 אלבום' },
+          { id: 'album' as const, label: '🏛️ הבייס' },
           { id: 'skins' as const, label: '👕 סקין' },
           { id: 'emotes' as const, label: '🕺 ריקוד' },
           { id: 'party' as const, label: liveRoom ? '🟢 חדר' : '👥 חבר' },
@@ -1457,6 +1457,8 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           ownedPetIds={ownedPetIds}
           equippedPetId={equippedPetId}
           rescuedPetCounts={rescuedPetCounts}
+          initialOpen3dBase={true}
+          closeLabel="▶️ חזור ללובי"
           onHatchComplete={({ nextCoins, nextOwnedPetIds, nextEquippedPetId }) => {
             void onSavePetsState?.(nextCoins, nextOwnedPetIds, nextEquippedPetId);
           }}

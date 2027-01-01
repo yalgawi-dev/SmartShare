@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { ADVENTURE_RARITY_META } from '@/utils/kidsAdventureEngine';
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import { buildCute3DPetMesh, getHero3DVisualSpec } from '@/utils/kidsAdventure3dMeshes';
 import { getCompanionPetById, type KidsCompanionPetDef } from '@/utils/kidsPetEggsEngine';
@@ -18,7 +19,10 @@ interface RobloxPetBase3DSceneProps {
   activeHeroId: string;
   ownedPetIds: string[];
   equippedPetId: string | null;
+  rescuedPetCounts?: Record<string, number>;
+  closeLabel?: string;
   onEquipPet: (petId: string | null) => void;
+  onOpenEggsAlbum?: () => void;
   onClose: () => void;
 }
 
@@ -90,36 +94,50 @@ function saveSlotLayout(slots: Record<number, string>): void {
   } catch {}
 }
 
-function createPetSignSprite(name: string, englishName: string, auraHex: string): THREE.Sprite {
+function createPetSignSprite(pet: KidsCompanionPetDef, rescueCount: number): THREE.Sprite {
   const c = document.createElement('canvas');
-  c.width = 384;
-  c.height = 112;
+  c.width = 520;
+  c.height = 236;
   const ctx = c.getContext('2d');
   if (ctx) {
+    const rMeta = ADVENTURE_RARITY_META[pet.rarity];
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    ctx.strokeStyle = auraHex;
-    ctx.lineWidth = 6;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+    ctx.strokeStyle = pet.auraColor;
+    ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.roundRect(10, 10, 364, 92, 22);
+    ctx.roundRect(10, 10, 500, 216, 28);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 34px "Heebo", system-ui, sans-serif';
+    // Line 1: Rarity Badge + Rescue Count (Steal-a-Brainrot overhead display!)
+    ctx.fillStyle = rMeta.color;
+    ctx.font = '900 26px "Heebo", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(name, 192, 42);
+    const topLine = rescueCount > 0 ? `${rMeta.label}  •  הוצלה ×${rescueCount}` : `${rMeta.label}  •  נדיר בבייס`;
+    ctx.fillText(topLine, 260, 42);
 
+    // Line 2: Pet Name + English Name
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 36px "Heebo", system-ui, sans-serif';
+    ctx.fillText(`${pet.name} • ${pet.englishName}`, 260, 92);
+
+    // Line 3: Study Collectible Value (replaces real money with Study Coins!)
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 27px "Heebo", system-ui, sans-serif';
+    ctx.fillText(`📚 שווי לימודי: ${pet.studyValueCoins.toLocaleString('he-IL')} 🪙`, 260, 142);
+
+    // Line 4: Unique Superpower Badge
     ctx.fillStyle = '#7dd3fc';
-    ctx.font = '800 24px system-ui, sans-serif';
-    ctx.fillText(englishName, 192, 78);
+    ctx.font = '900 25px "Heebo", system-ui, sans-serif';
+    ctx.fillText(`${pet.superpowerName}`, 260, 190);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(2.4, 0.7, 1);
+  sp.scale.set(3.4, 1.54, 1);
   return sp;
 }
 
@@ -134,13 +152,17 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   activeHeroId,
   ownedPetIds,
   equippedPetId,
+  rescuedPetCounts = {},
+  closeLabel = '▶️ חזור',
   onEquipPet,
+  onOpenEggsAlbum,
   onClose,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [slotPets, setSlotPets] = useState<Record<number, string>>(() => loadSavedSlotLayout(ownedPetIds));
   const [carriedPetId, setCarriedPetId] = useState<string | null>(null);
   const [nearbyStationIdx, setNearbyStationIdx] = useState<number | null>(null);
+  const [activeFloor, setActiveFloor] = useState<1 | 2>(1);
   const [baseToast, setBaseToast] = useState<string>('');
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -148,6 +170,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   slotPetsRef.current = slotPets;
   const carriedPetRef = useRef(carriedPetId);
   carriedPetRef.current = carriedPetId;
+  const teleportFloorRef = useRef<1 | 2 | null>(null);
+  const rescuedCountsRef = useRef(rescuedPetCounts);
+  rescuedCountsRef.current = rescuedPetCounts;
   const joyVecRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -406,22 +431,58 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       }
     });
 
-    // 360° Free Orbit Camera by dragging on screen
+    // 360° Free Orbit Camera by dragging on screen + Tap-to-Walk to any floor/station spot!
     let cameraYaw = 0;
     let dragPointerId: number | null = null;
+    let downX = 0;
+    let downY = 0;
     let lastDragX = 0;
+    let dragTotalPx = 0;
+    let tapWalkTarget: { x: number; z: number } | null = null;
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const walkPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const tapMarker = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.52, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    tapMarker.rotation.x = -Math.PI / 2;
+    tapMarker.visible = false;
+    scene.add(tapMarker);
+
     const onDown = (e: PointerEvent) => {
       dragPointerId = e.pointerId;
+      downX = e.clientX;
+      downY = e.clientY;
       lastDragX = e.clientX;
+      dragTotalPx = 0;
     };
     const onMove = (e: PointerEvent) => {
       if (dragPointerId !== e.pointerId) return;
       const dx = e.clientX - lastDragX;
       lastDragX = e.clientX;
+      dragTotalPx += Math.hypot(e.clientX - downX, e.clientY - downY) > 6 ? Math.abs(dx) + 2 : 0;
       cameraYaw -= dx * 0.0095;
     };
     const onUp = (e: PointerEvent) => {
-      if (dragPointerId === e.pointerId) dragPointerId = null;
+      if (dragPointerId !== e.pointerId) return;
+      dragPointerId = null;
+      if (dragTotalPx < 14 && Math.hypot(e.clientX - downX, e.clientY - downY) < 16) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        walkPlane.constant = -(heroRoot.position.y > 2.2 ? 4.6 : 0);
+        const hitPt = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(walkPlane, hitPt)) {
+          tapWalkTarget = {
+            x: Math.max(-7.1, Math.min(7.1, hitPt.x)),
+            z: Math.max(-7.1, Math.min(7.1, hitPt.z)),
+          };
+          tapMarker.position.set(tapWalkTarget.x, (heroRoot.position.y > 2.2 ? 4.6 : 0) + 0.08, tapWalkTarget.z);
+          tapMarker.visible = true;
+        }
+      }
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointermove', onMove);
@@ -463,8 +524,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             const petMesh = buildCute3DPetMesh(pDef.id, pDef.name);
             petMesh.scale.setScalar(1.25);
             pg.add(petMesh);
-            const sign = createPetSignSprite(pDef.name, pDef.englishName, pDef.auraColor);
-            sign.position.set(0, 2.35, 0);
+            const sign = createPetSignSprite(pDef, rescuedCountsRef.current[pDef.id] || 0);
+            sign.position.set(0, 2.55, 0);
             pg.add(sign);
             pg.position.set(st.x, st.y + 0.42, st.z);
             scene.add(pg);
@@ -499,11 +560,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         carriedAnchor.rotation.y = Math.sin(t * 4) * 0.2;
       }
 
-      // Move Hero smoothly via Joystick + Auto-Climb the Central 3D Stairs between Floor 1 & Floor 2!
+      // Move Hero smoothly via Joystick OR Tap-to-Walk + Auto-Climb the Central 3D Stairs between Floor 1 & Floor 2!
       const j = joyVecRef.current;
       const mag = Math.hypot(j.dx, j.dy);
       let movingNow = false;
       if (mag > 0.08) {
+        tapWalkTarget = null;
+        tapMarker.visible = false;
         movingNow = true;
         const fwdX = -Math.sin(cameraYaw);
         const fwdZ = -Math.cos(cameraYaw);
@@ -515,22 +578,55 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         heroRoot.position.x = Math.max(-7.1, Math.min(7.1, heroRoot.position.x + moveX * speed));
         heroRoot.position.z = Math.max(-7.1, Math.min(7.1, heroRoot.position.z + moveZ * speed));
         heroRoot.rotation.y = Math.atan2(moveX, moveZ);
+      } else if (tapWalkTarget) {
+        const dxT = tapWalkTarget.x - heroRoot.position.x;
+        const dzT = tapWalkTarget.z - heroRoot.position.z;
+        const distT = Math.hypot(dxT, dzT);
+        if (distT > 0.25) {
+          movingNow = true;
+          const speed = Math.min(distT, 9.2 * dt);
+          heroRoot.position.x = Math.max(-7.1, Math.min(7.1, heroRoot.position.x + (dxT / distT) * speed));
+          heroRoot.position.z = Math.max(-7.1, Math.min(7.1, heroRoot.position.z + (dzT / distT) * speed));
+          heroRoot.rotation.y = Math.atan2(dxT, dzT);
+        } else {
+          tapWalkTarget = null;
+          tapMarker.visible = false;
+        }
       }
 
-      // Smooth 2-Story Staircase & Balcony Height Resolver
+      // Optional 1-Tap Floor Elevator Jump (Floor 1 <-> Floor 2)
+      if (teleportFloorRef.current !== null) {
+        const destFloor = teleportFloorRef.current;
+        teleportFloorRef.current = null;
+        tapWalkTarget = null;
+        tapMarker.visible = false;
+        if (destFloor === 2) {
+          heroRoot.position.set(0, 4.6, -5.2);
+          setActiveFloor(2);
+        } else {
+          heroRoot.position.set(0, 0, 5.2);
+          setActiveFloor(1);
+        }
+      }
+
+      // Smooth 2-Story Staircase & Balcony Height Resolver (generous stair width so climbing up & down works every time!)
       const hx = heroRoot.position.x;
       const hz = heroRoot.position.z;
-      let targetY = 0;
-      if (Math.abs(hx) < 1.55 && hz <= 2.9 && hz >= -4.3) {
+      let targetY = heroRoot.position.y > 2.2 ? 4.6 : 0;
+      if (Math.abs(hx) <= 2.4 && hz <= 3.3 && hz >= -4.5) {
         // On central stairs!
-        const frac = Math.max(0, Math.min(1, (2.8 - hz) / 7.0));
+        const frac = Math.max(0, Math.min(1, (3.3 - hz) / 7.5));
         targetY = frac * 4.6;
-      } else if (heroRoot.position.y > 2.4) {
-        // On Floor 2 balconies or back bridge!
-        const onBalcony = Math.abs(hx) >= 2.2 || hz <= -4.1;
-        targetY = onBalcony ? 4.6 : 0;
+      } else if (heroRoot.position.y > 2.1) {
+        // Stay securely on Floor 2 balconies or back bridge!
+        const onUpperDeck = Math.abs(hx) >= 1.9 || hz <= -3.6;
+        targetY = onUpperDeck ? 4.6 : 0;
+      } else {
+        targetY = 0;
       }
-      heroRoot.position.y += (targetY - heroRoot.position.y) * 0.25;
+      heroRoot.position.y += (targetY - heroRoot.position.y) * 0.28;
+      const computedFloor: 1 | 2 = heroRoot.position.y > 2.3 ? 2 : 1;
+      setActiveFloor((prev) => (prev === computedFloor ? prev : computedFloor));
 
       // Detect nearest Pedestal Station for 1-Tap Pick Up / Place button!
       let closestIdx: number | null = null;
@@ -594,6 +690,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   return (
     <div
       dir="rtl"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
         inset: 0,
@@ -631,26 +729,67 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         >
           🏛️ הבייס שלי (2 קומות • {ownedPetIds.length}/12 תחנות)
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            playUiTapSound();
-            onClose();
-          }}
-          style={{
-            pointerEvents: 'auto',
-            border: '1.5px solid rgba(255,255,255,0.35)',
-            borderRadius: '999px',
-            padding: '6px 14px',
-            background: 'rgba(15,23,42,0.88)',
-            color: '#ffffff',
-            fontSize: '0.8rem',
-            fontWeight: 900,
-            cursor: 'pointer',
-          }}
-        >
-          צא מהבייס ✕
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', pointerEvents: 'auto' }}>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              teleportFloorRef.current = activeFloor === 1 ? 2 : 1;
+            }}
+            style={{
+              border: '1.5px solid #38bdf8',
+              borderRadius: '999px',
+              padding: '6px 12px',
+              background: 'rgba(2,132,199,0.88)',
+              color: '#ffffff',
+              fontSize: '0.76rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            {activeFloor === 1 ? '⬆️ לקומה 2' : '⬇️ לקומה 1'}
+          </button>
+          {onOpenEggsAlbum && (
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                onOpenEggsAlbum();
+              }}
+              style={{
+                border: '1.5px solid #facc15',
+                borderRadius: '999px',
+                padding: '6px 12px',
+                background: 'rgba(180,83,9,0.9)',
+                color: '#fef08a',
+                fontSize: '0.76rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🥚 ביצים ואלבום
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              onClose();
+            }}
+            style={{
+              border: '1.5px solid #4ade80',
+              borderRadius: '999px',
+              padding: '6px 14px',
+              background: 'rgba(5,150,105,0.92)',
+              color: '#ffffff',
+              fontSize: '0.78rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            {closeLabel}
+          </button>
+        </div>
       </div>
 
       {/* Carried Pet Status / Toast */}

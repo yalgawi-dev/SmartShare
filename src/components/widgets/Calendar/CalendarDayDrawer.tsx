@@ -3343,6 +3343,10 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                             /\.(png|jpe?g|webp|pdf)(\?|$)/i.test(att.name || att.url))
                       );
                       if (!scanTarget) return null;
+                      // ONLY show English vocabulary extraction on genuine English / Dictation exams — NEVER on Bible, Science, Math, etc.!
+                      const eventTextForSubject = `${ev.title || ''} ${ev.notes || ''}`;
+                      const isEnglishOrDictationEvent = /אנגלית|הכתבה|english|dictation|vocab|מילים באנגלית/i.test(eventTextForSubject);
+                      if (!isEnglishOrDictationEvent) return null;
                       const isExtracting = extractingVocabEventId === ev.id;
                       const extractRes = extractVocabResultByEventId[ev.id];
                       const vocabItems = ownedKidsLayer.customVocabItems || [];
@@ -3351,13 +3355,8 @@ export const CalendarDayDrawer: React.FC<CalendarDayDrawerProps> = ({
                           (w.examEventId && w.examEventId === ev.id) ||
                           (w.examDate && w.examDate === ev.date)
                       ).length;
-                      // Also recognize legacy unscheduled words (extracted before examDate tagging) so an
-                      // already-extracted exam image does NOT misleadingly ask to extract again!
-                      const legacyUnscheduledCount =
-                        directMatchCount === 0
-                          ? vocabItems.filter((w) => !w.examDate && !w.examEventId).length
-                          : 0;
-                      const eventVocabCount = directMatchCount > 0 ? directMatchCount : legacyUnscheduledCount;
+                      // Only count words actually linked to THIS specific exam (never misattribute unrelated legacy words!)
+                      const eventVocabCount = directMatchCount;
                       return (
                         <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
