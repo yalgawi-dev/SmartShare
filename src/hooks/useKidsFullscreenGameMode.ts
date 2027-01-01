@@ -6,11 +6,8 @@ let activeFullscreenCount = 0;
 
 function syncBodyFullscreenClass() {
   if (typeof document === 'undefined') return;
-  if (activeFullscreenCount > 0) {
-    document.body.classList.add('kids-game-fullscreen');
-  } else {
-    document.body.classList.remove('kids-game-fullscreen');
-  }
+  // TEMPORARY QA MODE (Rule 12): Keep Dana floating orb visible inside Kids Games for video bug recording!
+  document.body.classList.remove('kids-game-fullscreen');
 }
 
 /**
