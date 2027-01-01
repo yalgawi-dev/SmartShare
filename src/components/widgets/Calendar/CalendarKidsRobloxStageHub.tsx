@@ -42,6 +42,7 @@ import {
 } from '@/utils/kidsSoundEngine';
 import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import { CalendarKidsPetEggsModal } from './CalendarKidsPetEggsModal';
+import { CalendarKidsPetTradeModal } from './CalendarKidsPetTradeModal';
 import { hasGlbModelForHero } from '@/utils/kidsGlbHeroLoader';
 
 const RobloxAvatar3DStage = dynamic(() => import('./RobloxAvatar3DStage'), {
@@ -206,6 +207,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party' | null>(null);
   const [friendsList, setFriendsList] = useState<KidsFriendEntry[]>(() => loadKidsFriends());
   const [newFriendName, setNewFriendName] = useState('');
+  const [showLobbyTradeModal, setShowLobbyTradeModal] = useState(false);
   const myFriendCode = useMemo(() => {
     const clean = (kidName || 'KID').replace(/[^a-zA-Z0-9\u0590-\u05FF]/g, '').slice(0, 6) || 'HERO';
     return `${clean}#${(100 + (ownedPetIds.length * 37 + coins) % 899)}`;
@@ -1541,6 +1543,26 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
               type="button"
               onClick={() => {
                 playUiTapSound();
+                setShowLobbyTradeModal(true);
+              }}
+              style={{
+                border: '1.5px solid #e879f9',
+                borderRadius: '14px',
+                padding: '0.72rem',
+                background: 'linear-gradient(135deg, rgba(147,51,234,0.88), rgba(192,38,211,0.88))',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+              }}
+            >
+              🤝 החלפת חיות ומוטציות 1-על-1 עם חבר (טרייד)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
                 onToggleAiPartner();
               }}
               style={{
@@ -1642,6 +1664,23 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
             void onSavePetsState?.(coins, ownedPetIds, nextId);
           }}
           onClose={() => setShowLobbyPetsAlbum(false)}
+        />
+      )}
+
+      {/* 1-on-1 Live Pet & Mutation Trading Modal from Lobby Friends Tab! */}
+      {showLobbyTradeModal && (
+        <CalendarKidsPetTradeModal
+          myUid={`lobby_${myFriendCode}`}
+          myName={kidName || 'שחקן'}
+          ownedPetIds={ownedPetIds}
+          onTradeCompleted={({ gavePetId, receivedPetId }) => {
+            const nextOwned = Array.from(
+              new Set([...ownedPetIds.filter((id) => id !== gavePetId), receivedPetId])
+            );
+            const nextEquip = equippedPetId === gavePetId ? receivedPetId : equippedPetId;
+            void onSavePetsState?.(coins, nextOwned, nextEquip);
+          }}
+          onClose={() => setShowLobbyTradeModal(false)}
         />
       )}
     </div>

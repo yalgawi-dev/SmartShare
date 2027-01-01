@@ -33,6 +33,7 @@ import {
 } from '@/utils/kidsGlbHeroLoader';
 import { playDragonFireMatchSound, playUiTapSound, playVictoryFanfareSound } from '@/utils/kidsSoundEngine';
 import { speakEnglish } from './StudyPromptDisplay';
+import { CalendarKidsPetTradeModal } from './CalendarKidsPetTradeModal';
 
 interface RobloxPetBase3DSceneProps {
   activeHeroId: string;
@@ -55,13 +56,16 @@ interface RobloxPetBase3DSceneProps {
 
 interface BaseStationDef {
   index: number;
-  floor: 1 | 2;
+  floor: 1 | 2 | 3;
   x: number;
   y: number;
   z: number;
 }
 
-// 12 Glowing Pedestal Stations: 6 on Ground Floor (y=0) + 6 on Upper VIP Floor (y=4.6)
+const FLOOR3_UNLOCK_COST = 25000;
+const FLOOR3_STORAGE_KEY = 'smartshare_pet_base_floor3_v1';
+
+// Up to 18 Glowing Pedestal Stations (Hard Cap!): 6 Floor 1 + 6 Floor 2 + 6 Unlockable Floor 3 VIP Penthouse!
 const BASE_STATIONS: BaseStationDef[] = [
   // Floor 1 — Left Row
   { index: 0, floor: 1, x: -5.2, y: 0, z: -4.2 },
@@ -79,6 +83,14 @@ const BASE_STATIONS: BaseStationDef[] = [
   { index: 9, floor: 2, x: 5.2, y: 4.6, z: -4.2 },
   { index: 10, floor: 2, x: 5.2, y: 4.6, z: 0.0 },
   { index: 11, floor: 2, x: 5.2, y: 4.6, z: 4.2 },
+  // Floor 3 (Golden VIP Penthouse — Unlockable Cap = 18!) — Left Row
+  { index: 12, floor: 3, x: -5.2, y: 9.2, z: -4.2 },
+  { index: 13, floor: 3, x: -5.2, y: 9.2, z: 0.0 },
+  { index: 14, floor: 3, x: -5.2, y: 9.2, z: 4.2 },
+  // Floor 3 (Golden VIP Penthouse) — Right Row
+  { index: 15, floor: 3, x: 5.2, y: 9.2, z: -4.2 },
+  { index: 16, floor: 3, x: 5.2, y: 9.2, z: 0.0 },
+  { index: 17, floor: 3, x: 5.2, y: 9.2, z: 4.2 },
 ];
 
 const BASE_LAYOUT_STORAGE_KEY = 'smartshare_pet_base_slots_v1';
@@ -296,7 +308,14 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const [carriedPetId, setCarriedPetId] = useState<string | null>(null);
   const [nearbyStationIdx, setNearbyStationIdx] = useState<number | null>(null);
   const [nearbyEggId, setNearbyEggId] = useState<KidsPetEggDef['id'] | null>(null);
-  const [activeFloor, setActiveFloor] = useState<1 | 2>(1);
+  const [activeFloor, setActiveFloor] = useState<1 | 2 | 3>(1);
+  const [floor3Unlocked, setFloor3Unlocked] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.localStorage.getItem(FLOOR3_STORAGE_KEY) === '1';
+    }
+    return false;
+  });
+  const [showTradeModal, setShowTradeModal] = useState(false);
   const [baseToast, setBaseToast] = useState<string>('');
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [baseName, setBaseName] = useState<string>(() => {
@@ -334,7 +353,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   evolutionRef.current = evolutionState;
   const baseNameRef = useRef(baseName);
   baseNameRef.current = baseName;
-  const teleportFloorRef = useRef<1 | 2 | null>(null);
+  const teleportFloorRef = useRef<1 | 2 | 3 | null>(null);
+  const floor3UnlockedRef = useRef(floor3Unlocked);
+  floor3UnlockedRef.current = floor3Unlocked;
   const rescuedCountsRef = useRef(rescuedPetCounts);
   rescuedCountsRef.current = rescuedPetCounts;
   const joyVecRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
@@ -627,6 +648,27 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     const backBridge = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 3.6), deckMat);
     backBridge.position.set(0, 4.42, -6.0);
     scene.add(backBridge);
+
+    // Floor 3 Golden VIP Penthouse Deck (y=9.2 — unlocks up to 18 stations hard cap!)
+    const floor3Group = new THREE.Group();
+    const vipDeckMat = new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.25, metalness: 0.55 });
+    const f3Left = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.36, 15.6), vipDeckMat);
+    f3Left.position.set(-5.1, 9.02, 0);
+    floor3Group.add(f3Left);
+    const f3Right = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.36, 15.6), vipDeckMat);
+    f3Right.position.set(5.1, 9.02, 0);
+    floor3Group.add(f3Right);
+    const f3Center = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.36, 15.6), vipDeckMat);
+    f3Center.position.set(0, 9.02, 0);
+    floor3Group.add(f3Center);
+    const goldTrimMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    [-7.8, 7.8].forEach((gx) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 15.6), goldTrimMat);
+      rail.position.set(gx, 9.25, 0);
+      floor3Group.add(rail);
+    });
+    floor3Group.visible = floor3UnlockedRef.current;
+    scene.add(floor3Group);
 
     // Neon Trim along Floor 2 Balconies
     const neonTrimMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
@@ -1044,13 +1086,19 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Optional 1-Tap Floor Elevator Jump (Floor 1 <-> Floor 2)
+      // Sync Floor 3 Golden VIP Penthouse visibility dynamically!
+      floor3Group.visible = floor3UnlockedRef.current;
+
+      // Optional 1-Tap Floor Elevator Jump (Floor 1 <-> Floor 2 <-> Floor 3 VIP Penthouse!)
       if (teleportFloorRef.current !== null) {
         const destFloor = teleportFloorRef.current;
         teleportFloorRef.current = null;
         tapWalkTarget = null;
         tapMarker.visible = false;
-        if (destFloor === 2) {
+        if (destFloor === 3 && floor3UnlockedRef.current) {
+          heroRoot.position.set(0, 9.2, 4.8);
+          setActiveFloor(3);
+        } else if (destFloor === 2) {
           heroRoot.position.set(0, 4.6, -5.2);
           setActiveFloor(2);
         } else {
@@ -1059,11 +1107,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Smooth 2-Story Staircase & Balcony Height Resolver (generous stair width so climbing up & down works every time!)
+      // Smooth 3-Story Staircase & Balcony Height Resolver
       const hx = heroRoot.position.x;
       const hz = heroRoot.position.z;
-      let targetY = heroRoot.position.y > 2.2 ? 4.6 : 0;
-      if (Math.abs(hx) <= 2.4 && hz <= 3.3 && hz >= -4.5) {
+      let targetY = heroRoot.position.y > 7.0 ? 9.2 : heroRoot.position.y > 2.2 ? 4.6 : 0;
+      if (heroRoot.position.y > 7.0 && floor3UnlockedRef.current) {
+        targetY = 9.2;
+      } else if (Math.abs(hx) <= 2.4 && hz <= 3.3 && hz >= -4.5) {
         // On central stairs!
         const frac = Math.max(0, Math.min(1, (3.3 - hz) / 7.5));
         targetY = frac * 4.6;
@@ -1075,7 +1125,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         targetY = 0;
       }
       heroRoot.position.y += (targetY - heroRoot.position.y) * 0.28;
-      const computedFloor: 1 | 2 = heroRoot.position.y > 2.3 ? 2 : 1;
+      const computedFloor: 1 | 2 | 3 = heroRoot.position.y > 7.0 ? 3 : heroRoot.position.y > 2.3 ? 2 : 1;
       setActiveFloor((prev) => (prev === computedFloor ? prev : computedFloor));
 
       // Update 3D Base Name Banner if user renamed their base!
@@ -1228,20 +1278,70 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             type="button"
             onClick={() => {
               playUiTapSound();
-              teleportFloorRef.current = activeFloor === 1 ? 2 : 1;
+              if (activeFloor === 1) {
+                teleportFloorRef.current = 2;
+              } else if (activeFloor === 2 && floor3Unlocked) {
+                teleportFloorRef.current = 3;
+              } else if (activeFloor === 2 && !floor3Unlocked) {
+                if (coins >= FLOOR3_UNLOCK_COST) {
+                  setFloor3Unlocked(true);
+                  if (typeof window !== 'undefined') {
+                    window.localStorage.setItem(FLOOR3_STORAGE_KEY, '1');
+                  }
+                  onHatchComplete?.({
+                    nextCoins: coins - FLOOR3_UNLOCK_COST,
+                    nextOwnedPetIds: ownedPetIds,
+                    nextEquippedPetId: equippedPetId || ownedPetIds[0] || '',
+                    petName: 'קומה 3 VIP',
+                  });
+                  playVictoryFanfareSound();
+                  teleportFloorRef.current = 3;
+                  showToast('👑 פתחת את קומה 3 VIP (18 תחנות מקסימום בבייס!)');
+                } else {
+                  teleportFloorRef.current = 1;
+                  showToast(`🔒 קומה 3 VIP עולה ${FLOOR3_UNLOCK_COST.toLocaleString('he-IL')} 🪙`);
+                }
+              } else {
+                teleportFloorRef.current = 1;
+              }
             }}
             style={{
               border: '1.5px solid #38bdf8',
               borderRadius: '999px',
-              padding: '6px 12px',
-              background: 'rgba(2,132,199,0.88)',
+              padding: '6px 11px',
+              background: activeFloor === 3 ? 'linear-gradient(135deg, #d97706, #b45309)' : 'rgba(2,132,199,0.88)',
               color: '#ffffff',
-              fontSize: '0.76rem',
+              fontSize: '0.74rem',
               fontWeight: 900,
               cursor: 'pointer',
             }}
           >
-            {activeFloor === 1 ? '⬆️ לקומה 2' : '⬇️ לקומה 1'}
+            {activeFloor === 1
+              ? '⬆️ קומה 2'
+              : activeFloor === 2
+                ? floor3Unlocked
+                  ? '👑 קומה 3'
+                  : '🔓 קומה 3 (25K)'
+                : '⬇️ קומה 1'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setShowTradeModal(true);
+            }}
+            style={{
+              border: '1.5px solid #c084fc',
+              borderRadius: '999px',
+              padding: '6px 11px',
+              background: 'rgba(126,34,206,0.9)',
+              color: '#f5d0fe',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            🤝 טרייד
           </button>
           {onOpenEggsAlbum && (
             <button
@@ -1977,6 +2077,27 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             )}
           </div>
         </div>
+      )}
+      {/* 1-on-1 Live Pet & Mutation Trading Modal right inside the 3D Base! */}
+      {showTradeModal && (
+        <CalendarKidsPetTradeModal
+          myUid={`base_${baseName}_${ownedPetIds.length}`}
+          myName={baseName}
+          ownedPetIds={ownedPetIds}
+          onTradeCompleted={({ gavePetId, receivedPetId }) => {
+            const nextOwned = Array.from(
+              new Set([...ownedPetIds.filter((id) => id !== gavePetId), receivedPetId])
+            );
+            onHatchComplete?.({
+              nextCoins: coins,
+              nextOwnedPetIds: nextOwned,
+              nextEquippedPetId: equippedPetId === gavePetId ? receivedPetId : equippedPetId || receivedPetId,
+              petName: getCompanionPetById(receivedPetId)?.name || 'חיה חדשה',
+            });
+            setEvolutionState(loadLocalPetEvolutionState());
+          }}
+          onClose={() => setShowTradeModal(false)}
+        />
       )}
     </div>
   );
