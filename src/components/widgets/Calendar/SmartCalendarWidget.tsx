@@ -3654,6 +3654,14 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
           onTogglePersonalAutoRollover={handleTogglePersonalAutoRollover}
           onSelectSettingsLayer={(layerId) => setSettingsLayerId(layerId)}
           onUpdateStandaloneLayer={handleUpdateStandaloneLayer}
+          onOpenParentHub={() => {
+            setShowSettingsSheet(false);
+            const target =
+              standaloneLayers.find((l) => `layer:${l.id}` === settingsLayerId && l.isKidsLayer) ||
+              standaloneLayers.find((l) => l.isKidsLayer && l.ownerId === user?.id) ||
+              null;
+            if (target) setParentCommandHubLayer(target);
+          }}
           onAwardKidsBonus={handleAwardKidsBonus}
           onResetKidsRound={handleResetKidsRound}
           onOpenFamilySetup={(layerId) => {
@@ -4035,6 +4043,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             isParent={isParentOwner}
             focusUnitId={liveCurLayer.kidsFocusUnitId}
             focusUnitIds={liveCurLayer.kidsFocusUnitIds}
+          activeSubject={liveCurLayer.kidsStudySubject || 'mix'}
             completedUnitIds={prog?.completedCurriculumUnits || []}
             gradeBand={liveCurLayer.kidsStudyGrade || 'g5_6'}
             contributorUserId={user?.id}

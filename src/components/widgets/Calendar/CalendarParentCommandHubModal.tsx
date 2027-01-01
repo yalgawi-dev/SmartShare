@@ -40,6 +40,9 @@ export interface CalendarParentCommandHubModalProps {
       kidsRewardTitle?: string;
       kidsRewardGoalXp?: number;
       kidsStudyGrade?: KidsGradeBand;
+      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudyQuestionCount?: 3 | 5;
+      kidsRequireParentApproval?: boolean;
       kidsXpRules?: KidsXpRules;
     }
   ) => Promise<void>;

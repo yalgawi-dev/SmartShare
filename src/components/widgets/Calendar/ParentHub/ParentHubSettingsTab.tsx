@@ -13,6 +13,9 @@ interface ParentHubSettingsTabProps {
       kidsRewardTitle?: string;
       kidsRewardGoalXp?: number;
       kidsStudyGrade?: KidsGradeBand;
+      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudyQuestionCount?: 3 | 5;
+      kidsRequireParentApproval?: boolean;
       kidsXpRules?: KidsXpRules;
     }
   ) => Promise<void>;
@@ -34,6 +37,15 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
   const [rewardTitle, setRewardTitle] = useState<string>(activeLayer?.kidsRewardTitle || '');
   const [goalXpInput, setGoalXpInput] = useState<string>(String(activeLayer?.kidsRewardGoalXp || 500));
   const [studyGrade, setStudyGrade] = useState<KidsGradeBand>(activeLayer?.kidsStudyGrade || 'g5_6');
+  const [studySubject, setStudySubject] = useState<'math' | 'english' | 'hebrew' | 'mix'>(
+    activeLayer?.kidsStudySubject || 'mix'
+  );
+  const [studyQuestionCount, setStudyQuestionCount] = useState<3 | 5>(
+    activeLayer?.kidsStudyQuestionCount === 5 ? 5 : 3
+  );
+  const [requireParentApproval, setRequireParentApproval] = useState<boolean>(
+    activeLayer?.kidsRequireParentApproval !== false
+  );
   const [gameStageXp, setGameStageXp] = useState<number>(activeLayer?.kidsXpRules?.gameStageXp ?? 100);
   const [studyRoundXp, setStudyRoundXp] = useState<number>(activeLayer?.kidsXpRules?.studyRoundXp ?? 120);
   const [lessonXp, setLessonXp] = useState<number>(activeLayer?.kidsXpRules?.lesson ?? 100);
@@ -57,6 +69,9 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
       setGoalXpInput(String(activeLayer.kidsRewardGoalXp || 500));
     }
     setStudyGrade(activeLayer.kidsStudyGrade || 'g5_6');
+    setStudySubject(activeLayer.kidsStudySubject || 'mix');
+    setStudyQuestionCount(activeLayer.kidsStudyQuestionCount === 5 ? 5 : 3);
+    setRequireParentApproval(activeLayer.kidsRequireParentApproval !== false);
     setGameStageXp(activeLayer.kidsXpRules?.gameStageXp ?? 100);
     setStudyRoundXp(activeLayer.kidsXpRules?.studyRoundXp ?? 120);
     setLessonXp(activeLayer.kidsXpRules?.lesson ?? 100);
@@ -67,6 +82,9 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     activeLayer?.kidsRewardGoalXp,
     activeLayer?.kidsRewardTitle,
     activeLayer?.kidsStudyGrade,
+    activeLayer?.kidsStudySubject,
+    activeLayer?.kidsStudyQuestionCount,
+    activeLayer?.kidsRequireParentApproval,
     activeLayer?.kidsXpRules,
   ]);
 
@@ -90,6 +108,9 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     rewardTitle?: string;
     goalXp?: number;
     studyGrade?: KidsGradeBand;
+    studySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+    studyQuestionCount?: 3 | 5;
+    requireParentApproval?: boolean;
     gameStageXp?: number;
     studyRoundXp?: number;
     lessonXp?: number;
@@ -99,6 +120,9 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     const nextTitle = (overrides?.rewardTitle ?? rewardTitle).trim() || 'פרס מיוחד 🏆';
     const nextGoal = Math.max(20, overrides?.goalXp ?? numericGoal);
     const nextGrade = overrides?.studyGrade ?? studyGrade;
+    const nextSubject = overrides?.studySubject ?? studySubject;
+    const nextCount = overrides?.studyQuestionCount ?? studyQuestionCount;
+    const nextApproval = overrides?.requireParentApproval ?? requireParentApproval;
     const nextGameXp = Math.max(20, Math.min(1000, overrides?.gameStageXp ?? gameStageXp));
     const nextStudyXp = Math.max(20, Math.min(1000, overrides?.studyRoundXp ?? studyRoundXp));
     const nextLessonXp = Math.max(10, Math.min(1000, overrides?.lessonXp ?? lessonXp));
@@ -111,6 +135,9 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
         kidsRewardTitle: nextTitle,
         kidsRewardGoalXp: nextGoal,
         kidsStudyGrade: nextGrade,
+        kidsStudySubject: nextSubject,
+        kidsStudyQuestionCount: nextCount,
+        kidsRequireParentApproval: nextApproval,
         kidsXpRules: {
           ...(activeLayer.kidsXpRules || {}),
           gameStageXp: nextGameXp,
@@ -351,6 +378,122 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
             ))}
           </div>
         </div>
+
+        {/* Active Study Subject Focus (Single Source of Truth per Kid/Student!) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.2rem' }}>
+          <label style={{ fontSize: '0.73rem', fontWeight: 800, color: '#475569' }}>
+            מיקוד מקצוע פעיל עבור {activeLayer.title}
+          </label>
+          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+            {([
+              { id: 'mix', label: '🎲 מיקס חכם (לפי מבחנים)' },
+              { id: 'math', label: '🔢 מתמטיקה' },
+              { id: 'english', label: '🇬🇧 אנגלית ודקדוק' },
+              { id: 'hebrew', label: '📖 עברית' },
+            ] as const).map((subj) => {
+              const active = studySubject === subj.id;
+              return (
+                <button
+                  key={subj.id}
+                  type="button"
+                  onClick={() => {
+                    setStudySubject(subj.id);
+                    void persistSettings({ studySubject: subj.id });
+                  }}
+                  style={{
+                    border: active ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
+                    background: active ? '#e0f2fe' : '#ffffff',
+                    color: active ? '#0369a1' : '#334155',
+                    borderRadius: '10px',
+                    padding: '0.38rem 0.62rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {subj.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Daily Question Count + Parent Approval + Optional Apply-to-All-Kids */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.2rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#475569' }}>שאלות בסבב:</span>
+            {([3, 5] as const).map((cnt) => (
+              <button
+                key={cnt}
+                type="button"
+                onClick={() => {
+                  setStudyQuestionCount(cnt);
+                  void persistSettings({ studyQuestionCount: cnt });
+                }}
+                style={{
+                  border: studyQuestionCount === cnt ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                  background: studyQuestionCount === cnt ? '#eef2ff' : '#ffffff',
+                  color: studyQuestionCount === cnt ? '#4338ca' : '#475569',
+                  borderRadius: '8px',
+                  padding: '0.24rem 0.56rem',
+                  fontSize: '0.73rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                {cnt} שאלות
+              </button>
+            ))}
+          </div>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.74rem', fontWeight: 800, color: '#334155', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={requireParentApproval}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setRequireParentApproval(next);
+                void persistSettings({ requireParentApproval: next });
+              }}
+            />
+            <span>אישור הורה למשימות</span>
+          </label>
+        </div>
+
+        {ownedKidsLayers.length > 1 && (
+          <button
+            type="button"
+            onClick={async () => {
+              setSaveState('saving');
+              try {
+                await Promise.all(
+                  ownedKidsLayers.map((l) =>
+                    onSaveLayerSettings(l.id, {
+                      kidsStudySubject: studySubject,
+                      kidsStudyQuestionCount: studyQuestionCount,
+                      kidsRequireParentApproval: requireParentApproval,
+                    })
+                  )
+                );
+                setSaveState('saved');
+              } catch {
+                setSaveState('idle');
+              }
+            }}
+            style={{
+              alignSelf: 'flex-start',
+              border: '1px solid #c7d2fe',
+              background: '#eef2ff',
+              color: '#3730a3',
+              borderRadius: '10px',
+              padding: '0.36rem 0.7rem',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            👥 החל מקצוע ושאלות אלו על כל הילדים ({ownedKidsLayers.length})
+          </button>
+        )}
       </div>
 
       {/* Collapsible Reward Menu Table */}

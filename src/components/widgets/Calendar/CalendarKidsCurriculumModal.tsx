@@ -32,6 +32,8 @@ interface CalendarKidsCurriculumModalProps {
   focusUnitIds?: string[];
   completedUnitIds: string[];
   gradeBand?: KidsGradeBand;
+  /** Reflects the kid's active subject from Parent Hub so this library NEVER looks contradictory! */
+  activeSubject?: 'math' | 'english' | 'hebrew' | 'mix';
   contributorUserId?: string;
   customVocab?: CustomVocabPair[];
   onSaveCustomVocab?: (pairs: CustomVocabPair[]) => Promise<void>;
@@ -61,6 +63,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   focusUnitIds,
   completedUnitIds,
   gradeBand = 'g5_6',
+  activeSubject = 'mix',
   contributorUserId,
   customVocab = [],
   onSaveCustomVocab,
@@ -70,7 +73,9 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   onCompleteUnit,
   onClose,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<'all' | CurriculumCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState<'all' | CurriculumCategory>(() =>
+    activeSubject === 'math' || activeSubject === 'english' || activeSubject === 'hebrew' ? activeSubject : 'all'
+  );
   const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
   const [stage, setStage] = useState<'list' | 'lesson' | 'quiz' | 'result'>('list');
   const [showVocabEditor, setShowVocabEditor] = useState(false);
@@ -735,8 +740,22 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
               </div>
             )}
 
-            {/* Category Filter Pills */}
-            <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
+            {/* Clear Library Display Filter Label (Never confused with active kid subject!) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b' }}>
+                🔍 סנן ספריית יחידות לתצוגה בלבד (מקצוע פעיל במשחקים:{' '}
+                <strong style={{ color: '#0369a1' }}>
+                  {activeSubject === 'math'
+                    ? 'מתמטיקה'
+                    : activeSubject === 'english'
+                      ? 'אנגלית ודקדוק'
+                      : activeSubject === 'hebrew'
+                        ? 'עברית'
+                        : 'מיקס חכם'}
+                </strong>
+                ):
+              </div>
+              <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => setSelectedCategory('all')}
@@ -776,6 +795,7 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
                   </button>
                 );
               })}
+              </div>
             </div>
 
             {/* Units List */}
