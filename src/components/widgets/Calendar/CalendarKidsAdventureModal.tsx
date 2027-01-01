@@ -277,6 +277,9 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
   const [showPetEggs, setShowPetEggs] = useState(false);
   const petShieldReadyAtRef = useRef<number>(0);
   const petHealReadyAtRef = useRef<number>(0);
+  const petTurboUntilRef = useRef<number>(0);
+  const [petPowerReadyAt, setPetPowerReadyAt] = useState<number>(0);
+  const [petPowerTick, setPetPowerTick] = useState<number>(0);
   const activePetDef = useMemo(() => getCompanionPetById(equippedPetId), [equippedPetId]);
   const [itemLevels, setItemLevels] = useState<Record<string, number>>(() =>
     initialAdventureProgress?.itemLevels ? { ...initialAdventureProgress.itemLevels } : {}
@@ -1482,7 +1485,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const len = Math.hypot(dx, dy) || 1;
             const usingFuelVehicle = st.activeVehicle !== 'walk' && st.fuel > 0;
             const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
-            const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0);
+            const petTurboBonus = Date.now() < petTurboUntilRef.current ? 0.55 : 0;
+            const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0) + petTurboBonus;
             const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
             const leveledVehicleSpeed = getVehicleSpeedAtLevel(vDef.speedMultiplier, st.activeVehicleLevel);
             const speed =
@@ -3638,6 +3642,118 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               pointerEvents: 'auto',
             }}
           >
+            {/* Active 1-Tap Companion Pet Superpower Trigger Button! */}
+            {activePetDef && (() => {
+              const remainMs = Math.max(0, petPowerReadyAt - Date.now());
+              const isReady = remainMs <= 0;
+              const remainSec = Math.ceil(remainMs / 1000);
+              return (
+                <button
+                  type="button"
+                  disabled={!isReady}
+                  onClick={() => {
+                    if (!isReady || stateRef.current.paused) return;
+                    unlockKidsAudio();
+                    playDragonFireMatchSound(4);
+                    const nowMs = Date.now();
+                    setPetPowerReadyAt(nowMs + 14000);
+                    const iv = window.setInterval(() => {
+                      setPetPowerTick((n) => n + 1);
+                      if (Date.now() >= nowMs + 14200) window.clearInterval(iv);
+                    }, 1000);
+                    const p = playerRef.current;
+                    const sp = activePetDef.superpowerType;
+                    if (sp === 'shield_guard') {
+                      setShieldHitsLeft((s) => Math.max(s, 2));
+                      for (const en of worldRef.current.enemies) {
+                        if (!en.defeated && Math.hypot(en.x - p.x, en.y - p.y) < 220) {
+                          const ang = Math.atan2(en.y - p.y, en.x - p.x);
+                          en.x = Math.max(40, Math.min(WORLD_WIDTH - 40, en.x + Math.cos(ang) * 90));
+                          en.y = Math.max(40, Math.min(WORLD_HEIGHT - 40, en.y + Math.sin(ang) * 90));
+                        }
+                      }
+                      showHudFeedback(`🛡️ ${activePetDef.name}: מגן + גל הדף העיף מפלצות!`);
+                    } else if (sp === 'frost_slow') {
+                      enemiesFrozenUntilRef.current = nowMs + 4200;
+                      showHudFeedback(`❄️ ${activePetDef.name}: גל הקפאה! כל האויבים קפואים ל-4 שניות!`);
+                    } else if (sp === 'speed_dash') {
+                      petTurboUntilRef.current = nowMs + 5000;
+                      p.invulnUntil = Math.max(p.invulnUntil, nowMs + 2200);
+                      showHudFeedback(`💨 ${activePetDef.name}: טורבו ריצה +55% ל-5 שניות!`);
+                    } else if (sp === 'coin_magnet' || sp === 'treasure_radar') {
+                      let pulled = 0;
+                      for (const ch of worldRef.current.chests) {
+                        if (!ch.opened && !ch.requiresQuizKey && Math.hypot(ch.x - p.x, ch.y - p.y) < 340) {
+                          grantChestRewards(ch, 1);
+                          pulled += 1;
+                        }
+                      }
+                      setCoins((c) => c + 25);
+                      setSessionCoinsEarned((s) => s + 25);
+                      setCoinFlyBurst((n) => n + 1);
+                      showHudFeedback(
+                        pulled > 0
+                          ? `🧲 ${activePetDef.name}: שאב ${pulled} תיבות אוצר + 25 🪙!`
+                          : `🧲 ${activePetDef.name}: גל מגנט אסף +25 🪙!`
+                      );
+                    } else if (sp === 'heal_aura') {
+                      setHp((h) => Math.min(5, h + 2));
+                      setShieldHitsLeft((s) => Math.max(s, 1));
+                      showHudFeedback(`💚 ${activePetDef.name}: הילת ריפוי +2 ❤️ ומגן!`);
+                    } else if (sp === 'fire_bolt' || sp === 'cosmic_nova') {
+                      if (sp === 'cosmic_nova') {
+                        enemiesFrozenUntilRef.current = nowMs + 3500;
+                        setShieldHitsLeft((s) => Math.max(s, 2));
+                      }
+                      const targets = worldRef.current.enemies
+                        .filter((en) => !en.defeated)
+                        .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))
+                        .slice(0, 3);
+                      targets.forEach((en) => {
+                        const ang = Math.atan2(en.y - p.y, en.x - p.x);
+                        projectilesRef.current.push({
+                          id: `pet_burst_${Date.now()}_${Math.random()}`,
+                          x: p.x,
+                          y: p.y,
+                          vx: Math.cos(ang) * 11,
+                          vy: Math.sin(ang) * 11,
+                          color: activePetDef.auraColor,
+                          damage: Math.max(3, activePetDef.autoAttackDamage + 1),
+                          life: 48,
+                        });
+                      });
+                      showHudFeedback(
+                        sp === 'cosmic_nova'
+                          ? `🌈 ${activePetDef.name}: כוח אומגה! הקפאה + מגן + 3 כדורי אש!`
+                          : `🔥 ${activePetDef.name}: מטח אש עוצמתי על האויבים!`
+                      );
+                    }
+                  }}
+                  style={{
+                    border: `2px solid ${isReady ? activePetDef.auraColor : 'rgba(148,163,184,0.4)'}`,
+                    borderRadius: '999px',
+                    padding: '6px 12px',
+                    background: isReady
+                      ? `linear-gradient(135deg, rgba(15,23,42,0.92), ${activePetDef.auraColor}55)`
+                      : 'rgba(15, 23, 42, 0.72)',
+                    color: isReady ? '#ffffff' : '#94a3b8',
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    cursor: isReady ? 'pointer' : 'default',
+                    boxShadow: isReady ? `0 0 18px ${activePetDef.auraColor}88` : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <span>{activePetDef.emoji}</span>
+                  <span>
+                    {isReady ? activePetDef.superpowerName : `⏳ ${remainSec}ש׳`}
+                  </span>
+                </button>
+              );
+            })()}
+
             {/* Fortnite-style Enter / Exit Vehicle Button! */}
             {(activeVehicle !== 'walk' || nearbyVehiclePrompt) && (
               <button
@@ -4823,6 +4939,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
         <CalendarKidsPetEggsModal
           coins={coins}
           activeHeroId={activeHeroId}
+          kidName={kidName}
           ownedPetIds={ownedPetIds}
           equippedPetId={equippedPetId}
           rescuedPetCounts={rescuedPetCounts}

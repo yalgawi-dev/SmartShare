@@ -1454,6 +1454,7 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         <CalendarKidsPetEggsModal
           coins={coins}
           activeHeroId={displayedHeroId}
+          kidName={kidName}
           ownedPetIds={ownedPetIds}
           equippedPetId={equippedPetId}
           rescuedPetCounts={rescuedPetCounts}

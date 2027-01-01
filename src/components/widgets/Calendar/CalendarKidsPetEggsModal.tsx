@@ -25,6 +25,7 @@ const RobloxPetBase3DScene = dynamic(
 interface CalendarKidsPetEggsModalProps {
   coins: number;
   activeHeroId?: string;
+  kidName?: string;
   ownedPetIds: string[];
   equippedPetId: string | null;
   rescuedPetCounts?: Record<string, number>;
@@ -101,6 +102,7 @@ const PetPortrait3D: React.FC<{ pet: KidsCompanionPetDef; size: number; radius: 
 export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> = ({
   coins,
   activeHeroId = 'hero-ninja',
+  kidName,
   ownedPetIds,
   equippedPetId,
   rescuedPetCounts = {},
@@ -172,10 +174,13 @@ export const CalendarKidsPetEggsModal: React.FC<CalendarKidsPetEggsModalProps> =
     return (
       <RobloxPetBase3DScene
         activeHeroId={activeHeroId}
+        coins={coins}
         ownedPetIds={ownedPetIds}
         equippedPetId={equippedPetId}
         rescuedPetCounts={rescuedPetCounts}
+        defaultBaseName={kidName ? `הבייס של ${kidName}` : 'הבייס שלי'}
         closeLabel={closeLabel || '▶️ חזור'}
+        onHatchComplete={onHatchComplete}
         onEquipPet={onEquipPet}
         onOpenEggsAlbum={() => {
           setShow3dBase(false);

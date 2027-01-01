@@ -5,22 +5,36 @@ import * as THREE from 'three';
 import { ADVENTURE_RARITY_META } from '@/utils/kidsAdventureEngine';
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import { buildCute3DPetMesh, getHero3DVisualSpec } from '@/utils/kidsAdventure3dMeshes';
-import { getCompanionPetById, type KidsCompanionPetDef } from '@/utils/kidsPetEggsEngine';
+import {
+  getCompanionPetById,
+  KIDS_PET_EGGS,
+  rollPetFromEgg,
+  type KidsCompanionPetDef,
+  type KidsPetEggDef,
+} from '@/utils/kidsPetEggsEngine';
 import {
   loadGlbHeroInstance,
   pickGlbIdleClip,
   pickGlbRunClip,
   type LoadedGlbHeroInstance,
 } from '@/utils/kidsGlbHeroLoader';
-import { playDragonFireMatchSound, playUiTapSound } from '@/utils/kidsSoundEngine';
+import { playDragonFireMatchSound, playUiTapSound, playVictoryFanfareSound } from '@/utils/kidsSoundEngine';
 import { speakEnglish } from './StudyPromptDisplay';
 
 interface RobloxPetBase3DSceneProps {
   activeHeroId: string;
+  coins?: number;
   ownedPetIds: string[];
   equippedPetId: string | null;
   rescuedPetCounts?: Record<string, number>;
+  defaultBaseName?: string;
   closeLabel?: string;
+  onHatchComplete?: (params: {
+    nextCoins: number;
+    nextOwnedPetIds: string[];
+    nextEquippedPetId: string;
+    petName: string;
+  }) => void;
   onEquipPet: (petId: string | null) => void;
   onOpenEggsAlbum?: () => void;
   onClose: () => void;
@@ -55,6 +69,82 @@ const BASE_STATIONS: BaseStationDef[] = [
 ];
 
 const BASE_LAYOUT_STORAGE_KEY = 'smartshare_pet_base_slots_v1';
+const BASE_NAME_STORAGE_KEY = 'smartshare_pet_base_name_v1';
+
+// 4 Dedicated 3D Mystery Egg Docking Pods along the Back Hatchery Wing (Floor 1)!
+const EGG_DOCK_POSITIONS: Array<{ eggId: KidsPetEggDef['id']; x: number; z: number }> = [
+  { eggId: 'egg_forest', x: -4.8, z: -6.75 },
+  { eggId: 'egg_gold', x: -1.6, z: -6.75 },
+  { eggId: 'egg_galaxy', x: 1.6, z: -6.75 },
+  { eggId: 'egg_omega', x: 4.8, z: -6.75 },
+];
+
+function createBaseNameBannerTexture(name: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 144;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, c.width, c.height);
+    const grad = ctx.createLinearGradient(0, 0, c.width, 0);
+    grad.addColorStop(0, '#0f172a');
+    grad.addColorStop(0.5, '#1e3a8a');
+    grad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.roundRect(10, 10, 748, 124, 28);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 54px "Heebo", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`🏛️ ${name}`, 384, 74);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createEggPodSignSprite(egg: KidsPetEggDef): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 440;
+  c.height = 176;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+    ctx.strokeStyle = egg.borderColor;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.roundRect(10, 10, 420, 156, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 24px "Heebo", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('❓ ביצת הפתעה מסתורית', 220, 40);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 32px "Heebo", system-ui, sans-serif';
+    ctx.fillText(egg.name, 220, 88);
+
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '900 28px "Heebo", system-ui, sans-serif';
+    ctx.fillText(`🪙 ${egg.costCoins.toLocaleString('he-IL')}`, 220, 136);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.set(2.55, 1.02, 1);
+  return sp;
+}
 
 function loadSavedSlotLayout(ownedPetIds: string[]): Record<number, string> {
   const result: Record<number, string> = {};
@@ -150,10 +240,13 @@ function createPetSignSprite(pet: KidsCompanionPetDef, rescueCount: number): THR
  */
 export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   activeHeroId,
+  coins = 0,
   ownedPetIds,
   equippedPetId,
   rescuedPetCounts = {},
+  defaultBaseName = 'הבייס שלי',
   closeLabel = '▶️ חזור',
+  onHatchComplete,
   onEquipPet,
   onOpenEggsAlbum,
   onClose,
@@ -162,19 +255,85 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const [slotPets, setSlotPets] = useState<Record<number, string>>(() => loadSavedSlotLayout(ownedPetIds));
   const [carriedPetId, setCarriedPetId] = useState<string | null>(null);
   const [nearbyStationIdx, setNearbyStationIdx] = useState<number | null>(null);
+  const [nearbyEggId, setNearbyEggId] = useState<KidsPetEggDef['id'] | null>(null);
   const [activeFloor, setActiveFloor] = useState<1 | 2>(1);
   const [baseToast, setBaseToast] = useState<string>('');
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [baseName, setBaseName] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem(BASE_NAME_STORAGE_KEY);
+      if (saved && saved.trim()) return saved.trim();
+    }
+    return defaultBaseName;
+  });
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [draftBaseName, setDraftBaseName] = useState('');
+  const [hatchingEgg, setHatchingEgg] = useState<KidsPetEggDef | null>(null);
+  const [hatchTaps, setHatchTaps] = useState(0);
+  const [hatchedReveal, setHatchedReveal] = useState<{
+    pet: KidsCompanionPetDef;
+    isDuplicate: boolean;
+    duplicateRefundCoins: number;
+  } | null>(null);
 
   const slotPetsRef = useRef(slotPets);
   slotPetsRef.current = slotPets;
   const carriedPetRef = useRef(carriedPetId);
   carriedPetRef.current = carriedPetId;
+  const baseNameRef = useRef(baseName);
+  baseNameRef.current = baseName;
   const teleportFloorRef = useRef<1 | 2 | null>(null);
   const rescuedCountsRef = useRef(rescuedPetCounts);
   rescuedCountsRef.current = rescuedPetCounts;
   const joyVecRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  const nearbyEggDef = useMemo(
+    () => (nearbyEggId ? KIDS_PET_EGGS.find((e) => e.id === nearbyEggId) || null : null),
+    [nearbyEggId]
+  );
+
+  const handleSaveBaseName = () => {
+    const cleaned = draftBaseName.trim().slice(0, 24);
+    if (!cleaned) return;
+    playUiTapSound();
+    setBaseName(cleaned);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(BASE_NAME_STORAGE_KEY, cleaned);
+      } catch {}
+    }
+    setIsEditingName(false);
+    showToast(`✨ שם הבייס עודכן ל־"${cleaned}"!`);
+  };
+
+  const handleTap3DEggHatch = () => {
+    if (!hatchingEgg) return;
+    const nextTap = hatchTaps + 1;
+    if (nextTap < 4) {
+      setHatchTaps(nextTap);
+      playDragonFireMatchSound(Math.min(3, nextTap));
+      return;
+    }
+    const rolled = rollPetFromEgg(hatchingEgg, ownedPetIds);
+    const nextCoins = Math.max(0, coins - hatchingEgg.costCoins + rolled.duplicateRefundCoins);
+    const nextOwned = rolled.isDuplicate ? ownedPetIds : [...ownedPetIds, rolled.pet.id];
+    if (rolled.pet.rarity === 'secret' || rolled.pet.rarity === 'mythic' || rolled.pet.rarity === 'legendary') {
+      playVictoryFanfareSound();
+    } else {
+      playDragonFireMatchSound(3);
+    }
+    speakEnglish(rolled.pet.englishName);
+    setHatchingEgg(null);
+    setHatchTaps(0);
+    setHatchedReveal(rolled);
+    onHatchComplete?.({
+      nextCoins,
+      nextOwnedPetIds: nextOwned,
+      nextEquippedPetId: rolled.pet.id,
+      petName: rolled.pet.name,
+    });
+  };
 
   const showToast = (msg: string) => {
     setBaseToast(msg);
@@ -369,6 +528,81 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       scene.add(step);
     }
 
+    // Giant Glowing 3D Neon Base Name Sign above the Back Hatchery Wall (visible right when you enter!)
+    let renderedBaseName = baseNameRef.current;
+    const baseSignMat = new THREE.MeshBasicMaterial({
+      map: createBaseNameBannerTexture(renderedBaseName),
+      transparent: true,
+    });
+    const baseSignMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 1.65), baseSignMat);
+    baseSignMesh.position.set(0, 7.35, -7.78);
+    scene.add(baseSignMesh);
+
+    // 4 Dedicated 3D Mystery Egg Incubation Pods along the Back Hatchery Wing (Floor 1)!
+    const eggDockMeshes: Array<{ eggId: KidsPetEggDef['id']; x: number; z: number; eggMesh: THREE.Mesh; ring: THREE.Mesh }> = [];
+    const eggHexMap: Record<KidsPetEggDef['id'], number> = {
+      egg_forest: 0x10b981,
+      egg_gold: 0xfacc15,
+      egg_galaxy: 0xa855f7,
+      egg_omega: 0xf43f5e,
+    };
+    EGG_DOCK_POSITIONS.forEach((dock) => {
+      const eggDef = KIDS_PET_EGGS.find((e) => e.id === dock.eggId);
+      if (!eggDef) return;
+      const eColor = eggHexMap[dock.eggId] || 0x38bdf8;
+      // Glowing Incubation Pedestal Base
+      const podBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.95, 1.12, 0.42, 20),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.7 })
+      );
+      podBase.position.set(dock.x, 0.21, dock.z);
+      scene.add(podBase);
+
+      const podRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.02, 0.08, 8, 24),
+        new THREE.MeshBasicMaterial({ color: eColor })
+      );
+      podRing.rotation.x = Math.PI / 2;
+      podRing.position.set(dock.x, 0.44, dock.z);
+      scene.add(podRing);
+
+      // Transparent Glass Incubation Capsule
+      const glassTube = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.86, 0.86, 2.05, 18, 1, true),
+        new THREE.MeshStandardMaterial({
+          color: eColor,
+          transparent: true,
+          opacity: 0.16,
+          roughness: 0.1,
+          metalness: 0.4,
+          side: THREE.DoubleSide,
+        })
+      );
+      glassTube.position.set(dock.x, 1.45, dock.z);
+      scene.add(glassTube);
+
+      // 3D Glossy Floating Mystery Egg inside the Pod!
+      const eggMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.62, 22, 18),
+        new THREE.MeshStandardMaterial({
+          color: eColor,
+          emissive: eColor,
+          emissiveIntensity: 0.35,
+          roughness: 0.18,
+          metalness: 0.42,
+        })
+      );
+      eggMesh.scale.set(0.78, 1.08, 0.78);
+      eggMesh.position.set(dock.x, 1.35, dock.z);
+      scene.add(eggMesh);
+
+      const podSign = createEggPodSignSprite(eggDef);
+      podSign.position.set(dock.x, 3.05, dock.z);
+      scene.add(podSign);
+
+      eggDockMeshes.push({ eggId: dock.eggId, x: dock.x, z: dock.z, eggMesh, ring: podRing });
+    });
+
     // Build all 12 Glowing Pedestal Stations!
     const stationRings: THREE.Mesh[] = [];
     const stationPetGroups = new Map<number, { petId: string; group: THREE.Group }>();
@@ -501,6 +735,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     ro?.observe(container);
 
     let lastNearbyReported: number | null = null;
+    let lastNearbyEggReported: KidsPetEggDef['id'] | null = null;
     let rafId = 0;
     let prevNow = performance.now();
 
@@ -628,6 +863,35 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const computedFloor: 1 | 2 = heroRoot.position.y > 2.3 ? 2 : 1;
       setActiveFloor((prev) => (prev === computedFloor ? prev : computedFloor));
 
+      // Update 3D Base Name Banner if user renamed their base!
+      if (baseNameRef.current !== renderedBaseName) {
+        renderedBaseName = baseNameRef.current;
+        baseSignMat.map?.dispose();
+        baseSignMat.map = createBaseNameBannerTexture(renderedBaseName);
+        baseSignMat.needsUpdate = true;
+      }
+
+      // Animate 4 3D Mystery Egg Docking Pods + detect proximity on Floor 1!
+      let closestEgg: KidsPetEggDef['id'] | null = null;
+      let closestEggDist = 2.6;
+      for (let ei = 0; ei < eggDockMeshes.length; ei++) {
+        const em = eggDockMeshes[ei];
+        em.eggMesh.rotation.y = t * 1.4 + ei;
+        em.eggMesh.position.y = 1.35 + Math.sin(t * 3.2 + ei) * 0.14;
+        if (heroRoot.position.y < 1.8) {
+          const de = Math.hypot(hx - em.x, hz - em.z);
+          if (de < closestEggDist) {
+            closestEggDist = de;
+            closestEgg = em.eggId;
+          }
+        }
+        em.ring.scale.setScalar(closestEgg === em.eggId ? 1.15 + Math.sin(t * 9) * 0.06 : 1.0);
+      }
+      if (closestEgg !== lastNearbyEggReported) {
+        lastNearbyEggReported = closestEgg;
+        setNearbyEggId(closestEgg);
+      }
+
       // Detect nearest Pedestal Station for 1-Tap Pick Up / Place button!
       let closestIdx: number | null = null;
       let closestDist = 2.65;
@@ -716,19 +980,33 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           pointerEvents: 'none',
         }}
       >
-        <div
+        <button
+          type="button"
+          onClick={() => {
+            playUiTapSound();
+            setDraftBaseName(baseName);
+            setIsEditingName(true);
+          }}
+          title="לחץ כדי לשנות את שם הבייס שלך"
           style={{
-            background: 'rgba(15, 23, 42, 0.84)',
+            background: 'rgba(15, 23, 42, 0.88)',
             border: '1.5px solid #facc15',
             borderRadius: '999px',
-            padding: '5px 14px',
+            padding: '5px 13px',
             color: '#fef08a',
-            fontSize: '0.78rem',
+            fontSize: '0.76rem',
             fontWeight: 900,
+            cursor: 'pointer',
+            pointerEvents: 'auto',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
           }}
         >
-          🏛️ הבייס שלי (2 קומות • {ownedPetIds.length}/12 תחנות)
-        </div>
+          <span>🏛️ {baseName}</span>
+          <span style={{ opacity: 0.85, fontSize: '0.7rem' }}>✏️</span>
+          <span style={{ color: '#fde047', fontSize: '0.72rem' }}>• 🪙 {coins.toLocaleString('he-IL')}</span>
+        </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', pointerEvents: 'auto' }}>
           <button
             type="button"
@@ -861,6 +1139,37 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           </button>
         )}
 
+        {nearbyEggDef && !hatchingEgg && !hatchedReveal && (
+          <button
+            type="button"
+            disabled={coins < nearbyEggDef.costCoins}
+            onClick={() => {
+              if (coins < nearbyEggDef.costCoins) return;
+              playUiTapSound();
+              setHatchTaps(0);
+              setHatchingEgg(nearbyEggDef);
+            }}
+            style={{
+              border: `2px solid ${nearbyEggDef.borderColor}`,
+              borderRadius: '999px',
+              padding: '11px 18px',
+              background:
+                coins >= nearbyEggDef.costCoins
+                  ? nearbyEggDef.gradient
+                  : 'rgba(51, 65, 85, 0.9)',
+              color: '#ffffff',
+              fontSize: '0.84rem',
+              fontWeight: 900,
+              cursor: coins >= nearbyEggDef.costCoins ? 'pointer' : 'not-allowed',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.55)',
+            }}
+          >
+            {coins >= nearbyEggDef.costCoins
+              ? `🥚 בקע ${nearbyEggDef.name} (🪙 ${nearbyEggDef.costCoins.toLocaleString('he-IL')})`
+              : `🔒 צריך 🪙 ${nearbyEggDef.costCoins.toLocaleString('he-IL')} לביצה זו`}
+          </button>
+        )}
+
         {nearbyStationIdx !== null && (carriedPetId || nearbyStationPetId) && (
           <button
             type="button"
@@ -950,6 +1259,241 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           }}
         />
       </div>
+      {/* Inline Apple-Clean Base Rename Modal (Zero window.prompt!) */}
+      {isEditingName && (
+        <div
+          onClick={() => setIsEditingName(false)}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 50,
+            background: 'rgba(2, 6, 23, 0.78)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '340px',
+              borderRadius: '22px',
+              background: 'linear-gradient(155deg, #0f172a, #1e293b)',
+              border: '2px solid #facc15',
+              padding: '18px',
+              color: '#ffffff',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.65)',
+            }}
+          >
+            <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fef08a' }}>✏️ בחר שם לבייס שלך</div>
+            <input
+              type="text"
+              autoFocus
+              maxLength={24}
+              value={draftBaseName}
+              onChange={(e) => setDraftBaseName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSaveBaseName();
+              }}
+              placeholder="לדוגמה: הבייס של איתי"
+              style={{
+                width: '100%',
+                borderRadius: '12px',
+                border: '1.5px solid #38bdf8',
+                background: 'rgba(15, 23, 42, 0.9)',
+                color: '#ffffff',
+                padding: '10px 12px',
+                fontSize: '0.95rem',
+                fontWeight: 800,
+                outline: 'none',
+              }}
+            />
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setIsEditingName(false)}
+                style={{
+                  border: '1px solid rgba(255,255,255,0.25)',
+                  borderRadius: '12px',
+                  padding: '8px 14px',
+                  background: 'transparent',
+                  color: '#cbd5e1',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                ביטול
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveBaseName}
+                style={{
+                  border: 'none',
+                  borderRadius: '12px',
+                  padding: '8px 16px',
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                ✅ שמור שם
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4-Tap Dramatic Mystery Egg Cracking Ceremony directly inside the 3D Base! */}
+      {hatchingEgg && (
+        <div
+          onClick={handleTap3DEggHatch}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 55,
+            background: 'radial-gradient(circle, rgba(30,27,75,0.92), rgba(2,6,23,0.96))',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '12px',
+            cursor: 'pointer',
+            padding: '20px',
+          }}
+        >
+          <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#fde047' }}>
+            ❓ ביצת הפתעה! הקש עוד {4 - hatchTaps} פעמים כדי לפתוח!
+          </div>
+          <div
+            style={{
+              fontSize: '5.5rem',
+              transform: `scale(${1 + hatchTaps * 0.14}) rotate(${hatchTaps % 2 === 0 ? -8 : 8}deg)`,
+              transition: 'transform 0.16s ease',
+              filter: `drop-shadow(0 0 28px ${hatchingEgg.borderColor})`,
+            }}
+          >
+            {hatchingEgg.emoji}
+          </div>
+          <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#ffffff' }}>{hatchingEgg.name}</div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                style={{
+                  width: '14px',
+                  height: '14px',
+                  borderRadius: '50%',
+                  background: idx < hatchTaps ? '#facc15' : 'rgba(255,255,255,0.22)',
+                  border: '1.5px solid #fde047',
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Hatched Mystery Pet Reveal -> Transfer directly into Hero's Hands inside the 3D Base! */}
+      {hatchedReveal && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 55,
+            background: 'rgba(2, 6, 23, 0.88)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '370px',
+              borderRadius: '26px',
+              background: 'linear-gradient(155deg, #0f172a, #1e1b4b)',
+              border: `2.5px solid ${hatchedReveal.pet.auraColor}`,
+              boxShadow: `0 0 40px ${hatchedReveal.pet.auraColor}66`,
+              padding: '20px',
+              color: '#ffffff',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: '8px',
+            }}
+          >
+            <div style={{ fontSize: '0.78rem', fontWeight: 900, color: ADVENTURE_RARITY_META[hatchedReveal.pet.rarity].color }}>
+              🎉 בקע מהביצה! • {ADVENTURE_RARITY_META[hatchedReveal.pet.rarity].label}
+            </div>
+            <div style={{ fontSize: '3.6rem', lineHeight: 1 }}>{hatchedReveal.pet.emoji}</div>
+            <div style={{ fontSize: '1.2rem', fontWeight: 900 }}>
+              {hatchedReveal.pet.name} • {hatchedReveal.pet.englishName}
+            </div>
+            <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#7dd3fc' }}>
+              {hatchedReveal.pet.superpowerName} — {hatchedReveal.pet.superpowerDesc}
+            </div>
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fde047' }}>
+              📚 שווי לימודי: {hatchedReveal.pet.studyValueCoins.toLocaleString('he-IL')} 🪙
+              {hatchedReveal.isDuplicate && ` • החזר כפילות +${hatchedReveal.duplicateRefundCoins} 🪙`}
+            </div>
+            <div style={{ display: 'flex', gap: '8px', marginTop: '8px', width: '100%' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  setCarriedPetId(hatchedReveal.pet.id);
+                  setHatchedReveal(null);
+                  showToast(`🙌 הרמת את ${hatchedReveal.pet.name}! לך לתחנה בבייס (קומה 1 או 2) כדי להניח!`);
+                }}
+                style={{
+                  flex: 1,
+                  border: 'none',
+                  borderRadius: '14px',
+                  padding: '10px 12px',
+                  background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                }}
+              >
+                🙌 הרם לבייס שלי!
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  onEquipPet(hatchedReveal.pet.id);
+                  setHatchedReveal(null);
+                  showToast(`⭐ ${hatchedReveal.pet.name} יוצא איתך עכשיו למשימות בחוץ!`);
+                }}
+                style={{
+                  flex: 1,
+                  border: 'none',
+                  borderRadius: '14px',
+                  padding: '10px 12px',
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                }}
+              >
+                ⭐ הוצא למשימה
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

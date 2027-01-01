@@ -78,7 +78,7 @@ export interface Adventure3DStateSnapshot {
   stageDef: AdventureStageDef;
   activeHeroId: string;
   activeVehicle: AdventureVehicleId;
-  activePetDef?: { id: string; name: string; emoji: string; auraColor: string } | null;
+  activePetDef?: { id: string; name: string; emoji: string; auraColor: string; superpowerType?: string } | null;
   shieldHitsLeft: number;
   superModeUntil: number;
   keysCollected: number;
@@ -1640,7 +1640,8 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
             heroRig.root.scale.setScalar(powerScale);
           }
 
-          // Hatched Companion Pet from Pet Eggs (e.g. Dog / Fox / Dragon) visibly runs & bounces beside Hero in 3D!
+          // Hatched Companion Pet from Pet Eggs (e.g. Dog / Fox / Dragon) visibly runs & bounces beside Hero in 3D
+          // WITH a distinct 3D Superpower Visual Aura matching its unique superpowerType!
           const activeCompanion = st.activePetDef || null;
           if (activeCompanion && (!drop || drop.phase === 'landed')) {
             if (builtCompanionPetId !== activeCompanion.id) {
@@ -1648,16 +1649,43 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
                 companionPetRoot.remove(companionPetRoot.children[0]);
               }
               const pet3d = buildCute3DPetMesh(activeCompanion.id, activeCompanion.name);
-              pet3d.scale.setScalar(0.95);
+              pet3d.scale.setScalar(0.98);
               companionPetRoot.add(pet3d);
               const auraColorInt = hexToInt(activeCompanion.auraColor, 0x38bdf8);
+              const spType = activeCompanion.superpowerType;
+              const ringRadius = spType === 'frost_slow' || spType === 'coin_magnet' ? 1.45 : 0.85;
               companionPetAura = new THREE.Mesh(
-                new THREE.TorusGeometry(0.75, 0.06, 8, 20),
-                new THREE.MeshBasicMaterial({ color: auraColorInt, transparent: true, opacity: 0.72 })
+                new THREE.TorusGeometry(ringRadius, 0.08, 8, 24),
+                new THREE.MeshBasicMaterial({ color: auraColorInt, transparent: true, opacity: 0.78 })
               );
               companionPetAura.rotation.x = Math.PI / 2;
-              companionPetAura.position.y = 0.08;
+              companionPetAura.position.y = 0.1;
               companionPetRoot.add(companionPetAura);
+
+              // Species-Specific 3D Superpower Visual FX!
+              if (spType === 'shield_guard' || spType === 'cosmic_nova') {
+                const dome = new THREE.Mesh(
+                  new THREE.SphereGeometry(1.15, 16, 12),
+                  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, wireframe: true })
+                );
+                dome.position.y = 0.85;
+                companionPetRoot.add(dome);
+              } else if (spType === 'heal_aura') {
+                const halo = new THREE.Mesh(
+                  new THREE.TorusGeometry(0.55, 0.07, 8, 18),
+                  new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+                );
+                halo.rotation.x = Math.PI / 2;
+                halo.position.y = 1.85;
+                companionPetRoot.add(halo);
+              } else if (spType === 'fire_bolt') {
+                const flameOrb = new THREE.Mesh(
+                  new THREE.SphereGeometry(0.28, 12, 10),
+                  new THREE.MeshBasicMaterial({ color: 0xfb923c })
+                );
+                flameOrb.position.set(0.85, 1.1, 0);
+                companionPetRoot.add(flameOrb);
+              }
               builtCompanionPetId = activeCompanion.id;
             }
             companionPetRoot.visible = true;
@@ -1668,7 +1696,11 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
             companionPetRoot.position.z += (petTargetZ - companionPetRoot.position.z) * 0.16;
             companionPetRoot.position.y = Math.max(0, obbyY) + Math.abs(Math.sin(t * 7.5)) * 0.32;
             companionPetRoot.rotation.y = smoothYaw;
-            if (companionPetAura) companionPetAura.rotation.z = t * 2.4;
+            if (companionPetAura) {
+              companionPetAura.rotation.z = t * 2.8;
+              const pulse = 1 + Math.sin(t * 5.2) * 0.14;
+              companionPetAura.scale.set(pulse, pulse, 1);
+            }
           } else {
             companionPetRoot.visible = false;
           }
