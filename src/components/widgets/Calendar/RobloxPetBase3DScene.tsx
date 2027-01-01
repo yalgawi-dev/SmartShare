@@ -97,13 +97,13 @@ const BASE_STATIONS: BaseStationDef[] = [
 const BASE_LAYOUT_STORAGE_KEY = 'smartshare_pet_base_slots_v1';
 const BASE_NAME_STORAGE_KEY = 'smartshare_pet_base_name_v1';
 
-// 4 Dedicated 3D Mystery Egg Incubation Pods in their OWN Dedicated Mystical Egg Pavilion (left of Base, ZERO stairs blocking!)
-const EGG_PAVILION_CENTER = { x: -16.0, z: 0.0 };
+// Dedicated Mystical Egg Pavilion sitting proudly along the North-West side of the Long Central Street!
+const EGG_PAVILION_CENTER = { x: -16.5, z: 0.0 };
 const EGG_DOCK_POSITIONS: Array<{ eggId: KidsPetEggDef['id']; x: number; z: number }> = [
-  { eggId: 'egg_forest', x: -19.6, z: -2.4 },
-  { eggId: 'egg_gold', x: -17.3, z: -4.2 },
-  { eggId: 'egg_galaxy', x: -14.7, z: -4.2 },
-  { eggId: 'egg_omega', x: -12.4, z: -2.4 },
+  { eggId: 'egg_forest', x: -20.1, z: -2.4 },
+  { eggId: 'egg_gold', x: -17.8, z: -4.2 },
+  { eggId: 'egg_galaxy', x: -15.2, z: -4.2 },
+  { eggId: 'egg_omega', x: -12.9, z: -2.4 },
 ];
 
 function createBaseNameBannerTexture(name: string): THREE.CanvasTexture {
@@ -211,14 +211,14 @@ function saveSlotLayout(slots: Record<number, string>): void {
   } catch {}
 }
 
-// Outdoor 3D Central Mutation Factory with Physical Input & Output Conveyor Belts on the Sunny Green Lawn!
-const MUTATION_CHAMBER_POS = { x: 15.2, z: 4.0 };
+// Outdoor 3D Central Mutation Factory placed RIGHT IN THE MIDDLE OF THE LONG CENTRAL STREET!
+const MUTATION_CHAMBER_POS = { x: 0.0, z: 16.0 };
 const CONVEYOR_INPUT_SLOTS = [
-  { x: 13.0, z: 4.0 },
-  { x: 11.9, z: 4.0 },
-  { x: 10.8, z: 4.0 },
+  { x: -2.2, z: 16.0 },
+  { x: -3.3, z: 16.0 },
+  { x: -4.4, z: 16.0 },
 ];
-const CONVEYOR_OUTPUT_PAD = { x: 18.8, z: 4.0 };
+const CONVEYOR_OUTPUT_PAD = { x: 3.6, z: 16.0 };
 
 function createPetSignSprite(
   pet: KidsCompanionPetDef,
@@ -347,6 +347,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const [conveyorInputPets, setConveyorInputPets] = useState<string[]>([]);
   const [conveyorOutputPetId, setConveyorOutputPetId] = useState<string | null>(null);
   const [conveyorPhase, setConveyorPhase] = useState<'idle' | 'entering' | 'reacting' | 'exiting'>('idle');
+  const [zoomLevel, setZoomLevel] = useState<'normal' | 'wide' | 'close'>('normal');
+  const zoomLevelRef = useRef(zoomLevel);
+  zoomLevelRef.current = zoomLevel;
 
   const slotPetsRef = useRef(slotPets);
   slotPetsRef.current = slotPets;
@@ -642,14 +645,30 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     parkLawn.position.y = -0.18;
     scene.add(parkLawn);
 
-    // Central Paved Roblox Neighborhood Boulevard between your Base and Friends' Bases!
+    // Long Central Roblox Neighborhood Street running end-to-end (Bases on North side & Bases on South side, Mutation Factory in the middle!)
     const boulevard = new THREE.Mesh(
-      new THREE.PlaneGeometry(88, 7.6),
-      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72 })
+      new THREE.PlaneGeometry(116, 10.8),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72 })
     );
     boulevard.rotation.x = -Math.PI / 2;
-    boulevard.position.set(0, -0.12, 13.8);
+    boulevard.position.set(0, -0.12, 16.0);
     scene.add(boulevard);
+    // Clean White Sidewalk Curbs along BOTH sides of the Long Street
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+    [10.5, 21.5].forEach((cz) => {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(116, 0.22, 0.55), curbMat);
+      curb.position.set(0, -0.04, cz);
+      scene.add(curb);
+    });
+    // Dashed Yellow Street Centerline Stripes running end-to-end
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let sx = -50; sx <= 50; sx += 5.5) {
+      if (Math.abs(sx) < 6.5) continue; // Keep Mutation Machine center pad clean!
+      const stMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.26), stripeMat);
+      stMesh.rotation.x = -Math.PI / 2;
+      stMesh.position.set(sx, -0.09, 16.0);
+      scene.add(stMesh);
+    }
 
     // Fluffy White 3D Clouds drifting across the sunny blue sky!
     const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
@@ -689,16 +708,21 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       scene.add(lf);
     });
 
-    // 3 Neighboring Friends'/Community 3D Bases across the Sunny Green Boulevard (Everyone sees everyone's Base!)
+    // 5 Neighboring Friends'/Community 3D Bases lining BOTH sides of the Long Central Street (Everyone sees everyone!)
     const savedFriends = loadKidsFriends();
     const neighborSpecs = [
-      { x: -18, z: 26, name: savedFriends[0]?.name ? `הבייס של ${savedFriends[0].name}` : 'הבייס של נועם', accent: 0x38bdf8, petId: 'pet_dragon' },
-      { x: 0, z: 26, name: savedFriends[1]?.name ? `הבייס של ${savedFriends[1].name}` : 'הבייס של מאיה', accent: 0xf472b6, petId: 'pet_unicorn' },
-      { x: 18, z: 26, name: savedFriends[2]?.name ? `הבייס של ${savedFriends[2].name}` : 'הבייס של עידו', accent: 0xfacc15, petId: 'pet_lion' },
+      // South Side of the Street (facing North toward the street)
+      { x: -20, z: 30, rotY: Math.PI, name: savedFriends[0]?.name ? `הבייס של ${savedFriends[0].name}` : 'הבייס של נועם', accent: 0x38bdf8, petId: 'pet_dragon' },
+      { x: 0, z: 30, rotY: Math.PI, name: savedFriends[1]?.name ? `הבייס של ${savedFriends[1].name}` : 'הבייס של מאיה', accent: 0xf472b6, petId: 'pet_unicorn' },
+      { x: 20, z: 30, rotY: Math.PI, name: savedFriends[2]?.name ? `הבייס של ${savedFriends[2].name}` : 'הבייס של עידו', accent: 0xfacc15, petId: 'pet_lion' },
+      // North Side of the Street (right beside your Base, facing South toward the street!)
+      { x: 20, z: 0, rotY: 0, name: savedFriends[3]?.name ? `הבייס של ${savedFriends[3].name}` : 'הבייס של תמר', accent: 0x34d399, petId: 'pet_phoenix' },
+      { x: 38, z: 0, rotY: 0, name: savedFriends[4]?.name ? `הבייס של ${savedFriends[4].name}` : 'הבייס של אורי', accent: 0xa855f7, petId: 'pet_shark' },
     ];
     neighborSpecs.forEach((nb) => {
       const ng = new THREE.Group();
       ng.position.set(nb.x, 0, nb.z);
+      ng.rotation.y = nb.rotY;
       const nbFloor = new THREE.Mesh(
         new THREE.BoxGeometry(13, 0.4, 12),
         new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 })
@@ -713,15 +737,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       ng.add(nbGlass);
       const nbSignMat = new THREE.MeshBasicMaterial({ map: createBaseNameBannerTexture(nb.name), transparent: true });
       const nbSign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.35), nbSignMat);
-      nbSign.position.set(0, 6.2, -5.9);
-      nbSign.rotation.y = Math.PI;
+      nbSign.position.set(0, 6.2, 5.9);
       ng.add(nbSign);
       const nbPetDef = getCompanionPetById(nb.petId);
       if (nbPetDef) {
         const nbPet = buildCute3DPetMesh(nbPetDef.id, nbPetDef.name);
         nbPet.scale.setScalar(1.35);
         nbPet.position.set(0, 0.4, 0);
-        nbPet.rotation.y = Math.PI;
         ng.add(nbPet);
       }
       scene.add(ng);
@@ -1149,9 +1171,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         walkPlane.constant = -floorY;
         const hitPt = new THREE.Vector3();
         if (raycaster.ray.intersectPlane(walkPlane, hitPt)) {
-          const minX = lockedFloorRef.current === 1 ? -22.5 : -7.1;
-          const maxX = lockedFloorRef.current === 1 ? 23.5 : 7.1;
-          const maxZ = lockedFloorRef.current === 1 ? 18.5 : 7.1;
+          const minX = lockedFloorRef.current === 1 ? -32.0 : -7.1;
+          const maxX = lockedFloorRef.current === 1 ? 36.0 : 7.1;
+          const maxZ = lockedFloorRef.current === 1 ? 23.0 : 7.1;
           tapWalkTarget = {
             x: Math.max(minX, Math.min(maxX, hitPt.x)),
             z: Math.max(-7.1, Math.min(maxZ, hitPt.z)),
@@ -1313,13 +1335,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         og.rotation.y = Math.sin(t * 1.4) * 0.4;
       }
 
-      // Detect proximity to Input Conveyor vs Output Conveyor on Floor 1!
+      // Detect proximity to Input Conveyor vs Output Conveyor on the Long Central Street!
       let convZone: 'input' | 'output' | null = null;
       if (heroRoot.position.y < 1.8) {
-        const dIn = Math.hypot(heroRoot.position.x - 11.9, heroRoot.position.z - MUTATION_CHAMBER_POS.z);
+        const dIn = Math.hypot(heroRoot.position.x - -3.2, heroRoot.position.z - MUTATION_CHAMBER_POS.z);
         const dOut = Math.hypot(heroRoot.position.x - CONVEYOR_OUTPUT_PAD.x, heroRoot.position.z - CONVEYOR_OUTPUT_PAD.z);
-        if (dOut < 3.1) convZone = 'output';
-        else if (dIn < 3.4) convZone = 'input';
+        if (dOut < 3.2) convZone = 'output';
+        else if (dIn < 3.6) convZone = 'input';
       }
       if (convZone !== lastNearConveyorReported) {
         lastNearConveyorReported = convZone;
@@ -1348,9 +1370,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const j = joyVecRef.current;
       const mag = Math.hypot(j.dx, j.dy);
       let movingNow = false;
-      const minXWalk = lockedFloorRef.current === 1 ? -22.5 : -7.1;
-      const maxXWalk = lockedFloorRef.current === 1 ? 23.5 : 7.1;
-      const maxZWalk = lockedFloorRef.current === 1 ? 18.5 : 7.1;
+      const minXWalk = lockedFloorRef.current === 1 ? -32.0 : -7.1;
+      const maxXWalk = lockedFloorRef.current === 1 ? 36.0 : 7.1;
+      const maxZWalk = lockedFloorRef.current === 1 ? 23.0 : 7.1;
       if (mag > 0.08) {
         tapWalkTarget = null;
         tapMarker.visible = false;
@@ -1396,7 +1418,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           setActiveFloor(1);
         } else if (destFloor === 'machine') {
           lockedFloorRef.current = 1;
-          heroRoot.position.set(11.9, 0, 7.2);
+          heroRoot.position.set(-3.2, 0, 12.6);
           setActiveFloor(1);
         } else if (destFloor === 3 && floor3UnlockedRef.current) {
           lockedFloorRef.current = 3;
@@ -1483,13 +1505,26 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Smooth 360° Follow Camera inside the 2-Story Base
-      const camDist = 8.4;
-      const camY = heroRoot.position.y + 4.4;
+      // Portrait-Smart Wide 360° Neighborhood Follow Camera (Normal / Wide / Close) so you ALWAYS see your surroundings!
+      const isPortraitNow = camera.aspect < 1;
+      const zLvl = zoomLevelRef.current;
+      const camDist =
+        zLvl === 'wide'
+          ? isPortraitNow ? 26.0 : 21.0
+          : zLvl === 'close'
+            ? isPortraitNow ? 10.5 : 8.5
+            : isPortraitNow ? 17.5 : 13.8;
+      const camY =
+        heroRoot.position.y +
+        (zLvl === 'wide'
+          ? isPortraitNow ? 15.5 : 12.5
+          : zLvl === 'close'
+            ? 4.8
+            : isPortraitNow ? 10.2 : 7.6);
       camera.position.x += (hx + Math.sin(cameraYaw) * camDist - camera.position.x) * 0.16;
       camera.position.y += (camY - camera.position.y) * 0.16;
       camera.position.z += (hz + Math.cos(cameraYaw) * camDist - camera.position.z) * 0.16;
-      camera.lookAt(hx - Math.sin(cameraYaw) * 2.2, heroRoot.position.y + 1.5, hz - Math.cos(cameraYaw) * 2.2);
+      camera.lookAt(hx - Math.sin(cameraYaw) * 1.6, heroRoot.position.y + 1.2, hz - Math.cos(cameraYaw) * 1.6);
 
       renderer.render(scene, camera);
     };
@@ -1523,48 +1558,86 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     >
       <div ref={mountRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />
 
-      {/* Top Bar: Title + Back Button */}
+      {/* Clean 2-Row Mobile-First Top Bar (Zero button overlap on narrow 360px portrait phones!) */}
       <div
         style={{
           position: 'absolute',
-          top: 'max(10px, env(safe-area-inset-top))',
-          left: '12px',
-          right: '12px',
+          top: 'max(8px, env(safe-area-inset-top))',
+          left: '10px',
+          right: '10px',
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
+          flexDirection: 'column',
+          gap: '6px',
           pointerEvents: 'none',
         }}
       >
-        <button
-          type="button"
-          onClick={() => {
-            playUiTapSound();
-            setDraftBaseName(baseName);
-            setIsEditingName(true);
-          }}
-          title="לחץ כדי לשנות את שם הבייס שלך"
+        {/* Row 1: Base Name + Coins + Treats + Exit */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setDraftBaseName(baseName);
+              setIsEditingName(true);
+            }}
+            title="לחץ כדי לשנות את שם הבייס שלך"
+            style={{
+              background: 'rgba(15, 23, 42, 0.88)',
+              border: '1.5px solid #facc15',
+              borderRadius: '999px',
+              padding: '5px 11px',
+              color: '#fef08a',
+              fontSize: '0.72rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              pointerEvents: 'auto',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              maxWidth: '72%',
+              overflow: 'hidden',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>🏛️ {baseName} ✏️</span>
+            <span style={{ color: '#fde047' }}>🪙{coins.toLocaleString('he-IL')}</span>
+            <span style={{ color: '#86efac' }}>🍖{evolutionState.petFoodTreats}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              onClose();
+            }}
+            style={{
+              border: '1.5px solid #4ade80',
+              borderRadius: '999px',
+              padding: '5px 12px',
+              background: 'rgba(5,150,105,0.94)',
+              color: '#ffffff',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              pointerEvents: 'auto',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {closeLabel}
+          </button>
+        </div>
+
+        {/* Row 2: Compact Action Pills (Floor / Eggs / Mutation Street / Trade / Zoom) */}
+        <div
           style={{
-            background: 'rgba(15, 23, 42, 0.88)',
-            border: '1.5px solid #facc15',
-            borderRadius: '999px',
-            padding: '5px 13px',
-            color: '#fef08a',
-            fontSize: '0.76rem',
-            fontWeight: 900,
-            cursor: 'pointer',
-            pointerEvents: 'auto',
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
+            gap: '5px',
+            pointerEvents: 'auto',
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            paddingBottom: '2px',
           }}
         >
-          <span>🏛️ {baseName}</span>
-          <span style={{ opacity: 0.85, fontSize: '0.7rem' }}>✏️</span>
-          <span style={{ color: '#fde047', fontSize: '0.72rem' }}>• 🪙 {coins.toLocaleString('he-IL')}</span>
-          <span style={{ color: '#86efac', fontSize: '0.72rem' }}>• 🍖 {evolutionState.petFoodTreats}</span>
-        </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', pointerEvents: 'auto' }}>
           <button
             type="button"
             onClick={() => {
@@ -1599,12 +1672,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #38bdf8',
               borderRadius: '999px',
-              padding: '6px 11px',
-              background: activeFloor === 3 ? 'linear-gradient(135deg, #d97706, #b45309)' : 'rgba(2,132,199,0.88)',
+              padding: '5px 10px',
+              background: activeFloor === 3 ? 'linear-gradient(135deg, #d97706, #b45309)' : 'rgba(2,132,199,0.9)',
               color: '#ffffff',
-              fontSize: '0.74rem',
+              fontSize: '0.7rem',
               fontWeight: 900,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             {activeFloor === 1
@@ -1624,12 +1698,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #facc15',
               borderRadius: '999px',
-              padding: '6px 10px',
+              padding: '5px 10px',
               background: 'rgba(126,34,206,0.92)',
               color: '#fef08a',
-              fontSize: '0.72rem',
+              fontSize: '0.7rem',
               fontWeight: 900,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             🥚 ביצים
@@ -1643,15 +1718,16 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #e879f9',
               borderRadius: '999px',
-              padding: '6px 10px',
+              padding: '5px 10px',
               background: 'rgba(147,51,234,0.92)',
               color: '#f5d0fe',
-              fontSize: '0.72rem',
+              fontSize: '0.7rem',
               fontWeight: 900,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
-            🧪 למכונה
+            🧪 מכונה
           </button>
           <button
             type="button"
@@ -1662,15 +1738,36 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #c084fc',
               borderRadius: '999px',
-              padding: '6px 11px',
-              background: 'rgba(126,34,206,0.9)',
+              padding: '5px 10px',
+              background: 'rgba(88,28,135,0.92)',
               color: '#f5d0fe',
-              fontSize: '0.74rem',
+              fontSize: '0.7rem',
               fontWeight: 900,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             🤝 טרייד
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setZoomLevel((prev) => (prev === 'normal' ? 'wide' : prev === 'wide' ? 'close' : 'normal'));
+            }}
+            style={{
+              border: '1.5px solid #7dd3fc',
+              borderRadius: '999px',
+              padding: '5px 10px',
+              background: 'rgba(15, 23, 42, 0.88)',
+              color: '#e0f2fe',
+              fontSize: '0.7rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {zoomLevel === 'wide' ? '🔭 רחב' : zoomLevel === 'close' ? '🔍 קרוב' : '🎥 זום'}
           </button>
           {onOpenEggsAlbum && (
             <button
@@ -1682,36 +1779,18 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               style={{
                 border: '1.5px solid #facc15',
                 borderRadius: '999px',
-                padding: '6px 12px',
-                background: 'rgba(180,83,9,0.9)',
+                padding: '5px 10px',
+                background: 'rgba(180,83,9,0.92)',
                 color: '#fef08a',
-                fontSize: '0.76rem',
+                fontSize: '0.7rem',
                 fontWeight: 900,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              🥚 ביצים ואלבום
+              🌍 אלבום
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              onClose();
-            }}
-            style={{
-              border: '1.5px solid #4ade80',
-              borderRadius: '999px',
-              padding: '6px 14px',
-              background: 'rgba(5,150,105,0.92)',
-              color: '#ffffff',
-              fontSize: '0.78rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-            }}
-          >
-            {closeLabel}
-          </button>
         </div>
       </div>
 
