@@ -442,6 +442,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   conveyorPhaseRef.current = conveyorPhase;
   const conveyorPhaseStartRef = useRef<number>(0);
   const baseNameRef = useRef(baseName);
+  const [cameraMode, setCameraMode] = useState<'roblox' | 'fpv' | 'wide'>('roblox');
+  const [showQuickMenu, setShowQuickMenu] = useState(false);
+  const cameraModeRef = useRef<'roblox' | 'fpv' | 'wide'>('roblox');
+  cameraModeRef.current = cameraMode;
   baseNameRef.current = baseName;
   const teleportFloorRef = useRef<1 | 2 | 3 | 'eggs' | 'machine' | null>(null);
   const lockedFloorRef = useRef<1 | 2 | 3>(1);
@@ -1364,9 +1368,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       }
     });
 
-    // Full 2-Axis 3D Orbit Camera (Horizontal 360° Yaw + Vertical Pitch Up/Down) + Tap-to-Walk!
+    // Authentic Roblox 2-Axis Camera (Horizontal 360° Yaw + Free Vertical Pitch Up/Down) + Tap-to-Walk!
     let cameraYaw = 0;
-    let cameraPitch = 0.52;
+    let cameraPitch = 0.24;
     let dragPointerId: number | null = null;
     let downX = 0;
     let downY = 0;
@@ -1400,10 +1404,12 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const dy = e.clientY - lastDragY;
       lastDragX = e.clientX;
       lastDragY = e.clientY;
-      if (totalDist > 14) {
+      if (totalDist > 12) {
         dragTotalPx = Math.max(dragTotalPx, totalDist);
         cameraYaw -= dx * 0.0095;
-        cameraPitch = Math.max(0.22, Math.min(1.18, cameraPitch + dy * 0.0068));
+        const minPitch = cameraModeRef.current === 'fpv' ? -0.55 : -0.12;
+        const maxPitch = cameraModeRef.current === 'fpv' ? 0.65 : 1.18;
+        cameraPitch = Math.max(minPitch, Math.min(maxPitch, cameraPitch + dy * 0.0072));
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -1676,22 +1682,35 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         if (destFloor === 'eggs') {
           lockedFloorRef.current = 1;
           heroRoot.position.set(EGG_PAVILION_CENTER.x, 0, 2.2);
+          cameraYaw = 0;
+          cameraPitch = 0.34;
           setActiveFloor(1);
         } else if (destFloor === 'machine') {
           lockedFloorRef.current = 1;
           heroRoot.position.set(-3.2, 0, 12.6);
+          cameraYaw = 0;
+          cameraPitch = 0.34;
           setActiveFloor(1);
         } else if (destFloor === 3 && floor3UnlockedRef.current) {
           lockedFloorRef.current = 3;
-          heroRoot.position.set(0, 9.2, -5.6);
+          heroRoot.position.set(0, 9.2, -5.4);
+          heroRoot.rotation.y = 0;
+          cameraYaw = Math.PI;
+          cameraPitch = 0.22;
           setActiveFloor(3);
         } else if (destFloor === 2) {
           lockedFloorRef.current = 2;
-          heroRoot.position.set(0, 4.6, -5.6);
+          heroRoot.position.set(0, 4.6, -5.4);
+          heroRoot.rotation.y = 0;
+          cameraYaw = Math.PI;
+          cameraPitch = 0.22;
           setActiveFloor(2);
         } else {
           lockedFloorRef.current = 1;
-          heroRoot.position.set(0, 0, -5.6);
+          heroRoot.position.set(0, 0, -5.4);
+          heroRoot.rotation.y = 0;
+          cameraYaw = Math.PI;
+          cameraPitch = 0.22;
           setActiveFloor(1);
         }
       }
@@ -1774,42 +1793,79 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
       }
 
-      // Smart Context-Aware AUTOMATIC Camera Zoom with Dynamic Portrait FOV (68° on narrow phones so you ALWAYS see wide surroundings!)
+      // Authentic Roblox "Steal a Brainrot" Camera System:
+      // 1) 'roblox' (Default): Close Over-the-Shoulder INSIDE the floor with PopperCam wall/ceiling clamp (never blocked by upper slabs!)
+      // 2) 'fpv' (First-Person): Camera right at Hero's eyes looking freely 360° + up/down
+      // 3) 'wide': Wide overview of the entire 3-story sanctuary & neighborhood
+      const camMode = cameraModeRef.current;
       const isPortraitNow = camera.aspect < 1;
-      const desiredFov = isPortraitNow ? 68 : 54;
+      const desiredFov = camMode === 'fpv' ? (isPortraitNow ? 76 : 66) : isPortraitNow ? 70 : 56;
       if (Math.abs(camera.fov - desiredFov) > 0.5) {
         camera.fov = desiredFov;
         camera.updateProjectionMatrix();
       }
+
+      const isInsideBase = Math.abs(hx) <= 8.2 && hz <= 8.2 && hz >= -8.2;
       const inEggPavilion = hx < -9.5 && hz < 9.5;
       const onLongStreet = hz >= 8.5;
       const nearMachineNow = Math.hypot(hx - MUTATION_CHAMBER_POS.x, hz - MUTATION_CHAMBER_POS.z) < 6.5;
       const watchingMutation = phaseNow !== 'idle';
 
-      let targetCamDist = isPortraitNow ? 20.5 : 14.5; // Wide, clear view inside Base!
-      let focusX = hx;
-      let focusZ = hz;
+      if (camMode === 'fpv' && !watchingMutation) {
+        heroRoot.visible = false;
+        const eyeX = hx;
+        const eyeY = heroRoot.position.y + 1.82;
+        const eyeZ = hz;
+        camera.position.x += (eyeX - camera.position.x) * 0.35;
+        camera.position.y += (eyeY - camera.position.y) * 0.35;
+        camera.position.z += (eyeZ - camera.position.z) * 0.35;
+        const lookDist = 10;
+        const lookX = eyeX - Math.sin(cameraYaw) * Math.cos(cameraPitch) * lookDist;
+        const lookY = eyeY - Math.sin(cameraPitch) * lookDist;
+        const lookZ = eyeZ - Math.cos(cameraYaw) * Math.cos(cameraPitch) * lookDist;
+        camera.lookAt(lookX, lookY, lookZ);
+      } else {
+        heroRoot.visible = true;
+        let targetCamDist = isInsideBase
+          ? isPortraitNow ? 6.9 : 5.8
+          : isPortraitNow ? 15.5 : 11.5;
+        let focusX = hx;
+        let focusZ = hz;
 
-      if (watchingMutation) {
-        targetCamDist = isPortraitNow ? 18.0 : 13.2;
-        focusX = MUTATION_CHAMBER_POS.x;
-        focusZ = MUTATION_CHAMBER_POS.z;
-      } else if (inEggPavilion) {
-        targetCamDist = isPortraitNow ? 17.0 : 12.2;
-      } else if (nearMachineNow) {
-        targetCamDist = isPortraitNow ? 17.5 : 12.6;
-      } else if (onLongStreet) {
-        targetCamDist = isPortraitNow ? 27.5 : 19.2;
+        if (watchingMutation) {
+          targetCamDist = isPortraitNow ? 16.5 : 12.2;
+          focusX = MUTATION_CHAMBER_POS.x;
+          focusZ = MUTATION_CHAMBER_POS.z;
+        } else if (camMode === 'wide') {
+          targetCamDist = isPortraitNow ? 22.0 : 16.5;
+        } else if (inEggPavilion) {
+          targetCamDist = isPortraitNow ? 12.5 : 9.8;
+        } else if (nearMachineNow) {
+          targetCamDist = isPortraitNow ? 13.0 : 10.2;
+        } else if (onLongStreet) {
+          targetCamDist = isPortraitNow ? 18.5 : 13.5;
+        }
+
+        const horizDist = targetCamDist * Math.cos(cameraPitch);
+        let desiredCamX = focusX + Math.sin(cameraYaw) * horizDist;
+        let desiredCamY = (watchingMutation ? 1.8 : heroRoot.position.y + 1.55) + targetCamDist * Math.sin(cameraPitch);
+        let desiredCamZ = focusZ + Math.cos(cameraYaw) * horizDist;
+
+        // Roblox PopperCam Guard: when inside the Base in 'roblox' mode, keep camera INSIDE the walls & BELOW the ceiling of the current floor!
+        if (camMode === 'roblox' && isInsideBase && !watchingMutation) {
+          desiredCamX = Math.max(-7.55, Math.min(7.55, desiredCamX));
+          desiredCamZ = Math.max(-7.55, Math.min(7.55, desiredCamZ));
+          const floorCeilMaxY = lockedFloorRef.current === 3 ? 13.4 : targetY + 3.95;
+          desiredCamY = Math.max(targetY + 0.75, Math.min(floorCeilMaxY, desiredCamY));
+        } else {
+          desiredCamY = Math.max(0.85, desiredCamY);
+        }
+
+        camera.position.x += (desiredCamX - camera.position.x) * 0.16;
+        camera.position.y += (desiredCamY - camera.position.y) * 0.16;
+        camera.position.z += (desiredCamZ - camera.position.z) * 0.16;
+        camera.lookAt(focusX, watchingMutation ? 1.5 : heroRoot.position.y + 1.48, focusZ);
       }
-
-      // Full 2-Axis Spherical Orbit Camera (Horizontal Yaw + Vertical Pitch Up/Down around X-axis!)
-      const horizDist = targetCamDist * Math.cos(cameraPitch);
-      const targetCamY = (watchingMutation ? 1.8 : heroRoot.position.y + 1.4) + targetCamDist * Math.sin(cameraPitch);
-
-      camera.position.x += (focusX + Math.sin(cameraYaw) * horizDist - camera.position.x) * 0.11;
-      camera.position.y += (targetCamY - camera.position.y) * 0.11;
-      camera.position.z += (focusZ + Math.cos(cameraYaw) * horizDist - camera.position.z) * 0.11;
-      camera.lookAt(focusX - Math.sin(cameraYaw) * 1.1, heroRoot.position.y + 1.35, focusZ - Math.cos(cameraYaw) * 1.1);
 
       renderer.render(scene, camera);
     };
@@ -1843,22 +1899,21 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     >
       <div ref={mountRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />
 
-      {/* Clean Responsive Mobile-First Top Bar (Zero clipping + Right clearance for Dana's floating orb!) */}
+      {/* Ultra-Clean 1-Row Roblox Top HUD (92%+ Pure 3D Screen — Zero Clutter!) */}
       <div
         style={{
           position: 'absolute',
           top: 'max(8px, env(safe-area-inset-top))',
           left: '8px',
-          right: '68px',
+          right: '8px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '5px',
+          gap: '6px',
           pointerEvents: 'none',
         }}
       >
-        {/* Row 1: Dedicated ALWAYS-VISIBLE Coins & Treats Wallet + Base Name + Exit */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', pointerEvents: 'auto', minWidth: 0, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', pointerEvents: 'auto' }}>
             <div
               style={{
                 background: 'linear-gradient(135deg, rgba(180,83,9,0.96), rgba(217,119,6,0.96))',
@@ -1878,26 +1933,50 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               type="button"
               onClick={() => {
                 playUiTapSound();
-                setDraftBaseName(baseName);
-                setIsEditingName(true);
+                const nextMode: 'roblox' | 'fpv' | 'wide' =
+                  cameraMode === 'roblox' ? 'fpv' : cameraMode === 'fpv' ? 'wide' : 'roblox';
+                setCameraMode(nextMode);
+                showToast(
+                  nextMode === 'fpv'
+                    ? '👁️ מצלמת גוף ראשון (מתוך ראש הדמות!)'
+                    : nextMode === 'wide'
+                      ? '🗺️ מצלמת מבט רחב על כל השכונה'
+                      : '🎥 מצלמת רובלוקס (צמודה בתוך הקומה!)'
+                );
               }}
-              title="לחץ כדי לשנות את שם הבייס שלך"
               style={{
-                background: 'rgba(15, 23, 42, 0.88)',
-                border: '1.5px solid #00f5ff',
+                border: '1.5px solid #38bdf8',
                 borderRadius: '999px',
                 padding: '4px 8px',
-                color: '#e0f2fe',
-                fontSize: '0.66rem',
+                background: cameraMode === 'fpv' ? 'linear-gradient(135deg,#7c3aed,#2563eb)' : 'rgba(15,23,42,0.9)',
+                color: '#ffffff',
+                fontSize: '0.68rem',
                 fontWeight: 900,
                 cursor: 'pointer',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
-                maxWidth: '104px',
               }}
             >
-              🏛️ {baseName} ✏️
+              {cameraMode === 'fpv' ? '👁️ גוף 1' : cameraMode === 'wide' ? '🗺️ רחב' : '🎥 צמוד'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowQuickMenu((v) => !v);
+              }}
+              style={{
+                border: showQuickMenu ? '1.5px solid #fde047' : '1.5px solid #a855f7',
+                borderRadius: '999px',
+                padding: '4px 9px',
+                background: showQuickMenu ? 'rgba(126,34,206,0.96)' : 'rgba(15,23,42,0.9)',
+                color: '#ffffff',
+                fontSize: '0.68rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {showQuickMenu ? '✕ סגור' : '⚡ תפריט'}
             </button>
           </div>
           <button
@@ -1923,152 +2002,183 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           </button>
         </div>
 
-        {/* Row 2: Wrapped Zero-Clip Action Pills (Elevator 1|2|3 + Security Gate + Eggs / Machine / Trade / Album) */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '4px',
-            pointerEvents: 'auto',
-          }}
-        >
-          {([1, 2, 3] as const).map((fl) => {
-            const isLockedF3 = fl === 3 && !floor3Unlocked;
-            const isCurrent = activeFloor === fl;
-            return (
-              <button
-                key={fl}
-                type="button"
-                onClick={() => handleSelectFloor(fl)}
-                style={{
-                  border: isCurrent ? '2px solid #fde047' : '1.5px solid #38bdf8',
-                  borderRadius: '999px',
-                  padding: '4px 7px',
-                  background: isCurrent
-                    ? 'linear-gradient(135deg, #0284c7, #2563eb)'
-                    : isLockedF3
-                      ? 'rgba(51, 65, 85, 0.9)'
-                      : 'rgba(15, 23, 42, 0.88)',
-                  color: '#ffffff',
-                  fontSize: '0.66rem',
-                  fontWeight: 900,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {fl === 3 ? (isLockedF3 ? '🔒 ק3' : '👑 ק3') : `🛗 ק${fl}`}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              const nextLocked = !isBaseLocked;
-              setIsBaseLocked(nextLocked);
-              if (typeof window !== 'undefined') {
-                window.localStorage.setItem(BASE_LOCKED_STORAGE_KEY, nextLocked ? '1' : '0');
-              }
-              showToast(nextLocked ? '🔒 שער הבייס ננעל לזרים (רק חברים מאושרים נכנסים!)' : '🔓 שער הבייס פתוח לביקורים!');
-            }}
+        {/* Clean Collapsible Quick-Actions Popover (Only opens when user taps ⚡ תפריט — keeps 3D view 100% open!) */}
+        {showQuickMenu && (
+          <div
             style={{
-              border: `1.5px solid ${isBaseLocked ? '#f43f5e' : '#4ade80'}`,
-              borderRadius: '999px',
-              padding: '4px 7px',
-              background: isBaseLocked ? 'rgba(190,18,60,0.92)' : 'rgba(21,128,61,0.92)',
-              color: '#ffffff',
-              fontSize: '0.66rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
+              alignSelf: 'flex-start',
+              maxWidth: '290px',
+              background: 'rgba(15, 23, 42, 0.96)',
+              border: '1.5px solid #38bdf8',
+              borderRadius: '18px',
+              padding: '10px',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '6px',
+              pointerEvents: 'auto',
+              boxShadow: '0 12px 28px rgba(0,0,0,0.55)',
             }}
           >
-            {isBaseLocked ? '🔒 נעול' : '🔓 פתוח'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              teleportFloorRef.current = 'eggs';
-            }}
-            style={{
-              border: '1.5px solid #facc15',
-              borderRadius: '999px',
-              padding: '4px 8px',
-              background: 'rgba(126,34,206,0.92)',
-              color: '#fef08a',
-              fontSize: '0.66rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            🥚 ביצים
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              teleportFloorRef.current = 'machine';
-            }}
-            style={{
-              border: '1.5px solid #e879f9',
-              borderRadius: '999px',
-              padding: '4px 8px',
-              background: 'rgba(147,51,234,0.92)',
-              color: '#f5d0fe',
-              fontSize: '0.66rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            🧪 מכונה
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playUiTapSound();
-              setShowTradeModal(true);
-            }}
-            style={{
-              border: '1.5px solid #c084fc',
-              borderRadius: '999px',
-              padding: '4px 8px',
-              background: 'rgba(88,28,135,0.92)',
-              color: '#f5d0fe',
-              fontSize: '0.66rem',
-              fontWeight: 900,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            🤝 טרייד
-          </button>
-          {onOpenEggsAlbum && (
+            {([1, 2, 3] as const).map((fl) => {
+              const isLockedF3 = fl === 3 && !floor3Unlocked;
+              const isCurrent = activeFloor === fl;
+              return (
+                <button
+                  key={fl}
+                  type="button"
+                  onClick={() => {
+                    handleSelectFloor(fl);
+                    setShowQuickMenu(false);
+                  }}
+                  style={{
+                    border: isCurrent ? '2px solid #fde047' : '1.5px solid #38bdf8',
+                    borderRadius: '999px',
+                    padding: '5px 9px',
+                    background: isCurrent
+                      ? 'linear-gradient(135deg, #0284c7, #2563eb)'
+                      : isLockedF3
+                        ? 'rgba(51, 65, 85, 0.95)'
+                        : 'rgba(30, 41, 59, 0.95)',
+                    color: '#ffffff',
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {fl === 3 ? (isLockedF3 ? '🔒 קומה 3' : '👑 קומה 3') : `🛗 קומה ${fl}`}
+                </button>
+              );
+            })}
             <button
               type="button"
               onClick={() => {
                 playUiTapSound();
-                onOpenEggsAlbum();
+                setDraftBaseName(baseName);
+                setIsEditingName(true);
+                setShowQuickMenu(false);
+              }}
+              style={{
+                border: '1.5px solid #00f5ff',
+                borderRadius: '999px',
+                padding: '5px 9px',
+                background: 'rgba(15, 23, 42, 0.95)',
+                color: '#e0f2fe',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🏛️ שם הבייס ✏️
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                const nextLocked = !isBaseLocked;
+                setIsBaseLocked(nextLocked);
+                if (typeof window !== 'undefined') {
+                  window.localStorage.setItem(BASE_LOCKED_STORAGE_KEY, nextLocked ? '1' : '0');
+                }
+                showToast(nextLocked ? '🔒 שער הבייס ננעל לזרים (רק חברים מאושרים נכנסים!)' : '🔓 שער הבייס פתוח לביקורים!');
+                setShowQuickMenu(false);
+              }}
+              style={{
+                border: `1.5px solid ${isBaseLocked ? '#f43f5e' : '#4ade80'}`,
+                borderRadius: '999px',
+                padding: '5px 9px',
+                background: isBaseLocked ? 'rgba(190,18,60,0.92)' : 'rgba(21,128,61,0.92)',
+                color: '#ffffff',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {isBaseLocked ? '🔒 שער נעול' : '🔓 שער פתוח'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                teleportFloorRef.current = 'eggs';
+                setShowQuickMenu(false);
               }}
               style={{
                 border: '1.5px solid #facc15',
                 borderRadius: '999px',
-                padding: '4px 8px',
-                background: 'rgba(180,83,9,0.92)',
+                padding: '5px 9px',
+                background: 'rgba(126,34,206,0.92)',
                 color: '#fef08a',
-                fontSize: '0.66rem',
+                fontSize: '0.72rem',
                 fontWeight: 900,
                 cursor: 'pointer',
-                whiteSpace: 'nowrap',
               }}
             >
-              🌍 אלבום
+              🥚 ביצים
             </button>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                teleportFloorRef.current = 'machine';
+                setShowQuickMenu(false);
+              }}
+              style={{
+                border: '1.5px solid #e879f9',
+                borderRadius: '999px',
+                padding: '5px 9px',
+                background: 'rgba(147,51,234,0.92)',
+                color: '#f5d0fe',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🧪 מכונה
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowTradeModal(true);
+                setShowQuickMenu(false);
+              }}
+              style={{
+                border: '1.5px solid #c084fc',
+                borderRadius: '999px',
+                padding: '5px 9px',
+                background: 'rgba(88,28,135,0.92)',
+                color: '#f5d0fe',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              🤝 טרייד
+            </button>
+            {onOpenEggsAlbum && (
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTapSound();
+                  setShowQuickMenu(false);
+                  onOpenEggsAlbum();
+                }}
+                style={{
+                  border: '1.5px solid #facc15',
+                  borderRadius: '999px',
+                  padding: '5px 9px',
+                  background: 'rgba(180,83,9,0.92)',
+                  color: '#fef08a',
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                🌍 אלבום
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Interactive Inside Glass Elevator Floor Control Panel (Pops up automatically when Hero steps into the Elevator!) */}
