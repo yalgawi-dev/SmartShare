@@ -2455,6 +2455,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       kidsRewardTitle?: string;
       kidsRewardDeadline?: string;
       kidsRequireParentApproval?: boolean;
+      kidsXpRules?: { task?: number; homework?: number; lesson?: number };
+      kidsStudyEnabled?: boolean;
+      kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
+      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudyQuestionCount?: 3 | 5;
     }
   ) => {
     await updateStandaloneCalendarLayer(standaloneLayerId, patch);
@@ -2462,7 +2467,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
     if (patch.mode && config && activeHostId === `layer:${standaloneLayerId}`) {
       await saveCalendarConfig(`layer:${standaloneLayerId}`, { ...config, mode: patch.mode });
     }
-    if (typeof patch.isKidsLayer === 'boolean' && !patch.title) {
+    if (patch.kidsStudyGrade || patch.kidsStudySubject || typeof patch.kidsStudyEnabled === 'boolean') {
+      showToast('✅ הגדרות הלימוד והכיתה נשמרו בענן!');
+    } else if (typeof patch.isKidsLayer === 'boolean' && !patch.title) {
       showToast(
         patch.isKidsLayer
           ? '🎮 מצב יומן ילדים / נוער הופעל לשכבה זו!'

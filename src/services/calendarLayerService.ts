@@ -529,6 +529,10 @@ export async function updateStandaloneCalendarLayer(
       | 'kidsRewardDeadline'
       | 'kidsRequireParentApproval'
       | 'kidsXpRules'
+      | 'kidsStudyEnabled'
+      | 'kidsStudyGrade'
+      | 'kidsStudySubject'
+      | 'kidsStudyQuestionCount'
       | 'kidsFocusUnitId'
       | 'kidsFocusUnitIds'
       | 'kidsCustomVocab'
@@ -538,13 +542,26 @@ export async function updateStandaloneCalendarLayer(
   >
 ): Promise<void> {
   if (!layerId) return;
-  await updateDoc(
+  const writePromise = updateDoc(
     doc(db, 'calendar_layers', layerId),
     sanitize({
       ...patch,
       updatedAt: new Date().toISOString(),
     })
   );
+  // Prevent Firestore WebChannel stalls on weak mobile cellular from hanging "שומר..." forever!
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(
+      () => reject(new Error('השמירה לענן התעכבה (בדוק קליטה ונסה שוב)')),
+      8500
+    );
+  });
+  try {
+    await Promise.race([writePromise, timeoutPromise]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 }
 
 /**

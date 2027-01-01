@@ -132,10 +132,27 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [showStudyPreview, setShowStudyPreview] = useState(false);
   const [showCurriculumModal, setShowCurriculumModal] = useState(false);
   const [savingKids, setSavingKids] = useState(false);
+  const [kidsSaveStatus, setKidsSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
+  const [kidsSaveError, setKidsSaveError] = useState<string>('');
   const [bonusKidId, setBonusKidId] = useState<string>('');
   const [bonusXp, setBonusXp] = useState<number>(25);
   const [bonusReason, setBonusReason] = useState<string>('');
   const [sendingBonus, setSendingBonus] = useState(false);
+
+  // Keep grade/subject/count strictly synced whenever targetLayer changes or arrives from Firestore!
+  useEffect(() => {
+    if (!targetLayer) return;
+    setKidsStudyEnabled(targetLayer.kidsStudyEnabled !== false);
+    setKidsStudyGrade(targetLayer.kidsStudyGrade || 'g5_6');
+    setKidsStudySubject(targetLayer.kidsStudySubject || 'mix');
+    setKidsStudyCount(targetLayer.kidsStudyQuestionCount === 5 ? 5 : 3);
+  }, [
+    targetLayer?.standaloneLayerId,
+    targetLayer?.kidsStudyEnabled,
+    targetLayer?.kidsStudyGrade,
+    targetLayer?.kidsStudySubject,
+    targetLayer?.kidsStudyQuestionCount,
+  ]);
 
   const persistKidsSettings = async (overrides?: {
     isKidsLayer?: boolean;
@@ -151,6 +168,8 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   }) => {
     if (!targetLayer?.standaloneLayerId || !onUpdateStandaloneLayer) return;
     setSavingKids(true);
+    setKidsSaveStatus('idle');
+    setKidsSaveError('');
     try {
       await onUpdateStandaloneLayer(targetLayer.standaloneLayerId, {
         isKidsLayer: overrides?.isKidsLayer ?? Boolean(targetLayer.isKidsLayer),
@@ -168,6 +187,11 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
         kidsStudySubject: overrides?.kidsStudySubject ?? kidsStudySubject,
         kidsStudyQuestionCount: overrides?.kidsStudyQuestionCount ?? kidsStudyCount,
       });
+      setKidsSaveStatus('saved');
+      window.setTimeout(() => setKidsSaveStatus((cur) => (cur === 'saved' ? 'idle' : cur)), 2500);
+    } catch (err) {
+      setKidsSaveStatus('error');
+      setKidsSaveError(err instanceof Error ? err.message : 'שגיאה בשמירה לענן — נסה שוב');
     } finally {
       setSavingKids(false);
     }
@@ -1819,8 +1843,36 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                       );
                     })()}
                     {savingKids && (
-                      <div style={{ fontSize: '0.7rem', color: '#6d28d9', fontWeight: 700, textAlign: 'center' }}>
-                        ⏳ שומר אוטומטית...
+                      <div style={{ fontSize: '0.72rem', color: '#6d28d9', fontWeight: 800, textAlign: 'center' }}>
+                        ⏳ שומר בענן...
+                      </div>
+                    )}
+                    {!savingKids && kidsSaveStatus === 'saved' && (
+                      <div style={{ fontSize: '0.74rem', color: '#15803d', fontWeight: 900, textAlign: 'center' }}>
+                        ✅ השינויים נשמרו בענן!
+                      </div>
+                    )}
+                    {!savingKids && kidsSaveStatus === 'error' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '7px 10px' }}>
+                        <span style={{ fontSize: '0.72rem', color: '#b91c1c', fontWeight: 800, textAlign: 'center' }}>
+                          ⚠️ {kidsSaveError || 'לא התקבל אישור מהשרת'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void persistKidsSettings()}
+                          style={{
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '4px 12px',
+                            background: '#dc2626',
+                            color: '#ffffff',
+                            fontSize: '0.72rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          🔄 נסה לשמור שוב
+                        </button>
                       </div>
                     )}
                   </div>
