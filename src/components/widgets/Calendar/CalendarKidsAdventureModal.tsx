@@ -517,20 +517,18 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
   const handleRequestLandscapeFullscreen = async () => {
     try {
-      const isStandalonePwa =
-        typeof window !== 'undefined' &&
-        (window.matchMedia?.('(display-mode: standalone)')?.matches ||
-          (window.navigator as unknown as { standalone?: boolean })?.standalone === true);
-      const el = document.documentElement as any;
-      if (!isStandalonePwa && el?.requestFullscreen && !document.fullscreenElement) {
+      const el = document.documentElement as unknown as { requestFullscreen?: () => Promise<void> };
+      // Android Chrome (including installed PWA) REQUIRES requestFullscreen() before screen.orientation.lock('landscape') works!
+      if (el?.requestFullscreen && !document.fullscreenElement) {
         await el.requestFullscreen();
       }
-      const scrOrient = (screen as any)?.orientation;
+      const scrOrient = (screen as unknown as { orientation?: { lock?: (m: string) => Promise<void> } })?.orientation;
       if (scrOrient?.lock) {
         await scrOrient.lock('landscape');
+        setIsLandscapeView(true);
       }
     } catch {
-      // iOS Safari requires manual physical rotation — banner stays helpful!
+      // iOS Safari requires physical rotation — user can still rotate freely
     }
   };
   const [liveRoomId, setLiveRoomId] = useState<string | null>(null);
@@ -3140,6 +3138,34 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
 
             <button
               type="button"
+              onClick={() => {
+                playUiTapSound();
+                setShowPetEggs(true);
+              }}
+              title="אלבום החיות העולמי, הבייס הזוהר וביצים"
+              style={{
+                height: '36px',
+                padding: '0 8px',
+                borderRadius: '11px',
+                border: '1.5px solid #facc15',
+                background: 'linear-gradient(135deg, rgba(180,83,9,0.88), rgba(217,119,6,0.88))',
+                color: '#fef08a',
+                fontSize: '0.7rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '3px',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span>🐾</span>
+              {!isPortraitMobile && <span>אלבום</span>}
+            </button>
+
+            <button
+              type="button"
               onClick={() => void handleToggleOrientation()}
               title={isLandscapeView ? 'עבור לתצוגה אנכית (לאורך)' : 'עבור למסך מלא לרוחב'}
               style={{
@@ -3406,7 +3432,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
               </div>
               <button
                 type="button"
-                onClick={() => startParachuteDrop(stageDef.spawnX, stageDef.spawnY)}
+                onClick={() => {
+                  void handleRequestLandscapeFullscreen();
+                  startParachuteDrop(stageDef.spawnX, stageDef.spawnY);
+                }}
                 style={{
                   width: '100%',
                   border: 'none',

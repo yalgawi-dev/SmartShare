@@ -36,6 +36,7 @@ import {
   unlockKidsAudio,
 } from '@/utils/kidsSoundEngine';
 import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
+import { CalendarKidsPetEggsModal } from './CalendarKidsPetEggsModal';
 import { hasGlbModelForHero } from '@/utils/kidsGlbHeroLoader';
 
 const RobloxAvatar3DStage = dynamic(() => import('./RobloxAvatar3DStage'), {
@@ -90,6 +91,11 @@ interface CalendarKidsRobloxStageHubProps {
   onOpenLeaderboard?: () => void;
   onOpenCurriculum?: () => void;
   onOpenStudy?: (mode: 'daily' | 'weekly_boss') => void;
+  /** World Rescue Album, Glowing Pet Base & Eggs directly accessible from the Lobby! */
+  ownedPetIds?: string[];
+  equippedPetId?: string | null;
+  rescuedPetCounts?: Record<string, number>;
+  onSavePetsState?: (nextCoins: number, nextOwnedPetIds: string[], nextEquippedPetId: string | null) => Promise<void>;
   /** Temporary Admin-only testing button (Rule 12) to grant +50,000 coins for QA */
   onAdminGrantTestCoins?: () => Promise<void>;
   onExit: () => void;
@@ -171,12 +177,17 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   onOpenLeaderboard,
   onOpenCurriculum,
   onOpenStudy,
+  ownedPetIds = [],
+  equippedPetId = null,
+  rescuedPetCounts = {},
+  onSavePetsState,
   onAdminGrantTestCoins,
   onExit,
 }) => {
   useKidsFullscreenGameMode(true);
   // Fortnite-Style Lobby: starts on a GIANT open 3D Stage (hubTab = null), and any tab opens a sleek floating drawer!
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party' | null>(null);
+  const [showLobbyPetsAlbum, setShowLobbyPetsAlbum] = useState(false);
   const [selectedMode, setSelectedMode] = useState<KidsLobbyGameMode>('adventure');
   const [previewHeroId, setPreviewHeroId] = useState<string | null>(null);
   const [emoteBurstTick, setEmoteBurstTick] = useState(0);
@@ -824,31 +835,45 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         </div>
       )}
 
-      {/* 4 FORTNITE-STYLE FLOATING DRAWER TABS (Tap once to open, tap again to close!) */}
-      <div style={{ padding: '0.3rem 0.65rem 0.3rem', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem', background: 'rgba(2,6,23,0.82)' }}>
+      {/* 5 FORTNITE-STYLE FLOATING DRAWER TABS (Includes 1-Tap Direct Access to World Album, Base & Eggs!) */}
+      <div style={{ padding: '0.3rem 0.55rem 0.3rem', display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.24rem', background: 'rgba(2,6,23,0.82)' }}>
         {[
-          { id: 'games' as const, label: '🎮 משחקים' },
-          { id: 'skins' as const, label: '👕 סקינים' },
-          { id: 'emotes' as const, label: '🕺 ריקוד 3D' },
-          { id: 'party' as const, label: liveRoom ? '🟢 חדר' : '👥 חברים' },
+          { id: 'games' as const, label: '🎮 משחק' },
+          { id: 'album' as const, label: '🐾 אלבום' },
+          { id: 'skins' as const, label: '👕 סקין' },
+          { id: 'emotes' as const, label: '🕺 ריקוד' },
+          { id: 'party' as const, label: liveRoom ? '🟢 חדר' : '👥 חבר' },
         ].map((t) => {
-          const isOpen = hubTab === t.id;
+          const isOpen = t.id === 'album' ? showLobbyPetsAlbum : hubTab === t.id;
           return (
             <button
               key={t.id}
               type="button"
               onClick={() => {
                 playUiTapSound();
-                setHubTab((prev) => (prev === t.id ? null : t.id));
+                if (t.id === 'album') {
+                  setHubTab(null);
+                  setShowLobbyPetsAlbum(true);
+                } else {
+                  setHubTab((prev) => (prev === t.id ? null : t.id));
+                }
               }}
               style={{
-                border: isOpen ? '1.5px solid #facc15' : '1px solid rgba(255,255,255,0.14)',
+                border: isOpen
+                  ? '1.5px solid #facc15'
+                  : t.id === 'album'
+                    ? '1.5px solid rgba(250,204,21,0.55)'
+                    : '1px solid rgba(255,255,255,0.14)',
                 borderRadius: '12px',
-                padding: '0.48rem 0.15rem',
-                background: isOpen ? 'rgba(56,189,248,0.28)' : 'rgba(15,23,42,0.75)',
-                color: isOpen ? '#ffffff' : '#cbd5e1',
+                padding: '0.46rem 0.1rem',
+                background: isOpen
+                  ? 'rgba(56,189,248,0.28)'
+                  : t.id === 'album'
+                    ? 'rgba(217,119,6,0.25)'
+                    : 'rgba(15,23,42,0.75)',
+                color: isOpen || t.id === 'album' ? '#fef08a' : '#cbd5e1',
                 fontWeight: 900,
-                fontSize: '0.72rem',
+                fontSize: '0.68rem',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
               }}
@@ -1335,31 +1360,88 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       </div>
       )}
 
+      {/* ROBLOX-STYLE COUNTRY PORTAL GATES STRIP (6 Glowing Country Tunnels with Flag + Name — 1-Tap Entry!) */}
+      <div
+        style={{
+          padding: '0.35rem 0.65rem 0.25rem',
+          background: 'rgba(2,6,23,0.88)',
+          borderTop: '1px solid rgba(255,255,255,0.08)',
+          display: 'flex',
+          gap: '0.4rem',
+          overflowX: 'auto',
+          WebkitOverflowScrolling: 'touch',
+        }}
+      >
+        {([1, 2, 3, 4, 5, 6] as const).map((stNum) => {
+          const cm = getRescueCountryMeta(stNum);
+          const isPicked = selectedStage === stNum;
+          const gateColors: Record<number, string> = {
+            1: '#10b981',
+            2: '#f59e0b',
+            3: '#38bdf8',
+            4: '#ef4444',
+            5: '#a855f7',
+            6: '#06b6d4',
+          };
+          const gc = gateColors[stNum] || '#38bdf8';
+          return (
+            <button
+              key={stNum}
+              type="button"
+              onClick={() => {
+                playUiTapSound();
+                onSelectStage(stNum);
+                setSelectedMode('adventure');
+              }}
+              style={{
+                flexShrink: 0,
+                minWidth: '72px',
+                borderRadius: '16px 16px 10px 10px',
+                padding: '0.35rem 0.45rem',
+                border: isPicked ? `2px solid #facc15` : `1.5px solid ${gc}88`,
+                background: isPicked
+                  ? `linear-gradient(180deg, ${gc}55 0%, rgba(15,23,42,0.95) 100%)`
+                  : `linear-gradient(180deg, ${gc}22 0%, rgba(15,23,42,0.88) 100%)`,
+                boxShadow: isPicked ? `0 0 14px ${gc}88` : 'none',
+                color: '#ffffff',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '1px',
+              }}
+            >
+              <span style={{ fontSize: '0.62rem', fontWeight: 900, color: '#fef08a', whiteSpace: 'nowrap' }}>
+                {cm.flag} {cm.shortName}
+              </span>
+              <span style={{ fontSize: '1.05rem', lineHeight: 1.1 }}>{cm.emoji}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* BIG FORTNITE / ROBLOX LAUNCH BUTTON */}
-      <div style={{ padding: '0.65rem 0.75rem 0.85rem', background: 'rgba(2,6,23,0.9)', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+      <div style={{ padding: '0.45rem 0.75rem 0.85rem', background: 'rgba(2,6,23,0.9)', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
         <button
           type="button"
           onClick={() => {
             unlockKidsAudio();
             playUiTapSound();
-            // Rule 19 (Android 1-Tap Native Auto-Landscape): Request landscape lock cleanly (skip fullscreen toast if already standalone PWA!)
+            // Rule 19 (Android 1-Tap Native Auto-Landscape): Request Fullscreen + Landscape Lock reliably on Android Chrome & PWA!
             if (selectedMode === 'adventure' && typeof window !== 'undefined') {
               const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
-              const isStandalonePwa =
-                window.matchMedia?.('(display-mode: standalone)')?.matches ||
-                (window.navigator as unknown as { standalone?: boolean })?.standalone === true;
               if (!isApple) {
                 try {
                   const ori = screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> };
-                  if (isStandalonePwa) {
-                    void ori?.lock?.('landscape')?.catch?.(() => {});
-                  } else {
-                    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
-                    const req = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen?.();
-                    Promise.resolve(req)
-                      .then(() => ori?.lock?.('landscape'))
-                      .catch(() => {});
-                  }
+                  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+                  const req = !document.fullscreenElement
+                    ? el.requestFullscreen
+                      ? el.requestFullscreen()
+                      : el.webkitRequestFullscreen?.()
+                    : Promise.resolve();
+                  Promise.resolve(req)
+                    .then(() => ori?.lock?.('landscape'))
+                    .catch(() => {});
                 } catch {}
               }
             }
@@ -1382,6 +1464,23 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
           {launchCta.label}
         </button>
       </div>
+
+      {/* Direct 1-Tap World Rescue Album, Glowing Pet Base & Egg Hatchery right inside Lobby! */}
+      {showLobbyPetsAlbum && (
+        <CalendarKidsPetEggsModal
+          coins={coins}
+          ownedPetIds={ownedPetIds}
+          equippedPetId={equippedPetId}
+          rescuedPetCounts={rescuedPetCounts}
+          onHatchComplete={({ nextCoins, nextOwnedPetIds, nextEquippedPetId }) => {
+            void onSavePetsState?.(nextCoins, nextOwnedPetIds, nextEquippedPetId);
+          }}
+          onEquipPet={(nextId) => {
+            void onSavePetsState?.(coins, ownedPetIds, nextId);
+          }}
+          onClose={() => setShowLobbyPetsAlbum(false)}
+        />
+      )}
     </div>
   );
 };

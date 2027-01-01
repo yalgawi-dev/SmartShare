@@ -4514,6 +4514,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               setKidsStageHubLayer(null);
               setKidsStudyState({ layer: liveHubLayer, mode: studyMode });
             }}
+            ownedPetIds={prog?.adventureProgress?.ownedPetIds || []}
+            equippedPetId={prog?.adventureProgress?.equippedPetId || null}
+            rescuedPetCounts={prog?.adventureProgress?.rescuedPetCounts || {}}
+            onSavePetsState={async (nextCoins, nextOwnedPetIds, nextEquippedPetId) => {
+              const prevAdv = prog?.adventureProgress || {
+                stage: 1,
+                unlockedVehicles: [],
+                unlockedWeapons: [],
+                unlockedUpgrades: [],
+              };
+              const nextAdv = {
+                ...prevAdv,
+                ownedPetIds: nextOwnedPetIds,
+                ...(nextEquippedPetId ? { equippedPetId: nextEquippedPetId } : {}),
+              };
+              if (!nextEquippedPetId) delete nextAdv.equippedPetId;
+              await saveKidsAdventurePurchase(liveHubLayer, user.id, nextCoins, nextAdv);
+            }}
             onAdminGrantTestCoins={
               user.isAdmin
                 ? async () => {
