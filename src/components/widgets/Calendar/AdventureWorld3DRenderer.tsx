@@ -977,6 +977,31 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
     shieldDome.visible = false;
     heroRig.root.add(shieldDome);
 
+    // Zero-Text Visual 3D Embodiment of Equipped Pet's Superpower directly around the HERO!
+    const heroPetBuffMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+    });
+    const heroPetBuffRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.24, 28), heroPetBuffMat);
+    heroPetBuffRing.rotation.x = -Math.PI / 2;
+    heroPetBuffRing.position.y = 0.09;
+    heroPetBuffRing.visible = false;
+    heroRig.root.add(heroPetBuffRing);
+
+    const speedTrailMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+    });
+    const speedTrailMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), speedTrailMat);
+    speedTrailMesh.rotation.x = -Math.PI / 2;
+    speedTrailMesh.position.set(0, 0.11, -1.35);
+    speedTrailMesh.visible = false;
+    heroRig.root.add(speedTrailMesh);
+
     // Fortnite-style 3D Sky Parachute Canopy mounted above Hero during Sky Drop-In!
     const parachuteMesh = build3DParachuteMesh();
     heroRig.root.add(parachuteMesh);
@@ -1701,8 +1726,24 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               const pulse = 1 + Math.sin(t * 5.2) * 0.14;
               companionPetAura.scale.set(pulse, pulse, 1);
             }
+            // Visually embody the Pet's Superpower directly on the HERO's body (zero text clutter, instant confidence!)
+            const spType = activeCompanion.superpowerType;
+            heroPetBuffRing.visible = true;
+            heroPetBuffMat.color.setHex(hexToInt(activeCompanion.auraColor, 0x38bdf8));
+            const buffPulse =
+              spType === 'frost_slow' || spType === 'coin_magnet'
+                ? 1.25 + Math.sin(t * 5.5) * 0.22
+                : 1.0 + Math.sin(t * 6.5) * 0.12;
+            heroPetBuffRing.scale.set(buffPulse, buffPulse, 1);
+            speedTrailMesh.visible = spType === 'speed_dash' && moveSpeed > 0.35;
+            if (speedTrailMesh.visible) {
+              speedTrailMat.opacity = 0.38 + Math.sin(t * 16) * 0.22;
+              speedTrailMesh.scale.set(1, 0.9 + Math.min(1.2, moveSpeed * 0.14), 1);
+            }
           } else {
             companionPetRoot.visible = false;
+            heroPetBuffRing.visible = false;
+            speedTrailMesh.visible = false;
           }
         }
       }
@@ -1728,6 +1769,10 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
       if (isFlying) rotorBar.rotation.y = t * 18;
 
       if (heroGlb) {
+        if (heroGlbRunAct) {
+          // Physically speed up the Hero's running stride when boosted by a Speed Pet (e.g. Dog) or Turbo!
+          heroGlbRunAct.timeScale = Math.max(1.0, Math.min(2.1, moveSpeed / 4.2));
+        }
         heroGlb.mixer.update(dtSec);
         const movingNow = moveSpeed > 0.35 && st.activeVehicle === 'walk';
         if (movingNow !== heroGlbIsRunning) {

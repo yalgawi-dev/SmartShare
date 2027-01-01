@@ -1485,7 +1485,7 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const len = Math.hypot(dx, dy) || 1;
             const usingFuelVehicle = st.activeVehicle !== 'walk' && st.fuel > 0;
             const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
-            const petTurboBonus = Date.now() < petTurboUntilRef.current ? 0.55 : 0;
+            const petTurboBonus = Date.now() < petTurboUntilRef.current ? 0.65 : 0;
             const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0) + petTurboBonus;
             const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
             const leveledVehicleSpeed = getVehicleSpeedAtLevel(vDef.speedMultiplier, st.activeVehicleLevel);
@@ -3729,26 +3729,29 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
                       );
                     }
                   }}
+                  title={`${activePetDef.name} — ${activePetDef.superpowerName}`}
                   style={{
                     border: `2px solid ${isReady ? activePetDef.auraColor : 'rgba(148,163,184,0.4)'}`,
                     borderRadius: '999px',
-                    padding: '6px 12px',
+                    padding: '6px 11px',
                     background: isReady
-                      ? `linear-gradient(135deg, rgba(15,23,42,0.92), ${activePetDef.auraColor}55)`
+                      ? `linear-gradient(135deg, rgba(15,23,42,0.92), ${activePetDef.auraColor}66)`
                       : 'rgba(15, 23, 42, 0.72)',
                     color: isReady ? '#ffffff' : '#94a3b8',
-                    fontSize: '0.72rem',
+                    fontSize: '0.82rem',
                     fontWeight: 900,
                     cursor: isReady ? 'pointer' : 'default',
-                    boxShadow: isReady ? `0 0 18px ${activePetDef.auraColor}88` : 'none',
+                    boxShadow: isReady ? `0 0 20px ${activePetDef.auraColor}99` : 'none',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '5px',
+                    gap: '4px',
                   }}
                 >
                   <span>{activePetDef.emoji}</span>
                   <span>
-                    {isReady ? activePetDef.superpowerName : `⏳ ${remainSec}ש׳`}
+                    {isReady
+                      ? activePetDef.superpowerName.split(' ')[0]
+                      : `${remainSec}`}
                   </span>
                 </button>
               );
