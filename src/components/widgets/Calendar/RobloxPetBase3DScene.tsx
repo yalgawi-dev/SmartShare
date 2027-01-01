@@ -1912,18 +1912,21 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           pointerEvents: 'none',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', pointerEvents: 'auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', width: '100%' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', pointerEvents: 'auto', minWidth: 0, flex: '1 1 auto' }}>
             <div
               style={{
                 background: 'linear-gradient(135deg, rgba(180,83,9,0.96), rgba(217,119,6,0.96))',
                 border: '1.5px solid #fde047',
                 borderRadius: '999px',
-                padding: '4px 9px',
+                padding: '4px 7px',
                 color: '#ffffff',
-                fontSize: '0.72rem',
+                fontSize: '0.66rem',
                 fontWeight: 900,
                 whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                minWidth: 0,
                 boxShadow: '0 4px 12px rgba(250,204,21,0.4)',
               }}
             >
@@ -1947,16 +1950,17 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               style={{
                 border: '1.5px solid #38bdf8',
                 borderRadius: '999px',
-                padding: '4px 8px',
-                background: cameraMode === 'fpv' ? 'linear-gradient(135deg,#7c3aed,#2563eb)' : 'rgba(15,23,42,0.9)',
+                padding: '4px 7px',
+                background: cameraMode === 'fpv' ? 'linear-gradient(135deg,#7c3aed,#2563eb)' : 'rgba(15,23,42,0.92)',
                 color: '#ffffff',
-                fontSize: '0.68rem',
+                fontSize: '0.64rem',
                 fontWeight: 900,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
+                flexShrink: 0,
               }}
             >
-              {cameraMode === 'fpv' ? '👁️ גוף 1' : cameraMode === 'wide' ? '🗺️ רחב' : '🎥 צמוד'}
+              {cameraMode === 'fpv' ? '👁️ גוף1' : cameraMode === 'wide' ? '🗺️ רחב' : '🎥 צמוד'}
             </button>
             <button
               type="button"
@@ -1967,16 +1971,17 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               style={{
                 border: showQuickMenu ? '1.5px solid #fde047' : '1.5px solid #a855f7',
                 borderRadius: '999px',
-                padding: '4px 9px',
-                background: showQuickMenu ? 'rgba(126,34,206,0.96)' : 'rgba(15,23,42,0.9)',
+                padding: '4px 7px',
+                background: showQuickMenu ? 'rgba(126,34,206,0.96)' : 'rgba(15,23,42,0.92)',
                 color: '#ffffff',
-                fontSize: '0.68rem',
+                fontSize: '0.64rem',
                 fontWeight: 900,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
+                flexShrink: 0,
               }}
             >
-              {showQuickMenu ? '✕ סגור' : '⚡ תפריט'}
+              {showQuickMenu ? '✕' : '⚡ תפריט'}
             </button>
           </div>
           <button
@@ -1988,14 +1993,16 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #4ade80',
               borderRadius: '999px',
-              padding: '4px 10px',
-              background: 'rgba(5,150,105,0.94)',
+              padding: '4px 9px',
+              background: 'linear-gradient(135deg, rgba(5,150,105,0.96), rgba(16,185,129,0.96))',
               color: '#ffffff',
-              fontSize: '0.7rem',
+              fontSize: '0.66rem',
               fontWeight: 900,
               cursor: 'pointer',
               pointerEvents: 'auto',
               whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: '0 4px 12px rgba(16,185,129,0.45)',
             }}
           >
             {closeLabel}
