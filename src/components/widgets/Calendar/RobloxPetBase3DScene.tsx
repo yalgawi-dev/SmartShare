@@ -427,6 +427,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const [conveyorPhase, setConveyorPhase] = useState<'idle' | 'entering' | 'reacting' | 'exiting'>('idle');
   const [inElevatorPad, setInElevatorPad] = useState<boolean>(false);
   const feedBounceUntilRef = useRef<Record<string, number>>({});
+  const pendingHeartBurstRef = useRef<string[]>([]);
 
   const slotPetsRef = useRef(slotPets);
   slotPetsRef.current = slotPets;
@@ -474,7 +475,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       return;
     }
     playDragonFireMatchSound(3);
-    feedBounceUntilRef.current[petId] = performance.now() + 950;
+    feedBounceUntilRef.current[petId] = performance.now();
+    pendingHeartBurstRef.current.push(petId);
     const nextTreats = curRec.treatsFed + 1;
     const nextStage = computePetGrowthStage(nextTreats);
     const nextEvo: LocalPetEvolutionState = {
@@ -491,9 +493,14 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     if (nextStage !== curRec.stage) {
       playVictoryFanfareSound();
       const sMeta = PET_GROWTH_META[nextStage];
-      showToast(`🎉 ${pDef?.name || 'החיה'} גדלה לשלב ${sMeta.emoji} ${sMeta.label}!`);
+      showToast(`💖 ${pDef?.name || 'החיה'} גדלה באהבה לשלב ${sMeta.emoji} ${sMeta.label}!`);
     } else {
-      showToast(`🍖 האכלת את ${pDef?.name || 'החיה'}! (${nextTreats} חטיפים)`);
+      const sweetLines = [
+        `❤️ ${pDef?.name || 'החיה'} מתפנק ומכשכש בשמחה! (${nextTreats})`,
+        `🥰 ${pDef?.name || 'החיה'} אהב את החטיף וגדל עוד קצת! (${nextTreats})`,
+        `💖 ${pDef?.name || 'החיה'} מרגיש אהוב ומודה לך! (${nextTreats})`,
+      ];
+      showToast(sweetLines[nextTreats % sweetLines.length]);
     }
   };
 
@@ -1453,6 +1460,34 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
     ro?.observe(container);
 
+    // Soft Glowing 3D Floating Hearts Pool for Warm Emotional Pet Feeding (❤️ 💖 ✨)
+    const heartSymbols = ['❤️', '💖', '✨', '🥰'];
+    const heartTextures = heartSymbols.map((sym) => {
+      const hc = document.createElement('canvas');
+      hc.width = 128;
+      hc.height = 128;
+      const hCtx = hc.getContext('2d');
+      if (hCtx) {
+        hCtx.font = '88px system-ui, sans-serif';
+        hCtx.textAlign = 'center';
+        hCtx.textBaseline = 'middle';
+        hCtx.shadowColor = 'rgba(244, 114, 182, 0.85)';
+        hCtx.shadowBlur = 16;
+        hCtx.fillText(sym, 64, 68);
+      }
+      return finalizeCrispCanvasTexture(hc);
+    });
+    const floatingHearts: Array<{
+      sprite: THREE.Sprite;
+      baseX: number;
+      baseZ: number;
+      vy: number;
+      born: number;
+      life: number;
+      swayPhase: number;
+      swayAmp: number;
+    }> = [];
+
     let lastNearbyReported: number | null = null;
     let lastNearbyEggReported: KidsPetEggDef['id'] | null = null;
     let lastNearConveyorReported: 'input' | 'output' | null = null;
@@ -1466,6 +1501,62 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const dt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
       const t = now * 0.001;
+
+      // Spawn warm floating hearts whenever a pet is fed!
+      while (pendingHeartBurstRef.current.length > 0) {
+        const fedPid = pendingHeartBurstRef.current.shift();
+        if (!fedPid) continue;
+        const stIdxStr = Object.keys(slotPetsRef.current).find((k) => slotPetsRef.current[Number(k)] === fedPid);
+        const stMatch = stIdxStr !== undefined ? BASE_STATIONS.find((s) => s.index === Number(stIdxStr)) : null;
+        if (stMatch) {
+          for (let hi = 0; hi < 6; hi++) {
+            const mat = new THREE.SpriteMaterial({
+              map: heartTextures[hi % heartTextures.length],
+              transparent: true,
+              opacity: 1,
+              depthTest: false,
+            });
+            const sp = new THREE.Sprite(mat);
+            const ox = (Math.random() - 0.5) * 1.1;
+            const oz = (Math.random() - 0.5) * 1.1;
+            sp.position.set(stMatch.x + ox, stMatch.y + 1.45 + hi * 0.14, stMatch.z + oz);
+            sp.scale.set(0.55, 0.55, 1);
+            scene.add(sp);
+            floatingHearts.push({
+              sprite: sp,
+              baseX: stMatch.x + ox,
+              baseZ: stMatch.z + oz,
+              vy: 0.72 + Math.random() * 0.45,
+              born: now + hi * 110,
+              life: 2100 + Math.random() * 450,
+              swayPhase: Math.random() * Math.PI * 2,
+              swayAmp: 0.18 + Math.random() * 0.18,
+            });
+          }
+        }
+      }
+      // Animate floating hearts rising softly & fading out warmly
+      for (let hi = floatingHearts.length - 1; hi >= 0; hi--) {
+        const fh = floatingHearts[hi];
+        const age = now - fh.born;
+        if (age < 0) {
+          fh.sprite.visible = false;
+          continue;
+        }
+        fh.sprite.visible = true;
+        const frac = age / fh.life;
+        if (frac >= 1) {
+          scene.remove(fh.sprite);
+          (fh.sprite.material as THREE.SpriteMaterial).dispose();
+          floatingHearts.splice(hi, 1);
+          continue;
+        }
+        fh.sprite.position.y += fh.vy * dt;
+        fh.sprite.position.x = fh.baseX + Math.sin(age * 0.0045 + fh.swayPhase) * fh.swayAmp;
+        const popScale = frac < 0.18 ? 0.35 + (frac / 0.18) * 0.42 : 0.77 + frac * 0.15;
+        fh.sprite.scale.set(popScale, popScale, 1);
+        (fh.sprite.material as THREE.SpriteMaterial).opacity = frac > 0.65 ? Math.max(0, 1 - (frac - 0.65) / 0.35) : 0.96;
+      }
 
       // Sync 3D Pet Models on all 18 Stations dynamically (with continuous per-feed Growth Scale + 3D Mutation FX!)
       const slotsNow = slotPetsRef.current;
@@ -1507,14 +1598,38 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         const liveEntry = stationPetGroups.get(st.index);
         if (liveEntry) {
           const mutDef = mRec ? getPetMutationById(mRec.mutationId) : null;
-          const bounceUntil = feedBounceUntilRef.current[liveEntry.petId] || 0;
-          const isCelebratingFeed = now < bounceUntil;
-          const feedJump = isCelebratingFeed ? Math.abs(Math.sin(t * 20)) * 0.8 : 0;
-          const hoverLift = mutDef?.grantsHover ? 0.55 + Math.sin(t * 4.5 + st.index) * 0.22 : Math.abs(Math.sin(t * 3.8 + st.index)) * 0.14;
-          liveEntry.group.rotation.y = isCelebratingFeed
-            ? t * 9.5
-            : Math.sin(t * 1.2 + st.index) * 0.45 + (st.x < 0 ? Math.PI / 2 : -Math.PI / 2);
-          liveEntry.group.position.y = st.y + 0.42 + hoverLift + feedJump;
+          const feedStart = feedBounceUntilRef.current[liveEntry.petId] || 0;
+          const feedElapsed = feedStart > 0 ? now - feedStart : 99999;
+          const feedDur = 2200;
+          const isCelebratingFeed = feedElapsed >= 0 && feedElapsed < feedDur;
+          const hoverLift = mutDef?.grantsHover
+            ? 0.55 + Math.sin(t * 4.5 + st.index) * 0.22
+            : Math.abs(Math.sin(t * 2.4 + st.index)) * 0.08;
+
+          if (isCelebratingFeed) {
+            // Warm, Soft, Loving Pixar/Adopt-Me Style Cuddle Animation (zero dizzy spinning!)
+            const p = feedElapsed / feedDur; // 0..1
+            const easeOut = 1 - p * p;
+            // 2 gentle, joyful little puppy hops
+            const hop = Math.abs(Math.sin(p * Math.PI * 2)) * 0.34 * easeOut;
+            // Warm breathing hug-swell + soft elastic squash & stretch
+            const warmSwell = 1 + Math.sin(p * Math.PI) * 0.09;
+            const stretchY = warmSwell * (1 + hop * 0.52);
+            const squashXZ = warmSwell * (1 - hop * 0.16);
+            liveEntry.group.scale.set(squashXZ, stretchY, squashXZ);
+            // Turns warmly to look straight at you while wiggling affectionately!
+            const faceHeroYaw = Math.atan2(heroRoot.position.x - st.x, heroRoot.position.z - st.z);
+            liveEntry.group.rotation.y = faceHeroYaw + Math.sin(p * Math.PI * 4) * 0.22 * easeOut;
+            liveEntry.group.rotation.z = Math.sin(p * Math.PI * 5) * 0.15 * easeOut;
+            liveEntry.group.rotation.x = -Math.sin(p * Math.PI * 3) * 0.09 * easeOut;
+            liveEntry.group.position.y = st.y + 0.42 + hoverLift + hop;
+          } else {
+            liveEntry.group.scale.set(1, 1, 1);
+            liveEntry.group.rotation.z = 0;
+            liveEntry.group.rotation.x = 0;
+            liveEntry.group.rotation.y = Math.sin(t * 1.1 + st.index) * 0.38 + (st.x < 0 ? Math.PI / 2 : -Math.PI / 2);
+            liveEntry.group.position.y = st.y + 0.42 + hoverLift;
+          }
         }
       }
 

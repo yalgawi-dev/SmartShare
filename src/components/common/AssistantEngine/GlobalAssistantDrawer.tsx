@@ -690,18 +690,19 @@ export const GlobalAssistantDrawer: React.FC = () => {
             background: 'rgba(15, 23, 42, 0.94)',
             backdropFilter: 'blur(8px)',
             color: '#ffffff',
-            padding: '6px 11px',
-            borderRadius: '999px',
+            padding: '5px 8px',
+            borderRadius: '22px',
             boxShadow: '0 10px 25px rgba(239, 68, 68, 0.38)',
             border: '2px solid #ef4444',
             display: 'flex',
             alignItems: 'center',
-            gap: '7px',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            gap: '5px',
             direction: 'rtl',
-            fontSize: '0.74rem',
+            fontSize: '0.72rem',
             fontWeight: 700,
-            maxWidth: '96vw',
-            whiteSpace: 'nowrap',
+            maxWidth: 'calc(100vw - 12px)',
           }}
         >
           <button
@@ -713,30 +714,32 @@ export const GlobalAssistantDrawer: React.FC = () => {
               color: '#ffffff',
               border: 'none',
               borderRadius: '999px',
-              padding: '3px 7px',
+              padding: '4px 7px',
               fontSize: '0.72rem',
               fontWeight: 900,
               cursor: 'pointer',
+              flexShrink: 0,
             }}
           >
             {recorderHudPosition === 'bottom' ? '⬆️' : '⬇️'}
           </button>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#fca5a5' }}>
-            <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#ef4444', display: 'inline-block' }} />
-            מקליט מסך וקול
-          </span>
           <span
             style={{
               background: recordingRemainingSec <= 10 ? '#dc2626' : '#334155',
               color: '#ffffff',
-              padding: '2px 9px',
+              padding: '3px 8px',
               borderRadius: '999px',
               fontFamily: 'monospace',
-              fontSize: '0.88rem',
-              fontWeight: 900
+              fontSize: '0.8rem',
+              fontWeight: 900,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              flexShrink: 0,
             }}
           >
-            ⏱️ 00:{String(recordingRemainingSec).padStart(2, '0')}
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444', display: 'inline-block' }} />
+            00:{String(recordingRemainingSec).padStart(2, '0')}
           </span>
 
           {/* Toggle Mic Mute while recording (ideal for noisy environments) */}
@@ -753,15 +756,16 @@ export const GlobalAssistantDrawer: React.FC = () => {
               color: '#ffffff',
               border: '1px solid rgba(255,255,255,0.4)',
               borderRadius: '999px',
-              padding: '4px 9px',
-              fontSize: '0.73rem',
+              padding: '4px 8px',
+              fontSize: '0.72rem',
               fontWeight: 800,
               cursor: 'pointer',
-              whiteSpace: 'nowrap'
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
             title={isRecordingMicMuted ? 'המיקרופון מושתק — לחץ להפעלת קול' : 'השתק מיקרופון בזמן ההקלטה (לסביבה רועשת)'}
           >
-            {isRecordingMicMuted ? '🔇 מושתק' : '🎤 קול'}
+            {isRecordingMicMuted ? '🔇' : '🎤'}
           </button>
 
           {/* Toggle Assistant Visibility while recording so user can capture bugs IN the Assistant itself! */}
@@ -773,29 +777,33 @@ export const GlobalAssistantDrawer: React.FC = () => {
               color: '#ffffff',
               border: '1px solid rgba(255,255,255,0.4)',
               borderRadius: '999px',
-              padding: '4px 10px',
-              fontSize: '0.73rem',
+              padding: '4px 8px',
+              fontSize: '0.7rem',
               fontWeight: 800,
               cursor: 'pointer',
-              whiteSpace: 'nowrap'
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
             title="הצג או הסתר את חלון העוזר בזמן ההקלטה כדי לצלם תקלה בעוזר עצמו"
           >
-            {isVideoRecordingAssistantVisible ? '🤖 הסתר עוזר' : '🤖 הצג עוזר'}
+            {isVideoRecordingAssistantVisible ? '🤖 הסתר' : '🤖 עוזר'}
           </button>
 
           <button
             type="button"
             onClick={handleStopBugVideoRecording}
             style={{
-              background: '#ef4444',
+              background: 'linear-gradient(135deg, #ef4444, #dc2626)',
               color: '#ffffff',
-              border: 'none',
+              border: '1.5px solid #fca5a5',
               borderRadius: '999px',
-              padding: '4px 12px',
-              fontSize: '0.76rem',
-              fontWeight: 800,
-              cursor: 'pointer'
+              padding: '4px 11px',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: '0 2px 10px rgba(239,68,68,0.55)',
             }}
           >
             ⏹️ סיים ושלח
