@@ -1583,8 +1583,40 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
       </div>
       )}
 
-      {/* BIG FORTNITE / ROBLOX LAUNCH BUTTON */}
-      <div style={{ padding: '0.55rem 0.75rem 0.85rem', background: 'rgba(2,6,23,0.9)', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+      {/* BIG FORTNITE / ROBLOX LAUNCH BAR: Play Adventure + Direct 1-Tap Entry to Open-Air 3D Pet Base! */}
+      <div
+        style={{
+          padding: '0.55rem 0.75rem 0.85rem',
+          background: 'rgba(2,6,23,0.9)',
+          borderTop: '1px solid rgba(255,255,255,0.12)',
+          display: 'flex',
+          gap: '0.5rem',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            unlockKidsAudio();
+            playUiTapSound();
+            setHubTab(null);
+            setShowLobbyPetsAlbum(true);
+          }}
+          style={{
+            border: 'none',
+            borderBottom: '4px solid #b45309',
+            borderRadius: '16px',
+            padding: '0.88rem 0.95rem',
+            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+            color: '#ffffff',
+            fontWeight: 900,
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            boxShadow: '0 10px 22px rgba(245,158,11,0.35)',
+          }}
+        >
+          🏛️ הבייס שלי
+        </button>
         <button
           type="button"
           onClick={() => {

@@ -17,6 +17,7 @@ import {
   computeDynamicMutationOdds,
   computePetGrowthStage,
   getPetMutationById,
+  loadKidsFriends,
   loadLocalPetEvolutionState,
   PET_GROWTH_META,
   rollCentralMutation,
@@ -96,12 +97,13 @@ const BASE_STATIONS: BaseStationDef[] = [
 const BASE_LAYOUT_STORAGE_KEY = 'smartshare_pet_base_slots_v1';
 const BASE_NAME_STORAGE_KEY = 'smartshare_pet_base_name_v1';
 
-// 4 Dedicated 3D Mystery Egg Docking Pods along the Back Hatchery Wing (Floor 1)!
+// 4 Dedicated 3D Mystery Egg Incubation Pods in their OWN Dedicated Mystical Egg Pavilion (left of Base, ZERO stairs blocking!)
+const EGG_PAVILION_CENTER = { x: -16.0, z: 0.0 };
 const EGG_DOCK_POSITIONS: Array<{ eggId: KidsPetEggDef['id']; x: number; z: number }> = [
-  { eggId: 'egg_forest', x: -4.8, z: -6.75 },
-  { eggId: 'egg_gold', x: -1.6, z: -6.75 },
-  { eggId: 'egg_galaxy', x: 1.6, z: -6.75 },
-  { eggId: 'egg_omega', x: 4.8, z: -6.75 },
+  { eggId: 'egg_forest', x: -19.6, z: -2.4 },
+  { eggId: 'egg_gold', x: -17.3, z: -4.2 },
+  { eggId: 'egg_galaxy', x: -14.7, z: -4.2 },
+  { eggId: 'egg_omega', x: -12.4, z: -2.4 },
 ];
 
 function createBaseNameBannerTexture(name: string): THREE.CanvasTexture {
@@ -353,7 +355,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   evolutionRef.current = evolutionState;
   const baseNameRef = useRef(baseName);
   baseNameRef.current = baseName;
-  const teleportFloorRef = useRef<1 | 2 | 3 | null>(null);
+  const teleportFloorRef = useRef<1 | 2 | 3 | 'eggs' | null>(null);
+  const lockedFloorRef = useRef<1 | 2 | 3>(1);
   const floor3UnlockedRef = useRef(floor3Unlocked);
   floor3UnlockedRef.current = floor3Unlocked;
   const rescuedCountsRef = useRef(rescuedPetCounts);
@@ -547,10 +550,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     const height = Math.max(260, container.clientHeight || 380);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f172a);
-    scene.fog = new THREE.Fog(0x0f172a, 28, 68);
+    scene.background = new THREE.Color(0x38bdf8); // Bright sunlit open-air Roblox sky!
+    scene.fog = new THREE.Fog(0x7dd3fc, 52, 130);
 
-    const camera = new THREE.PerspectiveCamera(54, width / height, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(54, width / height, 0.1, 160);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -569,21 +572,144 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Bright High-Tech Sanctuary Lighting
-    scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 1.35));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    dirLight.position.set(10, 20, 12);
+    // Bright Sunlit Outdoor Park Lighting!
+    scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x16a34a, 1.45));
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
+    dirLight.position.set(18, 32, 16);
     scene.add(dirLight);
-    const neonPoint = new THREE.PointLight(0x38bdf8, 1.8, 30);
+    const neonPoint = new THREE.PointLight(0x38bdf8, 1.2, 32);
     neonPoint.position.set(0, 7.5, 0);
     scene.add(neonPoint);
 
-    // Floor 1 Hall (16 x 16)
+    // Wide Open-Air Lush Green Grass Neighborhood Lawn (Steal-a-Brainrot Plaza!)
+    const parkLawn = new THREE.Mesh(
+      new THREE.PlaneGeometry(130, 130),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85, metalness: 0.02 })
+    );
+    parkLawn.rotation.x = -Math.PI / 2;
+    parkLawn.position.y = -0.18;
+    scene.add(parkLawn);
+
+    // Central Paved Roblox Neighborhood Boulevard between your Base and Friends' Bases!
+    const boulevard = new THREE.Mesh(
+      new THREE.PlaneGeometry(88, 7.6),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72 })
+    );
+    boulevard.rotation.x = -Math.PI / 2;
+    boulevard.position.set(0, -0.12, 13.8);
+    scene.add(boulevard);
+
+    // Fluffy White 3D Clouds drifting across the sunny blue sky!
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+    [
+      [-24, 24, -18],
+      [18, 27, -22],
+      [-6, 29, 26],
+      [28, 25, 14],
+    ].forEach(([cx, cy, cz]) => {
+      const cg = new THREE.Group();
+      const c1 = new THREE.Mesh(new THREE.SphereGeometry(2.8, 10, 8), cloudMat);
+      const c2 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8), cloudMat);
+      c2.position.set(2.4, -0.4, 0.3);
+      const c3 = new THREE.Mesh(new THREE.SphereGeometry(2.0, 10, 8), cloudMat);
+      c3.position.set(-2.3, -0.3, -0.2);
+      cg.add(c1, c2, c3);
+      cg.position.set(cx, cy, cz);
+      scene.add(cg);
+    });
+
+    // Stylized Green Park Trees framing the Neighborhood!
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75 });
+    [
+      [13, -7],
+      [15, 5],
+      [-26, -7],
+      [-26, 7],
+      [26, 22],
+      [-28, 24],
+    ].forEach(([tx, tz]) => {
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 2.4, 8), trunkMat);
+      tr.position.set(tx, 1.0, tz);
+      scene.add(tr);
+      const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(1.85, 0), leafMat);
+      lf.position.set(tx, 3.1, tz);
+      scene.add(lf);
+    });
+
+    // 3 Neighboring Friends'/Community 3D Bases across the Sunny Green Boulevard (Everyone sees everyone's Base!)
+    const savedFriends = loadKidsFriends();
+    const neighborSpecs = [
+      { x: -18, z: 26, name: savedFriends[0]?.name ? `הבייס של ${savedFriends[0].name}` : 'הבייס של נועם', accent: 0x38bdf8, petId: 'pet_dragon' },
+      { x: 0, z: 26, name: savedFriends[1]?.name ? `הבייס של ${savedFriends[1].name}` : 'הבייס של מאיה', accent: 0xf472b6, petId: 'pet_unicorn' },
+      { x: 18, z: 26, name: savedFriends[2]?.name ? `הבייס של ${savedFriends[2].name}` : 'הבייס של עידו', accent: 0xfacc15, petId: 'pet_lion' },
+    ];
+    neighborSpecs.forEach((nb) => {
+      const ng = new THREE.Group();
+      ng.position.set(nb.x, 0, nb.z);
+      const nbFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(13, 0.4, 12),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 })
+      );
+      nbFloor.position.y = -0.15;
+      ng.add(nbFloor);
+      const nbGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(12.6, 5.2, 11.6),
+        new THREE.MeshStandardMaterial({ color: nb.accent, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+      );
+      nbGlass.position.y = 2.6;
+      ng.add(nbGlass);
+      const nbSignMat = new THREE.MeshBasicMaterial({ map: createBaseNameBannerTexture(nb.name), transparent: true });
+      const nbSign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.35), nbSignMat);
+      nbSign.position.set(0, 6.2, -5.9);
+      nbSign.rotation.y = Math.PI;
+      ng.add(nbSign);
+      const nbPetDef = getCompanionPetById(nb.petId);
+      if (nbPetDef) {
+        const nbPet = buildCute3DPetMesh(nbPetDef.id, nbPetDef.name);
+        nbPet.scale.setScalar(1.35);
+        nbPet.position.set(0, 0.4, 0);
+        nbPet.rotation.y = Math.PI;
+        ng.add(nbPet);
+      }
+      scene.add(ng);
+    });
+
+    // Dedicated Mystical Mystery Egg Pavilion (Left of your Base — own crystal-violet atmosphere, ZERO stairs!)
+    const eggPavFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.8, 7.2, 0.45, 24),
+      new THREE.MeshStandardMaterial({ color: 0x312e81, emissive: 0x1e1b4b, emissiveIntensity: 0.4, roughness: 0.3, metalness: 0.4 })
+    );
+    eggPavFloor.position.set(EGG_PAVILION_CENTER.x, -0.18, EGG_PAVILION_CENTER.z);
+    scene.add(eggPavFloor);
+    const eggPavRing = new THREE.Mesh(
+      new THREE.TorusGeometry(6.85, 0.14, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    eggPavRing.rotation.x = Math.PI / 2;
+    eggPavRing.position.set(EGG_PAVILION_CENTER.x, 0.08, EGG_PAVILION_CENTER.z);
+    scene.add(eggPavRing);
+    // Golden Walkway connecting your Base directly to the Mystical Egg Pavilion!
+    const eggWalkway = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.14, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.4 })
+    );
+    eggWalkway.position.set(-9.6, 0.02, 0);
+    scene.add(eggWalkway);
+    // Overhead Sign for the Mystical Egg Pavilion
+    const eggPavSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.6, 1.42),
+      new THREE.MeshBasicMaterial({ map: createBaseNameBannerTexture('🥚 קומת הביצים המסתוריות'), transparent: true })
+    );
+    eggPavSign.position.set(EGG_PAVILION_CENTER.x, 5.2, -5.6);
+    scene.add(eggPavSign);
+
+    // Floor 1 Hall (16 x 16) sitting cleanly on the Sunny Green Lawn
     const floor1 = new THREE.Mesh(
-      new THREE.BoxGeometry(16, 0.5, 16),
+      new THREE.BoxGeometry(16, 0.42, 16),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.2 })
     );
-    floor1.position.y = -0.25;
+    floor1.position.y = -0.18;
     scene.add(floor1);
 
     // Glowing Center Carpet on Floor 1
@@ -670,25 +796,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     floor3Group.visible = floor3UnlockedRef.current;
     scene.add(floor3Group);
 
-    // Neon Trim along Floor 2 Balconies
+    // Neon Trim along Floor 2 Balconies (NO center stairs blocking Floor 1! Clean Floor Elevator Navigation!)
     const neonTrimMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     [-2.3, 2.3].forEach((bx) => {
       const trim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 12.2), neonTrimMat);
       trim.position.set(bx, 4.6, 1.8);
       scene.add(trim);
     });
-
-    // Central 3D Staircase Ramp from Floor 1 (z=+2.8, y=0) up to Floor 2 Back Bridge (z=-4.2, y=4.6)!
-    const stepCount = 12;
-    for (let i = 0; i < stepCount; i++) {
-      const frac = (i + 0.5) / stepCount;
-      const step = new THREE.Mesh(
-        new THREE.BoxGeometry(2.6, 0.38, 0.72),
-        new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.25, roughness: 0.4 })
-      );
-      step.position.set(0, frac * 4.6 - 0.15, 2.8 - frac * 7.0);
-      scene.add(step);
-    }
 
     // Giant Glowing 3D Neon Base Name Sign above the Back Hatchery Wall (visible right when you enter!)
     let renderedBaseName = baseNameRef.current;
@@ -939,14 +1053,18 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointerNdc, camera);
-        walkPlane.constant = -(heroRoot.position.y > 2.2 ? 4.6 : 0);
+        const floorY = lockedFloorRef.current === 3 ? 9.2 : lockedFloorRef.current === 2 ? 4.6 : 0;
+        walkPlane.constant = -floorY;
         const hitPt = new THREE.Vector3();
         if (raycaster.ray.intersectPlane(walkPlane, hitPt)) {
+          const minX = lockedFloorRef.current === 1 ? -22.5 : -7.1;
+          const maxX = lockedFloorRef.current === 1 ? 14.0 : 7.1;
+          const maxZ = lockedFloorRef.current === 1 ? 18.5 : 7.1;
           tapWalkTarget = {
-            x: Math.max(-7.1, Math.min(7.1, hitPt.x)),
-            z: Math.max(-7.1, Math.min(7.1, hitPt.z)),
+            x: Math.max(minX, Math.min(maxX, hitPt.x)),
+            z: Math.max(-7.1, Math.min(maxZ, hitPt.z)),
           };
-          tapMarker.position.set(tapWalkTarget.x, (heroRoot.position.y > 2.2 ? 4.6 : 0) + 0.08, tapWalkTarget.z);
+          tapMarker.position.set(tapWalkTarget.x, floorY + 0.08, tapWalkTarget.z);
           tapMarker.visible = true;
         }
       }
@@ -1052,10 +1170,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         carriedAnchor.rotation.y = Math.sin(t * 4) * 0.2;
       }
 
-      // Move Hero smoothly via Joystick OR Tap-to-Walk + Auto-Climb the Central 3D Stairs between Floor 1 & Floor 2!
+      // Move Hero smoothly via Joystick OR Tap-to-Walk (Strict per-floor bounds — NEVER accidentally jumps upstairs!)
       const j = joyVecRef.current;
       const mag = Math.hypot(j.dx, j.dy);
       let movingNow = false;
+      const minXWalk = lockedFloorRef.current === 1 ? -22.5 : -7.1;
+      const maxXWalk = lockedFloorRef.current === 1 ? 14.0 : 7.1;
+      const maxZWalk = lockedFloorRef.current === 1 ? 18.5 : 7.1;
       if (mag > 0.08) {
         tapWalkTarget = null;
         tapMarker.visible = false;
@@ -1066,9 +1187,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         const rightZ = -Math.sin(cameraYaw);
         const moveX = rightX * j.dx + fwdX * (-j.dy);
         const moveZ = rightZ * j.dx + fwdZ * (-j.dy);
-        const speed = 9.2 * dt;
-        heroRoot.position.x = Math.max(-7.1, Math.min(7.1, heroRoot.position.x + moveX * speed));
-        heroRoot.position.z = Math.max(-7.1, Math.min(7.1, heroRoot.position.z + moveZ * speed));
+        const speed = 9.6 * dt;
+        heroRoot.position.x = Math.max(minXWalk, Math.min(maxXWalk, heroRoot.position.x + moveX * speed));
+        heroRoot.position.z = Math.max(-7.1, Math.min(maxZWalk, heroRoot.position.z + moveZ * speed));
         heroRoot.rotation.y = Math.atan2(moveX, moveZ);
       } else if (tapWalkTarget) {
         const dxT = tapWalkTarget.x - heroRoot.position.x;
@@ -1076,9 +1197,9 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         const distT = Math.hypot(dxT, dzT);
         if (distT > 0.25) {
           movingNow = true;
-          const speed = Math.min(distT, 9.2 * dt);
-          heroRoot.position.x = Math.max(-7.1, Math.min(7.1, heroRoot.position.x + (dxT / distT) * speed));
-          heroRoot.position.z = Math.max(-7.1, Math.min(7.1, heroRoot.position.z + (dzT / distT) * speed));
+          const speed = Math.min(distT, 9.6 * dt);
+          heroRoot.position.x = Math.max(minXWalk, Math.min(maxXWalk, heroRoot.position.x + (dxT / distT) * speed));
+          heroRoot.position.z = Math.max(-7.1, Math.min(maxZWalk, heroRoot.position.z + (dzT / distT) * speed));
           heroRoot.rotation.y = Math.atan2(dxT, dzT);
         } else {
           tapWalkTarget = null;
@@ -1089,44 +1210,36 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       // Sync Floor 3 Golden VIP Penthouse visibility dynamically!
       floor3Group.visible = floor3UnlockedRef.current;
 
-      // Optional 1-Tap Floor Elevator Jump (Floor 1 <-> Floor 2 <-> Floor 3 VIP Penthouse!)
+      // Clean 1-Tap Elevator Teleport between Floor 1, Floor 2, Floor 3 VIP & Mystical Egg Pavilion!
       if (teleportFloorRef.current !== null) {
         const destFloor = teleportFloorRef.current;
         teleportFloorRef.current = null;
         tapWalkTarget = null;
         tapMarker.visible = false;
-        if (destFloor === 3 && floor3UnlockedRef.current) {
+        if (destFloor === 'eggs') {
+          lockedFloorRef.current = 1;
+          heroRoot.position.set(EGG_PAVILION_CENTER.x, 0, 2.2);
+          setActiveFloor(1);
+        } else if (destFloor === 3 && floor3UnlockedRef.current) {
+          lockedFloorRef.current = 3;
           heroRoot.position.set(0, 9.2, 4.8);
           setActiveFloor(3);
         } else if (destFloor === 2) {
+          lockedFloorRef.current = 2;
           heroRoot.position.set(0, 4.6, -5.2);
           setActiveFloor(2);
         } else {
+          lockedFloorRef.current = 1;
           heroRoot.position.set(0, 0, 5.2);
           setActiveFloor(1);
         }
       }
 
-      // Smooth 3-Story Staircase & Balcony Height Resolver
+      // Strict, Zero-Bug Floor Height Lock (100% separation between floors — clicking Floor 1 NEVER jumps to Floor 2!)
       const hx = heroRoot.position.x;
       const hz = heroRoot.position.z;
-      let targetY = heroRoot.position.y > 7.0 ? 9.2 : heroRoot.position.y > 2.2 ? 4.6 : 0;
-      if (heroRoot.position.y > 7.0 && floor3UnlockedRef.current) {
-        targetY = 9.2;
-      } else if (Math.abs(hx) <= 2.4 && hz <= 3.3 && hz >= -4.5) {
-        // On central stairs!
-        const frac = Math.max(0, Math.min(1, (3.3 - hz) / 7.5));
-        targetY = frac * 4.6;
-      } else if (heroRoot.position.y > 2.1) {
-        // Stay securely on Floor 2 balconies or back bridge!
-        const onUpperDeck = Math.abs(hx) >= 1.9 || hz <= -3.6;
-        targetY = onUpperDeck ? 4.6 : 0;
-      } else {
-        targetY = 0;
-      }
+      const targetY = lockedFloorRef.current === 3 ? 9.2 : lockedFloorRef.current === 2 ? 4.6 : 0;
       heroRoot.position.y += (targetY - heroRoot.position.y) * 0.28;
-      const computedFloor: 1 | 2 | 3 = heroRoot.position.y > 7.0 ? 3 : heroRoot.position.y > 2.3 ? 2 : 1;
-      setActiveFloor((prev) => (prev === computedFloor ? prev : computedFloor));
 
       // Update 3D Base Name Banner if user renamed their base!
       if (baseNameRef.current !== renderedBaseName) {
@@ -1323,6 +1436,25 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
                   ? '👑 קומה 3'
                   : '🔓 קומה 3 (25K)'
                 : '⬇️ קומה 1'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              teleportFloorRef.current = 'eggs';
+            }}
+            style={{
+              border: '1.5px solid #facc15',
+              borderRadius: '999px',
+              padding: '6px 11px',
+              background: 'rgba(126,34,206,0.92)',
+              color: '#fef08a',
+              fontSize: '0.74rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+            }}
+          >
+            🥚 קומת הביצים
           </button>
           <button
             type="button"
