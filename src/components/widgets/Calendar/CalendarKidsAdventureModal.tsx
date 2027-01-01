@@ -7,6 +7,7 @@ import { useKidsFullscreenGameMode } from '@/hooks/useKidsFullscreenGameMode';
 import { CalendarKidsAdventurePauseMenu } from './CalendarKidsAdventurePauseMenu';
 import { AdventureWorld3DMinimap, type AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import type { AdventureActiveTnt, AdventureFortressWall } from './AdventureWorld3DRenderer';
+import { getPetMutationById, grantStudyFoodTreats, loadLocalPetEvolutionState } from '@/utils/kidsPetEvolutionEngine';
 
 function createFortressWallsForStage(_stageNum: number, _cx: number, _cy: number): AdventureFortressWall[] {
   // Kept clean & open across all stages for smooth, frustration-free gameplay for kids!
@@ -1486,7 +1487,10 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
             const usingFuelVehicle = st.activeVehicle !== 'walk' && st.fuel > 0;
             const nitroMult = st.hasNitro && usingFuelVehicle ? 1.35 : 1;
             const petTurboBonus = Date.now() < petTurboUntilRef.current ? 0.65 : 0;
-            const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0) + petTurboBonus;
+            const activeMutSpeed = st.activePetDef
+              ? getPetMutationById(loadLocalPetEvolutionState().mutationsByPetId[st.activePetDef.id]?.mutationId)?.extraSpeedBonus || 0
+              : 0;
+            const petSpeedMult = 1 + (st.activePetDef?.speedBonus || 0) + activeMutSpeed + petTurboBonus;
             const freezeMult = Date.now() < myFrozenUntilRef.current ? 0.35 : 1;
             const leveledVehicleSpeed = getVehicleSpeedAtLevel(vDef.speedMultiplier, st.activeVehicleLevel);
             const speed =
@@ -2720,6 +2724,8 @@ export const CalendarKidsAdventureModal: React.FC<CalendarKidsAdventureModalProp
     const vocabWord = extractEnglishVocabWord(q.prompt, q.options[q.correctIndex]);
     if (isCorrect) {
       playDragonFireMatchSound(2);
+      grantStudyFoodTreats(1);
+      addFloat(playerRef.current.x, playerRef.current.y - 26, '+1 🍖 חטיף לגור!', '#86efac');
       setSuperCharge((sc) => Math.min(100, sc + 45));
       if (vocabWord) {
         correctWordsRef.current.add(vocabWord);

@@ -15,6 +15,13 @@ import {
   type AdventureVehicleId,
 } from '@/utils/kidsAdventureEngine';
 import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
+import {
+  attach3DMutationVisuals,
+  computePetGrowthStage,
+  getPetMutationById,
+  loadLocalPetEvolutionState,
+  PET_GROWTH_META,
+} from '@/utils/kidsPetEvolutionEngine';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
 import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
 import {
@@ -1666,16 +1673,25 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
           }
 
           // Hatched Companion Pet from Pet Eggs (e.g. Dog / Fox / Dragon) visibly runs & bounces beside Hero in 3D
-          // WITH a distinct 3D Superpower Visual Aura matching its unique superpowerType!
+          // WITH its live Growth Scale (Baby/Teen/Adult) + 3D Mutation FX + Superpower Visual Aura!
           const activeCompanion = st.activePetDef || null;
           if (activeCompanion && (!drop || drop.phase === 'landed')) {
-            if (builtCompanionPetId !== activeCompanion.id) {
+            const evoSnap = loadLocalPetEvolutionState();
+            const petGrowth = evoSnap.growthByPetId[activeCompanion.id];
+            const petMut = evoSnap.mutationsByPetId[activeCompanion.id];
+            const petSig = `${activeCompanion.id}_${petGrowth?.treatsFed || 0}_${petMut?.mutationId || 'none'}`;
+            if (builtCompanionPetId !== petSig) {
               while (companionPetRoot.children.length > 0) {
                 companionPetRoot.remove(companionPetRoot.children[0]);
               }
+              const gStage = computePetGrowthStage(petGrowth?.treatsFed || 0);
+              const gScale = PET_GROWTH_META[gStage].scale3d;
               const pet3d = buildCute3DPetMesh(activeCompanion.id, activeCompanion.name);
-              pet3d.scale.setScalar(0.98);
+              pet3d.scale.setScalar(0.95 * gScale);
               companionPetRoot.add(pet3d);
+              if (petMut?.mutationId) {
+                attach3DMutationVisuals(companionPetRoot, petMut.mutationId);
+              }
               const auraColorInt = hexToInt(activeCompanion.auraColor, 0x38bdf8);
               const spType = activeCompanion.superpowerType;
               const ringRadius = spType === 'frost_slow' || spType === 'coin_magnet' ? 1.45 : 0.85;
@@ -1711,15 +1727,17 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
                 flameOrb.position.set(0.85, 1.1, 0);
                 companionPetRoot.add(flameOrb);
               }
-              builtCompanionPetId = activeCompanion.id;
+              builtCompanionPetId = petSig;
             }
             companionPetRoot.visible = true;
+            const mutDefLive = petMut ? getPetMutationById(petMut.mutationId) : null;
             const sideAngle = smoothYaw + Math.PI * 0.65;
             const petTargetX = hx + Math.sin(sideAngle) * 1.85;
             const petTargetZ = hz + Math.cos(sideAngle) * 1.85;
             companionPetRoot.position.x += (petTargetX - companionPetRoot.position.x) * 0.16;
             companionPetRoot.position.z += (petTargetZ - companionPetRoot.position.z) * 0.16;
-            companionPetRoot.position.y = Math.max(0, obbyY) + Math.abs(Math.sin(t * 7.5)) * 0.32;
+            const hoverOffset = mutDefLive?.grantsHover ? 0.85 + Math.sin(t * 4.5) * 0.25 : Math.abs(Math.sin(t * 7.5)) * 0.32;
+            companionPetRoot.position.y = Math.max(0, obbyY) + hoverOffset;
             companionPetRoot.rotation.y = smoothYaw;
             if (companionPetAura) {
               companionPetAura.rotation.z = t * 2.8;

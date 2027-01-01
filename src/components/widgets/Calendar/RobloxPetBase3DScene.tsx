@@ -13,6 +13,19 @@ import {
   type KidsPetEggDef,
 } from '@/utils/kidsPetEggsEngine';
 import {
+  attach3DMutationVisuals,
+  computeDynamicMutationOdds,
+  computePetGrowthStage,
+  getPetMutationById,
+  loadLocalPetEvolutionState,
+  PET_GROWTH_META,
+  rollCentralMutation,
+  saveLocalPetEvolutionState,
+  type LocalPetEvolutionState,
+  type PetMutationDef,
+  type PetMutationRecord,
+} from '@/utils/kidsPetEvolutionEngine';
+import {
   loadGlbHeroInstance,
   pickGlbIdleClip,
   pickGlbRunClip,
@@ -184,50 +197,77 @@ function saveSlotLayout(slots: Record<number, string>): void {
   } catch {}
 }
 
-function createPetSignSprite(pet: KidsCompanionPetDef, rescueCount: number): THREE.Sprite {
+// Central 3D Mutation Machine Location (Front-Right Glowing Chamber with Entry & Exit Portals!)
+const MUTATION_CHAMBER_POS = { x: 2.85, z: 5.9 };
+
+function createPetSignSprite(
+  pet: KidsCompanionPetDef,
+  rescueCount: number,
+  treatsFed = 0,
+  mutationRec?: PetMutationRecord | null
+): THREE.Sprite {
   const c = document.createElement('canvas');
-  c.width = 520;
-  c.height = 236;
+  c.width = 540;
+  c.height = 276;
   const ctx = c.getContext('2d');
   if (ctx) {
     const rMeta = ADVENTURE_RARITY_META[pet.rarity];
+    const gStage = computePetGrowthStage(treatsFed);
+    const gMeta = PET_GROWTH_META[gStage];
+    const mutDef = mutationRec ? getPetMutationById(mutationRec.mutationId) : null;
+    const totalStudyVal = Math.round(pet.studyValueCoins * gMeta.powerMult * (mutDef ? mutDef.valueMultiplier : 1));
+
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-    ctx.strokeStyle = pet.auraColor;
-    ctx.lineWidth = 8;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+    ctx.strokeStyle = mutDef ? mutDef.colorHex : pet.auraColor;
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    ctx.roundRect(10, 10, 500, 216, 28);
+    ctx.roundRect(10, 10, 520, 256, 28);
     ctx.fill();
     ctx.stroke();
 
-    // Line 1: Rarity Badge + Rescue Count (Steal-a-Brainrot overhead display!)
+    // Line 1: Rarity + Growth Stage + Rescue Count
     ctx.fillStyle = rMeta.color;
-    ctx.font = '900 26px "Heebo", system-ui, sans-serif';
+    ctx.font = '900 25px "Heebo", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const topLine = rescueCount > 0 ? `${rMeta.label}  •  הוצלה ×${rescueCount}` : `${rMeta.label}  •  נדיר בבייס`;
-    ctx.fillText(topLine, 260, 42);
+    const growthTxt = gMeta.nextTreats
+      ? `${gMeta.emoji} ${gMeta.label} (${treatsFed}/${gMeta.nextTreats}🍖)`
+      : `${gMeta.emoji} ${gMeta.label}`;
+    const topLine = rescueCount > 0 ? `${rMeta.label} • ${growthTxt} • ×${rescueCount}` : `${rMeta.label} • ${growthTxt}`;
+    ctx.fillText(topLine, 270, 42);
 
     // Line 2: Pet Name + English Name
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 36px "Heebo", system-ui, sans-serif';
-    ctx.fillText(`${pet.name} • ${pet.englishName}`, 260, 92);
+    ctx.font = '900 35px "Heebo", system-ui, sans-serif';
+    ctx.fillText(`${pet.name} • ${pet.englishName}`, 270, 92);
 
-    // Line 3: Study Collectible Value (replaces real money with Study Coins!)
+    // Line 3: Study Value
     ctx.fillStyle = '#fde047';
-    ctx.font = '900 27px "Heebo", system-ui, sans-serif';
-    ctx.fillText(`📚 שווי לימודי: ${pet.studyValueCoins.toLocaleString('he-IL')} 🪙`, 260, 142);
+    ctx.font = '900 26px "Heebo", system-ui, sans-serif';
+    ctx.fillText(`📚 שווי לימודי: ${totalStudyVal.toLocaleString('he-IL')} 🪙`, 270, 140);
 
-    // Line 4: Unique Superpower Badge
+    // Line 4: Superpower
     ctx.fillStyle = '#7dd3fc';
-    ctx.font = '900 25px "Heebo", system-ui, sans-serif';
-    ctx.fillText(`${pet.superpowerName}`, 260, 190);
+    ctx.font = '900 24px "Heebo", system-ui, sans-serif';
+    ctx.fillText(pet.superpowerName, 270, 186);
+
+    // Line 5: Mutation Badge + Dynamic Rarity % (if mutated!)
+    if (mutDef && mutationRec) {
+      ctx.fillStyle = mutDef.colorHex;
+      ctx.font = '900 24px "Heebo", system-ui, sans-serif';
+      ctx.fillText(`${mutDef.name} (${mutationRec.stampedRarityPercent}%)`, 270, 232);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '800 21px "Heebo", system-ui, sans-serif';
+      ctx.fillText(gStage === 'adult' ? '🧪 מוכן למכונת המוטציות!' : '🍖 האכל חטיפי לימוד לגדילה', 270, 232);
+    }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(3.4, 1.54, 1);
+  sp.scale.set(3.55, 1.82, 1);
   return sp;
 }
 
@@ -275,11 +315,23 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     isDuplicate: boolean;
     duplicateRefundCoins: number;
   } | null>(null);
+  const [evolutionState, setEvolutionState] = useState<LocalPetEvolutionState>(() => loadLocalPetEvolutionState());
+  const [nearMutationChamber, setNearMutationChamber] = useState(false);
+  const [showMutationModal, setShowMutationModal] = useState(false);
+  const [selectedMutationPets, setSelectedMutationPets] = useState<string[]>([]);
+  const [mutationRunning, setMutationRunning] = useState(false);
+  const [mutationResult, setMutationResult] = useState<{
+    pet: KidsCompanionPetDef;
+    mutation: PetMutationDef;
+    stampedRarityPercent: number;
+  } | null>(null);
 
   const slotPetsRef = useRef(slotPets);
   slotPetsRef.current = slotPets;
   const carriedPetRef = useRef(carriedPetId);
   carriedPetRef.current = carriedPetId;
+  const evolutionRef = useRef(evolutionState);
+  evolutionRef.current = evolutionState;
   const baseNameRef = useRef(baseName);
   baseNameRef.current = baseName;
   const teleportFloorRef = useRef<1 | 2 | null>(null);
@@ -292,6 +344,74 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     () => (nearbyEggId ? KIDS_PET_EGGS.find((e) => e.id === nearbyEggId) || null : null),
     [nearbyEggId]
   );
+
+  const handleFeedPet = (petId: string) => {
+    if (evolutionState.petFoodTreats <= 0) {
+      showToast('📚 ענה על שאלה במבחן/משחק כדי לקבל חטיפי לימוד 🍖!');
+      return;
+    }
+    const curRec = evolutionState.growthByPetId[petId] || { treatsFed: 0, stage: 'baby' as const };
+    if (curRec.stage === 'adult') {
+      showToast('👑 החיה כבר בוגרת ומקסימלית! אפשר להכניס אותה למכונת המוטציות 🧪');
+      return;
+    }
+    playDragonFireMatchSound(3);
+    const nextTreats = curRec.treatsFed + 1;
+    const nextStage = computePetGrowthStage(nextTreats);
+    const nextEvo: LocalPetEvolutionState = {
+      ...evolutionState,
+      petFoodTreats: Math.max(0, evolutionState.petFoodTreats - 1),
+      growthByPetId: {
+        ...evolutionState.growthByPetId,
+        [petId]: { treatsFed: nextTreats, stage: nextStage },
+      },
+    };
+    setEvolutionState(nextEvo);
+    saveLocalPetEvolutionState(nextEvo);
+    const pDef = getCompanionPetById(petId);
+    if (nextStage !== curRec.stage) {
+      playVictoryFanfareSound();
+      const sMeta = PET_GROWTH_META[nextStage];
+      showToast(`🎉 ${pDef?.name || 'החיה'} גדלה לשלב ${sMeta.emoji} ${sMeta.label}!`);
+    } else {
+      showToast(`🍖 האכלת את ${pDef?.name || 'החיה'}! (${nextTreats} חטיפים)`);
+    }
+  };
+
+  const handleRunCentralMutation = () => {
+    if (mutationRunning || selectedMutationPets.length === 0) return;
+    const mainPetId = selectedMutationPets[0];
+    const mainPet = getCompanionPetById(mainPetId);
+    if (!mainPet) return;
+    playDragonFireMatchSound(4);
+    setMutationRunning(true);
+    window.setTimeout(() => {
+      // Dynamic Central Machine odds factoring active community size + combined pets count!
+      const activeCommunityEstimate = 120;
+      const rolled = rollCentralMutation(activeCommunityEstimate, selectedMutationPets.length);
+      const nextEvo: LocalPetEvolutionState = {
+        ...evolutionRef.current,
+        mutationsByPetId: {
+          ...evolutionRef.current.mutationsByPetId,
+          [mainPetId]: {
+            mutationId: rolled.mutation.id,
+            stampedRarityPercent: rolled.stampedRarityPercent,
+            createdAtMs: Date.now(),
+          },
+        },
+      };
+      setEvolutionState(nextEvo);
+      saveLocalPetEvolutionState(nextEvo);
+      playVictoryFanfareSound();
+      speakEnglish(mainPet.englishName);
+      setMutationRunning(false);
+      setMutationResult({
+        pet: mainPet,
+        mutation: rolled.mutation,
+        stampedRarityPercent: rolled.stampedRarityPercent,
+      });
+    }, 2800);
+  };
 
   const handleSaveBaseName = () => {
     const cleaned = draftBaseName.trim().slice(0, 24);
@@ -605,7 +725,78 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
 
     // Build all 12 Glowing Pedestal Stations!
     const stationRings: THREE.Mesh[] = [];
-    const stationPetGroups = new Map<number, { petId: string; group: THREE.Group }>();
+    const stationPetGroups = new Map<number, { petId: string; sig: string; group: THREE.Group }>();
+
+    // Central 3D Mutation Machine Chamber (Entry Gate + Glowing Glass Reactor + Exit Gate!)
+    const mutChamberGroup = new THREE.Group();
+    mutChamberGroup.position.set(MUTATION_CHAMBER_POS.x, 0, MUTATION_CHAMBER_POS.z);
+    const chBase = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.35, 1.8),
+      new THREE.MeshStandardMaterial({ color: 0x1e1b4b, metalness: 0.7, roughness: 0.25 })
+    );
+    chBase.position.y = 0.18;
+    mutChamberGroup.add(chBase);
+    const chGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(2.3, 2.35, 1.5),
+      new THREE.MeshStandardMaterial({
+        color: 0xc084fc,
+        emissive: 0x7e22ce,
+        emissiveIntensity: 0.32,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.1,
+      })
+    );
+    chGlass.position.y = 1.5;
+    mutChamberGroup.add(chGlass);
+    // Green Entry Arch (left side) & Gold Exit Arch (right side)
+    const entryDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 2.1, 1.2),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.65 })
+    );
+    entryDoor.position.set(-1.18, 1.38, 0);
+    mutChamberGroup.add(entryDoor);
+    const exitDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 2.1, 1.2),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.65 })
+    );
+    exitDoor.position.set(1.18, 1.38, 0);
+    mutChamberGroup.add(exitDoor);
+    const mutReactorRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.72, 0.08, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe879f9 })
+    );
+    mutReactorRing.position.set(0, 1.45, 0);
+    mutChamberGroup.add(mutReactorRing);
+    // Floating 3D Sign above the Central Mutation Chamber
+    const mutSignCanvas = document.createElement('canvas');
+    mutSignCanvas.width = 480;
+    mutSignCanvas.height = 140;
+    const mCtx = mutSignCanvas.getContext('2d');
+    if (mCtx) {
+      mCtx.fillStyle = 'rgba(30, 27, 75, 0.94)';
+      mCtx.strokeStyle = '#e879f9';
+      mCtx.lineWidth = 8;
+      mCtx.beginPath();
+      mCtx.roundRect(8, 8, 464, 124, 24);
+      mCtx.fill();
+      mCtx.stroke();
+      mCtx.fillStyle = '#f0abfc';
+      mCtx.font = '900 32px "Heebo", system-ui, sans-serif';
+      mCtx.textAlign = 'center';
+      mCtx.textBaseline = 'middle';
+      mCtx.fillText('🧪 מכונת המוטציות המרכזית', 240, 48);
+      mCtx.fillStyle = '#fde047';
+      mCtx.font = '900 24px "Heebo", system-ui, sans-serif';
+      mCtx.fillText('🚪 כניסה  ←  ⚡ תהליך  ←  ✨ יציאה', 240, 96);
+    }
+    const mutSignTex = new THREE.CanvasTexture(mutSignCanvas);
+    mutSignTex.colorSpace = THREE.SRGBColorSpace;
+    const mutSignSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: mutSignTex, transparent: true, depthTest: false }));
+    mutSignSprite.scale.set(3.2, 0.94, 1);
+    mutSignSprite.position.set(0, 3.25, 0);
+    mutChamberGroup.add(mutSignSprite);
+    scene.add(mutChamberGroup);
     BASE_STATIONS.forEach((st) => {
       const base = new THREE.Mesh(
         new THREE.CylinderGeometry(1.15, 1.32, 0.36, 20),
@@ -736,6 +927,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
 
     let lastNearbyReported: number | null = null;
     let lastNearbyEggReported: KidsPetEggDef['id'] | null = null;
+    let lastNearMutReported = false;
     let rafId = 0;
     let prevNow = performance.now();
 
@@ -746,25 +938,35 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       prevNow = now;
       const t = now * 0.001;
 
-      // Sync 3D Pet Models on all 12 Stations dynamically whenever user moves/places a pet!
+      // Sync 3D Pet Models on all 12 Stations dynamically (with live Growth Scale + 3D Mutation FX!)
       const slotsNow = slotPetsRef.current;
+      const evoNow = evolutionRef.current;
       for (const st of BASE_STATIONS) {
         const desiredPid = slotsNow[st.index] || null;
         const cur = stationPetGroups.get(st.index);
-        if (desiredPid && cur?.petId !== desiredPid) {
+        const gRec = desiredPid ? evoNow.growthByPetId[desiredPid] : null;
+        const mRec = desiredPid ? evoNow.mutationsByPetId[desiredPid] : null;
+        const treatsCnt = gRec?.treatsFed || 0;
+        const sig = desiredPid ? `${desiredPid}_${treatsCnt}_${mRec?.mutationId || 'none'}` : '';
+        if (desiredPid && cur?.sig !== sig) {
           if (cur) scene.remove(cur.group);
           const pDef = getCompanionPetById(desiredPid);
           if (pDef) {
             const pg = new THREE.Group();
+            const gStage = computePetGrowthStage(treatsCnt);
+            const gScale = PET_GROWTH_META[gStage].scale3d;
             const petMesh = buildCute3DPetMesh(pDef.id, pDef.name);
-            petMesh.scale.setScalar(1.25);
+            petMesh.scale.setScalar(1.15 * gScale);
             pg.add(petMesh);
-            const sign = createPetSignSprite(pDef, rescuedCountsRef.current[pDef.id] || 0);
-            sign.position.set(0, 2.55, 0);
+            if (mRec?.mutationId) {
+              attach3DMutationVisuals(pg, mRec.mutationId);
+            }
+            const sign = createPetSignSprite(pDef, rescuedCountsRef.current[pDef.id] || 0, treatsCnt, mRec);
+            sign.position.set(0, 2.75, 0);
             pg.add(sign);
             pg.position.set(st.x, st.y + 0.42, st.z);
             scene.add(pg);
-            stationPetGroups.set(st.index, { petId: desiredPid, group: pg });
+            stationPetGroups.set(st.index, { petId: desiredPid, sig, group: pg });
           }
         } else if (!desiredPid && cur) {
           scene.remove(cur.group);
@@ -772,9 +974,22 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         }
         const liveEntry = stationPetGroups.get(st.index);
         if (liveEntry) {
+          const mutDef = mRec ? getPetMutationById(mRec.mutationId) : null;
+          const hoverLift = mutDef?.grantsHover ? 0.55 + Math.sin(t * 4.5 + st.index) * 0.22 : Math.abs(Math.sin(t * 3.8 + st.index)) * 0.14;
           liveEntry.group.rotation.y = Math.sin(t * 1.2 + st.index) * 0.45 + (st.x < 0 ? Math.PI / 2 : -Math.PI / 2);
-          liveEntry.group.position.y = st.y + 0.42 + Math.abs(Math.sin(t * 3.8 + st.index)) * 0.14;
+          liveEntry.group.position.y = st.y + 0.42 + hoverLift;
         }
+      }
+
+      // Spin Central Mutation Machine Reactor Ring & detect proximity!
+      mutReactorRing.rotation.y = t * 2.6;
+      mutReactorRing.rotation.x = Math.sin(t * 1.8) * 0.45;
+      const nearMutNow =
+        heroRoot.position.y < 1.8 &&
+        Math.hypot(heroRoot.position.x - MUTATION_CHAMBER_POS.x, heroRoot.position.z - MUTATION_CHAMBER_POS.z) < 2.95;
+      if (nearMutNow !== lastNearMutReported) {
+        lastNearMutReported = nearMutNow;
+        setNearMutationChamber(nearMutNow);
       }
 
       // Sync Carried Pet in Hero's Hands!
@@ -1006,6 +1221,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           <span>🏛️ {baseName}</span>
           <span style={{ opacity: 0.85, fontSize: '0.7rem' }}>✏️</span>
           <span style={{ color: '#fde047', fontSize: '0.72rem' }}>• 🪙 {coins.toLocaleString('he-IL')}</span>
+          <span style={{ color: '#86efac', fontSize: '0.72rem' }}>• 🍖 {evolutionState.petFoodTreats}</span>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', pointerEvents: 'auto' }}>
           <button
@@ -1105,6 +1321,58 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           gap: '0.45rem',
         }}
       >
+        {nearMutationChamber && !showMutationModal && (
+          <button
+            type="button"
+            onClick={() => {
+              playUiTapSound();
+              setSelectedMutationPets(ownedPetIds.slice(0, 1));
+              setMutationResult(null);
+              setShowMutationModal(true);
+            }}
+            style={{
+              border: '2px solid #e879f9',
+              borderRadius: '999px',
+              padding: '11px 18px',
+              background: 'linear-gradient(135deg, #9333ea, #c026d3)',
+              color: '#ffffff',
+              fontSize: '0.86rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              boxShadow: '0 8px 24px rgba(192,38,211,0.55)',
+            }}
+          >
+            🧪 פתח מכונת מוטציות!
+          </button>
+        )}
+
+        {(carriedPetDef || nearbyStationPetDef) && (() => {
+          const feedTargetId = carriedPetId || nearbyStationPetId;
+          if (!feedTargetId) return null;
+          const gRec = evolutionState.growthByPetId[feedTargetId] || { treatsFed: 0, stage: 'baby' as const };
+          const gMeta = PET_GROWTH_META[gRec.stage];
+          if (gRec.stage === 'adult') return null;
+          return (
+            <button
+              type="button"
+              onClick={() => handleFeedPet(feedTargetId)}
+              style={{
+                border: '2px solid #4ade80',
+                borderRadius: '999px',
+                padding: '9px 15px',
+                background: 'linear-gradient(135deg, #16a34a, #059669)',
+                color: '#ffffff',
+                fontSize: '0.78rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                boxShadow: '0 6px 18px rgba(16,185,129,0.45)',
+              }}
+            >
+              🍖 האכל ({gRec.treatsFed}/{gMeta.nextTreats}) • נשארו {evolutionState.petFoodTreats}
+            </button>
+          );
+        })()}
+
         {(carriedPetDef || nearbyStationPetDef) && (
           <button
             type="button"
@@ -1491,6 +1759,222 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
                 ⭐ הוצא למשימה
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Central 3D Mutation Machine Modal (Entry -> Dynamic Rarity Chamber -> Exit Reveal!) */}
+      {showMutationModal && (
+        <div
+          onClick={() => {
+            if (!mutationRunning) setShowMutationModal(false);
+          }}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 60,
+            background: 'rgba(2, 6, 23, 0.88)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '14px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              maxHeight: '86dvh',
+              overflowY: 'auto',
+              borderRadius: '26px',
+              background: 'linear-gradient(155deg, #1e1b4b, #0f172a)',
+              border: '2.5px solid #e879f9',
+              boxShadow: '0 0 42px rgba(192,38,211,0.45)',
+              padding: '18px',
+              color: '#ffffff',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#f0abfc' }}>
+                🧪 מכונת המוטציות המרכזית
+              </div>
+              {!mutationRunning && (
+                <button
+                  type="button"
+                  onClick={() => setShowMutationModal(false)}
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    border: 'none',
+                    background: 'rgba(255,255,255,0.14)',
+                    color: '#ffffff',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {mutationRunning ? (
+              <div style={{ padding: '28px 10px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+                <div style={{ fontSize: '3.8rem', filter: 'drop-shadow(0 0 24px #e879f9)' }}>⚡🧪✨</div>
+                <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#fde047' }}>
+                  🚪 החיות נכנסו למכונה... תהליך מוטציה בעיצומו!
+                </div>
+                <div style={{ fontSize: '0.78rem', color: '#cbd5e1', fontWeight: 700 }}>
+                  מחשב נדירות דינמית לפי כלל השחקנים ויוצר כוח־על מוטציוני...
+                </div>
+              </div>
+            ) : mutationResult ? (
+              <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '10px 4px' }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 900, color: mutationResult.mutation.colorHex }}>
+                  ✨ יצא מדלת היציאה! • נדירות רשומה: {mutationResult.stampedRarityPercent}%
+                </div>
+                <div style={{ fontSize: '3.8rem', lineHeight: 1 }}>{mutationResult.pet.emoji}</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 900 }}>
+                  {mutationResult.pet.name} — {mutationResult.mutation.name}
+                </div>
+                <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#7dd3fc' }}>
+                  {mutationResult.mutation.extraPowerBadge}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#cbd5e1', fontWeight: 700 }}>
+                  {mutationResult.mutation.extraPowerDesc}
+                </div>
+                <div style={{ display: 'flex', gap: '8px', width: '100%', marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTapSound();
+                      setCarriedPetId(mutationResult.pet.id);
+                      setShowMutationModal(false);
+                      setMutationResult(null);
+                      showToast(`🙌 הרמת את ${mutationResult.pet.name} (${mutationResult.mutation.name})!`);
+                    }}
+                    style={{
+                      flex: 1,
+                      border: 'none',
+                      borderRadius: '14px',
+                      padding: '10px',
+                      background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                      color: '#ffffff',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🙌 הרם לבייס שלי!
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTapSound();
+                      onEquipPet(mutationResult.pet.id);
+                      setShowMutationModal(false);
+                      setMutationResult(null);
+                      showToast(`⭐ ${mutationResult.pet.name} המוטציוני יוצא איתך למגרש!`);
+                    }}
+                    style={{
+                      flex: 1,
+                      border: 'none',
+                      borderRadius: '14px',
+                      padding: '10px',
+                      background: 'linear-gradient(135deg, #10b981, #059669)',
+                      color: '#ffffff',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ⭐ צא איתו למגרש
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div style={{ fontSize: '0.76rem', color: '#cbd5e1', fontWeight: 700 }}>
+                  בחר 1 עד 3 חיות להכניס לדלת הכניסה — ככל שמכניסים יותר חיות, הסיכוי למוטציה מיתית/סודית גדל!
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {ownedPetIds.map((pid) => {
+                    const pDef = getCompanionPetById(pid);
+                    if (!pDef) return null;
+                    const sel = selectedMutationPets.includes(pid);
+                    const hasMut = evolutionState.mutationsByPetId[pid];
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        onClick={() => {
+                          playUiTapSound();
+                          setSelectedMutationPets((prev) =>
+                            prev.includes(pid)
+                              ? prev.filter((x) => x !== pid)
+                              : prev.length < 3
+                                ? [...prev, pid]
+                                : prev
+                          );
+                        }}
+                        style={{
+                          border: sel ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.2)',
+                          borderRadius: '12px',
+                          padding: '6px 10px',
+                          background: sel ? 'rgba(192,38,211,0.35)' : 'rgba(15,23,42,0.75)',
+                          color: '#ffffff',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {pDef.emoji} {pDef.name} {hasMut ? '✨' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* Transparent Dynamic Odds Table */}
+                <div style={{ background: 'rgba(15,23,42,0.7)', borderRadius: '14px', padding: '8px 10px', display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'center' }}>
+                  {computeDynamicMutationOdds(120, Math.max(1, selectedMutationPets.length)).map(({ mutation, percent }) => (
+                    <span
+                      key={mutation.id}
+                      style={{
+                        fontSize: '0.66rem',
+                        fontWeight: 900,
+                        color: mutation.colorHex,
+                        background: 'rgba(255,255,255,0.06)',
+                        padding: '3px 7px',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      {mutation.name} • {percent}%
+                    </span>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={selectedMutationPets.length === 0}
+                  onClick={handleRunCentralMutation}
+                  style={{
+                    border: 'none',
+                    borderRadius: '16px',
+                    padding: '12px',
+                    background:
+                      selectedMutationPets.length > 0
+                        ? 'linear-gradient(135deg, #c026d3, #7c3aed)'
+                        : 'rgba(71,85,105,0.6)',
+                    color: '#ffffff',
+                    fontSize: '0.92rem',
+                    fontWeight: 900,
+                    cursor: selectedMutationPets.length > 0 ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  ⚡ הפעל מכונת מוטציות ({selectedMutationPets.length}/3 חיות)
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -24,6 +24,11 @@ import {
   type KidsSuperchargeState,
 } from '@/utils/kidsEconomyEngine';
 import {
+  loadKidsFriends,
+  saveKidsFriends,
+  type KidsFriendEntry,
+} from '@/utils/kidsPetEvolutionEngine';
+import {
   isKidsBgmMuted,
   playDragonFireMatchSound,
   playEmoteRiffSound,
@@ -199,6 +204,12 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
   useKidsFullscreenGameMode(true);
   // Fortnite-Style Lobby: starts on a GIANT open 3D Stage (hubTab = null), and any tab opens a sleek floating drawer!
   const [hubTab, setHubTab] = useState<'games' | 'skins' | 'emotes' | 'party' | null>(null);
+  const [friendsList, setFriendsList] = useState<KidsFriendEntry[]>(() => loadKidsFriends());
+  const [newFriendName, setNewFriendName] = useState('');
+  const myFriendCode = useMemo(() => {
+    const clean = (kidName || 'KID').replace(/[^a-zA-Z0-9\u0590-\u05FF]/g, '').slice(0, 6) || 'HERO';
+    return `${clean}#${(100 + (ownedPetIds.length * 37 + coins) % 899)}`;
+  }, [kidName, ownedPetIds.length, coins]);
   const [showLobbyPetsAlbum, setShowLobbyPetsAlbum] = useState(false);
   const [showPortalsPlaza, setShowPortalsPlaza] = useState(false);
 
@@ -1338,7 +1349,171 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
         )}
 
         {hubTab === 'party' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+            {/* Personal Friend Code & Add Friend (Zero window.prompt!) */}
+            <div
+              style={{
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1px solid rgba(56,189,248,0.35)',
+                borderRadius: '14px',
+                padding: '0.6rem 0.7rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem', fontWeight: 900, color: '#7dd3fc' }}>
+                <span>🪪 הקוד שלך לחברים: {myFriendCode}</span>
+                <span style={{ color: '#fde047' }}>👥 {friendsList.length} חברים</span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  type="text"
+                  value={newFriendName}
+                  onChange={(e) => setNewFriendName(e.target.value)}
+                  placeholder="שם חבר או קוד חברות..."
+                  maxLength={24}
+                  style={{
+                    flex: 1,
+                    borderRadius: '10px',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    background: 'rgba(2,6,23,0.75)',
+                    color: '#ffffff',
+                    padding: '6px 10px',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = newFriendName.trim();
+                    if (!clean) return;
+                    playUiTapSound();
+                    const entry: KidsFriendEntry = {
+                      id: `fr_${Date.now()}`,
+                      name: clean,
+                      code: clean.includes('#') ? clean : `${clean}#${Math.floor(100 + Math.random() * 899)}`,
+                      status: 'friend',
+                      allowBaseVisit: true,
+                      addedAtMs: Date.now(),
+                    };
+                    const next = [entry, ...friendsList];
+                    setFriendsList(next);
+                    saveKidsFriends(next);
+                    setNewFriendName('');
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: '10px',
+                    padding: '6px 12px',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    color: '#ffffff',
+                    fontSize: '0.74rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  ➕ הוסף חבר
+                </button>
+              </div>
+
+              {/* Friends List with Base Access Approval & Unfriend */}
+              {friendsList.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '130px', overflowY: 'auto' }}>
+                  {friendsList.map((fr) => (
+                    <div
+                      key={fr.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '6px',
+                        padding: '6px 8px',
+                        borderRadius: '10px',
+                        background: 'rgba(255,255,255,0.06)',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#ffffff' }}>
+                        👤 {fr.name}
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <button
+                          type="button"
+                          title="אשר או חסום כניסה לבייס ה-3D שלך"
+                          onClick={() => {
+                            playUiTapSound();
+                            const next = friendsList.map((x) =>
+                              x.id === fr.id ? { ...x, allowBaseVisit: !x.allowBaseVisit } : x
+                            );
+                            setFriendsList(next);
+                            saveKidsFriends(next);
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '4px 7px',
+                            background: fr.allowBaseVisit ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.25)',
+                            color: fr.allowBaseVisit ? '#86efac' : '#fca5a5',
+                            fontSize: '0.66rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {fr.allowBaseVisit ? '🏛️ מאושר לבייס' : '🔒 חסום מהבייס'}
+                        </button>
+                        {onOpenLiveLobby && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playUiTapSound();
+                              onOpenLiveLobby();
+                            }}
+                            style={{
+                              border: 'none',
+                              borderRadius: '8px',
+                              padding: '4px 7px',
+                              background: 'rgba(56,189,248,0.28)',
+                              color: '#bae6fd',
+                              fontSize: '0.66rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            🎮 הזמן
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          title="בטל חברות"
+                          onClick={() => {
+                            playUiTapSound();
+                            const next = friendsList.filter((x) => x.id !== fr.id);
+                            setFriendsList(next);
+                            saveKidsFriends(next);
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '4px 6px',
+                            background: 'rgba(255,255,255,0.1)',
+                            color: '#cbd5e1',
+                            fontSize: '0.66rem',
+                            fontWeight: 900,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {onOpenLiveLobby && (
               <button
                 type="button"
@@ -1350,15 +1525,15 @@ export const CalendarKidsRobloxStageHub: React.FC<CalendarKidsRobloxStageHubProp
                   border: 'none',
                   borderBottom: '4px solid #0284c7',
                   borderRadius: '16px',
-                  padding: '0.85rem',
+                  padding: '0.82rem',
                   background: 'linear-gradient(135deg, #38bdf8, #2563eb)',
                   color: '#ffffff',
                   fontWeight: 900,
-                  fontSize: '0.94rem',
+                  fontSize: '0.9rem',
                   cursor: 'pointer',
                 }}
               >
-                {liveRoom ? `🟢 נהל חדר חי #${liveRoom.roomId} והזמן בוואטסאפ` : '👥 פתח חדר חי והזמן חבר / הורה בוואטסאפ!'}
+                {liveRoom ? `🟢 נהל חדר חי #${liveRoom.roomId} והזמן בוואטסאפ` : '👥 פתח חדר חי והזמן חבר למשחק / לבייס בוואטסאפ!'}
               </button>
             )}
 
