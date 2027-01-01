@@ -4177,6 +4177,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 winXp: boostedXp,
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
+                isPureStudy: true,
               });
               void syncKidsLeaderboardStats(user.id, {
                 gradeBand: liveMatchLayer.kidsStudyGrade || 'g5_6',
@@ -4241,6 +4242,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
                 attempts: res.attempts,
+                isPureStudy: true,
               });
               if (boostedXp > 0) {
                 void syncKidsLeaderboardStats(user.id, {
@@ -4298,6 +4300,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                 correctWords: res.correctWords,
                 wrongWords: res.wrongWords,
                 attempts: res.attempts,
+                isPureStudy: true,
               });
               if (boostedXp > 0) {
                 void syncKidsLeaderboardStats(user.id, {

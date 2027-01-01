@@ -17,6 +17,7 @@ import type { CalendarDateRange } from './calendarService';
 import type { KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 import { getStudyWeekKey, extractEnglishVocabWord } from '@/utils/kidsStudyEngine';
+import { applyUnifiedGameXpTaper } from '@/utils/kidsEconomyEngine';
 
 /**
  * Single Source of Truth for Spaced Repetition vocabulary mastery updates:
@@ -198,6 +199,8 @@ export interface KidsXpRules {
   studyRoundXp?: number;
   /** Parent-configurable Supercharge boost multiplier (15 min timer after study). Default 2.5. */
   boostMultiplier?: number;
+  /** Parent-configurable daily full-rate XP budget across ALL games combined (Soft Taper 40%->20% above it, NEVER 0!). Default 450. */
+  dailyGameXpBudget?: number;
 }
 
 export const KIDS_STREAK_MILESTONES: ReadonlyArray<{ days: number; bonusXp: number; label: string }> = [
@@ -1386,6 +1389,8 @@ export async function completeKidsArenaBattle(
     exactCoinsAfterSession?: number;
     /** Optional cloud-synced Adventure World stage & upgrades snapshot */
     adventureProgress?: KidsLayerProgress['adventureProgress'];
+    /** True for pure study modes (Dictation / Spelling / WordMatch) — ALWAYS 100% full XP with zero taper! */
+    isPureStudy?: boolean;
   }
 ): Promise<KidsArenaBattleResult> {
   const now = new Date();
@@ -1412,11 +1417,23 @@ export async function completeKidsArenaBattle(
   const coinsAwarded = params.won
     ? params.winCoins + comboBonus
     : Math.min(20, Math.max(5, params.correctCount * 5));
-  const baseXp = params.won
+  const rawBaseXp = params.won
     ? params.winXp
     : params.correctCount > 0
       ? Math.min(10, Math.max(3, params.correctCount * 2))
       : 0;
+  // Single-Source-of-Truth Daily Game XP Soft Taper (NEVER 0 — keeps kids playing & learning while protecting parent forecasts!)
+  const todayHistorySum = (Array.isArray(prev.xpHistory) ? prev.xpHistory : [])
+    .filter((h) => h?.date === todayIso && typeof h.delta === 'number' && h.delta > 0)
+    .reduce((acc, h) => acc + h.delta, 0);
+  const earnedTodayXp = Math.max(Number(prev.dailyXpTotals?.[todayIso] || 0), todayHistorySum);
+  const taper = applyUnifiedGameXpTaper({
+    rawXp: rawBaseXp,
+    earnedTodayXp,
+    dailyBudget: layer.kidsXpRules?.dailyGameXpBudget,
+    isPureStudy: Boolean(params.isPureStudy),
+  });
+  const baseXp = taper.finalXp;
 
   const nextStreak =
     prev.lastActiveDate === todayIso

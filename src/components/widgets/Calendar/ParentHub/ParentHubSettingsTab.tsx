@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { KidsXpRules, StandaloneCalendarLayer } from '@/services/calendarLayerService';
 import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
-import { calculateParentGoalForecast } from '@/utils/kidsEconomyEngine';
+import { calculateParentGoalForecast, DEFAULT_DAILY_GAME_XP_BUDGET } from '@/utils/kidsEconomyEngine';
 
 interface ParentHubSettingsTabProps {
   ownedKidsLayers: StandaloneCalendarLayer[];
@@ -38,6 +38,9 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
   const [studyRoundXp, setStudyRoundXp] = useState<number>(activeLayer?.kidsXpRules?.studyRoundXp ?? 120);
   const [lessonXp, setLessonXp] = useState<number>(activeLayer?.kidsXpRules?.lesson ?? 100);
   const [boostMultiplier, setBoostMultiplier] = useState<number>(activeLayer?.kidsXpRules?.boostMultiplier ?? 2.5);
+  const [dailyGameXpBudget, setDailyGameXpBudget] = useState<number>(
+    activeLayer?.kidsXpRules?.dailyGameXpBudget ?? DEFAULT_DAILY_GAME_XP_BUDGET
+  );
   const [showRewardMenu, setShowRewardMenu] = useState(true);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const debounceRef = useRef<number | null>(null);
@@ -58,6 +61,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     setStudyRoundXp(activeLayer.kidsXpRules?.studyRoundXp ?? 120);
     setLessonXp(activeLayer.kidsXpRules?.lesson ?? 100);
     setBoostMultiplier(activeLayer.kidsXpRules?.boostMultiplier ?? 2.5);
+    setDailyGameXpBudget(activeLayer.kidsXpRules?.dailyGameXpBudget ?? DEFAULT_DAILY_GAME_XP_BUDGET);
   }, [
     activeLayer?.id,
     activeLayer?.kidsRewardGoalXp,
@@ -79,6 +83,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     currentXp,
     deadlineYmd: activeLayer.kidsRewardDeadline,
     streakDays: Number(primaryKidProg?.streakDays || 0),
+    dailyGameXpBudget,
   });
 
   const persistSettings = async (overrides?: {
@@ -89,6 +94,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     studyRoundXp?: number;
     lessonXp?: number;
     boostMultiplier?: number;
+    dailyGameXpBudget?: number;
   }) => {
     const nextTitle = (overrides?.rewardTitle ?? rewardTitle).trim() || 'פרס מיוחד 🏆';
     const nextGoal = Math.max(20, overrides?.goalXp ?? numericGoal);
@@ -97,6 +103,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     const nextStudyXp = Math.max(20, Math.min(1000, overrides?.studyRoundXp ?? studyRoundXp));
     const nextLessonXp = Math.max(10, Math.min(1000, overrides?.lessonXp ?? lessonXp));
     const nextBoost = Math.max(1.5, Math.min(5, overrides?.boostMultiplier ?? boostMultiplier));
+    const nextDailyBudget = Math.max(150, Math.min(2000, overrides?.dailyGameXpBudget ?? dailyGameXpBudget));
 
     setSaveState('saving');
     try {
@@ -110,6 +117,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
           studyRoundXp: nextStudyXp,
           lesson: nextLessonXp,
           boostMultiplier: nextBoost,
+          dailyGameXpBudget: nextDailyBudget,
         },
       });
       setSaveState('saved');
@@ -405,6 +413,19 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
                 onChange: (v: number) => {
                   setStudyRoundXp(v);
                   void persistSettings({ studyRoundXp: v });
+                },
+              },
+              {
+                icon: '⚖️',
+                label: 'תקציב XP יומי מלא ממשחקים (מנוע גלובלי)',
+                sub: 'עד סכום זה 100% XP • מעליו 40%→20% (לעולם לא 0!) • למידה והכתבות תמיד 100%',
+                val: dailyGameXpBudget,
+                step: 50,
+                min: 150,
+                max: 2000,
+                onChange: (v: number) => {
+                  setDailyGameXpBudget(v);
+                  void persistSettings({ dailyGameXpBudget: v });
                 },
               },
               {

@@ -199,9 +199,55 @@ export interface ParentGoalForecast {
   realismBg: string;
 }
 
+export const DEFAULT_DAILY_GAME_XP_BUDGET = 450;
+
+export interface UnifiedGameXpTaperResult {
+  finalXp: number;
+  tier: 'pure_study' | 'full' | 'steady' | 'marathon';
+  factor: number;
+}
+
+/**
+ * Single-Source-of-Truth Daily Game XP Engine (Soft Taper — NEVER drops to 0!).
+ * - Pure study rounds (dictation, spelling, mock exam, word match): ALWAYS 100% full XP!
+ * - Action games (Adventure, Boss Arena, and all future games):
+ *   1. Up to `dailyBudget` (default 450 XP/day): 100% full XP.
+ *   2. Between `dailyBudget` and `dailyBudget * 2`: 40% XP (min +15 XP per round).
+ *   3. Above `dailyBudget * 2`: 20% XP (min +10 XP per round) + 100% coins & rare pets!
+ * Keeps kids motivated to keep playing & learning while protecting parent reward forecasts.
+ */
+export function applyUnifiedGameXpTaper(params: {
+  rawXp: number;
+  earnedTodayXp: number;
+  dailyBudget?: number;
+  isPureStudy?: boolean;
+}): UnifiedGameXpTaperResult {
+  const safeRaw = Math.max(0, Math.round(params.rawXp || 0));
+  if (safeRaw === 0) return { finalXp: 0, tier: 'full', factor: 1 };
+  if (params.isPureStudy) {
+    return { finalXp: safeRaw, tier: 'pure_study', factor: 1 };
+  }
+  const budget = Math.max(100, Math.min(3000, Math.round(params.dailyBudget || DEFAULT_DAILY_GAME_XP_BUDGET)));
+  const earned = Math.max(0, Math.round(params.earnedTodayXp || 0));
+
+  if (earned < budget) {
+    // Remaining full-rate headroom + tapered overflow if a single round crosses the threshold
+    const fullPart = Math.min(safeRaw, budget - earned);
+    const overflow = Math.max(0, safeRaw - fullPart);
+    const finalXp = fullPart + Math.round(overflow * 0.4);
+    return { finalXp: Math.max(15, finalXp), tier: 'full', factor: 1 };
+  }
+  if (earned < budget * 2) {
+    const finalXp = Math.max(15, Math.round(safeRaw * 0.4));
+    return { finalXp: Math.min(safeRaw, finalXp), tier: 'steady', factor: 0.4 };
+  }
+  const finalXp = Math.max(10, Math.round(safeRaw * 0.2));
+  return { finalXp: Math.min(safeRaw, finalXp), tier: 'marathon', factor: 0.2 };
+}
+
 /**
  * Computes realistic Parent Goal Forecast based on child's actual recent XP pace,
- * current progress, and optional target deadline.
+ * parent's configured daily game XP budget, current progress, and optional target deadline.
  */
 export function calculateParentGoalForecast(params: {
   goalXp: number;
@@ -210,19 +256,24 @@ export function calculateParentGoalForecast(params: {
   recentDailyXpSamples?: number[];
   streakDays?: number;
   upcomingExamCount?: number;
+  dailyGameXpBudget?: number;
 }): ParentGoalForecast {
   const goalXp = Math.max(20, Number(params.goalXp) || 200);
   const currentXp = Math.max(0, Number(params.currentXp) || 0);
   const remainingXp = Math.max(0, goalXp - currentXp);
+  const configuredBudget = Math.max(100, Math.min(3000, Number(params.dailyGameXpBudget || DEFAULT_DAILY_GAME_XP_BUDGET)));
+  // Realistic daily ceiling under Soft Taper: ~1.35x game budget + ~180 XP study/tasks
+  const realisticDailyCeiling = Math.round(configuredBudget * 1.35 + 180);
 
-  // Derive realistic daily XP pace from recent samples (fallback ~220 XP/day under balanced economy)
+  // Derive realistic daily XP pace from recent samples (clamped to realisticDailyCeiling so old outliers never skew forecast!)
   const validSamples = (params.recentDailyXpSamples || []).filter((n) => Number.isFinite(n) && n > 0);
-  let avgDailyXp = 220;
+  let avgDailyXp = Math.round(configuredBudget * 0.65);
   if (validSamples.length > 0) {
-    const sum = validSamples.reduce((a, b) => a + b, 0);
-    avgDailyXp = Math.max(80, Math.min(1200, Math.round(sum / Math.max(1, validSamples.length))));
+    const clampedSamples = validSamples.map((n) => Math.min(n, realisticDailyCeiling));
+    const sum = clampedSamples.reduce((a, b) => a + b, 0);
+    avgDailyXp = Math.max(80, Math.min(realisticDailyCeiling, Math.round(sum / Math.max(1, clampedSamples.length))));
   } else if ((params.streakDays || 0) >= 3) {
-    avgDailyXp = 260;
+    avgDailyXp = Math.round(configuredBudget * 0.75);
   }
 
   let targetDays: number | null = null;
