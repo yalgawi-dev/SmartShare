@@ -64,6 +64,15 @@ export function computePetGrowthStage(treatsFed: number): PetGrowthStage {
   return 'baby';
 }
 
+/**
+ * Progressive continuous 3D scale so EVERY SINGLE FEED visibly grows the pet right before the kid's eyes!
+ * (0 treats = 0.72 cute baby -> 5 treats = 1.00 Teen -> 12 treats = 1.38 Big Royal Adult + Golden Crown!)
+ */
+export function computePet3DScale(treatsFed: number): number {
+  const clamped = Math.max(0, Math.min(PET_GROWTH_THRESHOLDS.adult, treatsFed));
+  return Number((0.72 + clamped * 0.055).toFixed(3));
+}
+
 export const PET_MUTATION_CATALOG: PetMutationDef[] = [
   {
     id: 'mut_inferno_crown',

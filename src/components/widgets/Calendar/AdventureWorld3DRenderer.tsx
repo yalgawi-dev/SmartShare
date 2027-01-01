@@ -18,10 +18,10 @@ import { getArenaHeroById } from '@/utils/kidsArenaCatalog';
 import {
   attach3DAdultCrown,
   attach3DMutationVisuals,
+  computePet3DScale,
   computePetGrowthStage,
   getPetMutationById,
   loadLocalPetEvolutionState,
-  PET_GROWTH_META,
 } from '@/utils/kidsPetEvolutionEngine';
 import type { LiveAdventureRoom } from '@/services/kidsAdventureMultiplayerService';
 import type { AdventureBuiltWall } from './AdventureWorld3DMinimap';
@@ -1685,8 +1685,9 @@ export const AdventureWorld3DRenderer: React.FC<AdventureWorld3DRendererProps> =
               while (companionPetRoot.children.length > 0) {
                 companionPetRoot.remove(companionPetRoot.children[0]);
               }
-              const gStage = computePetGrowthStage(petGrowth?.treatsFed || 0);
-              const gScale = PET_GROWTH_META[gStage].scale3d;
+              const treatsFed = petGrowth?.treatsFed || 0;
+              const gStage = computePetGrowthStage(treatsFed);
+              const gScale = computePet3DScale(treatsFed);
               const pet3d = buildCute3DPetMesh(activeCompanion.id, activeCompanion.name);
               pet3d.scale.setScalar(0.95 * gScale);
               companionPetRoot.add(pet3d);

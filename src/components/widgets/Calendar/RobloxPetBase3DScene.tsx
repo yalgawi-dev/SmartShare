@@ -15,7 +15,7 @@ import {
 import {
   attach3DAdultCrown,
   attach3DMutationVisuals,
-  computeDynamicMutationOdds,
+  computePet3DScale,
   computePetGrowthStage,
   getPetMutationById,
   loadKidsFriends,
@@ -425,6 +425,8 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const [conveyorInputPets, setConveyorInputPets] = useState<string[]>([]);
   const [conveyorOutputPetId, setConveyorOutputPetId] = useState<string | null>(null);
   const [conveyorPhase, setConveyorPhase] = useState<'idle' | 'entering' | 'reacting' | 'exiting'>('idle');
+  const [inElevatorPad, setInElevatorPad] = useState<boolean>(false);
+  const feedBounceUntilRef = useRef<Record<string, number>>({});
 
   const slotPetsRef = useRef(slotPets);
   slotPetsRef.current = slotPets;
@@ -468,6 +470,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       return;
     }
     playDragonFireMatchSound(3);
+    feedBounceUntilRef.current[petId] = performance.now() + 950;
     const nextTreats = curRec.treatsFed + 1;
     const nextStage = computePetGrowthStage(nextTreats);
     const nextEvo: LocalPetEvolutionState = {
@@ -614,6 +617,33 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   const showToast = (msg: string) => {
     setBaseToast(msg);
     window.setTimeout(() => setBaseToast((cur) => (cur === msg ? '' : cur)), 2200);
+  };
+
+  // Single Source of Truth for Elevator floor navigation (used by both Top Bar & Inside Elevator Panel)
+  const handleSelectFloor = (fl: 1 | 2 | 3) => {
+    playUiTapSound();
+    if (fl === 3 && !floor3Unlocked) {
+      if (coins >= FLOOR3_UNLOCK_COST) {
+        setFloor3Unlocked(true);
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(FLOOR3_STORAGE_KEY, '1');
+        }
+        onHatchComplete?.({
+          nextCoins: coins - FLOOR3_UNLOCK_COST,
+          nextOwnedPetIds: ownedPetIds,
+          nextEquippedPetId: equippedPetId || ownedPetIds[0] || '',
+          petName: 'קומה 3 VIP',
+        });
+        playVictoryFanfareSound();
+        teleportFloorRef.current = 3;
+        showToast('👑 פתחת את קומה 3 VIP (18 תחנות בבייס!)');
+      } else {
+        showToast(`🔒 קומה 3 VIP עולה ${FLOOR3_UNLOCK_COST.toLocaleString('he-IL')} 🪙 (חסר עוד ${(FLOOR3_UNLOCK_COST - coins).toLocaleString('he-IL')})`);
+      }
+      return;
+    }
+    teleportFloorRef.current = fl;
+    showToast(`🛗 המעלית עולה לקומה ${fl}!`);
   };
 
   // Keep layout synced if new pets are added
@@ -1004,17 +1034,33 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     );
     elevRoof.position.y = 2.95;
     elevCabin.add(elevRoof);
+    // Crisp Glowing 3D "🛗 מעלית" Sign mounted right on the Elevator Cabin Header so it's unmistakable!
+    const elevSignCanvas = document.createElement('canvas');
+    elevSignCanvas.width = 384;
+    elevSignCanvas.height = 112;
+    const eCtx = elevSignCanvas.getContext('2d');
+    if (eCtx) {
+      eCtx.fillStyle = '#090d1f';
+      eCtx.strokeStyle = '#00f5ff';
+      eCtx.lineWidth = 8;
+      eCtx.beginPath();
+      eCtx.roundRect(8, 8, 368, 96, 22);
+      eCtx.fill();
+      eCtx.stroke();
+      eCtx.fillStyle = '#ffffff';
+      eCtx.font = '900 44px "Heebo", system-ui, sans-serif';
+      eCtx.textAlign = 'center';
+      eCtx.textBaseline = 'middle';
+      eCtx.fillText('🛗 מעלית • 1-3', 192, 58);
+    }
+    const elevSignMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.35, 0.68),
+      new THREE.MeshBasicMaterial({ map: finalizeCrispCanvasTexture(elevSignCanvas), transparent: true, side: THREE.DoubleSide })
+    );
+    elevSignMesh.position.set(0, 3.45, 1.1);
+    elevCabin.add(elevSignMesh);
     elevCabin.position.set(0, 0.12, -6.3);
     scene.add(elevCabin);
-
-    // Clean Exterior Architectural Side Staircase mounted OUTSIDE the Right Glass Wall (x=+8.9, zero interior clutter!)
-    const extStepMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.28, roughness: 0.35 });
-    for (let si = 0; si < 20; si++) {
-      const frac = si / 19;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.7), extStepMat);
-      step.position.set(8.9, 0.3 + frac * 9.0, 6.2 - frac * 12.4);
-      scene.add(step);
-    }
 
     // Floor 2 Upper VIP Mezzanine Deck (Left & Right Balconies + Back Bridge at y=4.6!)
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.35 });
@@ -1259,20 +1305,21 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     mutChamberGroup.add(mutSignSprite);
     scene.add(mutChamberGroup);
     BASE_STATIONS.forEach((st) => {
+      const targetParent = st.floor === 3 ? floor3Group : scene;
       const base = new THREE.Mesh(
         new THREE.CylinderGeometry(1.15, 1.32, 0.36, 20),
         new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.65 })
       );
       base.position.set(st.x, st.y + 0.18, st.z);
-      scene.add(base);
+      targetParent.add(base);
 
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(1.22, 0.08, 8, 28),
-        new THREE.MeshBasicMaterial({ color: st.floor === 2 ? 0xfacc15 : 0x38bdf8 })
+        new THREE.MeshBasicMaterial({ color: st.floor === 3 ? 0xfde047 : st.floor === 2 ? 0xfacc15 : 0x38bdf8 })
       );
       ring.rotation.x = Math.PI / 2;
       ring.position.set(st.x, st.y + 0.38, st.z);
-      scene.add(ring);
+      targetParent.add(ring);
       stationRings.push(ring);
     });
 
@@ -1317,12 +1364,14 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       }
     });
 
-    // 360° Free Orbit Camera by dragging on screen + Tap-to-Walk to any floor/station spot!
+    // Full 2-Axis 3D Orbit Camera (Horizontal 360° Yaw + Vertical Pitch Up/Down) + Tap-to-Walk!
     let cameraYaw = 0;
+    let cameraPitch = 0.52;
     let dragPointerId: number | null = null;
     let downX = 0;
     let downY = 0;
     let lastDragX = 0;
+    let lastDragY = 0;
     let dragTotalPx = 0;
     let tapWalkTarget: { x: number; z: number } | null = null;
     const raycaster = new THREE.Raycaster();
@@ -1341,16 +1390,20 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       downX = e.clientX;
       downY = e.clientY;
       lastDragX = e.clientX;
+      lastDragY = e.clientY;
       dragTotalPx = 0;
     };
     const onMove = (e: PointerEvent) => {
       if (dragPointerId !== e.pointerId) return;
       const totalDist = Math.hypot(e.clientX - downX, e.clientY - downY);
       const dx = e.clientX - lastDragX;
+      const dy = e.clientY - lastDragY;
       lastDragX = e.clientX;
+      lastDragY = e.clientY;
       if (totalDist > 14) {
         dragTotalPx = Math.max(dragTotalPx, totalDist);
         cameraYaw -= dx * 0.0095;
+        cameraPitch = Math.max(0.22, Math.min(1.18, cameraPitch + dy * 0.0068));
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -1397,6 +1450,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     let lastNearbyReported: number | null = null;
     let lastNearbyEggReported: KidsPetEggDef['id'] | null = null;
     let lastNearConveyorReported: 'input' | 'output' | null = null;
+    let lastInElevReported = false;
     let rafId = 0;
     let prevNow = performance.now();
 
@@ -1407,7 +1461,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       prevNow = now;
       const t = now * 0.001;
 
-      // Sync 3D Pet Models on all 12 Stations dynamically (with live Growth Scale + 3D Mutation FX!)
+      // Sync 3D Pet Models on all 18 Stations dynamically (with continuous per-feed Growth Scale + 3D Mutation FX!)
       const slotsNow = slotPetsRef.current;
       const evoNow = evolutionRef.current;
       for (const st of BASE_STATIONS) {
@@ -1423,7 +1477,7 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           if (pDef) {
             const pg = new THREE.Group();
             const gStage = computePetGrowthStage(treatsCnt);
-            const gScale = PET_GROWTH_META[gStage].scale3d;
+            const gScale = computePet3DScale(treatsCnt);
             const petMesh = buildCute3DPetMesh(pDef.id, pDef.name);
             petMesh.scale.setScalar(1.15 * gScale);
             pg.add(petMesh);
@@ -1447,9 +1501,14 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         const liveEntry = stationPetGroups.get(st.index);
         if (liveEntry) {
           const mutDef = mRec ? getPetMutationById(mRec.mutationId) : null;
+          const bounceUntil = feedBounceUntilRef.current[liveEntry.petId] || 0;
+          const isCelebratingFeed = now < bounceUntil;
+          const feedJump = isCelebratingFeed ? Math.abs(Math.sin(t * 20)) * 0.8 : 0;
           const hoverLift = mutDef?.grantsHover ? 0.55 + Math.sin(t * 4.5 + st.index) * 0.22 : Math.abs(Math.sin(t * 3.8 + st.index)) * 0.14;
-          liveEntry.group.rotation.y = Math.sin(t * 1.2 + st.index) * 0.45 + (st.x < 0 ? Math.PI / 2 : -Math.PI / 2);
-          liveEntry.group.position.y = st.y + 0.42 + hoverLift;
+          liveEntry.group.rotation.y = isCelebratingFeed
+            ? t * 9.5
+            : Math.sin(t * 1.2 + st.index) * 0.45 + (st.x < 0 ? Math.PI / 2 : -Math.PI / 2);
+          liveEntry.group.position.y = st.y + 0.42 + hoverLift + feedJump;
         }
       }
 
@@ -1624,15 +1683,15 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           setActiveFloor(1);
         } else if (destFloor === 3 && floor3UnlockedRef.current) {
           lockedFloorRef.current = 3;
-          heroRoot.position.set(0, 9.2, 4.8);
+          heroRoot.position.set(0, 9.2, -5.6);
           setActiveFloor(3);
         } else if (destFloor === 2) {
           lockedFloorRef.current = 2;
-          heroRoot.position.set(0, 4.6, -5.2);
+          heroRoot.position.set(0, 4.6, -5.6);
           setActiveFloor(2);
         } else {
           lockedFloorRef.current = 1;
-          heroRoot.position.set(0, 0, 5.2);
+          heroRoot.position.set(0, 0, -5.6);
           setActiveFloor(1);
         }
       }
@@ -1643,6 +1702,13 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const targetY = lockedFloorRef.current === 3 ? 9.2 : lockedFloorRef.current === 2 ? 4.6 : 0;
       heroRoot.position.y += (targetY - heroRoot.position.y) * 0.28;
       elevCabin.position.y += (targetY + 0.12 - elevCabin.position.y) * 0.22;
+
+      // Detect when Hero steps into the Inside Glass Elevator Cabin so the interactive Floor Control Panel pops up!
+      const onElevNow = Math.abs(hx) < 2.3 && hz < -4.3 && hz > -7.7;
+      if (onElevNow !== lastInElevReported) {
+        lastInElevReported = onElevNow;
+        setInElevatorPad(onElevNow);
+      }
 
       // Update 3D Base Name Banner if user renamed their base!
       if (baseNameRef.current !== renderedBaseName) {
@@ -1720,31 +1786,30 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const nearMachineNow = Math.hypot(hx - MUTATION_CHAMBER_POS.x, hz - MUTATION_CHAMBER_POS.z) < 6.5;
       const watchingMutation = phaseNow !== 'idle';
 
-      let targetCamDist = isPortraitNow ? 19.5 : 13.8; // Wide, clear view inside Base!
-      let targetCamY = heroRoot.position.y + (isPortraitNow ? 11.2 : 7.6);
+      let targetCamDist = isPortraitNow ? 20.5 : 14.5; // Wide, clear view inside Base!
       let focusX = hx;
       let focusZ = hz;
 
       if (watchingMutation) {
-        targetCamDist = isPortraitNow ? 17.5 : 12.8;
-        targetCamY = 8.0;
+        targetCamDist = isPortraitNow ? 18.0 : 13.2;
         focusX = MUTATION_CHAMBER_POS.x;
         focusZ = MUTATION_CHAMBER_POS.z;
       } else if (inEggPavilion) {
-        targetCamDist = isPortraitNow ? 16.5 : 11.8;
-        targetCamY = heroRoot.position.y + (isPortraitNow ? 9.0 : 6.4);
-      } else if (nearMachineNow) {
         targetCamDist = isPortraitNow ? 17.0 : 12.2;
-        targetCamY = heroRoot.position.y + (isPortraitNow ? 9.2 : 6.6);
+      } else if (nearMachineNow) {
+        targetCamDist = isPortraitNow ? 17.5 : 12.6;
       } else if (onLongStreet) {
-        targetCamDist = isPortraitNow ? 26.5 : 18.5;
-        targetCamY = heroRoot.position.y + (isPortraitNow ? 15.2 : 10.6);
+        targetCamDist = isPortraitNow ? 27.5 : 19.2;
       }
 
-      camera.position.x += (focusX + Math.sin(cameraYaw) * targetCamDist - camera.position.x) * 0.11;
+      // Full 2-Axis Spherical Orbit Camera (Horizontal Yaw + Vertical Pitch Up/Down around X-axis!)
+      const horizDist = targetCamDist * Math.cos(cameraPitch);
+      const targetCamY = (watchingMutation ? 1.8 : heroRoot.position.y + 1.4) + targetCamDist * Math.sin(cameraPitch);
+
+      camera.position.x += (focusX + Math.sin(cameraYaw) * horizDist - camera.position.x) * 0.11;
       camera.position.y += (targetCamY - camera.position.y) * 0.11;
-      camera.position.z += (focusZ + Math.cos(cameraYaw) * targetCamDist - camera.position.z) * 0.11;
-      camera.lookAt(focusX - Math.sin(cameraYaw) * 1.4, heroRoot.position.y + 1.3, focusZ - Math.cos(cameraYaw) * 1.4);
+      camera.position.z += (focusZ + Math.cos(cameraYaw) * horizDist - camera.position.z) * 0.11;
+      camera.lookAt(focusX - Math.sin(cameraYaw) * 1.1, heroRoot.position.y + 1.35, focusZ - Math.cos(cameraYaw) * 1.1);
 
       renderer.render(scene, camera);
     };
@@ -1778,33 +1843,33 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
     >
       <div ref={mountRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />
 
-      {/* Clean 2-Row Mobile-First Top Bar (Zero button overlap on narrow 360px portrait phones!) */}
+      {/* Clean Responsive Mobile-First Top Bar (Zero clipping + Right clearance for Dana's floating orb!) */}
       <div
         style={{
           position: 'absolute',
           top: 'max(8px, env(safe-area-inset-top))',
-          left: '10px',
-          right: '10px',
+          left: '8px',
+          right: '68px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '6px',
+          gap: '5px',
           pointerEvents: 'none',
         }}
       >
         {/* Row 1: Dedicated ALWAYS-VISIBLE Coins & Treats Wallet + Base Name + Exit */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '5px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', pointerEvents: 'auto', minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', pointerEvents: 'auto', minWidth: 0, flexWrap: 'wrap' }}>
             <div
               style={{
                 background: 'linear-gradient(135deg, rgba(180,83,9,0.96), rgba(217,119,6,0.96))',
-                border: '2px solid #fde047',
+                border: '1.5px solid #fde047',
                 borderRadius: '999px',
-                padding: '5px 11px',
+                padding: '4px 9px',
                 color: '#ffffff',
-                fontSize: '0.78rem',
+                fontSize: '0.72rem',
                 fontWeight: 900,
                 whiteSpace: 'nowrap',
-                boxShadow: '0 4px 14px rgba(250,204,21,0.45)',
+                boxShadow: '0 4px 12px rgba(250,204,21,0.4)',
               }}
             >
               🪙 {coins.toLocaleString('he-IL')} • 🍖 {evolutionState.petFoodTreats}
@@ -1821,15 +1886,15 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
                 background: 'rgba(15, 23, 42, 0.88)',
                 border: '1.5px solid #00f5ff',
                 borderRadius: '999px',
-                padding: '5px 9px',
+                padding: '4px 8px',
                 color: '#e0f2fe',
-                fontSize: '0.7rem',
+                fontSize: '0.66rem',
                 fontWeight: 900,
                 cursor: 'pointer',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
-                maxWidth: '120px',
+                maxWidth: '104px',
               }}
             >
               🏛️ {baseName} ✏️
@@ -1844,10 +1909,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #4ade80',
               borderRadius: '999px',
-              padding: '5px 12px',
+              padding: '4px 10px',
               background: 'rgba(5,150,105,0.94)',
               color: '#ffffff',
-              fontSize: '0.74rem',
+              fontSize: '0.7rem',
               fontWeight: 900,
               cursor: 'pointer',
               pointerEvents: 'auto',
@@ -1858,16 +1923,14 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
           </button>
         </div>
 
-        {/* Row 2: Explicit Inside Elevator Floor Pills (1 | 2 | 3) + Security Gate Lock + Eggs / Machine / Trade */}
+        {/* Row 2: Wrapped Zero-Clip Action Pills (Elevator 1|2|3 + Security Gate + Eggs / Machine / Trade / Album) */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '5px',
+            flexWrap: 'wrap',
+            gap: '4px',
             pointerEvents: 'auto',
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            paddingBottom: '2px',
           }}
         >
           {([1, 2, 3] as const).map((fl) => {
@@ -1877,41 +1940,18 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               <button
                 key={fl}
                 type="button"
-                onClick={() => {
-                  playUiTapSound();
-                  if (fl === 3 && !floor3Unlocked) {
-                    if (coins >= FLOOR3_UNLOCK_COST) {
-                      setFloor3Unlocked(true);
-                      if (typeof window !== 'undefined') {
-                        window.localStorage.setItem(FLOOR3_STORAGE_KEY, '1');
-                      }
-                      onHatchComplete?.({
-                        nextCoins: coins - FLOOR3_UNLOCK_COST,
-                        nextOwnedPetIds: ownedPetIds,
-                        nextEquippedPetId: equippedPetId || ownedPetIds[0] || '',
-                        petName: 'קומה 3 VIP',
-                      });
-                      playVictoryFanfareSound();
-                      teleportFloorRef.current = 3;
-                      showToast('👑 פתחת את קומה 3 VIP (18 תחנות בבייס!)');
-                    } else {
-                      showToast(`🔒 קומה 3 VIP עולה ${FLOOR3_UNLOCK_COST.toLocaleString('he-IL')} 🪙 (חסר עוד ${(FLOOR3_UNLOCK_COST - coins).toLocaleString('he-IL')})`);
-                    }
-                    return;
-                  }
-                  teleportFloorRef.current = fl;
-                }}
+                onClick={() => handleSelectFloor(fl)}
                 style={{
                   border: isCurrent ? '2px solid #fde047' : '1.5px solid #38bdf8',
                   borderRadius: '999px',
-                  padding: '5px 9px',
+                  padding: '4px 7px',
                   background: isCurrent
                     ? 'linear-gradient(135deg, #0284c7, #2563eb)'
                     : isLockedF3
                       ? 'rgba(51, 65, 85, 0.9)'
                       : 'rgba(15, 23, 42, 0.88)',
                   color: '#ffffff',
-                  fontSize: '0.7rem',
+                  fontSize: '0.66rem',
                   fontWeight: 900,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
@@ -1935,10 +1975,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: `1.5px solid ${isBaseLocked ? '#f43f5e' : '#4ade80'}`,
               borderRadius: '999px',
-              padding: '5px 9px',
+              padding: '4px 7px',
               background: isBaseLocked ? 'rgba(190,18,60,0.92)' : 'rgba(21,128,61,0.92)',
               color: '#ffffff',
-              fontSize: '0.7rem',
+              fontSize: '0.66rem',
               fontWeight: 900,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -1955,10 +1995,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #facc15',
               borderRadius: '999px',
-              padding: '5px 10px',
+              padding: '4px 8px',
               background: 'rgba(126,34,206,0.92)',
               color: '#fef08a',
-              fontSize: '0.7rem',
+              fontSize: '0.66rem',
               fontWeight: 900,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -1975,10 +2015,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #e879f9',
               borderRadius: '999px',
-              padding: '5px 10px',
+              padding: '4px 8px',
               background: 'rgba(147,51,234,0.92)',
               color: '#f5d0fe',
-              fontSize: '0.7rem',
+              fontSize: '0.66rem',
               fontWeight: 900,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -1995,10 +2035,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
             style={{
               border: '1.5px solid #c084fc',
               borderRadius: '999px',
-              padding: '5px 10px',
+              padding: '4px 8px',
               background: 'rgba(88,28,135,0.92)',
               color: '#f5d0fe',
-              fontSize: '0.7rem',
+              fontSize: '0.66rem',
               fontWeight: 900,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -2016,10 +2056,10 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
               style={{
                 border: '1.5px solid #facc15',
                 borderRadius: '999px',
-                padding: '5px 10px',
+                padding: '4px 8px',
                 background: 'rgba(180,83,9,0.92)',
                 color: '#fef08a',
-                fontSize: '0.7rem',
+                fontSize: '0.66rem',
                 fontWeight: 900,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
@@ -2031,12 +2071,69 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         </div>
       </div>
 
+      {/* Interactive Inside Glass Elevator Floor Control Panel (Pops up automatically when Hero steps into the Elevator!) */}
+      {inElevatorPad && (
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            bottom: 'max(108px, calc(env(safe-area-inset-bottom) + 96px))',
+            transform: 'translateX(-50%)',
+            background: 'linear-gradient(145deg, rgba(15,23,42,0.96), rgba(30,41,59,0.96))',
+            border: '2px solid #00f5ff',
+            borderRadius: '20px',
+            padding: '10px 14px',
+            boxShadow: '0 12px 32px rgba(0,245,255,0.38)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '8px',
+            zIndex: 1000120,
+            pointerEvents: 'auto',
+          }}
+        >
+          <div style={{ color: '#e0f2fe', fontSize: '0.78rem', fontWeight: 900, whiteSpace: 'nowrap' }}>
+            🛗 מעלית הבייס — לאיזו קומה לנסוע?
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {([1, 2, 3] as const).map((fl) => {
+              const isLockedF3 = fl === 3 && !floor3Unlocked;
+              const isCurrent = activeFloor === fl;
+              return (
+                <button
+                  key={fl}
+                  type="button"
+                  onClick={() => handleSelectFloor(fl)}
+                  style={{
+                    border: isCurrent ? '2px solid #fde047' : '1.5px solid #38bdf8',
+                    borderRadius: '14px',
+                    padding: '8px 14px',
+                    background: isCurrent
+                      ? 'linear-gradient(135deg, #0284c7, #2563eb)'
+                      : isLockedF3
+                        ? 'rgba(51,65,85,0.95)'
+                        : 'rgba(15,23,42,0.95)',
+                    color: '#ffffff',
+                    fontSize: '0.8rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {fl === 3 ? (isLockedF3 ? '🔒 קומה 3' : '👑 קומה 3') : `קומה ${fl}`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Carried Pet Status / Toast */}
       {(baseToast || carriedPetDef) && (
         <div
           style={{
             position: 'absolute',
-            top: '52px',
+            top: '96px',
             left: '50%',
             transform: 'translateX(-50%)',
             background: carriedPetDef ? 'rgba(217,119,6,0.92)' : 'rgba(16,185,129,0.92)',
