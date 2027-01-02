@@ -50,12 +50,16 @@ export interface CalendarParentCommandHubModalProps {
   onOpenAdvancedCurriculum: (layer: StandaloneCalendarLayer) => void;
   onOpenAdvancedLayerSettings: (layer: StandaloneCalendarLayer) => void;
   onOpenTeacherClass?: (classId?: string) => void;
+  /** Opens the Top-10 Leaderboard from inside Reports & Tracking */
+  onOpenLeaderboard?: (layer: StandaloneCalendarLayer) => void;
+  /** Opens the quick Add Child flow for multi-kid families */
+  onAddChild?: () => void;
   /** Lets the parent preview the exact Child Games & Study view without affecting the child's progress */
   onPreviewKidGames?: (layer: StandaloneCalendarLayer) => void;
   onClose: () => void;
 }
 
-type HubTab = 'overview' | 'exams' | 'approvals' | 'settings';
+type HubTab = 'overview' | 'exams' | 'settings';
 
 export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubModalProps> = ({
   ownedKidsLayers,
@@ -74,6 +78,8 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
   onOpenAdvancedCurriculum,
   onOpenAdvancedLayerSettings,
   onOpenTeacherClass,
+  onOpenLeaderboard,
+  onAddChild,
   onPreviewKidGames,
   onClose,
 }) => {
@@ -82,6 +88,9 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
   );
   const [activeTab, setActiveTab] = useState<HubTab>('overview');
   const [selectedKidKey, setSelectedKidKey] = useState<string | null>(null);
+  const [selectedContentLayerId, setSelectedContentLayerId] = useState<string>(
+    initialLayerId || ownedKidsLayers[0]?.id || ''
+  );
   const [examsSubView, setExamsSubView] = useState<ExamsSubView>({ kind: 'list' });
   const [approvingAll, setApprovingAll] = useState(false);
 
@@ -313,7 +322,7 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  🎮 צפה במשחקים
+                  🎮 עולם המשחקים
                 </button>
               )}
               <button
@@ -342,8 +351,8 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
             </div>
           </div>
 
-          {/* Parent vs Teacher Role Separation (so Parent-Teachers NEVER mix family kids with school classes!) */}
-          {!isDrilledIn && (teacherClasses.length > 0 || onOpenTeacherClass) && ownedKidsLayers.length > 0 && (
+          {/* Parent vs Teacher Role Separation (Always clear for both 1-child families, multi-child families & school teachers!) */}
+          {!isDrilledIn && (
             <div
               style={{
                 display: 'grid',
@@ -370,7 +379,7 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                   boxShadow: roleScope === 'family' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                 }}
               >
-                🏠 הילדים שלי (משפחה)
+                🏠 הילדים שלי ({orderedLayers.length})
               </button>
               <button
                 type="button"
@@ -392,28 +401,27 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
             </div>
           )}
 
-          {/* 4 Clean Apple Segmented Tabs (hidden while drilled into exam detail/builder or in teacher class view) */}
-          {!isDrilledIn && roleScope === 'family' && (
+          {/* 3 Crystal-Clear Apple Segmented Tabs (Zero overlap: Reports & Tracking | Study Content | Learning Settings) */}
+          {!isDrilledIn && roleScope === 'family' && orderedLayers.length > 0 && (
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
+                gridTemplateColumns: 'repeat(3, 1fr)',
                 gap: '3px',
                 background: '#e5e7eb',
                 padding: '3px',
                 borderRadius: '12px',
-                marginTop: '0.65rem',
+                marginTop: '0.6rem',
               }}
             >
               {([
-                { id: 'overview', label: 'סקירה' },
-                { id: 'exams', label: 'הכתבות' },
                 {
-                  id: 'approvals',
-                  label: 'אישורים',
+                  id: 'overview',
+                  label: '📊 דוחות ומעקב',
                   badge: allPendingApprovals.length,
                 },
-                { id: 'settings', label: 'הגדרות' },
+                { id: 'exams', label: '📚 חומר לימודי' },
+                { id: 'settings', label: '⚙️ הגדרות למידה' },
               ] as Array<{ id: HubTab; label: string; badge?: number }>).map((t) => {
                 const active = activeTab === t.id;
                 return (
@@ -424,8 +432,8 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                     style={{
                       border: 'none',
                       borderRadius: '9px',
-                      padding: '0.44rem 0.25rem',
-                      fontSize: '0.78rem',
+                      padding: '0.44rem 0.2rem',
+                      fontSize: '0.74rem',
                       fontWeight: 900,
                       cursor: 'pointer',
                       background: active ? '#ffffff' : 'transparent',
@@ -434,7 +442,8 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '0.28rem',
+                      gap: '0.24rem',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     <span>{t.label}</span>
@@ -443,7 +452,7 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                         style={{
                           background: '#ef4444',
                           color: '#ffffff',
-                          fontSize: '0.64rem',
+                          fontSize: '0.62rem',
                           fontWeight: 900,
                           padding: '0.04rem 0.34rem',
                           borderRadius: '999px',
@@ -536,111 +545,145 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                 </button>
               </div>
             </div>
-          ) : (
-          <>
-          {activeTab === 'overview' && (
-            <ParentHubOverviewTab
-              kidEntries={allKidEntries}
-              selectedKidKey={selectedKidKey}
-              onSelectKidKey={setSelectedKidKey}
-              eventsByLayerId={eventsByLayerId}
-              todayIso={todayIso}
-              onApproveEvent={onApproveEvent}
-              onResetRound={async (layer, kidUid, kidName, nextReward) => {
-                if (nextReward && (nextReward.rewardTitle || nextReward.goalXp)) {
-                  await onSaveLayerSettings(layer.id, {
-                    ...(nextReward.rewardTitle ? { kidsRewardTitle: nextReward.rewardTitle } : {}),
-                    ...(nextReward.goalXp ? { kidsRewardGoalXp: nextReward.goalXp } : {}),
-                  });
-                }
-                await onResetRound(layer, kidUid, kidName);
-              }}
-              onRenameKid={onRenameKid}
-              onBuildWeakWordsExam={(_layer, words) => {
-                setActiveTab('exams');
-                setExamsSubView({
-                  kind: 'builder',
-                  preloadedWords: words,
-                  preloadedTitle: 'הכתבת חיזוק למילים חלשות',
-                });
-              }}
-              onOpenSettingsTab={() => setActiveTab('settings')}
-            />
-          )}
-
-          {activeTab === 'exams' && (
-            <ParentHubExamsTab
-              ownedKidsLayers={orderedLayers}
-              subView={examsSubView}
-              onChangeSubView={setExamsSubView}
-              onCreateExamForLayers={onCreateExamForLayers}
-              onSaveLayerVocab={onSaveLayerVocab}
-              onScanVocabPhoto={onScanVocabPhoto}
-            />
-          )}
-
-          {activeTab === 'approvals' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              {allPendingApprovals.length > 1 && (
+          ) : orderedLayers.length === 0 ? (
+            /* Clean Apple First-Time Onboarding for New Parents & Teachers */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '18px',
+                  padding: '1.1rem',
+                  boxShadow: '0 2px 10px rgba(15,23,42,0.05)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <div style={{ fontSize: '1rem', fontWeight: 900, color: '#0f172a' }}>
+                  🏠 אני הורה — הוסף ילד ראשון
+                </div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#64748b', lineHeight: 1.45 }}>
+                  הגדר תוך 30 שניות שם, כיתה ומקצועות חיזוק — והמערכת תסתנכרן אוטומטית עם המבחנים ביומן.
+                </div>
+                {onAddChild && (
+                  <button
+                    type="button"
+                    onClick={onAddChild}
+                    style={{
+                      width: '100%',
+                      padding: '0.72rem',
+                      borderRadius: '13px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4f46e5, #7c3aed)',
+                      color: '#ffffff',
+                      fontSize: '0.86rem',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    + הוסף ילד עכשיו
+                  </button>
+                )}
+              </div>
+              <div
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '18px',
+                  padding: '1.1rem',
+                  boxShadow: '0 2px 10px rgba(15,23,42,0.05)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <div style={{ fontSize: '1rem', fontWeight: 900, color: '#0f172a' }}>
+                  🏫 אני מורה — נהל כיתות ותלמידים
+                </div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#64748b', lineHeight: 1.45 }}>
+                  פתח כיתה, שתף קוד הצטרפות אחד ל־30+ תלמידים, והזן הכתבות וחומר לימודי לכל הכיתה יחד.
+                </div>
                 <button
                   type="button"
-                  disabled={approvingAll}
-                  onClick={async () => {
-                    setApprovingAll(true);
-                    try {
-                      for (const item of allPendingApprovals) {
-                        await onApproveEvent(item.layer, item.ev, item.xpVal);
-                      }
-                    } finally {
-                      setApprovingAll(false);
-                    }
-                  }}
+                  onClick={() => setRoleScope('teacher')}
                   style={{
                     width: '100%',
-                    padding: '0.66rem',
+                    padding: '0.68rem',
                     borderRadius: '13px',
-                    border: 'none',
-                    background: '#16a34a',
-                    color: '#ffffff',
+                    border: '1.5px solid #4f46e5',
+                    background: '#eef2ff',
+                    color: '#3730a3',
                     fontSize: '0.84rem',
                     fontWeight: 900,
                     cursor: 'pointer',
                   }}
                 >
-                  {approvingAll ? 'מאשר...' : `✓ אשר את כל המשימות (${allPendingApprovals.length})`}
+                  עבור לניהול כיתות (מורה) ←
                 </button>
-              )}
-
-              {allPendingApprovals.length === 0 ? (
+              </div>
+            </div>
+          ) : (
+          <>
+          {activeTab === 'overview' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {/* Actionable Pending Approvals Queue (Only shown when tasks are waiting — zero empty-tab clutter!) */}
+              {allPendingApprovals.length > 0 && (
                 <div
                   style={{
                     background: '#ffffff',
                     borderRadius: '18px',
-                    padding: '1.6rem 1rem',
-                    textAlign: 'center',
-                    color: '#64748b',
-                    fontSize: '0.84rem',
-                    fontWeight: 700,
-                    boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
-                  }}
-                >
-                  אין כרגע משימות שממתינות לאישור 🎉
-                </div>
-              ) : (
-                <div
-                  style={{
-                    background: '#ffffff',
-                    borderRadius: '18px',
+                    border: '1.5px solid #fde68a',
                     overflow: 'hidden',
-                    boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                    boxShadow: '0 2px 8px rgba(245,158,11,0.1)',
                   }}
                 >
+                  <div
+                    style={{
+                      padding: '0.65rem 0.9rem',
+                      background: 'linear-gradient(135deg, #fffbeb, #fef3c7)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#92400e' }}>
+                      🔔 ממתינים לאישור שלך ({allPendingApprovals.length})
+                    </span>
+                    {allPendingApprovals.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={approvingAll}
+                        onClick={async () => {
+                          setApprovingAll(true);
+                          try {
+                            for (const item of allPendingApprovals) {
+                              await onApproveEvent(item.layer, item.ev, item.xpVal);
+                            }
+                          } finally {
+                            setApprovingAll(false);
+                          }
+                        }}
+                        style={{
+                          border: 'none',
+                          borderRadius: '999px',
+                          padding: '0.28rem 0.65rem',
+                          background: '#16a34a',
+                          color: '#ffffff',
+                          fontSize: '0.72rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {approvingAll ? 'מאשר...' : '✓ אשר הכל'}
+                      </button>
+                    )}
+                  </div>
                   {allPendingApprovals.map(({ layer, ev, xpVal }, idx) => (
                     <div
                       key={`${layer.id}-${ev.id}`}
                       style={{
-                        padding: '0.78rem 0.9rem',
-                        borderBottom: idx < allPendingApprovals.length - 1 ? '1px solid #f1f5f9' : 'none',
+                        padding: '0.68rem 0.9rem',
+                        borderTop: idx > 0 ? '1px solid #f1f5f9' : 'none',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -648,24 +691,24 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                       }}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a' }}>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
                           {ev.title}
                         </div>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', marginTop: '0.12rem' }}>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>
                           {layer.title} • {ev.date} • +{xpVal} ⭐
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
+                      <div style={{ display: 'flex', gap: '0.32rem', flexShrink: 0 }}>
                         <button
                           type="button"
                           onClick={() => void onApproveEvent(layer, ev, xpVal)}
                           style={{
                             border: 'none',
                             borderRadius: '10px',
-                            padding: '0.42rem 0.72rem',
+                            padding: '0.38rem 0.65rem',
                             background: '#16a34a',
                             color: '#ffffff',
-                            fontSize: '0.76rem',
+                            fontSize: '0.74rem',
                             fontWeight: 900,
                             cursor: 'pointer',
                           }}
@@ -678,10 +721,10 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                           style={{
                             border: '1px solid #fecaca',
                             borderRadius: '10px',
-                            padding: '0.42rem 0.6rem',
+                            padding: '0.38rem 0.55rem',
                             background: '#fef2f2',
                             color: '#dc2626',
-                            fontSize: '0.76rem',
+                            fontSize: '0.74rem',
                             fontWeight: 900,
                             cursor: 'pointer',
                           }}
@@ -693,8 +736,178 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                   ))}
                 </div>
               )}
+
+              {/* Quick Actions Strip inside Reports & Tracking (Leaderboard + Add Child for multi-kid scale) */}
+              {!isDrilledIn && (onOpenLeaderboard || onAddChild) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  {onOpenLeaderboard && orderedLayers[0] && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenLeaderboard(orderedLayers[0])}
+                      style={{
+                        flex: 1,
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '13px',
+                        border: '1px solid #f59e0b',
+                        background: 'linear-gradient(135deg, #fffbeb, #fef3c7)',
+                        color: '#92400e',
+                        fontSize: '0.78rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🏆 טבלת מובילים (טופ 10)
+                    </button>
+                  )}
+                  {onAddChild && (
+                    <button
+                      type="button"
+                      onClick={onAddChild}
+                      style={{
+                        padding: '0.55rem 0.8rem',
+                        borderRadius: '13px',
+                        border: '1px solid #c7d2fe',
+                        background: '#eef2ff',
+                        color: '#3730a3',
+                        fontSize: '0.78rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      + הוסף ילד
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <ParentHubOverviewTab
+                kidEntries={allKidEntries}
+                selectedKidKey={selectedKidKey}
+                onSelectKidKey={setSelectedKidKey}
+                eventsByLayerId={eventsByLayerId}
+                todayIso={todayIso}
+                onApproveEvent={onApproveEvent}
+                onResetRound={async (layer, kidUid, kidName, nextReward) => {
+                  if (nextReward && (nextReward.rewardTitle || nextReward.goalXp)) {
+                    await onSaveLayerSettings(layer.id, {
+                      ...(nextReward.rewardTitle ? { kidsRewardTitle: nextReward.rewardTitle } : {}),
+                      ...(nextReward.goalXp ? { kidsRewardGoalXp: nextReward.goalXp } : {}),
+                    });
+                  }
+                  await onResetRound(layer, kidUid, kidName);
+                }}
+                onRenameKid={onRenameKid}
+                onBuildWeakWordsExam={(_layer, words) => {
+                  setActiveTab('exams');
+                  setExamsSubView({
+                    kind: 'builder',
+                    preloadedWords: words,
+                    preloadedTitle: 'הכתבת חיזוק למילים חלשות',
+                  });
+                }}
+                onOpenSettingsTab={() => setActiveTab('settings')}
+              />
             </div>
           )}
+
+          {activeTab === 'exams' && (() => {
+            const contentLayer =
+              orderedLayers.find((l) => l.id === selectedContentLayerId) || orderedLayers[0];
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {examsSubView.kind === 'list' && contentLayer && (
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      borderRadius: '18px',
+                      padding: '0.85rem 0.95rem',
+                      boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.55rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0f172a' }}>
+                        📚 חומר לימודי שנכנס למשחקים
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.65rem',
+                          fontWeight: 800,
+                          color: '#047857',
+                          background: '#ecfdf5',
+                          border: '1px solid #a7f3d0',
+                          borderRadius: '999px',
+                          padding: '0.14rem 0.45rem',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        📅 מסונכרן עם היומן
+                      </span>
+                    </div>
+                    {orderedLayers.length > 1 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
+                        {orderedLayers.map((l) => {
+                          const isSel = l.id === contentLayer.id;
+                          return (
+                            <button
+                              key={l.id}
+                              type="button"
+                              onClick={() => setSelectedContentLayerId(l.id)}
+                              style={{
+                                border: isSel ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                                background: isSel ? '#eef2ff' : '#f8fafc',
+                                color: isSel ? '#3730a3' : '#475569',
+                                borderRadius: '999px',
+                                padding: '0.26rem 0.65rem',
+                                fontSize: '0.72rem',
+                                fontWeight: 900,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {l.icon || '🎓'} {l.title}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenAdvancedCurriculum(contentLayer)}
+                      style={{
+                        width: '100%',
+                        padding: '0.68rem 0.85rem',
+                        borderRadius: '13px',
+                        border: '1.5px solid #f59e0b',
+                        background: 'linear-gradient(135deg, #fffbeb, #fef3c7)',
+                        color: '#92400e',
+                        fontSize: '0.82rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <span>📚 מסלול למידה ויחידות חיזוק ({contentLayer.title})</span>
+                      <span>פתח ‹</span>
+                    </button>
+                  </div>
+                )}
+
+                <ParentHubExamsTab
+                  ownedKidsLayers={orderedLayers}
+                  subView={examsSubView}
+                  onChangeSubView={setExamsSubView}
+                  onCreateExamForLayers={onCreateExamForLayers}
+                  onSaveLayerVocab={onSaveLayerVocab}
+                  onScanVocabPhoto={onScanVocabPhoto}
+                />
+              </div>
+            );
+          })()}
 
           {activeTab === 'settings' && (
             <ParentHubSettingsTab

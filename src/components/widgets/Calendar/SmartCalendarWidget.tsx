@@ -926,11 +926,8 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       });
     };
     const onOpenSettings = () => {
-      // Context-Aware Settings: if user is viewing a single configurable calendar (e.g. Divorce or Kids),
-      // jump straight into THAT calendar's settings (with a "→ כל היומנים" back button!).
-      const singleSelected = selectedLayerIds.length === 1 ? selectedLayerIds[0] : null;
-      const isConfigurable = singleSelected && singleSelected !== 'personal';
-      setSettingsLayerId(isConfigurable ? singleSelected : null);
+      // Apple-style predictable Settings: ⚙️ ALWAYS opens the unified "הגדרות היומנים" root screen from any layer!
+      setSettingsLayerId(null);
       setShowSettingsSheet(true);
     };
     const onGoToday = () => {
@@ -2958,53 +2955,9 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
                         {pendingForParent.length}
                       </span>
                     )}
-                    <span style={{ color: '#007AFF', fontSize: '0.76rem', fontWeight: 900 }}>מרכז ההורה</span>
+                    <span style={{ color: '#007AFF', fontSize: '0.78rem', fontWeight: 900 }}>🎓 מרכז למידה</span>
                     <span style={{ color: '#94a3b8', fontSize: '0.88rem' }}>‹</span>
                   </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setKidsLeaderboardLayer(parentKidsLayer)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.25rem',
-                    padding: '0.46rem 0.65rem',
-                    borderRadius: '14px',
-                    border: '1px solid #f59e0b',
-                    background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
-                    color: '#92400e',
-                    fontSize: '0.74rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                    boxShadow: '0 1px 3px rgba(245, 158, 11, 0.18)',
-                  }}
-                >
-                  🏆 טופ 10
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAdminPreviewKidMode(true)}
-                  title="מצב התנסות להורה: צפה בדיוק במשחקים שהילד רואה (ללא שינוי בניקוד הילד)"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.22rem',
-                    padding: '0.46rem 0.65rem',
-                    borderRadius: '14px',
-                    border: '1px solid #8b5cf6',
-                    background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
-                    color: '#5b21b6',
-                    fontSize: '0.73rem',
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
-                >
-                  🎮 משחקי הילד
                 </button>
               </div>
             </div>
@@ -4371,6 +4324,11 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
             eventsByLayerId={eventsByStandaloneLayerId}
             todayIso={toYMD(new Date())}
             onOpenTeacherClass={(classId) => setClassHubState({ open: true, classId })}
+            onOpenLeaderboard={(targetLayer) => setKidsLeaderboardLayer(targetLayer)}
+            onAddChild={() => {
+              setParentCommandHubLayer(null);
+              setKidsQuickSetupStep('kid_form');
+            }}
             onPreviewKidGames={(targetLayer) => {
               updateSelectedLayers([`layer:${targetLayer.id}`]);
               setParentCommandHubLayer(null);
