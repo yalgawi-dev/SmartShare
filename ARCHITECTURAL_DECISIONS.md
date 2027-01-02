@@ -333,5 +333,16 @@
   3. עבור מסמכי `AcroForm` (`FPDF_GetFormType !== 0`), אתחול סביבת FormFill (`PDFiumExt_OpenFormFillInfo` + `PDFiumExt_InitFormFillEnvironment` + `FORM_OnAfterLoadPage`) וקריאה בטוחה ל־**`FPDF_FFLDraw`** מעל הביטמאפ (עם שחרור מלא בעת סגירת עמוד/מסמך), כדי שגם שדות טופס ממולאים וחתימות ווידג׳ט יוצגו במלואם ובזהות של 100% למסמך המקורי.
   4. **שקיפות (Rule 11):** תוספת הזמן לרינדור `FPDF_ANNOT` זניחה (~5–15ms לעמוד), ושחרור זיכרון ה־FormFill מנוהל במלואו כדי למנוע דליפות זיכרון WASM.
 
+---
+
+## ADR-026: תשתית ענן ל־3D Pet Base, התפתחות חיות וטורנירים בין כיתות, שכבות ובתי ספר (`kids_bases/{uid}`) (`v3.5.907`)
+- **הקשר:** עד גרסה `v3.5.906`, הבעלות על החיות וה־XP נשמרו בענן (`calendar_layers.kidsProgressByUser`), אך מיקום החיות בבייס, שם הבייס, פתיחת קומה 3, נעילת שער, חטיפי לימוד (`🍖`), שלבי גדילה ומוטציות נשמרו ב־`localStorage` בלבד — כך שביקורי חברים ממכשיר אחר או מעבר טלפון לא ראו את המצב האמיתי. בנוסף, נדרשת תשתית מובנית מראש לטורנירים עתידיים בין כיתות, שכבות ובתי ספר.
+- **החלטה (ב־[kidsBaseCloudService.ts](src/services/kidsBaseCloudService.ts) + [firestore.rules](firestore.rules)):**
+  1. כל שחקן מחובר מקבל מסמך ענן אחוד **`kids_bases/{uid}`** הכולל: `baseName`, `isLocked`, `floor3Unlocked`, `slotPets`, `ownedPetIds`, `equippedPetId`, `evolution` (`petFoodTreats`, `growthByPetId`, `mutationsByPetId`), `friendUids`, `orgRef` (`schoolKey`, `schoolName`, `city`, `gradeLevel`, `gradeBand`, `classId`, `className`) ו־`tournamentStats`.
+  2. **מיגרציה אוטומטית ללא איבוד מידע:** בפתיחה הראשונה של הבייס, אם טרם קיים מסמך בענן, המערכת מעלה אוטומטית את הנתונים המקומיים מהמכשיר לענן, ומאז שומרת כל שינוי אמיתי ב־debounce של 650ms (אפס כתיבות בלולאת האנימציה).
+  3. **שכנים חיים ברחוב:** `fetchLiveNeighborBases` מושכת בייסים אמיתיים של שחקנים מהענן ומציגה את שמות הבייס והחיות האמיתיות שלהם (כולל כתר בוגר ומוטציות) ברחוב השכונתי.
+  4. **מוכנות לטורנירים (`KidsTournamentScope`):** השדה `orgRef` תואם ל־`normalizeSchoolKey` ב־`kidsClassService.ts` ומאפשר שליפה ישירה לתחרויות `class_vs_class`, `grade_vs_grade` (שכבה ה׳ בי״ס א׳ מול שכבה ה׳ בי״ס ב׳) ו־`school_vs_school`.
+
+
 
 

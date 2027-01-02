@@ -213,5 +213,11 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.teacherUids;
       }
     }
+
+    // Kids 3D Pet Sanctuary Cloud Bases (Cross-Device Sync + Live Friend Visits + Class/Grade/School Tournaments)
+    match /kids_bases/{baseUid} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn() && request.auth.uid == baseUid;
+    }
   }
 }

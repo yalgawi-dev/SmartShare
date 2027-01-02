@@ -36,6 +36,15 @@ import {
 import { playDragonFireMatchSound, playUiTapSound, playVictoryFanfareSound } from '@/utils/kidsSoundEngine';
 import { speakEnglish } from './StudyPromptDisplay';
 import { CalendarKidsPetTradeModal } from './CalendarKidsPetTradeModal';
+import { auth } from '@/lib/firebase';
+import {
+  cloudSlotMapToNumeric,
+  fetchLiveNeighborBases,
+  loadOrMigrateKidsCloudBase,
+  numericSlotMapToCloud,
+  saveKidsCloudBasePatch,
+  type KidsCloudBaseDoc,
+} from '@/services/kidsBaseCloudService';
 
 interface RobloxPetBase3DSceneProps {
   activeHeroId: string;
@@ -458,6 +467,116 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
   rescuedCountsRef.current = rescuedPetCounts;
   const joyVecRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const cloudHydratedRef = useRef<boolean>(false);
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const [liveCloudNeighbors, setLiveCloudNeighbors] = useState<KidsCloudBaseDoc[]>([]);
+  const liveCloudNeighborsRef = useRef<KidsCloudBaseDoc[]>(liveCloudNeighbors);
+  liveCloudNeighborsRef.current = liveCloudNeighbors;
+
+  // Phase 1 Cloud Infrastructure: Load or migrate this player's Base, Pets, Growth & Mutations to Firestore (`kids_bases/{uid}`)
+  // + fetch live real neighbors for the Neighborhood Street!
+  useEffect(() => {
+    const uid = auth.currentUser?.uid || '';
+    if (!uid) return;
+    let cancelled = false;
+
+    void loadOrMigrateKidsCloudBase(uid, {
+      displayName: auth.currentUser?.displayName || defaultBaseName,
+      baseName: baseNameRef.current,
+      isLocked: isBaseLockedRef.current,
+      floor3Unlocked: floor3UnlockedRef.current,
+      slotPets: numericSlotMapToCloud(slotPetsRef.current),
+      ownedPetIds,
+      equippedPetId: equippedPetId || '',
+      activeHeroId,
+      evolution: evolutionRef.current,
+      friendUids: loadKidsFriends().map((f) => f.id),
+    }).then((cloudDoc) => {
+      if (cancelled) return;
+      if (cloudDoc) {
+        if (cloudDoc.baseName && cloudDoc.baseName.trim()) {
+          setBaseName(cloudDoc.baseName);
+          if (typeof window !== 'undefined') window.localStorage.setItem(BASE_NAME_STORAGE_KEY, cloudDoc.baseName);
+        }
+        if (typeof cloudDoc.isLocked === 'boolean') {
+          setIsBaseLocked(cloudDoc.isLocked);
+          if (typeof window !== 'undefined') window.localStorage.setItem(BASE_LOCKED_STORAGE_KEY, cloudDoc.isLocked ? '1' : '0');
+        }
+        if (cloudDoc.floor3Unlocked) {
+          setFloor3Unlocked(true);
+          if (typeof window !== 'undefined') window.localStorage.setItem(FLOOR3_STORAGE_KEY, '1');
+        }
+        const cloudSlots = cloudSlotMapToNumeric(cloudDoc.slotPets);
+        if (Object.keys(cloudSlots).length > 0) {
+          setSlotPets((prev) => {
+            const merged = { ...prev, ...cloudSlots };
+            saveSlotLayout(merged);
+            return merged;
+          });
+        }
+        if (cloudDoc.evolution) {
+          setEvolutionState((prev) => {
+            const mergedGrowth = { ...prev.growthByPetId, ...(cloudDoc.evolution.growthByPetId || {}) };
+            // Keep highest treatsFed per pet so zero progress is ever lost between devices
+            Object.keys(prev.growthByPetId).forEach((pid) => {
+              const localRec = prev.growthByPetId[pid];
+              const cloudRec = cloudDoc.evolution.growthByPetId?.[pid];
+              if (localRec && (!cloudRec || localRec.treatsFed > cloudRec.treatsFed)) {
+                mergedGrowth[pid] = localRec;
+              }
+            });
+            const mergedEvo: LocalPetEvolutionState = {
+              petFoodTreats: Math.max(prev.petFoodTreats, cloudDoc.evolution.petFoodTreats ?? 0),
+              growthByPetId: mergedGrowth,
+              mutationsByPetId: { ...prev.mutationsByPetId, ...(cloudDoc.evolution.mutationsByPetId || {}) },
+            };
+            saveLocalPetEvolutionState(mergedEvo);
+            return mergedEvo;
+          });
+        }
+      }
+      cloudHydratedRef.current = true;
+    });
+
+    void fetchLiveNeighborBases(uid, 5).then((list) => {
+      if (!cancelled && list.length > 0) {
+        setLiveCloudNeighbors(list);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Debounced Cloud Sync on every real Base / Evolution / Pet Placement update (zero per-frame writes!)
+  useEffect(() => {
+    const uid = auth.currentUser?.uid || '';
+    if (!uid || !cloudHydratedRef.current) return;
+    if (cloudSyncTimerRef.current !== null) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+    }
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      void saveKidsCloudBasePatch(uid, {
+        displayName: auth.currentUser?.displayName || baseName,
+        baseName,
+        isLocked: isBaseLocked,
+        floor3Unlocked,
+        slotPets: numericSlotMapToCloud(slotPets),
+        ownedPetIds,
+        equippedPetId: equippedPetId || '',
+        activeHeroId,
+        evolution: evolutionState,
+        friendUids: loadKidsFriends().map((f) => f.id),
+      });
+    }, 650);
+    return () => {
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+      }
+    };
+  }, [baseName, isBaseLocked, floor3Unlocked, slotPets, evolutionState, ownedPetIds, equippedPetId, activeHeroId]);
 
   const nearbyEggDef = useMemo(
     () => (nearbyEggId ? KIDS_PET_EGGS.find((e) => e.id === nearbyEggId) || null : null),
@@ -853,6 +972,11 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       { x: 20, z: 0, rotY: 0, name: savedFriends[3]?.name ? `הבייס של ${savedFriends[3].name}` : 'הבייס של תמר', accent: 0x34d399, petId: 'pet_phoenix' },
       { x: 38, z: 0, rotY: 0, name: savedFriends[4]?.name ? `הבייס של ${savedFriends[4].name}` : 'הבייס של אורי', accent: 0xa855f7, petId: 'pet_shark' },
     ];
+    const neighborRenderRefs: Array<{
+      signMat: THREE.MeshBasicMaterial;
+      petAnchor: THREE.Group;
+      renderedSig: string;
+    }> = [];
     neighborSpecs.forEach((nb) => {
       const ng = new THREE.Group();
       ng.position.set(nb.x, 0, nb.z);
@@ -873,14 +997,17 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
       const nbSign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.35), nbSignMat);
       nbSign.position.set(0, 6.2, 5.9);
       ng.add(nbSign);
+      const petAnchor = new THREE.Group();
+      petAnchor.position.set(0, 0.4, 0);
+      ng.add(petAnchor);
       const nbPetDef = getCompanionPetById(nb.petId);
       if (nbPetDef) {
         const nbPet = buildCute3DPetMesh(nbPetDef.id, nbPetDef.name);
         nbPet.scale.setScalar(1.35);
-        nbPet.position.set(0, 0.4, 0);
-        ng.add(nbPet);
+        petAnchor.add(nbPet);
       }
       scene.add(ng);
+      neighborRenderRefs.push({ signMat: nbSignMat, petAnchor, renderedSig: `demo_${nb.name}_${nb.petId}` });
     });
 
     // Dedicated Mystical Mystery Egg Pavilion (Left of your Base — own crystal-violet atmosphere, ZERO stairs!)
@@ -1852,6 +1979,43 @@ export const RobloxPetBase3DScene: React.FC<RobloxPetBase3DSceneProps> = ({
         baseSignMat.map?.dispose();
         baseSignMat.map = createBaseNameBannerTexture(renderedBaseName);
         baseSignMat.needsUpdate = true;
+      }
+
+      // Sync Live Real Cloud Neighbors onto the Neighborhood Street (real friends' Bases & top Pets from Firestore!)
+      const cloudNeighborsNow = liveCloudNeighborsRef.current;
+      for (let ni = 0; ni < neighborRenderRefs.length; ni++) {
+        const cnb = cloudNeighborsNow[ni];
+        if (!cnb) continue;
+        const nRef = neighborRenderRefs[ni];
+        const firstPlacedPid =
+          cnb.equippedPetId ||
+          Object.values(cnb.slotPets || {})[0] ||
+          cnb.ownedPetIds?.[0] ||
+          'pet_puppy';
+        const cGrowth = cnb.evolution?.growthByPetId?.[firstPlacedPid]?.treatsFed || 0;
+        const cMut = cnb.evolution?.mutationsByPetId?.[firstPlacedPid]?.mutationId || 'none';
+        const nextSig = `cloud_${cnb.uid}_${cnb.baseName}_${firstPlacedPid}_${cGrowth}_${cMut}`;
+        if (nRef.renderedSig !== nextSig) {
+          nRef.renderedSig = nextSig;
+          nRef.signMat.map?.dispose();
+          nRef.signMat.map = createBaseNameBannerTexture(cnb.baseName || cnb.displayName || 'בייס שחקן');
+          nRef.signMat.needsUpdate = true;
+          while (nRef.petAnchor.children.length > 0) {
+            nRef.petAnchor.remove(nRef.petAnchor.children[0]);
+          }
+          const cPetDef = getCompanionPetById(firstPlacedPid);
+          if (cPetDef) {
+            const pm = buildCute3DPetMesh(cPetDef.id, cPetDef.name);
+            pm.scale.setScalar(1.25 * computePet3DScale(cGrowth));
+            nRef.petAnchor.add(pm);
+            if (computePetGrowthStage(cGrowth) === 'adult') {
+              attach3DAdultCrown(nRef.petAnchor);
+            }
+            if (cMut !== 'none') {
+              attach3DMutationVisuals(nRef.petAnchor, cMut as any);
+            }
+          }
+        }
       }
 
       // Animate 4 3D Mystery Egg Docking Pods + smart proximity sign visibility (NEVER bleeds into the Base!)
