@@ -7,8 +7,7 @@ export type KidsGameId =
   | 'pet_base_3d'
   | 'adventure_world'
   | 'arena_duel'
-  | 'weekly_boss'
-  | 'class_tournaments';
+  | 'weekly_boss';
 
 export interface KidsGameCatalogEntry {
   id: KidsGameId;
@@ -17,14 +16,13 @@ export interface KidsGameCatalogEntry {
   emoji: string;
   gradient: string;
   badge?: string;
-  comingSoon?: boolean;
 }
 
 export const KIDS_GAME_CATALOG: KidsGameCatalogEntry[] = [
   {
     id: 'pet_base_3d',
     title: 'הבייס שלי והחיות 3D',
-    subtitle: 'גידול חיות, ביצים מסתוריות, מוטציות וטרייד עם חברים',
+    subtitle: 'גידול חיות מחטיפי לימוד, ביצים מסתוריות, מוטציות וטרייד עם חברים',
     emoji: '🏛️',
     gradient: 'linear-gradient(135deg, #0ea5e9, #2563eb)',
     badge: '3D חי בענן',
@@ -32,15 +30,15 @@ export const KIDS_GAME_CATALOG: KidsGameCatalogEntry[] = [
   {
     id: 'adventure_world',
     title: 'עולם ההרפתקאות 3D',
-    subtitle: 'צניחה לשטח, חילוץ חיות, שאלות לימודיות ובוסים',
+    subtitle: 'Solo לבד / שותף חבר / טורניר עם קוד — מחובר ישירות לחומר הלימודי',
     emoji: '⚔️',
     gradient: 'linear-gradient(135deg, #7c3aed, #db2777)',
-    badge: 'פופולרי',
+    badge: 'Solo • חבר • טורניר',
   },
   {
     id: 'arena_duel',
     title: 'דו־קרב אונליין 1v1',
-    subtitle: 'תחרות ידע מהירה בזמן אמת מול חברים מהכיתה',
+    subtitle: 'תחרות ידע מהירה בזמן אמת מול חבר או כיתה עם קוד הזמנה',
     emoji: '🏆',
     gradient: 'linear-gradient(135deg, #f59e0b, #ea580c)',
     badge: 'אונליין',
@@ -48,18 +46,9 @@ export const KIDS_GAME_CATALOG: KidsGameCatalogEntry[] = [
   {
     id: 'weekly_boss',
     title: 'אתגר הבוס השבועי',
-    subtitle: 'חזרה חכמה על מילים חלשות ומבחני השבוע',
+    subtitle: 'חזרה חכמה על מילים חלשות ומבחני השבוע מהיומן',
     emoji: '🐉',
     gradient: 'linear-gradient(135deg, #10b981, #047857)',
-  },
-  {
-    id: 'class_tournaments',
-    title: 'טורניר כיתות ובתי ספר',
-    subtitle: 'תחרויות שכבה ה׳ מול שכבה ה׳ ובתי ספר ארציים',
-    emoji: '🏟️',
-    gradient: 'linear-gradient(135deg, #334155, #0f172a)',
-    badge: 'בקרוב',
-    comingSoon: true,
   },
 ];
 
@@ -154,7 +143,6 @@ export const ParentHubGameGalleryTab: React.FC<ParentHubGameGalleryTabProps> = (
                 overflow: 'hidden',
                 boxShadow: '0 3px 12px rgba(15,23,42,0.06)',
                 border: isBlocked ? '1.5px solid #fecaca' : '1px solid #e2e8f0',
-                opacity: game.comingSoon ? 0.82 : 1,
               }}
             >
               <div
@@ -219,53 +207,45 @@ export const ParentHubGameGalleryTab: React.FC<ParentHubGameGalleryTabProps> = (
                   background: isBlocked ? '#fef2f2' : '#ffffff',
                 }}
               >
-                {game.comingSoon ? (
-                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748b' }}>
-                    🏟️ התשתית מוכנה בענן — ייפתח בקרוב לכיתות ובתי ספר!
-                  </span>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (activeLayer) onPreviewGame(activeLayer);
-                        else onAddChild?.();
-                      }}
-                      style={{
-                        border: 'none',
-                        borderRadius: '11px',
-                        padding: '0.45rem 0.85rem',
-                        background: '#0f172a',
-                        color: '#ffffff',
-                        fontSize: '0.76rem',
-                        fontWeight: 900,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {activeLayer ? '▶️ כנס להתנסות / לובי' : '+ הוסף ילד כדי לשחק'}
-                    </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeLayer) onPreviewGame(activeLayer);
+                    else onAddChild?.();
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: '11px',
+                    padding: '0.45rem 0.85rem',
+                    background: '#0f172a',
+                    color: '#ffffff',
+                    fontSize: '0.76rem',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {activeLayer ? '▶️ כנס להתנסות / לובי' : '+ הוסף ילד כדי לשחק'}
+                </button>
 
-                    {activeLayer && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleToggle(game.id)}
-                        style={{
-                          border: isBlocked ? '1.5px solid #ef4444' : '1.5px solid #22c55e',
-                          borderRadius: '999px',
-                          padding: '0.38rem 0.75rem',
-                          background: isBlocked ? '#fee2e2' : '#dcfce7',
-                          color: isBlocked ? '#b91c1c' : '#15803d',
-                          fontSize: '0.73rem',
-                          fontWeight: 900,
-                          cursor: isBusy ? 'wait' : 'pointer',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {isBusy ? '⏳...' : isBlocked ? '🔒 חסום לילד' : '🔓 פתוח לילד'}
-                      </button>
-                    )}
-                  </>
+                {activeLayer && (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleToggle(game.id)}
+                    style={{
+                      border: isBlocked ? '1.5px solid #ef4444' : '1.5px solid #22c55e',
+                      borderRadius: '999px',
+                      padding: '0.38rem 0.75rem',
+                      background: isBlocked ? '#fee2e2' : '#dcfce7',
+                      color: isBlocked ? '#b91c1c' : '#15803d',
+                      fontSize: '0.73rem',
+                      fontWeight: 900,
+                      cursor: isBusy ? 'wait' : 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {isBusy ? '⏳...' : isBlocked ? '🔒 חסום לילד' : '🔓 פתוח לילד'}
+                  </button>
                 )}
               </div>
             </div>
