@@ -16,7 +16,7 @@ import {
   contributeWordsToCommunityBank,
   deduplicateVocabPairs,
 } from '@/services/kidsCommunityVocabService';
-import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
+import { GRADE_BAND_META, type KidsGradeBand, type KidsStudySubject } from '@/utils/kidsStudyEngine';
 import { playChestRevealSound, playXpCoinSound } from '@/utils/kidsSoundEngine';
 import {
   CUSTOM_PARENT_VOCAB_UNIT_ID,
@@ -33,7 +33,7 @@ interface CalendarKidsCurriculumModalProps {
   completedUnitIds: string[];
   gradeBand?: KidsGradeBand;
   /** Reflects the kid's active subject from Parent Hub so this library NEVER looks contradictory! */
-  activeSubject?: 'math' | 'english' | 'hebrew' | 'mix';
+  activeSubject?: KidsStudySubject;
   contributorUserId?: string;
   customVocab?: CustomVocabPair[];
   onSaveCustomVocab?: (pairs: CustomVocabPair[]) => Promise<void>;
@@ -74,7 +74,12 @@ export const CalendarKidsCurriculumModal: React.FC<CalendarKidsCurriculumModalPr
   onClose,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | CurriculumCategory>(() =>
-    activeSubject === 'math' || activeSubject === 'english' || activeSubject === 'hebrew' ? activeSubject : 'all'
+    activeSubject === 'math' ||
+    activeSubject === 'english' ||
+    activeSubject === 'hebrew' ||
+    activeSubject === 'general'
+      ? activeSubject
+      : 'all'
   );
   const [activeUnit, setActiveUnit] = useState<CurriculumUnit | null>(null);
   const [stage, setStage] = useState<'list' | 'lesson' | 'quiz' | 'result'>('list');

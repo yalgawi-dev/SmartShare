@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { APP_VERSION } from '@/constants/version';
 import type { CalendarLayerDescriptor } from './CalendarLayersDrawer';
+import type { KidsStudySubject } from '@/utils/kidsStudyEngine';
 import { CalendarKidsStudyModal } from './CalendarKidsStudyModal';
 import { CalendarKidsCurriculumModal } from './CalendarKidsCurriculumModal';
 import {
@@ -44,7 +45,7 @@ interface CalendarSettingsSheetProps {
       kidsXpRules?: { task?: number; homework?: number; lesson?: number };
       kidsStudyEnabled?: boolean;
       kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
-      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudySubject?: KidsStudySubject;
       kidsStudyQuestionCount?: 3 | 5;
       kidsFocusUnitId?: string;
   kidsFocusUnitIds?: string[];
@@ -125,7 +126,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
   const [kidsStudyGrade, setKidsStudyGrade] = useState<'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12'>(
     targetLayer?.kidsStudyGrade || 'g5_6'
   );
-  const [kidsStudySubject, setKidsStudySubject] = useState<'math' | 'english' | 'hebrew' | 'mix'>(
+  const [kidsStudySubject, setKidsStudySubject] = useState<KidsStudySubject>(
     targetLayer?.kidsStudySubject || 'mix'
   );
   const [kidsStudyCount, setKidsStudyCount] = useState<3 | 5>(
@@ -165,7 +166,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
     kidsXpRules?: { task?: number; homework?: number; lesson?: number };
     kidsStudyEnabled?: boolean;
     kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
-    kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+    kidsStudySubject?: KidsStudySubject;
     kidsStudyQuestionCount?: 3 | 5;
   }) => {
     if (!targetLayer?.standaloneLayerId || !onUpdateStandaloneLayer) return;

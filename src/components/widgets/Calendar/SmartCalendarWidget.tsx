@@ -134,7 +134,7 @@ import {
   CUSTOM_PARENT_VOCAB_UNIT_ID,
   normalizeFocusUnitIds,
 } from '@/utils/kidsExamPriorityEngine';
-import { isCleanEnglishVocabWord } from '@/utils/kidsStudyEngine';
+import { isCleanEnglishVocabWord, type KidsStudySubject } from '@/utils/kidsStudyEngine';
 import {
   addDirectSpaceCalendarGuest,
   ensureSpaceCalendarInviteCode,
@@ -2455,7 +2455,7 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
       kidsXpRules?: { task?: number; homework?: number; lesson?: number };
       kidsStudyEnabled?: boolean;
       kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
-      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudySubject?: KidsStudySubject;
       kidsStudyQuestionCount?: 3 | 5;
     }
   ) => {
@@ -4399,6 +4399,13 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               await updateStandaloneCalendarLayer(layerId, {
                 kidsCustomVocab: nextVocab,
               });
+            }}
+            onSaveLayerStudyItems={async (layerId, nextItems, nextCustomSubjects) => {
+              await updateStandaloneCalendarLayer(layerId, {
+                kidsCustomStudyItems: nextItems,
+                kidsCustomSubjects: nextCustomSubjects,
+              });
+              showToast('📚 החומר הלימודי נשמר וייכנס למשחקים!');
             }}
             onSaveLayerSettings={async (layerId, patch) => {
               await updateStandaloneCalendarLayer(layerId, patch);

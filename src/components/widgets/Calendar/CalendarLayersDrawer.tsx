@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarLayerMember, KidsLayerProgress, KidsMemberGoalOverride } from '@/services/calendarLayerService';
+import type { KidsStudySubject } from '@/utils/kidsStudyEngine';
 
 export interface CalendarLayerDescriptor {
   id: string; // 'personal', 'layer:<layerId>', or spaceId
@@ -36,7 +37,7 @@ export interface CalendarLayerDescriptor {
   /** Daily Brain Quest (Study Challenge) settings */
   kidsStudyEnabled?: boolean;
   kidsStudyGrade?: 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
-  kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+  kidsStudySubject?: KidsStudySubject;
   kidsStudyQuestionCount?: 3 | 5;
   kidsFocusUnitId?: string;
   kidsFocusUnitIds?: string[];

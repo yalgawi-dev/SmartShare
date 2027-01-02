@@ -22,7 +22,7 @@ const ARENA_CHARGE_KEY = 'smartshare_kids_arena_charge_v1';
 
 export interface FrozenDuelQuestion {
   id: string;
-  subject: 'math' | 'english' | 'hebrew';
+  subject: KidsStudyQuestion['subject'];
   prompt: string;
   options: string[];
   correctIndex: number;

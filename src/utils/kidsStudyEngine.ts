@@ -44,11 +44,24 @@ function recordRecentPrompts(prompts: string[]): void {
 }
 
 export type KidsGradeBand = 'g1_2' | 'g3_4' | 'g5_6' | 'g7_9' | 'g10_12';
-export type KidsStudySubject = 'math' | 'english' | 'hebrew' | 'mix';
+export type KidsStudySubject = 'math' | 'english' | 'hebrew' | 'general' | 'mix' | 'mix_exams';
+
+export interface KidsCustomStudyItem {
+  id: string;
+  /** Built-in key ('math' | 'english' | 'hebrew' | 'general') OR any custom subject added manually by Parent/Teacher */
+  subjectKey: string;
+  subjectLabel: string;
+  /** 'all' = חומר כללי לכל הגילאים, OR specific grade band */
+  gradeScope: 'all' | KidsGradeBand;
+  question: string;
+  answer: string;
+  wrongOptions?: string[];
+  addedAt: string;
+}
 
 export interface KidsStudyQuestion {
   id: string;
-  subject: 'math' | 'english' | 'hebrew';
+  subject: 'math' | 'english' | 'hebrew' | 'general';
   prompt: string;
   options: string[];
   correctIndex: number;
@@ -67,10 +80,12 @@ export const GRADE_BAND_META: Record<KidsGradeBand, { label: string; short: stri
 };
 
 export const STUDY_SUBJECT_META: Record<KidsStudySubject, { label: string; icon: string }> = {
-  mix: { label: 'מיקס חכם', icon: '🎲' },
+  mix: { label: 'מיקס מכולם', icon: '🎲' },
+  mix_exams: { label: 'מיקוד מבחנים', icon: '🎯' },
   math: { label: 'מתמטיקה', icon: '🔢' },
   english: { label: 'אנגלית ודקדוק', icon: '🇬🇧' },
   hebrew: { label: 'עברית ולשון', icon: '📖' },
+  general: { label: 'ידע כללי', icon: '🌍' },
 };
 
 function randInt(min: number, max: number): number {
@@ -992,10 +1007,105 @@ function generateCustomVocabQuestion(
   return null;
 }
 
+const GENERAL_KNOWLEDGE_BANK: Record<KidsGradeBand, Array<{ prompt: string; answer: string; wrong: string[]; explanation: string }>> = {
+  g1_2: [
+    { prompt: 'איזו עיר היא בירת ישראל?', answer: 'ירושלים', wrong: ['תל אביב', 'חיפה', 'אילת'], explanation: 'ירושלים היא עיר הבירה של מדינת ישראל.' },
+    { prompt: 'כמה ימים יש בשבוע?', answer: '7', wrong: ['5', '6', '10'], explanation: 'בשבוע יש 7 ימים: מראשון עד שבת.' },
+    { prompt: 'איזה כוכב מאיר לנו ביום?', answer: 'השמש', wrong: ['הירח', 'מאדים', 'שבתאי'], explanation: 'השמש היא הכוכב שמאיר ומחמם את כדור הארץ.' },
+    { prompt: 'איזו חיה היא הגדולה ביותר בים?', answer: 'לווייתן כחול', wrong: ['כריש', 'דולפין', 'צב ים'], explanation: 'הלווייתן הכחול הוא בעל החיים הגדול ביותר על פני כדור הארץ.' },
+    { prompt: 'באיזו עונה יורד גשם בישראל?', answer: 'חורף', wrong: ['קיץ', 'אביב', 'סתיו'], explanation: 'בישראל רוב הגשמים יורדים בעונת החורף.' },
+  ],
+  g3_4: [
+    { prompt: 'מהו הימה הגדול ביותר שנמצא בצפון ישראל?', answer: 'הכנרת', wrong: ['ים המלח', 'ים סוף', 'הים התיכון'], explanation: 'הכנרת היא ימת המים המתוקים הגדולה בישראל.' },
+    { prompt: 'כמה יבשות יש בעולם?', answer: '7', wrong: ['5', '6', '8'], explanation: 'בעולם יש 7 יבשות: אסיה, אפריקה, אירופה, אמריקה הצפונית, הדרומית, אוסטרליה ואנטארקטיקה.' },
+    { prompt: 'מהו כוכב הלכת האדום?', answer: 'מאדים', wrong: ['נוגה', 'צדק', 'שבתאי'], explanation: 'מאדים נקרא כוכב הלכת האדום בגלל תחמוצת הברזל שעל פניו.' },
+    { prompt: 'איזה גז צמחים משחררים לאוויר בתהליך הפוטוסינתזה?', answer: 'חמצן', wrong: ['חנקן', 'הליום', 'פחמן דו-חמצני'], explanation: 'הצמחים קולטים פחמן דו-חמצני ומשחררים חמצן שאנו נושמים.' },
+    { prompt: 'מי היה ראש הממשלה הראשון של ישראל?', answer: 'דוד בן-גוריון', wrong: ['בנימין זאב הרצל', 'יצחק רבין', 'גולדה מאיר'], explanation: 'דוד בן-גוריון הכריז על הקמת המדינה והיה ראש הממשלה הראשון.' },
+  ],
+  g5_6: [
+    { prompt: 'מהו ההר הגבוה ביותר בישראל?', answer: 'החרמון', wrong: ['הר מירון', 'הר תבור', 'הר הכרמל'], explanation: 'החרמון הוא ההר הגבוה ביותר בישראל (מעל 2,200 מטר).' },
+    { prompt: 'איזה איבר בגוף האדם שואב ומזרים את הדם?', answer: 'הלב', wrong: ['הריאות', 'הכבד', 'הקיבה'], explanation: 'הלב פועל כמשאבה שמזרימה דם עשיר בחמצן לכל הגוף.' },
+    { prompt: 'מהו הנהר הארוך ביותר באפריקה?', answer: 'הנילוס', wrong: ['האמזונס', 'הירדן', 'הדנובה'], explanation: 'נהר הנילוס זורם צפונה דרך מצרים אל הים התיכון.' },
+    { prompt: 'באיזו שנה הוקמה מדינת ישראל?', answer: '1948', wrong: ['1945', '1956', '1967'], explanation: 'מדינת ישראל הוכרזה ב־14 במאי 1948 (ה׳ באייר תש״ח).' },
+    { prompt: 'מהו כוכב הלכת הגדול ביותר במערכת השמש?', answer: 'צדק', wrong: ['שבתאי', 'כדור הארץ', 'נפטון'], explanation: 'צדק הוא ענק גזים וכוכב הלכת הגדול ביותר במערכת השמש.' },
+  ],
+  g7_9: [
+    { prompt: 'מהו היסוד הכימי שסימנו H2O מייצג תרכובת שלו עם חמצן?', answer: 'מימן', wrong: ['הליום', 'חנקן', 'פחמן'], explanation: 'מים (H2O) מורכבים משני אטומי מימן (H) ואטום חמצן (O).' },
+    { prompt: 'מהו המקום הנמוך ביותר על פני היבשה בכדור הארץ?', answer: 'ים המלח', wrong: ['עמק המוות', 'הכנרת', 'הסהרה'], explanation: 'ים המלח נמצא ביותר מ־430 מטר מתחת לפני הים.' },
+    { prompt: 'איזה מדען ניסח את חוקי התנועה והכבידה?', answer: 'אייזק ניוטון', wrong: ['אלברט איינשטיין', 'גלילאו גליליי', 'ניקולה טסלה'], explanation: 'אייזק ניוטון ניסח את שלושת חוקי התנועה ואת חוק הכבידה העולמי.' },
+    { prompt: 'מהו היחידה למדידת זרם חשמלי?', answer: 'אמפר', wrong: ['וולט', 'אוהם', 'וואט'], explanation: 'זרם חשמלי נמדד באמפר (A), מתח בוולט (V) והתנגדות באוהם (Ω).' },
+    { prompt: 'איזו יבשת היא הקרה והיבשה ביותר בכדור הארץ?', answer: 'אנטארקטיקה', wrong: ['אסיה', 'אוסטרליה', 'אירופה'], explanation: 'אנטארקטיקה מכוסה קרח ונחשבת למדבר הקר הגדול בעולם.' },
+  ],
+  g10_12: [
+    { prompt: 'מהו המבנה התאי שאחראי על הפקת אנרגיה (ATP) בתא?', answer: 'מיטוכונדריה', wrong: ['ריבוזום', 'גרעין התא', 'ליזוזום'], explanation: 'המיטוכונדריה מכונה "תחנת הכוח של התא" ומפיקה אנרגיית ATP.' },
+    { prompt: 'מהי מהירות האור בריק (בקירוב)?', answer: '300,000 ק״מ לשנייה', wrong: ['30,000 ק״מ לשנייה', '3,000 ק״מ לשנייה', '1,000,000 ק״מ לשנייה'], explanation: 'מהירות האור בריק היא כ־299,792 ק״מ לשנייה.' },
+    { prompt: 'מי פיתח את תורת היחסות הכללית?', answer: 'אלברט איינשטיין', wrong: ['נילס בוהר', 'ריצ׳רד פיינמן', 'סטיבן הוקינג'], explanation: 'אלברט איינשטיין פרסם את תורת היחסות הכללית בשנת 1915.' },
+    { prompt: 'איזה יסוד נמצא בבסיס כל התרכובות האורגניות?', answer: 'פחמן', wrong: ['צורן', 'חנקן', 'נתרן'], explanation: 'פחמן יוצר 4 קשרים קוולנטיים ומהווה את השלד של הכימיה האורגנית.' },
+  ],
+};
+
+function generateGeneralKnowledgeQuestion(
+  grade: KidsGradeBand,
+  usedPrompts: Set<string>,
+  skillLevel = 2
+): KidsStudyQuestion {
+  const pool = GENERAL_KNOWLEDGE_BANK[grade] || GENERAL_KNOWLEDGE_BANK.g5_6;
+  const fresh = pool.filter((item) => !usedPrompts.has(item.prompt));
+  const pick = (fresh.length > 0 ? fresh : pool)[randInt(0, (fresh.length > 0 ? fresh : pool).length - 1)];
+  const opts = shuffle([pick.answer, ...pick.wrong.slice(0, 3)]);
+  return {
+    id: `gen_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    subject: 'general',
+    prompt: `🌍 ${pick.prompt}`,
+    options: opts,
+    correctIndex: opts.indexOf(pick.answer),
+    explanation: pick.explanation,
+    difficulty: skillLevel,
+  };
+}
+
+function generateCustomStudyItemQuestion(
+  items: KidsCustomStudyItem[],
+  grade: KidsGradeBand,
+  usedPrompts: Set<string>,
+  skillLevel = 2
+): KidsStudyQuestion | null {
+  const eligible = items.filter(
+    (it) => (it.gradeScope === 'all' || it.gradeScope === grade) && !usedPrompts.has(it.question)
+  );
+  if (eligible.length === 0) return null;
+  const pick = eligible[randInt(0, eligible.length - 1)];
+  const fallbackWrong = items
+    .filter((x) => x.id !== pick.id && x.answer !== pick.answer)
+    .map((x) => x.answer);
+  const wrongPool = [
+    ...(Array.isArray(pick.wrongOptions) ? pick.wrongOptions.filter(Boolean) : []),
+    ...fallbackWrong,
+    'אף תשובה אינה נכונה',
+    'תשובה אחרת',
+    'לא צוין בחומר',
+  ].filter((v, idx, arr) => v !== pick.answer && arr.indexOf(v) === idx);
+  const opts = shuffle([pick.answer, ...wrongPool.slice(0, 3)]);
+  const mappedSubj: 'math' | 'english' | 'hebrew' | 'general' =
+    pick.subjectKey === 'math' || pick.subjectKey === 'english' || pick.subjectKey === 'hebrew'
+      ? pick.subjectKey
+      : 'general';
+  return {
+    id: `cust_${pick.id}_${Date.now()}`,
+    subject: mappedSubj,
+    prompt: `📚 ${pick.subjectLabel}: ${pick.question}`,
+    options: opts,
+    correctIndex: opts.indexOf(pick.answer),
+    explanation: `התשובה הנכונה (${pick.subjectLabel}): ${pick.answer}`,
+    difficulty: skillLevel,
+  };
+}
+
 /**
  * Generates a fresh adaptive question batch of any size with persistent 120-question anti-repeat memory
  * plus Duolingo-style Spaced Repetition for previously missed English words (`weakWords`),
- * Parent Exam Custom Vocab (`customVocab`), and Grade-Matched Community Vocab (`communityVocab`).
+ * Parent Exam Custom Vocab (`customVocab`), Grade-Matched Community Vocab (`communityVocab`),
+ * and Parent/Teacher Custom Study Material (`customStudyItems`).
  */
 export function generateAdaptiveQuestionBatch(
   grade: KidsGradeBand = 'g5_6',
@@ -1006,7 +1116,8 @@ export function generateAdaptiveQuestionBatch(
   weakWords?: string[],
   customVocab?: KidsCustomVocabItem[],
   communityVocab?: Array<{ en: string; he: string }>,
-  masteredWords?: string[]
+  masteredWords?: string[],
+  customStudyItems?: KidsCustomStudyItem[]
 ): KidsStudyQuestion[] {
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
@@ -1014,19 +1125,48 @@ export function generateAdaptiveQuestionBatch(
   // Exam-date-aware priority selection (nearest upcoming exam first, auto-spillover at >= 80% mastery!)
   const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
   const hasActiveExamVocab = examPool.words.length >= 4;
-  // Calendar-Exam-Aware Smart Readiness Mix (only applies in 'mix' / "הכל" mode!
-  // Explicit single-subject selection like 'math' or 'hebrew' is ALWAYS 100% respected!)
-  const mixCycle: Array<'math' | 'english' | 'hebrew'> = examPool.recommendedMixCycle;
+  // 'mix' = true balanced Mix across ALL 4 subjects (Math, English, Hebrew, General Knowledge)!
+  // 'mix_exams' = Exam-Focused Smart Mix driven by upcoming Calendar exams!
+  const mixCycle: Array<'math' | 'english' | 'hebrew' | 'general'> =
+    subject === 'mix_exams'
+      ? examPool.recommendedMixCycle
+      : ['math', 'english', 'hebrew', 'general'];
   const maxWeakInject = Array.isArray(weakWords) && weakWords.length > 0
     ? Math.min(weakWords.length, count >= 8 ? 3 : 2)
     : 0;
   let weakInjected = 0;
 
-  const examWeight = hasActiveExamVocab ? 0.96 : 0;
+  const examWeight = hasActiveExamVocab ? (subject === 'mix_exams' ? 0.96 : 0.65) : 0;
+  const matchingCustomItems = Array.isArray(customStudyItems)
+    ? customStudyItems.filter((it) => {
+        if (it.gradeScope !== 'all' && it.gradeScope !== grade) return false;
+        if (subject === 'mix' || subject === 'mix_exams') return true;
+        if (subject === 'general') return it.subjectKey === 'general' || !['math', 'english', 'hebrew'].includes(it.subjectKey);
+        return it.subjectKey === subject;
+      })
+    : [];
 
   for (let i = 0; i < count; i++) {
-    const chosen: 'math' | 'english' | 'hebrew' = subject === 'mix' ? mixCycle[i % mixCycle.length] : subject;
-    if (chosen === 'math') {
+    // Inject Parent/Teacher custom subject study material smoothly into the game!
+    if (matchingCustomItems.length > 0 && (i === 0 || Math.random() < 0.35)) {
+      const custQ = generateCustomStudyItemQuestion(matchingCustomItems, grade, usedPrompts, skillLevel);
+      if (custQ) {
+        usedPrompts.add(custQ.prompt);
+        questions.push(custQ);
+        continue;
+      }
+    }
+
+    const chosen: 'math' | 'english' | 'hebrew' | 'general' =
+      subject === 'mix' || subject === 'mix_exams'
+        ? mixCycle[i % mixCycle.length]
+        : subject;
+
+    if (chosen === 'general') {
+      const gq = generateGeneralKnowledgeQuestion(grade, usedPrompts, skillLevel);
+      usedPrompts.add(gq.prompt);
+      questions.push(gq);
+    } else if (chosen === 'math') {
       let q = generateMathQuestion(grade, skillLevel);
       let guard = 0;
       while ((usedPrompts.has(q.prompt) || recentHistory.has(q.prompt)) && guard < 12) {
@@ -1070,7 +1210,7 @@ export function generateAdaptiveQuestionBatch(
   }
   const enriched = questions.map((q) => ({
     ...q,
-    hint: q.hint || buildSmartRuleHint(q.prompt, q.options[q.correctIndex] || '', q.subject),
+    hint: q.hint || buildSmartRuleHint(q.prompt, q.options[q.correctIndex] || '', q.subject === 'general' ? 'hebrew' : q.subject),
   }));
   recordRecentPrompts(enriched.map((q) => q.prompt));
   return enriched;
@@ -1088,7 +1228,8 @@ export function generateDailyStudySession(
   weakWords?: string[],
   customVocab?: KidsCustomVocabItem[],
   communityVocab?: Array<{ en: string; he: string }>,
-  masteredWords?: string[]
+  masteredWords?: string[],
+  customStudyItems?: KidsCustomStudyItem[]
 ): KidsStudyQuestion[] {
   return generateAdaptiveQuestionBatch(
     grade,
@@ -1099,7 +1240,8 @@ export function generateDailyStudySession(
     weakWords,
     customVocab,
     communityVocab,
-    masteredWords
+    masteredWords,
+    customStudyItems
   );
 }
 
@@ -1127,10 +1269,11 @@ export function generateWeeklyBossSession(
   const questions: KidsStudyQuestion[] = [];
   const usedPrompts = new Set<string>();
   const recentSet = new Set(recentPrompts);
+  const isAnyMix = subject === 'mix' || subject === 'mix_exams';
 
   // 0. If parent has upcoming exam words, inject 2 exam vocab questions right into the Weekly Boss!
   const examPool = selectActiveExamVocabPool(customVocab, masteredWords, weakWords);
-  if ((subject === 'english' || subject === 'mix') && examPool.words.length >= 4) {
+  if ((subject === 'english' || isAnyMix) && examPool.words.length >= 4) {
     for (let i = 0; i < 2; i++) {
       const eq = generateCustomVocabQuestion(examPool.words, usedPrompts, skillLevel, examPool.label || '🎯 מבחן:');
       if (eq) {
@@ -1141,10 +1284,10 @@ export function generateWeeklyBossSession(
   }
 
   const bankEntries: Array<{ item: StaticBankItem; subj: 'english' | 'hebrew' }> = [];
-  if (subject === 'english' || subject === 'mix') {
+  if (subject === 'english' || isAnyMix) {
     ENGLISH_BANK[grade].forEach((item) => bankEntries.push({ item, subj: 'english' }));
   }
-  if (subject === 'hebrew' || subject === 'mix') {
+  if (subject === 'hebrew' || isAnyMix) {
     HEBREW_BANK[grade].forEach((item) => bankEntries.push({ item, subj: 'hebrew' }));
   }
 

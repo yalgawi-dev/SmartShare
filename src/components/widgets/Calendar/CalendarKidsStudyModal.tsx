@@ -350,7 +350,7 @@ export const CalendarKidsStudyModal: React.FC<CalendarKidsStudyModalProps> = ({
             {/* Free Practice / Preview Subject Switcher — Crisp 2x2 Apple Grid (no orphan 4th pill!) */}
             {(isPracticeMode || isPreview) && !isBoss && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.32rem' }}>
-                {(['mix', 'math', 'english', 'hebrew'] as KidsStudySubject[]).map((subId) => {
+                {(['mix', 'math', 'english', 'hebrew', 'general'] as KidsStudySubject[]).map((subId) => {
                   const active = activeSubject === subId;
                   return (
                     <button

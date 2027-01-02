@@ -14,7 +14,7 @@ import {
 import { db } from '@/lib/firebase';
 import type { CalendarEventItem } from '@/types/calendar';
 import type { CalendarDateRange } from './calendarService';
-import type { KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
+import type { KidsCustomStudyItem, KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
 import { getStudyWeekKey, extractEnglishVocabWord } from '@/utils/kidsStudyEngine';
 import { applyUnifiedGameXpTaper } from '@/utils/kidsEconomyEngine';
@@ -303,6 +303,10 @@ export interface StandaloneCalendarLayer {
   kidsFocusUnitIds?: string[];
   /** Optional parent-entered English vocabulary list (supports examDate, examTitle, examEventId & cumulative archive!) */
   kidsCustomVocab?: KidsCustomVocabItem[];
+  /** Custom subject-based study questions entered by Parent/Teacher (supports age/grade scope + custom manual subjects!) */
+  kidsCustomStudyItems?: KidsCustomStudyItem[];
+  /** Custom manual subject names added by Parent/Teacher (e.g. 'מדעים', 'גיאוגרפיה', 'היסטוריה') */
+  kidsCustomSubjects?: string[];
   /** Parental Gate (Rule 22 — COPPA/App Store/Google Play): allows anonymous gamerTag on Weekly Top-10 Global Leaderboard */
   kidsLeaderboardGlobalOptIn?: boolean;
   /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
@@ -536,6 +540,8 @@ export async function updateStandaloneCalendarLayer(
       | 'kidsFocusUnitId'
       | 'kidsFocusUnitIds'
       | 'kidsCustomVocab'
+      | 'kidsCustomStudyItems'
+      | 'kidsCustomSubjects'
       | 'kidsLeaderboardGlobalOptIn'
       | 'kidsOverridesByUser'
     >

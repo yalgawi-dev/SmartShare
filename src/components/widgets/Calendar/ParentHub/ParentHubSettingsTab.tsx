@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { KidsXpRules, StandaloneCalendarLayer } from '@/services/calendarLayerService';
-import { GRADE_BAND_META, type KidsGradeBand } from '@/utils/kidsStudyEngine';
+import { GRADE_BAND_META, type KidsGradeBand, type KidsStudySubject } from '@/utils/kidsStudyEngine';
 import { calculateParentGoalForecast, DEFAULT_DAILY_GAME_XP_BUDGET } from '@/utils/kidsEconomyEngine';
 
 interface ParentHubSettingsTabProps {
@@ -13,7 +13,7 @@ interface ParentHubSettingsTabProps {
       kidsRewardTitle?: string;
       kidsRewardGoalXp?: number;
       kidsStudyGrade?: KidsGradeBand;
-      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudySubject?: KidsStudySubject;
       kidsStudyQuestionCount?: 3 | 5;
       kidsRequireParentApproval?: boolean;
       kidsXpRules?: KidsXpRules;
@@ -37,7 +37,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
   const [rewardTitle, setRewardTitle] = useState<string>(activeLayer?.kidsRewardTitle || '');
   const [goalXpInput, setGoalXpInput] = useState<string>(String(activeLayer?.kidsRewardGoalXp || 500));
   const [studyGrade, setStudyGrade] = useState<KidsGradeBand>(activeLayer?.kidsStudyGrade || 'g5_6');
-  const [studySubject, setStudySubject] = useState<'math' | 'english' | 'hebrew' | 'mix'>(
+  const [studySubject, setStudySubject] = useState<KidsStudySubject>(
     activeLayer?.kidsStudySubject || 'mix'
   );
   const [studyQuestionCount, setStudyQuestionCount] = useState<3 | 5>(
@@ -53,7 +53,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
   const [dailyGameXpBudget, setDailyGameXpBudget] = useState<number>(
     activeLayer?.kidsXpRules?.dailyGameXpBudget ?? DEFAULT_DAILY_GAME_XP_BUDGET
   );
-  const [showRewardMenu, setShowRewardMenu] = useState(true);
+  const [showRewardMenu, setShowRewardMenu] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const debounceRef = useRef<number | null>(null);
   const savedTimerRef = useRef<number | null>(null);
@@ -108,7 +108,7 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
     rewardTitle?: string;
     goalXp?: number;
     studyGrade?: KidsGradeBand;
-    studySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+    studySubject?: KidsStudySubject;
     studyQuestionCount?: 3 | 5;
     requireParentApproval?: boolean;
     gameStageXp?: number;
@@ -386,11 +386,13 @@ export const ParentHubSettingsTab: React.FC<ParentHubSettingsTabProps> = ({
           </label>
           <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
             {([
-              { id: 'mix', label: '🎲 מיקס חכם (לפי מבחנים)' },
+              { id: 'mix', label: '🎲 מיקס מכולם' },
+              { id: 'mix_exams', label: '🎯 מיקוד מבחנים' },
               { id: 'math', label: '🔢 מתמטיקה' },
               { id: 'english', label: '🇬🇧 אנגלית ודקדוק' },
               { id: 'hebrew', label: '📖 עברית' },
-            ] as const).map((subj) => {
+              { id: 'general', label: '🌍 ידע כללי' },
+            ] as Array<{ id: KidsStudySubject; label: string }>).map((subj) => {
               const active = studySubject === subj.id;
               return (
                 <button

@@ -10,12 +10,13 @@ import {
   type StandaloneCalendarLayer,
 } from '@/services/calendarLayerService';
 import type { KidsCustomVocabItem } from '@/utils/kidsExamPriorityEngine';
-import type { KidsGradeBand } from '@/utils/kidsStudyEngine';
+import type { KidsCustomStudyItem, KidsGradeBand, KidsStudySubject } from '@/utils/kidsStudyEngine';
 import { APP_VERSION } from '@/constants/version';
 import type { KidsClassDoc } from '@/services/kidsClassService';
 import { ParentHubOverviewTab, type ParentHubKidEntry } from './ParentHub/ParentHubOverviewTab';
 import { ParentHubExamsTab, type ExamsSubView } from './ParentHub/ParentHubExamsTab';
 import { ParentHubSettingsTab } from './ParentHub/ParentHubSettingsTab';
+import { ParentHubStudyMaterialBuilder } from './ParentHub/ParentHubStudyMaterialBuilder';
 
 export interface CalendarParentCommandHubModalProps {
   ownedKidsLayers: StandaloneCalendarLayer[];
@@ -34,13 +35,18 @@ export interface CalendarParentCommandHubModalProps {
     words: Array<{ en: string; he: string }>;
   }) => Promise<void>;
   onSaveLayerVocab: (layerId: string, nextVocab: KidsCustomVocabItem[]) => Promise<void>;
+  onSaveLayerStudyItems?: (
+    layerId: string,
+    nextItems: KidsCustomStudyItem[],
+    nextCustomSubjects: string[]
+  ) => Promise<void>;
   onSaveLayerSettings: (
     layerId: string,
     patch: {
       kidsRewardTitle?: string;
       kidsRewardGoalXp?: number;
       kidsStudyGrade?: KidsGradeBand;
-      kidsStudySubject?: 'math' | 'english' | 'hebrew' | 'mix';
+      kidsStudySubject?: KidsStudySubject;
       kidsStudyQuestionCount?: 3 | 5;
       kidsRequireParentApproval?: boolean;
       kidsXpRules?: KidsXpRules;
@@ -73,6 +79,7 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
   onRenameKid,
   onCreateExamForLayers,
   onSaveLayerVocab,
+  onSaveLayerStudyItems,
   onSaveLayerSettings,
   onScanVocabPhoto,
   onOpenAdvancedCurriculum,
@@ -895,6 +902,13 @@ export const CalendarParentCommandHubModal: React.FC<CalendarParentCommandHubMod
                       <span>פתח ‹</span>
                     </button>
                   </div>
+                )}
+
+                {examsSubView.kind === 'list' && contentLayer && onSaveLayerStudyItems && (
+                  <ParentHubStudyMaterialBuilder
+                    layer={contentLayer}
+                    onSaveStudyItems={onSaveLayerStudyItems}
+                  />
                 )}
 
                 <ParentHubExamsTab
