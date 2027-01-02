@@ -367,7 +367,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
               </div>
               {targetLayer && (
                 <div style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 700, marginTop: '1px' }}>
-                  {isParenting ? '👨‍👩‍👧‍👦 יומן גירושים / משמורת' : '📅 יומן רגיל'}
+                  {isParenting ? '👨‍👩‍👧‍👦 יומן גירושים / משמורת' : targetLayer?.isKidsLayer ? '🎓 יומן ילד / למידה' : '📅 יומן רגיל'}
                 </div>
               )}
             </div>
@@ -758,7 +758,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                         {lay.icon} {lay.title}
                       </div>
                       <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
-                        {layIsParenting ? '👨‍👩‍👧‍👦 יומן גירושים / משמורת' : '📅 יומן רגיל'}
+                        {layIsParenting ? '👨‍👩‍👧‍👦 יומן גירושים / משמורת' : lay.isKidsLayer ? '🎓 יומן ילד / למידה' : '📅 יומן רגיל'}
                       </div>
                     </div>
                   </div>
@@ -971,7 +971,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                     }}
                   >
                     <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#4c1d95', lineHeight: 1.45 }}>
-                      ?? ?????? ??????, ???? ????, ????? ??????, ?????? ???????? ?? <strong>{targetLayer.title}</strong> ??????? ????? ??? ????? ? <strong>???? ?????</strong> (??? ????????!).
+                      כל ההגדרות הלימודיות (כיתה, מקצועות, הכתבות, אישורים ופרסים) של <strong>{targetLayer.title}</strong> מנוהלות במקום אחד ויחיד — <strong>מרכז הלמידה</strong> (לכל הילדים והתלמידים יחד).
                     </div>
                     {onOpenParentHub && (
                       <button
@@ -990,7 +990,7 @@ export const CalendarSettingsSheet: React.FC<CalendarSettingsSheetProps> = ({
                           boxShadow: '0 6px 16px rgba(124,58,237,0.28)',
                         }}
                       >
-                        ??? ??? ???? ????? (????, ?????, ??? ??????)
+                        🎓 פתח מרכז למידה (כיתה, מקצועות וכל ההגדרות)
                       </button>
                     )}
                   </div>
