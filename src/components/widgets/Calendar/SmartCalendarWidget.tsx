@@ -4485,6 +4485,24 @@ export const SmartCalendarWidget: React.FC<SmartCalendarWidgetProps> = ({
               setKidsAdventureLayer(liveHubLayer);
             }}
             onLaunchGameMode={(mode, stageNum) => {
+              const blocked = Array.isArray(liveHubLayer.kidsBlockedGameIds)
+                ? liveHubLayer.kidsBlockedGameIds
+                : [];
+              const isParentPreview = Boolean(adminPreviewKidMode);
+              if (!isParentPreview) {
+                if (mode === 'adventure' && blocked.includes('adventure_world')) {
+                  showToast('🔒 עולם ההרפתקאות חסום כרגע ע״י ההורה / המורה');
+                  return;
+                }
+                if (mode === 'duel' && blocked.includes('arena_duel')) {
+                  showToast('🔒 דו־קרב אונליין חסום כרגע ע״י ההורה / המורה');
+                  return;
+                }
+                if (mode === 'arena' && blocked.includes('weekly_boss')) {
+                  showToast('🔒 אתגר הבוס חסום כרגע ע״י ההורה / המורה');
+                  return;
+                }
+              }
               setLobbySelectedStage(stageNum);
               setKidsStageHubLayer(null);
               if (mode === 'adventure') {

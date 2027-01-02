@@ -307,6 +307,8 @@ export interface StandaloneCalendarLayer {
   kidsCustomStudyItems?: KidsCustomStudyItem[];
   /** Custom manual subject names added by Parent/Teacher (e.g. 'מדעים', 'גיאוגרפיה', 'היסטוריה') */
   kidsCustomSubjects?: string[];
+  /** Parent/Teacher Game Controls: IDs of specific games temporarily locked/blocked for this child */
+  kidsBlockedGameIds?: string[];
   /** Parental Gate (Rule 22 — COPPA/App Store/Google Play): allows anonymous gamerTag on Weekly Top-10 Global Leaderboard */
   kidsLeaderboardGlobalOptIn?: boolean;
   /** Optional per-kid reward & goal overrides when multiple kids share one layer (e.g. איתי והילי) */
@@ -542,6 +544,7 @@ export async function updateStandaloneCalendarLayer(
       | 'kidsCustomVocab'
       | 'kidsCustomStudyItems'
       | 'kidsCustomSubjects'
+      | 'kidsBlockedGameIds'
       | 'kidsLeaderboardGlobalOptIn'
       | 'kidsOverridesByUser'
     >
